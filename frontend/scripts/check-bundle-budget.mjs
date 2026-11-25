@@ -73,12 +73,15 @@ import zlib from "node:zlib"
 // entry are 0.8 KB raw: 925.0 / 265.8 with the page stubbed out), but a new
 // lazy page that imports ContextMenuRow makes Rolldown cut base-ui's menu
 // internals and a few small stores out of the entry into chunks of their
-// own: bisected, the table's ContextMenuRow alone does it. A codeSplitting
-// group for @base-ui and @floating-ui tagged $initial, as the icons' below,
-// measured 915.1 / 253.7 over 13 requests with the page: not taken here, as
-// it changes how every chunk of the app splits.
-const BUDGET_RAW_KB = 931
-const BUDGET_SERVED_KB = 273
+// own: bisected, the table's ContextMenuRow alone does it.
+// Lowered from 931 / 273 at 929.8 / 271.4 → 915.1 / 253.7, over 13 requests
+// from 51: vite.config.ts keeps the base-ui and floating-ui modules the
+// entry loads in one chunk (its "base-ui" group, tagged $initial as the
+// icons' is), so a page's menu no longer splits them. The same code in
+// fewer chunks: less of what each chunk costs (its imports and exports,
+// gzip starting over). Room for ordinary feature work kept.
+const BUDGET_RAW_KB = 925
+const BUDGET_SERVED_KB = 260
 
 const dist = path.resolve(import.meta.dirname, "..", "dist")
 const indexHtml = path.join(dist, "index.html")

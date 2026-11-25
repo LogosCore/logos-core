@@ -269,6 +269,19 @@ export default defineConfig({
               test: /lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]/,
               tags: ["$initial"],
             },
+            // base-ui's components, and floating-ui that places their
+            // popups, are shared the same way: by the shell's menus, dialogs
+            // and tooltips and by the pages'. The bundler cut what the entry
+            // shares with the pages into chunks of their own, and each page
+            // using one more part the shell uses cut more (the Files page's
+            // ContextMenuRow): first paint was 51 requests, 13 with this
+            // group. Keep the parts the entry loads anyway in one chunk; the
+            // ones only pages use stay with those pages.
+            {
+              name: "base-ui",
+              test: /node_modules[\\/]@(base-ui|floating-ui)[\\/]/,
+              tags: ["$initial"],
+            },
           ],
         },
       },
