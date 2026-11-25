@@ -39,6 +39,7 @@ const FindingsPage = page(pageLoaders["/findings"], "FindingsPage")
 const TasksPage = page(pageLoaders["/tasks"], "TasksPage")
 const EndpointsPage = page(pageLoaders["/endpoints"], "EndpointsPage")
 const BuildsPage = page(pageLoaders["/builds"], "BuildsPage")
+const FilesPage = page(pageLoaders["/files"], "FilesPage")
 const MinionSessionsPage = page(pageLoaders["/sessions"], "MinionSessionsPage")
 const PortsPage = page(pageLoaders["/ports"], "PortsPage")
 const StoragePage = page(pageLoaders["/storage"], "StoragePage")
@@ -84,6 +85,7 @@ function AppRoutes() {
             <Route path="tasks" element={<TasksPage />} />
             <Route path="endpoints" element={<EndpointsPage />} />
             <Route path="builds" element={<BuildsPage />} />
+            <Route path="files" element={<FilesPage />} />
             <Route path="sessions" element={<MinionSessionsPage />} />
             <Route path="ports" element={<PortsPage />} />
             <Route path="storage" element={<StoragePage />} />

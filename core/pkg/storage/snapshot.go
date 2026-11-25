@@ -116,7 +116,7 @@ func (c Consumer) key() string { return c.OperationID.String() + "/" + c.Purpose
 
 // purposeOrder is the order core's buckets show in.
 var purposeOrder = []string{models.StoragePurposeMinionFiles, models.StoragePurposeRecordings, models.StoragePurposeBuilds,
-	models.StoragePurposeWikiImages, models.StoragePurposeWikiFiles, models.StoragePurposeSkills}
+	models.StoragePurposeOperationFiles, models.StoragePurposeWikiImages, models.StoragePurposeWikiFiles, models.StoragePurposeSkills}
 
 // seaweedState is what SeaweedFS said for a snapshot; err is the master's
 // failure (none of the rest then).

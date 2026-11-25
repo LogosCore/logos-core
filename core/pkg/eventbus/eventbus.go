@@ -102,6 +102,10 @@ const (
 	// called or removed (pkg/minionsync and the MinionTargetResolver).
 	// Powers the Targets list; subscribers refetch the target.
 	TopicMinionTargetChanged Topic = "minion_target.changed"
+	// TopicOperationFileChanged: a file kept in an operation was uploaded,
+	// renamed or deleted (pkg/operationfiles). Powers the Files page;
+	// subscribers refetch the list.
+	TopicOperationFileChanged Topic = "operation_file.changed"
 	// TopicOperationalPortChanged: one of core's operational ports opened
 	// for a tunnel task, its streams' numbers changed, or it closed
 	// (pkg/miniontunnels). Powers the Ports page.

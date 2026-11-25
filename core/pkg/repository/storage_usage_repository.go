@@ -64,6 +64,8 @@ var storageUsageSources = []storageUsageSource{
 		kind: "image", bytes: "$size_bytes"},
 	{purpose: models.StoragePurposeWikiFiles, collection: wikiFileCollection, match: bson.M{"deleted_at": bson.M{"$exists": false}},
 		kind: "file", bytes: "$size_bytes"},
+	// The files operators keep in an operation (the Files page).
+	{purpose: models.StoragePurposeOperationFiles, collection: operationFileCollection, match: bson.M{}, kind: "file", bytes: "$size"},
 	// Every version of every skill: each a bundle of its own.
 	{purpose: models.StoragePurposeSkills, collection: skillVersionCollection, match: bson.M{}, kind: "version", bytes: "$size_bytes",
 		noOperation: true},

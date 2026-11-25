@@ -78,6 +78,10 @@ data:
   # ----- Desktop recordings (each desktop the web app opens) -----
   DESKTOP_RECORDING_BUCKET: {{ .Values.core.config.desktopRecording.bucket | quote }}
 
+  # ----- Operation files (the Files page) -----
+  OPERATION_FILE_BUCKET: {{ .Values.core.config.operationFile.bucket | quote }}
+  OPERATION_FILE_MAX_SIZE: {{ .Values.core.config.operationFile.maxSize | int64 | quote }}
+
   # ----- Operational ports (tunnels' SOCKS proxies) -----
   {{- with .Values.core.operationalPorts }}
   OPERATIONAL_PORTS: {{ if gt (int .count) 0 }}{{ printf "%d-%d" (int .first) (add (int .first) (int .count) -1) | quote }}{{ else }}""{{ end }}

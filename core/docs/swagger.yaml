@@ -69,6 +69,21 @@ definitions:
       updateAt:
         type: string
     type: object
+  controller.OperationFileResponse:
+    properties:
+      contentType:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      sha256:
+        type: string
+      size:
+        type: integer
+    type: object
   controller.TaskFileResponse:
     properties:
       contentType:
@@ -1300,6 +1315,65 @@ paths:
       summary: Open a web terminal on a terminal task
       tags:
       - Minion tasks
+  /operation-files:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Operation ID (UUID), before file
+        in: formData
+        name: operationId
+        required: true
+        type: string
+      - description: File bytes (at most OPERATION_FILE_MAX_SIZE, 2 GiB by default)
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/controller.OperationFileResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/responses.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/responses.ErrorResponse'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/responses.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Upload a file to keep in an operation
+      tags:
+      - Operation files
+  /operation-files/{id}:
+    get:
+      parameters:
+      - description: File ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Inline, for a type the browser shows safely
+        in: query
+        name: preview
+        type: boolean
+      produces:
+      - application/octet-stream
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Download a file kept in an operation
+      tags:
+      - Operation files
   /recordings/{id}:
     get:
       parameters:

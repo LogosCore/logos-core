@@ -325,6 +325,18 @@ func NewMinionTargetChangedEvent(p MinionTargetEventPayload) Event {
 	return NewEvent(TopicMinionTargetChanged, SystemActor(), p)
 }
 
+// OperationFileEventPayload is the payload for operation file events;
+// Deleted when the file is gone.
+type OperationFileEventPayload struct {
+	FileID      string
+	OperationID string
+	Deleted     bool
+}
+
+func NewOperationFileChangedEvent(p OperationFileEventPayload) Event {
+	return NewEvent(TopicOperationFileChanged, SystemActor(), p)
+}
+
 // OperationalPortEventPayload is an operational port of a tunnel task
 // changing: opened (Opened), its streams' numbers, or closed (Closed).
 type OperationalPortEventPayload struct {

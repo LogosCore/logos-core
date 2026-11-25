@@ -38,6 +38,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/modulegate"
 	"github.com/logoscore/logos-core/core/pkg/modulelogs"
 	"github.com/logoscore/logos-core/core/pkg/modulemgmt"
+	"github.com/logoscore/logos-core/core/pkg/operationfiles"
 	"github.com/logoscore/logos-core/core/pkg/recordings"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/scheduledtasks"
@@ -100,6 +101,7 @@ type Repositories struct {
 	MinionFolder       repository.IMinionSessionFolderRepository
 	MinionTask         repository.IMinionTaskRepository
 	MinionFile         repository.IMinionFileRepository
+	OperationFile      repository.IOperationFileRepository
 	Recording          repository.IRecordingRepository
 	FsEntry            repository.IFsEntryRepository
 	MinionFeedback     repository.IMinionFeedbackRepository
@@ -184,6 +186,9 @@ type App struct {
 	builds *builds.Service
 	// minionFiles keeps the files minions send (download_file tasks).
 	minionFiles *minionfiles.Service
+	// operationFiles keeps the files operators keep in an operation (the
+	// Files page).
+	operationFiles *operationfiles.Service
 	// minionStreams relays the files minions stream (stream_file tasks).
 	minionStreams *minionstreams.Service
 	// recordings keeps the desktops' and the terminals' recordings.
@@ -306,6 +311,10 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	operationFiles, err := newOperationFileService(ctx, e, l, repos, bus)
+	if err != nil {
+		return nil, err
+	}
 	fileBrowser := filebrowser.NewService(repos.FsEntry, repos.FsListing, repos.MinionTask, repos.MinionSession, minionFiles, bus, l)
 	// A stream's file within core's file cap is kept as it passes, as a
 	// download's is.
@@ -373,6 +382,7 @@ func NewApp() (*App, error) {
 		models.StoragePurposeMinionFiles: e.MinionFileBucket, models.StoragePurposeRecordings: e.DesktopRecordingBucket,
 		models.StoragePurposeBuilds: e.BuildBucket, models.StoragePurposeWikiImages: e.WikiImageBucket,
 		models.StoragePurposeWikiFiles: e.WikiFileBucket, models.StoragePurposeSkills: e.SkillBucket,
+		models.StoragePurposeOperationFiles: e.OperationFileBucket,
 	}
 	// Its retention cleanups take recordings alone (docs: Storage, Retention
 	// cleanups).
@@ -435,6 +445,7 @@ func NewApp() (*App, error) {
 		endpoints:       endpoints,
 		builds:          buildSvc,
 		minionFiles:     minionFiles,
+		operationFiles:  operationFiles,
 		minionStreams:   minionStreams,
 		recordings:      recordingSvc,
 		minionTunnels:   minionTunnels,

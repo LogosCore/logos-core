@@ -1938,6 +1938,7 @@ export type Mutation = {
   deleteModule: Scalars['Boolean']['output'];
   deleteMyAPIKey: Scalars['Boolean']['output'];
   deleteOperation: Scalars['Boolean']['output'];
+  deleteOperationFile: Scalars['Boolean']['output'];
   deleteRecording: Scalars['Boolean']['output'];
   deleteTask: Scalars['Boolean']['output'];
   deleteUser: Scalars['Boolean']['output'];
@@ -1966,6 +1967,7 @@ export type Mutation = {
   removeMinionTarget: Scalars['Boolean']['output'];
   removeOperationMember: Operation;
   removeSkill: Skill;
+  renameOperationFile: OperationFile;
   reorderWikiDocumentSiblings: Array<WikiDocument>;
   resetMinionProcessMark?: Maybe<MinionProcessMark>;
   restoreTask: Task;
@@ -2265,6 +2267,11 @@ export type MutationDeleteOperationArgs = {
 };
 
 
+export type MutationDeleteOperationFileArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteRecordingArgs = {
   id: Scalars['ID']['input'];
 };
@@ -2407,6 +2414,12 @@ export type MutationRemoveOperationMemberArgs = {
 
 
 export type MutationRemoveSkillArgs = {
+  name: Scalars['String']['input'];
+};
+
+
+export type MutationRenameOperationFileArgs = {
+  id: Scalars['ID']['input'];
   name: Scalars['String']['input'];
 };
 
@@ -2758,6 +2771,36 @@ export type OperationEvent = {
   operationId: Scalars['ID']['output'];
 };
 
+export type OperationFile = {
+  contentType: Scalars['String']['output'];
+  createdAt: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  operationId: Scalars['ID']['output'];
+  sha256: Scalars['String']['output'];
+  size: Scalars['Int']['output'];
+  uploadedBy: ModuleActor;
+};
+
+export type OperationFileConnection = {
+  edges: Array<OperationFileEdge>;
+  maxSize: Scalars['Int']['output'];
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type OperationFileEdge = {
+  cursor: Scalars['String']['output'];
+  node: OperationFile;
+};
+
+export type OperationFileEvent = {
+  action: EventAction;
+  file?: Maybe<OperationFile>;
+  fileId: Scalars['ID']['output'];
+  operationId: Scalars['ID']['output'];
+};
+
 export type OperationMember = {
   role: OperationRole;
   user: User;
@@ -2923,6 +2966,7 @@ export type Query = {
   myOperatorFocus?: Maybe<OperatorFocus>;
   mySessions: SessionConnection;
   operation: Operation;
+  operationFiles: OperationFileConnection;
   operationalPorts: OperationalPortConnection;
   operations: OperationConnection;
   recordings: RecordingPage;
@@ -3374,6 +3418,16 @@ export type QueryMySessionsArgs = {
 
 export type QueryOperationArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryOperationFilesArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  before?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  last?: InputMaybe<Scalars['Int']['input']>;
+  operationId: Scalars['ID']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -3999,6 +4053,7 @@ export type Subscription = {
   myHashChanged: HashEvent;
   mySessionChanged: SessionEvent;
   operationChanged: OperationEvent;
+  operationFileChanged: OperationFileEvent;
   operationMemberChanged: OperationMemberEvent;
   operationalPortChanged: OperationalPortEvent;
   sessionChanged: SessionEvent;
@@ -4075,6 +4130,11 @@ export type SubscriptionMyHashChangedArgs = {
 
 export type SubscriptionOperationChangedArgs = {
   operationId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
+export type SubscriptionOperationFileChangedArgs = {
+  operationId: Scalars['ID']['input'];
 };
 
 
@@ -5853,6 +5913,40 @@ export type ModuleLogsSubscriptionVariables = Exact<{
 
 
 export type ModuleLogsSubscription = { moduleLogs: { backlog: boolean, dropped: number, lost: boolean, state?: ModuleLogStreamState | null, reason?: string | null, records: Array<{ time: string, level: ModuleLogLevel, message: string, attrs?: unknown | null }> } };
+
+export type OperationFileFieldsFragment = { id: string, operationId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } };
+
+export type OperationFilesQueryVariables = Exact<{
+  operationId: Scalars['ID']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type OperationFilesQuery = { operationFiles: { totalCount: number, maxSize: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+
+export type RenameOperationFileMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+}>;
+
+
+export type RenameOperationFileMutation = { renameOperationFile: { id: string, operationId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } };
+
+export type DeleteOperationFileMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type DeleteOperationFileMutation = { deleteOperationFile: boolean };
+
+export type OperationFileChangedSubscriptionVariables = Exact<{
+  operationId: Scalars['ID']['input'];
+}>;
+
+
+export type OperationFileChangedSubscription = { operationFileChanged: { action: EventAction, fileId: string, operationId: string } };
 
 export type OperationalPortFieldsFragment = { id: string, operationId: string, operationName: string, port: number, front: string, to?: string | null, path?: string | null, program?: string | null, address?: string | null, sessionId: string, sessionNumber: number, taskId: string, openedBy: string, openedByName?: string | null, openedAt: string, listening: boolean, open: number, streams: number, stopsAt?: string | null };
 
@@ -8040,6 +8134,22 @@ export const ModuleActionInvocationFieldsFragmentDoc = new TypedDocumentString(`
   finishedAt
 }
     `, {"fragmentName":"ModuleActionInvocationFields"}) as unknown as TypedDocumentString<ModuleActionInvocationFieldsFragment, unknown>;
+export const OperationFileFieldsFragmentDoc = new TypedDocumentString(`
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}
+    `, {"fragmentName":"OperationFileFields"}) as unknown as TypedDocumentString<OperationFileFieldsFragment, unknown>;
 export const OperationalPortFieldsFragmentDoc = new TypedDocumentString(`
     fragment OperationalPortFields on OperationalPort {
   id
@@ -15289,6 +15399,76 @@ export const ModuleLogsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ModuleLogsSubscription, ModuleLogsSubscriptionVariables>;
+export const OperationFilesDocument = new TypedDocumentString(`
+    query OperationFiles($operationId: ID!, $search: String, $first: Int, $after: String) {
+  operationFiles(
+    operationId: $operationId
+    search: $search
+    first: $first
+    after: $after
+  ) {
+    edges {
+      node {
+        ...OperationFileFields
+      }
+      cursor
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    totalCount
+    maxSize
+  }
+}
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}`) as unknown as TypedDocumentString<OperationFilesQuery, OperationFilesQueryVariables>;
+export const RenameOperationFileDocument = new TypedDocumentString(`
+    mutation RenameOperationFile($id: ID!, $name: String!) {
+  renameOperationFile(id: $id, name: $name) {
+    ...OperationFileFields
+  }
+}
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}`) as unknown as TypedDocumentString<RenameOperationFileMutation, RenameOperationFileMutationVariables>;
+export const DeleteOperationFileDocument = new TypedDocumentString(`
+    mutation DeleteOperationFile($id: ID!) {
+  deleteOperationFile(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteOperationFileMutation, DeleteOperationFileMutationVariables>;
+export const OperationFileChangedDocument = new TypedDocumentString(`
+    subscription OperationFileChanged($operationId: ID!) {
+  operationFileChanged(operationId: $operationId) {
+    action
+    fileId
+    operationId
+  }
+}
+    `) as unknown as TypedDocumentString<OperationFileChangedSubscription, OperationFileChangedSubscriptionVariables>;
 export const OperationalPortsDocument = new TypedDocumentString(`
     query OperationalPorts($operationId: ID, $search: String, $first: Int, $after: String) {
   operationalPorts(

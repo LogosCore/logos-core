@@ -239,6 +239,8 @@ func extractOperationID(event eventbus.Event) string {
 		return p.OperationID
 	case eventbus.MinionTargetEventPayload:
 		return p.OperationID
+	case eventbus.OperationFileEventPayload:
+		return p.OperationID
 	case eventbus.OperationalPortEventPayload:
 		return p.OperationID
 	case eventbus.MinionListenerEventPayload:
@@ -1107,6 +1109,22 @@ func (r *subscriptionResolver) vpnTunnelEvent(ctx context.Context, event eventbu
 	}
 	if evt.Tunnel == nil {
 		evt.Action = model.EventActionDeleted
+	}
+	return evt
+}
+
+func (r *subscriptionResolver) operationFileEvent(ctx context.Context, event eventbus.Event) *model.OperationFileEvent {
+	p, ok := event.Payload.(eventbus.OperationFileEventPayload)
+	if !ok {
+		return nil
+	}
+	evt := &model.OperationFileEvent{Action: model.EventActionUpdated, FileID: p.FileID, OperationID: p.OperationID}
+	if p.Deleted {
+		evt.Action = model.EventActionDeleted
+		return evt
+	}
+	if r.OperationFileResolver != nil {
+		evt.File = r.OperationFileResolver.Load(ctx, p.FileID)
 	}
 	return evt
 }

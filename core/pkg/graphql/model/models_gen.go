@@ -1615,6 +1615,36 @@ type OperationEvent struct {
 	Operation   *models.Operation `json:"operation,omitempty"`
 }
 
+type OperationFile struct {
+	ID          string       `json:"id"`
+	OperationID string       `json:"operationId"`
+	Name        string       `json:"name"`
+	Size        int          `json:"size"`
+	Sha256      string       `json:"sha256"`
+	ContentType string       `json:"contentType"`
+	UploadedBy  *ModuleActor `json:"uploadedBy"`
+	CreatedAt   string       `json:"createdAt"`
+}
+
+type OperationFileConnection struct {
+	Edges      []*OperationFileEdge `json:"edges"`
+	PageInfo   *pagination.PageInfo `json:"pageInfo"`
+	TotalCount int                  `json:"totalCount"`
+	MaxSize    int                  `json:"maxSize"`
+}
+
+type OperationFileEdge struct {
+	Node   *OperationFile `json:"node"`
+	Cursor string         `json:"cursor"`
+}
+
+type OperationFileEvent struct {
+	Action      EventAction    `json:"action"`
+	FileID      string         `json:"fileId"`
+	OperationID string         `json:"operationId"`
+	File        *OperationFile `json:"file,omitempty"`
+}
+
 type OperationMemberEvent struct {
 	Action      EventAction `json:"action"`
 	OperationID string      `json:"operationId"`

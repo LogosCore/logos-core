@@ -22,6 +22,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/messaging"
 	"github.com/logoscore/logos-core/core/pkg/minionfiles"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/operationfiles"
 	"github.com/logoscore/logos-core/core/pkg/recordings"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/skills"
@@ -100,6 +101,7 @@ func newInfrastructure(ctx context.Context, e *environment.EnvironmentSettings, 
 		MinionFolder:       repository.NewMinionSessionFolderRepository(db),
 		MinionTask:         repository.NewMinionTaskRepository(db),
 		MinionFile:         repository.NewMinionFileRepository(db),
+		OperationFile:      repository.NewOperationFileRepository(db),
 		Recording:          repository.NewRecordingRepository(db),
 		FsEntry:            repository.NewFsEntryRepository(db),
 		MinionFeedback:     repository.NewMinionFeedbackRepository(db),
@@ -579,6 +581,24 @@ func newRecordingService(ctx context.Context, e *environment.EnvironmentSettings
 		l.Info("Desktop recordings become videos", zap.String("guacenc", e.GuacencURL))
 	}
 	return svc, nil
+}
+
+// newOperationFileService stands up the files operators keep in an
+// operation (the Files page): their bucket and the service that keeps them.
+// A store that cannot be reached is fatal, as for the minion files'.
+func newOperationFileService(ctx context.Context, e *environment.EnvironmentSettings, l *zap.Logger, repos *Repositories,
+	bus eventbus.IEventBus) (*operationfiles.Service, error) {
+	store, err := blob.NewS3Store(ctx, blob.S3Config{
+		Endpoint:  e.SeaweedFSS3Endpoint,
+		AccessKey: e.SeaweedFSS3AccessKey,
+		SecretKey: e.SeaweedFSS3SecretKey,
+		Bucket:    e.OperationFileBucket,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize the operation file store: %w", err)
+	}
+	return operationfiles.NewService(repos.OperationFile, store, bus,
+		operationfiles.Config{MaxSize: e.OperationFileMaxSize}, l.Named("operationfiles")), nil
 }
 
 // newMinionFileService stands up the files minions send: their bucket and

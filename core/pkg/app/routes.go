@@ -182,6 +182,10 @@ func (a *App) mountHumanRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 
 	a.mountWikiRoutes(v1, c)
 	a.mountBuildRoutes(v1, c)
+	// The files operators keep in an operation (the Files page): their bytes
+	// up and down. Listing, renaming and deleting them is GraphQL.
+	v1.POST("/operation-files", c.operationFile.Upload)
+	v1.GET("/operation-files/:id", c.operationFile.Download)
 	a.mountGraphQLRoutes(v1, res)
 }
 
@@ -254,7 +258,7 @@ func (a *App) mountGraphQLRoutes(v1 *gin.RouterGroup, res *resolvers) {
 		res.user, res.operation, res.session, res.wikiDoc, res.wikiVisit,
 		res.credential, res.hash, res.host, res.task, res.timeline,
 		res.apiKey, res.agentKey, res.focus, res.agentAction, res.module, res.skill, res.endpoint, res.builds,
-		res.minionSessions, res.minionTasks, res.minionTargets, res.storage,
+		res.minionSessions, res.minionTasks, res.minionTargets, res.storage, res.operationFiles,
 		a.eventBus,
 		a.repos.User, a.repos.Operation, a.repos.Session, a.repos.WikiDocument,
 		a.repos.Credential, a.repos.Hash, a.repos.Host, a.repos.Task, a.repos.ModuleRegistry,

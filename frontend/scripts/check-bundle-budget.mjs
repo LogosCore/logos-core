@@ -68,8 +68,17 @@ import zlib from "node:zlib"
 // CI at the line): MinionSessionFields carries outputEncoding, in every
 // first-paint document with the fragment, so a pick reaches every open
 // console with the session's live updates.
-const BUDGET_RAW_KB = 925
-const BUDGET_SERVED_KB = 267
+// Raised to 931 / 273 at 929.8 / 271.4 here (51 requests, from 41) with the
+// Files page: no code of its own reaches first paint (its route and sidebar
+// entry are 0.8 KB raw: 925.0 / 265.8 with the page stubbed out), but a new
+// lazy page that imports ContextMenuRow makes Rolldown cut base-ui's menu
+// internals and a few small stores out of the entry into chunks of their
+// own: bisected, the table's ContextMenuRow alone does it. A codeSplitting
+// group for @base-ui and @floating-ui tagged $initial, as the icons' below,
+// measured 915.1 / 253.7 over 13 requests with the page: not taken here, as
+// it changes how every chunk of the app splits.
+const BUDGET_RAW_KB = 931
+const BUDGET_SERVED_KB = 273
 
 const dist = path.resolve(import.meta.dirname, "..", "dist")
 const indexHtml = path.join(dist, "index.html")

@@ -183,6 +183,13 @@ core:
     desktopRecording:
       bucket: desktop-recordings
 
+    # The files operators keep in an operation (the Files page): kept until
+    # someone deletes them or the operation is deleted, in their own bucket
+    # (core creates it). maxSize is the largest an upload takes.
+    operationFile:
+      bucket: operation-files
+      maxSize: 2147483648      # 2 GiB (at most 64 GiB)
+
     auth:
       accessTtl: "15m"
       refreshTtl: "168h"
@@ -482,6 +489,9 @@ ingress:
   #   POST /api/v1/minion-files (task files): bodies up to
   #     core.config.minionFile.maxSize, passed to core as they come, not
   #     buffered to disk first.
+  #   POST /api/v1/operation-files (the Files page's uploads): no body
+  #     limit, passed to core as they come; core refuses one over
+  #     core.config.operationFile.maxSize itself.
   #   /api/v1/minion-streams/ (stream_download, stream_upload): no body
   #     limit, nothing buffered either way, an hour's timeouts (a stream
   #     waits on the minion's check-ins; curl resumes one cut off).

@@ -59,6 +59,34 @@ export async function uploadTaskFile(
   return withRefresh(() => postFile<UploadedTaskFile>("/minion-files", file, operationId, opts))
 }
 
+/** A file kept in an operation as POST /operation-files returns it (the Files page). */
+export interface UploadedOperationFile {
+  id: string
+  name: string
+  size: number
+  sha256: string
+  contentType: string
+  createdAt: string
+}
+
+/**
+ * POST a file to keep in the operation (the Files page), with upload
+ * progress. Core streams it into its operation files bucket and keeps it
+ * until someone deletes it, or the operation is deleted.
+ */
+export async function uploadOperationFile(
+  file: File,
+  operationId: string,
+  opts: UploadBuildFileOptions = {},
+): Promise<UploadedOperationFile> {
+  return withRefresh(() => postFile<UploadedOperationFile>("/operation-files", file, operationId, opts))
+}
+
+/** The URL a file kept in an operation downloads from (the session cookie authenticates it). */
+export function operationFileUrl(id: string): string {
+  return `${API_URL}/operation-files/${encodeURIComponent(id)}`
+}
+
 async function withRefresh<T>(send: () => Promise<T>): Promise<T> {
   try {
     return await send()

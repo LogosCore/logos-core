@@ -20,6 +20,7 @@ export const pageLoaders = {
   "/tasks": () => import("@/pages/tasks"),
   "/endpoints": () => import("@/pages/endpoints"),
   "/builds": () => import("@/pages/builds"),
+  "/files": () => import("@/pages/files"),
   "/sessions": () => import("@/pages/minion-sessions"),
   "/ports": () => import("@/pages/ports"),
   "/storage": () => import("@/pages/storage"),

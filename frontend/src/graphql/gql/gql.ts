@@ -199,6 +199,11 @@ type Documents = {
     "\n  mutation UpdateModuleConfig(\n    $instance: ID!\n    $values: [ModuleConfigValueInput!]!\n    $expectedRevision: Int!\n  ) {\n    updateModuleConfig(\n      instance: $instance\n      values: $values\n      expectedRevision: $expectedRevision\n    ) {\n      ...ModuleDetailFields\n    }\n  }\n": typeof types.UpdateModuleConfigDocument,
     "\n  mutation InvokeModuleAction($instance: ID!, $action: String!, $params: JSON) {\n    invokeModuleAction(instance: $instance, action: $action, params: $params) {\n      ...ModuleActionInvocationFields\n    }\n  }\n": typeof types.InvokeModuleActionDocument,
     "\n  subscription ModuleLogs($instance: ID!, $minLevel: ModuleLogLevel) {\n    moduleLogs(instance: $instance, minLevel: $minLevel) {\n      backlog\n      dropped\n      lost\n      state\n      reason\n      records {\n        time\n        level\n        message\n        attrs\n      }\n    }\n  }\n": typeof types.ModuleLogsDocument,
+    "\n  fragment OperationFileFields on OperationFile {\n    id\n    operationId\n    name\n    size\n    sha256\n    contentType\n    uploadedBy {\n      type\n      id\n      name\n    }\n    createdAt\n  }\n": typeof types.OperationFileFieldsFragmentDoc,
+    "\n  query OperationFiles($operationId: ID!, $search: String, $first: Int, $after: String) {\n    operationFiles(operationId: $operationId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationFileFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n      maxSize\n    }\n  }\n": typeof types.OperationFilesDocument,
+    "\n  mutation RenameOperationFile($id: ID!, $name: String!) {\n    renameOperationFile(id: $id, name: $name) {\n      ...OperationFileFields\n    }\n  }\n": typeof types.RenameOperationFileDocument,
+    "\n  mutation DeleteOperationFile($id: ID!) {\n    deleteOperationFile(id: $id)\n  }\n": typeof types.DeleteOperationFileDocument,
+    "\n  subscription OperationFileChanged($operationId: ID!) {\n    operationFileChanged(operationId: $operationId) {\n      action\n      fileId\n      operationId\n    }\n  }\n": typeof types.OperationFileChangedDocument,
     "\n  fragment OperationalPortFields on OperationalPort {\n    id\n    operationId\n    operationName\n    port\n    front\n    to\n    path\n    program\n    address\n    sessionId\n    sessionNumber\n    taskId\n    openedBy\n    openedByName\n    openedAt\n    listening\n    open\n    streams\n    stopsAt\n  }\n": typeof types.OperationalPortFieldsFragmentDoc,
     "\n  query OperationalPorts($operationId: ID, $search: String, $first: Int, $after: String) {\n    operationalPorts(operationId: $operationId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationalPortFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n    }\n  }\n": typeof types.OperationalPortsDocument,
     "\n  subscription OperationalPortChanged($operationId: ID) {\n    operationalPortChanged(operationId: $operationId) {\n      action\n      id\n      operationId\n      port {\n        ...OperationalPortFields\n      }\n    }\n  }\n": typeof types.OperationalPortChangedDocument,
@@ -512,6 +517,11 @@ const documents: Documents = {
     "\n  mutation UpdateModuleConfig(\n    $instance: ID!\n    $values: [ModuleConfigValueInput!]!\n    $expectedRevision: Int!\n  ) {\n    updateModuleConfig(\n      instance: $instance\n      values: $values\n      expectedRevision: $expectedRevision\n    ) {\n      ...ModuleDetailFields\n    }\n  }\n": types.UpdateModuleConfigDocument,
     "\n  mutation InvokeModuleAction($instance: ID!, $action: String!, $params: JSON) {\n    invokeModuleAction(instance: $instance, action: $action, params: $params) {\n      ...ModuleActionInvocationFields\n    }\n  }\n": types.InvokeModuleActionDocument,
     "\n  subscription ModuleLogs($instance: ID!, $minLevel: ModuleLogLevel) {\n    moduleLogs(instance: $instance, minLevel: $minLevel) {\n      backlog\n      dropped\n      lost\n      state\n      reason\n      records {\n        time\n        level\n        message\n        attrs\n      }\n    }\n  }\n": types.ModuleLogsDocument,
+    "\n  fragment OperationFileFields on OperationFile {\n    id\n    operationId\n    name\n    size\n    sha256\n    contentType\n    uploadedBy {\n      type\n      id\n      name\n    }\n    createdAt\n  }\n": types.OperationFileFieldsFragmentDoc,
+    "\n  query OperationFiles($operationId: ID!, $search: String, $first: Int, $after: String) {\n    operationFiles(operationId: $operationId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationFileFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n      maxSize\n    }\n  }\n": types.OperationFilesDocument,
+    "\n  mutation RenameOperationFile($id: ID!, $name: String!) {\n    renameOperationFile(id: $id, name: $name) {\n      ...OperationFileFields\n    }\n  }\n": types.RenameOperationFileDocument,
+    "\n  mutation DeleteOperationFile($id: ID!) {\n    deleteOperationFile(id: $id)\n  }\n": types.DeleteOperationFileDocument,
+    "\n  subscription OperationFileChanged($operationId: ID!) {\n    operationFileChanged(operationId: $operationId) {\n      action\n      fileId\n      operationId\n    }\n  }\n": types.OperationFileChangedDocument,
     "\n  fragment OperationalPortFields on OperationalPort {\n    id\n    operationId\n    operationName\n    port\n    front\n    to\n    path\n    program\n    address\n    sessionId\n    sessionNumber\n    taskId\n    openedBy\n    openedByName\n    openedAt\n    listening\n    open\n    streams\n    stopsAt\n  }\n": types.OperationalPortFieldsFragmentDoc,
     "\n  query OperationalPorts($operationId: ID, $search: String, $first: Int, $after: String) {\n    operationalPorts(operationId: $operationId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationalPortFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n    }\n  }\n": types.OperationalPortsDocument,
     "\n  subscription OperationalPortChanged($operationId: ID) {\n    operationalPortChanged(operationId: $operationId) {\n      action\n      id\n      operationId\n      port {\n        ...OperationalPortFields\n      }\n    }\n  }\n": types.OperationalPortChangedDocument,
@@ -1377,6 +1387,26 @@ export function graphql(source: "\n  mutation InvokeModuleAction($instance: ID!,
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  subscription ModuleLogs($instance: ID!, $minLevel: ModuleLogLevel) {\n    moduleLogs(instance: $instance, minLevel: $minLevel) {\n      backlog\n      dropped\n      lost\n      state\n      reason\n      records {\n        time\n        level\n        message\n        attrs\n      }\n    }\n  }\n"): typeof import('./graphql').ModuleLogsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  fragment OperationFileFields on OperationFile {\n    id\n    operationId\n    name\n    size\n    sha256\n    contentType\n    uploadedBy {\n      type\n      id\n      name\n    }\n    createdAt\n  }\n"): typeof import('./graphql').OperationFileFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query OperationFiles($operationId: ID!, $search: String, $first: Int, $after: String) {\n    operationFiles(operationId: $operationId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationFileFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n      maxSize\n    }\n  }\n"): typeof import('./graphql').OperationFilesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RenameOperationFile($id: ID!, $name: String!) {\n    renameOperationFile(id: $id, name: $name) {\n      ...OperationFileFields\n    }\n  }\n"): typeof import('./graphql').RenameOperationFileDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteOperationFile($id: ID!) {\n    deleteOperationFile(id: $id)\n  }\n"): typeof import('./graphql').DeleteOperationFileDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  subscription OperationFileChanged($operationId: ID!) {\n    operationFileChanged(operationId: $operationId) {\n      action\n      fileId\n      operationId\n    }\n  }\n"): typeof import('./graphql').OperationFileChangedDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

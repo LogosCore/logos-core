@@ -113,6 +113,11 @@ type EnvironmentSettings struct {
 	// (contracts/minion-messages/tunnels.md, Recordings).
 	DesktopRecordingBucket string
 
+	// Operation files (the Files page): the files operators keep in an
+	// operation, in a bucket of their own.
+	OperationFileBucket  string
+	OperationFileMaxSize int64 // bytes; the largest file an upload takes
+
 	// ChannelSyncMaxSize caps one minion message a channel relays: the sync
 	// request's body, the ciphertext.
 	ChannelSyncMaxSize int64
@@ -237,6 +242,8 @@ func init() {
 	viper.SetDefault("MINION_FILE_BUCKET", "minion-files")
 	viper.SetDefault("MINION_FILE_MAX_SIZE", int64(2<<30))
 	viper.SetDefault("DESKTOP_RECORDING_BUCKET", "desktop-recordings")
+	viper.SetDefault("OPERATION_FILE_BUCKET", "operation-files")
+	viper.SetDefault("OPERATION_FILE_MAX_SIZE", int64(2<<30))
 	viper.SetDefault("BUILD_ARTIFACT_MAX_SIZE", int64(256<<20))
 	viper.SetDefault("CHANNEL_SYNC_MAX_SIZE", int64(16<<20))
 	viper.SetDefault("OPERATIONAL_PORTS", "")
@@ -353,6 +360,8 @@ func init() {
 		MinionFileBucket:       viper.GetString("MINION_FILE_BUCKET"),
 		MinionFileMaxSize:      sizeUpTo("MINION_FILE_MAX_SIZE", viper.GetInt64("MINION_FILE_MAX_SIZE"), 64<<30),
 		DesktopRecordingBucket: viper.GetString("DESKTOP_RECORDING_BUCKET"),
+		OperationFileBucket:    viper.GetString("OPERATION_FILE_BUCKET"),
+		OperationFileMaxSize:   sizeUpTo("OPERATION_FILE_MAX_SIZE", viper.GetInt64("OPERATION_FILE_MAX_SIZE"), 64<<30),
 		BuildArtifactMaxSize:   sizeUpTo("BUILD_ARTIFACT_MAX_SIZE", viper.GetInt64("BUILD_ARTIFACT_MAX_SIZE"), 1<<30),
 
 		ChannelSyncMaxSize: sizeUpTo("CHANNEL_SYNC_MAX_SIZE", viper.GetInt64("CHANNEL_SYNC_MAX_SIZE"), 1<<30),

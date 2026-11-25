@@ -76,6 +76,7 @@ type operationResolver struct {
 	identityRepo   repository.IMinionIdentityRepository      // needed for cascade delete
 	minionFiles    MinionFileCleanup                         // needed for cascade delete
 	recordings     RecordingCleanup                          // needed for cascade delete
+	operationFiles OperationFileCleanup                      // needed for cascade delete
 	eventBus       eventbus.IEventBus                        // async event publishing
 }
 
@@ -207,6 +208,20 @@ type RecordingCleanup interface {
 func WithRecordings(recs RecordingCleanup) OperationResolverOption {
 	return func(r *operationResolver) {
 		r.recordings = recs
+	}
+}
+
+// OperationFileCleanup drops an operation's files, bytes and all
+// (operationfiles.Service).
+type OperationFileCleanup interface {
+	DeleteByOperation(ctx context.Context, operationID uuid.UUID) error
+}
+
+// WithOperationFiles adds the files operators keep in an operation for
+// cascade delete.
+func WithOperationFiles(files OperationFileCleanup) OperationResolverOption {
+	return func(r *operationResolver) {
+		r.operationFiles = files
 	}
 }
 
@@ -445,6 +460,11 @@ func (r *operationResolver) DeleteOperation(ctx context.Context, id string) (boo
 	if r.recordings != nil {
 		if err := r.recordings.DeleteByOperation(ctx, op.OperationID); err != nil {
 			return false, fmt.Errorf("failed to delete operation's desktop recordings: %w", err)
+		}
+	}
+	if r.operationFiles != nil {
+		if err := r.operationFiles.DeleteByOperation(ctx, op.OperationID); err != nil {
+			return false, fmt.Errorf("failed to delete operation's files: %w", err)
 		}
 	}
 	if r.fsEntryRepo != nil {

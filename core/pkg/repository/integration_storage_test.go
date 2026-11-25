@@ -57,6 +57,9 @@ func TestIntegrationStorageUsage(t *testing.T) {
 		&models.WikiImage{ImageID: uuid.New(), OperationID: opB, SizeBytes: 5},
 		&models.WikiImage{ImageID: uuid.New(), OperationID: opB, SizeBytes: 6, DeletedAt: &now})
 	insert(wikiFileCollection, &models.WikiFile{FileID: uuid.New(), OperationID: opB, SizeBytes: 8})
+	insert(operationFileCollection,
+		&models.OperationFile{FileID: uuid.New(), OperationID: opA, Size: 12},
+		&models.OperationFile{FileID: uuid.New(), OperationID: opA, Size: 30})
 	insert(skillVersionCollection,
 		&models.SkillVersion{SkillID: uuid.New(), SizeBytes: 70, ObjectKey: "skills/a"},
 		&models.SkillVersion{SkillID: uuid.New(), SizeBytes: 30, ObjectKey: "skills/b"})
@@ -86,6 +89,7 @@ func TestIntegrationStorageUsage(t *testing.T) {
 		"builds/artifact/A":         {1, 1000},
 		"wiki_images/image/B":       {1, 5},
 		"wiki_files/file/B":         {1, 8},
+		"operation_files/file/A":    {2, 42},
 		"skills/version/none":       {2, 100},
 	}
 	if len(got) != len(want) {

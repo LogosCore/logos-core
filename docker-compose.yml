@@ -54,6 +54,9 @@ services:
       WIKI_FILE_DENIED_CONTENT_TYPES: ${WIKI_FILE_DENIED_CONTENT_TYPES:-}
       WIKI_FILE_SWEEPER_INTERVAL: ${WIKI_FILE_SWEEPER_INTERVAL:-24h}
       WIKI_FILE_SWEEPER_GRACE: ${WIKI_FILE_SWEEPER_GRACE:-168h}
+      # The files operators keep in an operation (the Files page).
+      OPERATION_FILE_BUCKET: ${OPERATION_FILE_BUCKET:-operation-files}
+      OPERATION_FILE_MAX_SIZE: ${OPERATION_FILE_MAX_SIZE:-2147483648}
       # The attachment garbage collector's master switch. .env.example
       # documents a four-step procedure for arming it; without these two
       # lines, steps three and four did nothing at all.

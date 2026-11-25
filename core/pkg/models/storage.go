@@ -143,6 +143,8 @@ const (
 	StoragePurposeWikiImages  = "wiki_images"  // WIKI_IMAGE_BUCKET
 	StoragePurposeWikiFiles   = "wiki_files"   // WIKI_FILE_BUCKET
 	StoragePurposeSkills      = "skills"       // SKILL_BUCKET
+	// The files operators keep in an operation (the Files page).
+	StoragePurposeOperationFiles = "operation_files" // OPERATION_FILE_BUCKET
 )
 
 // StorageRetention is the retention policy (docs: Storage, Retention

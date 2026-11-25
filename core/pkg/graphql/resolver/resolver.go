@@ -56,6 +56,7 @@ type Resolver struct {
 	MinionTaskResolver        resolver.IMinionTaskResolver
 	MinionTargetResolver      resolver.IMinionTargetResolver
 	StorageResolver           resolver.IStorageResolver
+	OperationFileResolver     resolver.IOperationFileResolver
 
 	// Subscription dependencies — event bus for real-time events,
 	// repos for fetching full entities to include in event payloads.

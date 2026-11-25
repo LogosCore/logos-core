@@ -76,6 +76,7 @@ spec:
       "nginx.ingress.kubernetes.io/proxy-send-timeout" "3600" }}
 {{- range $t := list
       (dict "name" "minion-files" "path" "/api/v1/minion-files" "pathType" "Exact" "body" $filesBody)
+      (dict "name" "operation-files" "path" "/api/v1/operation-files" "pathType" "Exact" "body" "0")
       (dict "name" "minion-streams" "path" "/api/v1/minion-streams/" "pathType" "Prefix" "body" "0")
       (dict "name" "build-transfers" "path" "/api/factory/builds/" "pathType" "Prefix" "body" "0")
       (dict "name" "task-transfers" "path" "/api/factory/tasks/" "pathType" "Prefix" "body" "0") }}

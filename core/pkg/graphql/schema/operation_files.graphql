@@ -1,0 +1,87 @@
+# =============================================================================
+# Operation files — the files operators keep in an operation (the Files page)
+# =============================================================================
+#
+# Uploaded from an operator's computer through POST /api/v1/operation-files
+# (multipart: operationId, then file), streamed into the operation files
+# bucket as it comes, and downloaded from GET /api/v1/operation-files/{id}.
+# Kept as uploaded until someone deletes it, or the operation is deleted.
+#
+# Viewers of an operation list and download them; operators and admins
+# upload, rename and delete. Agent API keys have no access: they reach only
+# the MCP routes, never GraphQL or these REST paths (router.go, RequireHuman).
+
+type OperationFile {
+  id: ID!
+  operationId: ID!
+  # The uploaded file's own name, or what an operator renamed it to. Not
+  # unique: two uploads of one name are two files.
+  name: String!
+  # Bytes.
+  size: Int!
+  # The bytes' SHA-256, hex.
+  sha256: String!
+  # What its first bytes say it is (a MIME type, maybe with a charset).
+  contentType: String!
+  uploadedBy: ModuleActor!
+  # When it was uploaded (RFC 3339).
+  createdAt: String!
+}
+
+type OperationFileEdge {
+  node: OperationFile!
+  cursor: String!
+}
+
+type OperationFileConnection {
+  edges: [OperationFileEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  # The largest file an upload takes, in bytes (OPERATION_FILE_MAX_SIZE): a
+  # client checks a file against it before sending it.
+  maxSize: Int!
+}
+
+# An operation's file that changed: uploaded or renamed (UPDATED, with the
+# file), or deleted (DELETED, no file).
+type OperationFileEvent {
+  action: EventAction!
+  fileId: ID!
+  operationId: ID!
+  # null once deleted.
+  file: OperationFile
+}
+
+extend type Query {
+  # An operation's files, newest first, a page at a time. search is the
+  # app's search (a substring, case aside; "quotes" for whole words) over
+  # the name, type, SHA-256 and who uploaded it. Needs at least viewer.
+  operationFiles(
+    operationId: ID!
+    search: String
+    first: Int = 30
+    after: String
+    last: Int
+    before: String
+  ): OperationFileConnection!
+    @hasPermission(permission: "operation:member")
+}
+
+extend type Mutation {
+  # Gives a file another name: none, ".", "..", a slash, a control character
+  # or over 255 bytes is refused. Needs at least operator; agent API keys
+  # are rejected.
+  renameOperationFile(id: ID!, name: String!): OperationFile!
+    @hasPermission(permission: "operation:member")
+
+  # Deletes a file, its bytes and its record. Needs at least operator; agent
+  # API keys are rejected.
+  deleteOperationFile(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+}
+
+extend type Subscription {
+  # An operation's files as they change: uploaded, renamed, deleted.
+  operationFileChanged(operationId: ID!): OperationFileEvent!
+    @hasPermission(permission: "operation:member")
+}

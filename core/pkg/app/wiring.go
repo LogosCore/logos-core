@@ -45,6 +45,7 @@ type controllers struct {
 	terminal       *controller.MinionTerminalController
 	desktop        *controller.MinionDesktopController
 	recording      *controller.RecordingController
+	operationFile  *controller.OperationFileController
 	vpn            *controller.VPNController
 	wiki           *controller.WikiController
 	transfer       *controller.WikiTransferController
@@ -92,6 +93,9 @@ type resolvers struct {
 	// storage is the admins' Storage page: the object store and its
 	// maintenance (pkg/storage).
 	storage resolver.IStorageResolver
+	// operationFiles: the files operators keep in an operation (the Files
+	// page); their bytes go over REST.
+	operationFiles resolver.IOperationFileResolver
 }
 
 // buildControllers constructs every REST handler. Order is not significant
@@ -128,9 +132,10 @@ func (a *App) buildControllers() *controllers {
 			gql.WSOriginCheck(a.env.CORSAllowedOrigins), a.logger),
 		desktop: controller.NewMinionDesktopController(a.minionTunnels, a.repos.MinionTask, a.credentialRefs, a.repos.Operation, a.recordings,
 			controller.DesktopConfig{Guacd: a.env.Guacd, CoreHost: a.env.GuacdCoreHost}, gql.WSOriginCheck(a.env.CORSAllowedOrigins), a.logger),
-		recording: controller.NewRecordingController(a.recordings, a.repos.Operation, a.logger),
-		vpn:       controller.NewVPNController(a.minionTunnels, a.env.VPNClientDir, a.logger),
-		wiki:      controller.NewWikiController(a.repos.WikiDocument, a.repos.Operation, a.env.HocuspocusTicketSecret, a.logger),
+		recording:     controller.NewRecordingController(a.recordings, a.repos.Operation, a.logger),
+		operationFile: controller.NewOperationFileController(a.operationFiles, a.repos.Operation, a.logger),
+		vpn:           controller.NewVPNController(a.minionTunnels, a.env.VPNClientDir, a.logger),
+		wiki:          controller.NewWikiController(a.repos.WikiDocument, a.repos.Operation, a.env.HocuspocusTicketSecret, a.logger),
 
 		// The runner and its pipeline are built in NewApp; this controller only
 		// stages uploads, queues jobs and serves status and downloads.
@@ -224,6 +229,7 @@ func (a *App) buildResolvers() *resolvers {
 			resolver.WithMinionTaskRepo(a.repos.MinionTask),
 			resolver.WithMinionFiles(a.minionFiles),
 			resolver.WithRecordings(a.recordings),
+			resolver.WithOperationFiles(a.operationFiles),
 			resolver.WithFsEntryRepo(a.repos.FsEntry),
 			resolver.WithMinionFeedbackRepo(a.repos.MinionFeedback),
 			resolver.WithMinionIdentityRepo(a.repos.MinionIdentity),
@@ -260,8 +266,9 @@ func (a *App) buildResolvers() *resolvers {
 			a.repos.MinionSession, a.repos.Build, a.repos.ModuleRegistry, a.repos.User, a.repos.Operation, a.eventBus, a.minionFiles, a.minionStreams, a.fileBrowser,
 			a.repos.MinionTarget, a.minionSync, a.minionSync, a.repos.MinionFeedback, a.credentialRefs, a.minionTunnels, a.recordings, a.taskComposites()), a.endpoints),
 			a.taskFactoryCommands()), a.repos.MinionProcessMark, a.builtinProcessMarks),
-		minionTargets: resolver.NewMinionTargetResolver(a.minionTargets, a.repos.Build, a.repos.Operation),
-		storage:       resolver.NewStorageResolver(a.storage),
+		minionTargets:  resolver.NewMinionTargetResolver(a.minionTargets, a.repos.Build, a.repos.Operation),
+		storage:        resolver.NewStorageResolver(a.storage),
+		operationFiles: resolver.NewOperationFileResolver(a.operationFiles, a.repos.Operation),
 	}
 }
 
