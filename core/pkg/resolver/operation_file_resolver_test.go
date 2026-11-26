@@ -244,7 +244,7 @@ func TestOperationFiles(t *testing.T) {
 		t.Error("another operation's group read")
 	}
 	list, err := r.OperationFiles(as(viewer), tools.GroupID.String(), nil, nil, nil, nil, nil)
-	if err != nil || list.TotalCount != 2 || len(list.Edges) != 2 || list.Edges[0].Node.Name != "b.exe" {
+	if err != nil || list.TotalCount != 2 || len(list.Edges) != 2 || list.Edges[0].Node.Name != "b.exe" || list.MaxSize != 2<<30 {
 		t.Fatalf("a group's files: %+v %v", list, err)
 	}
 	if _, err := r.OperationFiles(as(viewer), uuid.NewString(), nil, nil, nil, nil, nil); gqlCode(err) != errCodeNotFound {

@@ -80,6 +80,9 @@ type OperationFileConnection {
   edges: [OperationFileEdge!]!
   pageInfo: PageInfo!
   totalCount: Int!
+  # The largest file an upload takes, in bytes, as the groups list says: a
+  # group's page uploads into it.
+  maxSize: Int!
 }
 
 # An operation's file or group that changed. A file's: uploaded, renamed or

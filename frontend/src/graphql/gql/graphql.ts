@@ -2805,6 +2805,7 @@ export type OperationFile = {
 
 export type OperationFileConnection = {
   edges: Array<OperationFileEdge>;
+  maxSize: Scalars['Int']['output'];
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -6004,7 +6005,7 @@ export type OperationFilesQueryVariables = Exact<{
 }>;
 
 
-export type OperationFilesQuery = { operationFiles: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type OperationFilesQuery = { operationFiles: { totalCount: number, maxSize: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type RenameOperationFileGroupMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -15642,6 +15643,7 @@ export const OperationFilesDocument = new TypedDocumentString(`
       endCursor
     }
     totalCount
+    maxSize
   }
 }
     fragment OperationFileFields on OperationFile {

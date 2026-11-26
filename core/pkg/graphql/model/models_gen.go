@@ -1631,6 +1631,7 @@ type OperationFileConnection struct {
 	Edges      []*OperationFileEdge `json:"edges"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
+	MaxSize    int                  `json:"maxSize"`
 }
 
 type OperationFileEdge struct {

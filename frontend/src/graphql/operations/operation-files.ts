@@ -83,6 +83,7 @@ export const OperationFilesQuery = graphql(`
         endCursor
       }
       totalCount
+      maxSize
     }
   }
 `)

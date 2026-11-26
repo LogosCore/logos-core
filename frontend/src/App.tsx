@@ -39,7 +39,11 @@ const FindingsPage = page(pageLoaders["/findings"], "FindingsPage")
 const TasksPage = page(pageLoaders["/tasks"], "TasksPage")
 const EndpointsPage = page(pageLoaders["/endpoints"], "EndpointsPage")
 const BuildsPage = page(pageLoaders["/builds"], "BuildsPage")
+// The Files section: one module, its layout holding the uploads its two
+// pages share.
+const FilesLayout = page(pageLoaders["/files"], "FilesLayout")
 const FilesPage = page(pageLoaders["/files"], "FilesPage")
+const FileGroupPage = page(pageLoaders["/files"], "FileGroupPage")
 const MinionSessionsPage = page(pageLoaders["/sessions"], "MinionSessionsPage")
 const PortsPage = page(pageLoaders["/ports"], "PortsPage")
 const StoragePage = page(pageLoaders["/storage"], "StoragePage")
@@ -85,7 +89,12 @@ function AppRoutes() {
             <Route path="tasks" element={<TasksPage />} />
             <Route path="endpoints" element={<EndpointsPage />} />
             <Route path="builds" element={<BuildsPage />} />
-            <Route path="files" element={<FilesPage />} />
+            {/* A group of files has a page of its own; uploads go on from the
+                list to it and back (FilesLayout). */}
+            <Route path="files" element={<FilesLayout />}>
+              <Route index element={<FilesPage />} />
+              <Route path=":groupId" element={<FileGroupPage />} />
+            </Route>
             <Route path="sessions" element={<MinionSessionsPage />} />
             <Route path="ports" element={<PortsPage />} />
             <Route path="storage" element={<StoragePage />} />

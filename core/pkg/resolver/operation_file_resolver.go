@@ -207,7 +207,7 @@ func (r *operationFileResolver) OperationFiles(ctx context.Context, groupID stri
 		func(f *models.OperationFile, cursor string) *model.OperationFileEdge {
 			return &model.OperationFileEdge{Node: toOperationFileModel(f), Cursor: cursor}
 		})
-	return &model.OperationFileConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total)}, nil
+	return &model.OperationFileConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total), MaxSize: int(r.files.MaxSize())}, nil
 }
 
 func (r *operationFileResolver) RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error) {

@@ -177,8 +177,8 @@ function RenameGroupForm({ group, onClose }: { group: Group; onClose: () => void
   )
 }
 
-/** Asks before deleting a group: its files go with it, for good. */
-export function DeleteGroupDialog({ group, onClose }: { group: Group | null; onClose: () => void }) {
+/** Asks before deleting a group: its files go with it, for good. onDeleted runs once it is. */
+export function DeleteGroupDialog({ group, onClose, onDeleted }: { group: Group | null; onClose: () => void; onDeleted?: () => void }) {
   const del = useDeleteOperationFileGroup()
   const [error, setError] = useState<string | null>(null)
 
@@ -189,6 +189,7 @@ export function DeleteGroupDialog({ group, onClose }: { group: Group | null; onC
       await del.mutateAsync(group.id)
       toast.success("Group deleted")
       onClose()
+      onDeleted?.()
     } catch (err) {
       setError(errorMessage(err, "Could not delete the group"))
     }

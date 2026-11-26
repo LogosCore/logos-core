@@ -1714,6 +1714,7 @@ type ComplexityRoot struct {
 
 	OperationFileConnection struct {
 		Edges      func(childComplexity int) int
+		MaxSize    func(childComplexity int) int
 		PageInfo   func(childComplexity int) int
 		TotalCount func(childComplexity int) int
 	}
@@ -11153,6 +11154,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OperationFileConnection.Edges(childComplexity), true
+	case "OperationFileConnection.maxSize":
+		if e.ComplexityRoot.OperationFileConnection.MaxSize == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFileConnection.MaxSize(childComplexity), true
 	case "OperationFileConnection.pageInfo":
 		if e.ComplexityRoot.OperationFileConnection.PageInfo == nil {
 			break
@@ -20325,6 +20332,9 @@ type OperationFileConnection {
   edges: [OperationFileEdge!]!
   pageInfo: PageInfo!
   totalCount: Int!
+  # The largest file an upload takes, in bytes, as the groups list says: a
+  # group's page uploads into it.
+  maxSize: Int!
 }
 
 # An operation's file or group that changed. A file's: uploaded, renamed or
@@ -75784,6 +75794,35 @@ func (ec *executionContext) fieldContext_OperationFileConnection_totalCount(_ co
 	return fc, nil
 }
 
+func (ec *executionContext) _OperationFileConnection_maxSize(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFileConnection_maxSize,
+		func(ctx context.Context) (any, error) {
+			return obj.MaxSize, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFileConnection_maxSize(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFileConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _OperationFileEdge_node(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileEdge) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -83158,6 +83197,8 @@ func (ec *executionContext) fieldContext_Query_operationFiles(ctx context.Contex
 				return ec.fieldContext_OperationFileConnection_pageInfo(ctx, field)
 			case "totalCount":
 				return ec.fieldContext_OperationFileConnection_totalCount(ctx, field)
+			case "maxSize":
+				return ec.fieldContext_OperationFileConnection_maxSize(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type OperationFileConnection", field.Name)
 		},
@@ -119033,6 +119074,11 @@ func (ec *executionContext) _OperationFileConnection(ctx context.Context, sel as
 			}
 		case "totalCount":
 			out.Values[i] = ec._OperationFileConnection_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "maxSize":
+			out.Values[i] = ec._OperationFileConnection_maxSize(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

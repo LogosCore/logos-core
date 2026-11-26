@@ -102,8 +102,20 @@ function RenameForm({ file, onClose }: { file: FileRow; onClose: () => void }) {
   )
 }
 
-/** Asks before deleting a file kept in the operation: its bytes are gone for good, and its group with it when it was the group's only file. */
-export function DeleteFileDialog({ target, onClose }: { target: FileInGroup | null; onClose: () => void }) {
+/**
+ * Asks before deleting a file kept in the operation: its bytes are gone for
+ * good, and its group with it when it was the group's only file. onDeleted
+ * runs once it is, and says whether the group went too.
+ */
+export function DeleteFileDialog({
+  target,
+  onClose,
+  onDeleted,
+}: {
+  target: FileInGroup | null
+  onClose: () => void
+  onDeleted?: (groupGone: boolean) => void
+}) {
   const del = useDeleteOperationFile()
   const [error, setError] = useState<string | null>(null)
   const only = target !== null && target.group.files <= 1
@@ -115,6 +127,7 @@ export function DeleteFileDialog({ target, onClose }: { target: FileInGroup | nu
       await del.mutateAsync(target.file.id)
       toast.success(only ? "File and its group deleted" : "File deleted")
       onClose()
+      onDeleted?.(only)
     } catch (err) {
       setError(errorMessage(err, "Could not delete the file"))
     }
@@ -160,19 +173,42 @@ export function DeleteFileDialog({ target, onClose }: { target: FileInGroup | nu
 /**
  * Moves a file to another group of the operation, picked from a list the
  * server searches (an operation can hold many). The group it leaves goes
- * when it was its only file.
+ * when it was its only file. onMoved runs once it is moved: where to, and
+ * whether the group it left went.
  */
-export function MoveFileDialog({ target, operationId, onClose }: { target: FileInGroup | null; operationId: string; onClose: () => void }) {
+export function MoveFileDialog({
+  target,
+  operationId,
+  onClose,
+  onMoved,
+}: {
+  target: FileInGroup | null
+  operationId: string
+  onClose: () => void
+  onMoved?: (to: Group, groupGone: boolean) => void
+}) {
   return (
     <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">{target && <MoveForm key={target.file.id} target={target} operationId={operationId} onClose={onClose} />}</DialogContent>
+      <DialogContent className="sm:max-w-lg">
+        {target && <MoveForm key={target.file.id} target={target} operationId={operationId} onClose={onClose} onMoved={onMoved} />}
+      </DialogContent>
     </Dialog>
   )
 }
 
 const PICK_COLS = "grid-cols-[minmax(0,1fr)_56px_80px]"
 
-function MoveForm({ target, operationId, onClose }: { target: FileInGroup; operationId: string; onClose: () => void }) {
+function MoveForm({
+  target,
+  operationId,
+  onClose,
+  onMoved,
+}: {
+  target: FileInGroup
+  operationId: string
+  onClose: () => void
+  onMoved?: (to: Group, groupGone: boolean) => void
+}) {
   const { file, group } = target
   const [search, setSearch] = useState("")
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useInfiniteOperationFileGroups({
@@ -192,6 +228,7 @@ function MoveForm({ target, operationId, onClose }: { target: FileInGroup; opera
       await move.mutateAsync({ id: file.id, groupId: to.id })
       toast.success(group.files <= 1 ? `Moved to ${to.name}; ${group.name} went with its last file` : `Moved to ${to.name}`)
       onClose()
+      onMoved?.(to, group.files <= 1)
     } catch (err) {
       setError(errorMessage(err, "Could not move the file"))
     }
