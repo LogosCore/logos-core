@@ -2,6 +2,11 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { graphqlClient } from "@/lib/graphql-client"
 import { useSubscription } from "@/hooks/use-subscription"
 import {
+  CreateDistributionStrategyDocument,
+  DeleteDistributionStrategyDocument,
+  DistributionStrategiesDocument,
+  UpdateDistributionStrategyDocument,
+  type DistributionStrategyInput,
   DeleteOperationFileDocument,
   DeleteOperationFileGroupDocument,
   MoveOperationFileDocument,
@@ -25,6 +30,7 @@ export const operationFileKeys = {
   group: (id: string) => [...operationFileKeys.all, "group", id] as const,
   fileLists: () => [...operationFileKeys.all, "files"] as const,
   fileList: (params: OperationFileListParams) => [...operationFileKeys.fileLists(), params] as const,
+  strategies: (fileId: string) => [...operationFileKeys.all, "strategies", fileId] as const,
 }
 
 /** What the groups list shows: the server searches. */
@@ -119,6 +125,39 @@ export function useDeleteOperationFile() {
   const invalidate = useInvalidateOperationFiles()
   return useMutation({
     mutationFn: (id: string) => graphqlClient(DeleteOperationFileDocument, { id }),
+    onSuccess: invalidate,
+  })
+}
+
+/** A file's distribution strategies, oldest first. */
+export function useDistributionStrategies(fileId: string) {
+  return useQuery({
+    queryKey: operationFileKeys.strategies(fileId),
+    queryFn: () => graphqlClient(DistributionStrategiesDocument, { fileId }),
+    enabled: fileId !== "",
+  })
+}
+
+export function useCreateDistributionStrategy() {
+  const invalidate = useInvalidateOperationFiles()
+  return useMutation({
+    mutationFn: (vars: { fileId: string; input: DistributionStrategyInput }) => graphqlClient(CreateDistributionStrategyDocument, vars),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdateDistributionStrategy() {
+  const invalidate = useInvalidateOperationFiles()
+  return useMutation({
+    mutationFn: (vars: { id: string; input: DistributionStrategyInput }) => graphqlClient(UpdateDistributionStrategyDocument, vars),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteDistributionStrategy() {
+  const invalidate = useInvalidateOperationFiles()
+  return useMutation({
+    mutationFn: (id: string) => graphqlClient(DeleteDistributionStrategyDocument, { id }),
     onSuccess: invalidate,
   })
 }

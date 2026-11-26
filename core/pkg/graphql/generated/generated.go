@@ -510,6 +510,19 @@ type ComplexityRoot struct {
 		Tasks     func(childComplexity int) int
 	}
 
+	DistributionStrategy struct {
+		Active             func(childComplexity int) int
+		ActiveUntil        func(childComplexity int) int
+		AvailableDownloads func(childComplexity int) int
+		CreatedAt          func(childComplexity int) int
+		CreatedBy          func(childComplexity int) int
+		FileID             func(childComplexity int) int
+		ID                 func(childComplexity int) int
+		OperationID        func(childComplexity int) int
+		State              func(childComplexity int) int
+		UpdatedAt          func(childComplexity int) int
+	}
+
 	FactoryKind struct {
 		Icon       func(childComplexity int) int
 		IconLight  func(childComplexity int) int
@@ -1554,6 +1567,7 @@ type ComplexityRoot struct {
 		CreateChannelEndpoint          func(childComplexity int, operationID string, moduleName string, input model.ChannelEndpointInput) int
 		CreateCredential               func(childComplexity int, operationID string, input model.CreateCredentialInput) int
 		CreateCustomTimelineEvent      func(childComplexity int, operationID string, input model.CreateCustomTimelineEventInput) int
+		CreateDistributionStrategy     func(childComplexity int, fileID string, input model.DistributionStrategyInput) int
 		CreateHash                     func(childComplexity int, operationID string, input model.CreateHashInput) int
 		CreateHost                     func(childComplexity int, operationID string, input model.CreateHostInput) int
 		CreateMinionSessionFolder      func(childComplexity int, operationID string, input model.MinionSessionFolderInput) int
@@ -1573,6 +1587,7 @@ type ComplexityRoot struct {
 		DeleteCredential               func(childComplexity int, id string) int
 		DeleteCredentialComment        func(childComplexity int, credentialID string, commentID string) int
 		DeleteCustomTimelineEvent      func(childComplexity int, id string) int
+		DeleteDistributionStrategy     func(childComplexity int, id string) int
 		DeleteHash                     func(childComplexity int, id string) int
 		DeleteHost                     func(childComplexity int, id string) int
 		DeleteMinionSessionFolder      func(childComplexity int, id string) int
@@ -1654,6 +1669,7 @@ type ComplexityRoot struct {
 		UpdateCredential               func(childComplexity int, id string, input model.UpdateCredentialInput) int
 		UpdateCredentialComment        func(childComplexity int, credentialID string, commentID string, text string) int
 		UpdateCustomTimelineEvent      func(childComplexity int, id string, input model.UpdateCustomTimelineEventInput) int
+		UpdateDistributionStrategy     func(childComplexity int, id string, input model.DistributionStrategyInput) int
 		UpdateHash                     func(childComplexity int, id string, input model.UpdateHashInput) int
 		UpdateHost                     func(childComplexity int, id string, input model.UpdateHostInput) int
 		UpdateMinionSessionFolder      func(childComplexity int, id string, input model.MinionSessionFolderInput) int
@@ -1843,6 +1859,7 @@ type ComplexityRoot struct {
 		CredentialTags                     func(childComplexity int, operationID string) int
 		CredentialTypes                    func(childComplexity int) int
 		Credentials                        func(childComplexity int, operationID string, search *string, searchFields []model.CredentialSearchField, typeArg *models.CredentialType, types []models.CredentialType, tags []string, validity []models.CredentialValidity, sortBy *model.CredentialSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) int
+		DistributionStrategies             func(childComplexity int, fileID string) int
 		FactoryKinds                       func(childComplexity int) int
 		FileBrowser                        func(childComplexity int, sessionID string) int
 		FileBrowserEntries                 func(childComplexity int, sessionID string, path *string, after *string, first *int, search *string, sort *string, desc *bool, showDeleted *bool, foldersOnly *bool) int
@@ -2738,6 +2755,9 @@ type MutationResolver interface {
 	AddCredentialComment(ctx context.Context, credentialID string, text string) (*models.Credential, error)
 	UpdateCredentialComment(ctx context.Context, credentialID string, commentID string, text string) (*models.Credential, error)
 	DeleteCredentialComment(ctx context.Context, credentialID string, commentID string) (*models.Credential, error)
+	CreateDistributionStrategy(ctx context.Context, fileID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
+	UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
+	DeleteDistributionStrategy(ctx context.Context, id string) (bool, error)
 	PublishOperatorFocus(ctx context.Context, input model.OperatorFocusInput) (bool, error)
 	CreateHash(ctx context.Context, operationID string, input model.CreateHashInput) (*models.Hash, error)
 	UpdateHash(ctx context.Context, id string, input model.UpdateHashInput) (*models.Hash, error)
@@ -2870,6 +2890,7 @@ type QueryResolver interface {
 	CredentialTags(ctx context.Context, operationID string) ([]string, error)
 	MyCredentials(ctx context.Context, operationIds []string, search *string, searchFields []model.CredentialSearchField, typeArg *models.CredentialType, types []models.CredentialType, tags []string, validity []models.CredentialValidity, sortBy *model.CredentialSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.CredentialConnection, error)
 	MyCredentialTags(ctx context.Context, operationIds []string) ([]string, error)
+	DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error)
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
 	FileBrowserEntries(ctx context.Context, sessionID string, path *string, after *string, first *int, search *string, sort *string, desc *bool, showDeleted *bool, foldersOnly *bool) (*model.FsEntryPage, error)
 	FileBrowserSearch(ctx context.Context, sessionID string, query string, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error)
@@ -4966,6 +4987,67 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CredentialUsage.Tasks(childComplexity), true
+
+	case "DistributionStrategy.active":
+		if e.ComplexityRoot.DistributionStrategy.Active == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.Active(childComplexity), true
+	case "DistributionStrategy.activeUntil":
+		if e.ComplexityRoot.DistributionStrategy.ActiveUntil == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.ActiveUntil(childComplexity), true
+	case "DistributionStrategy.availableDownloads":
+		if e.ComplexityRoot.DistributionStrategy.AvailableDownloads == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.AvailableDownloads(childComplexity), true
+	case "DistributionStrategy.createdAt":
+		if e.ComplexityRoot.DistributionStrategy.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.CreatedAt(childComplexity), true
+	case "DistributionStrategy.createdBy":
+		if e.ComplexityRoot.DistributionStrategy.CreatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.CreatedBy(childComplexity), true
+	case "DistributionStrategy.fileId":
+		if e.ComplexityRoot.DistributionStrategy.FileID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.FileID(childComplexity), true
+	case "DistributionStrategy.id":
+		if e.ComplexityRoot.DistributionStrategy.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.ID(childComplexity), true
+	case "DistributionStrategy.operationId":
+		if e.ComplexityRoot.DistributionStrategy.OperationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.OperationID(childComplexity), true
+	case "DistributionStrategy.state":
+		if e.ComplexityRoot.DistributionStrategy.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.State(childComplexity), true
+	case "DistributionStrategy.updatedAt":
+		if e.ComplexityRoot.DistributionStrategy.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.UpdatedAt(childComplexity), true
 
 	case "FactoryKind.icon":
 		if e.ComplexityRoot.FactoryKind.Icon == nil {
@@ -9783,6 +9865,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateCustomTimelineEvent(childComplexity, args["operationId"].(string), args["input"].(model.CreateCustomTimelineEventInput)), true
+	case "Mutation.createDistributionStrategy":
+		if e.ComplexityRoot.Mutation.CreateDistributionStrategy == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createDistributionStrategy_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateDistributionStrategy(childComplexity, args["fileId"].(string), args["input"].(model.DistributionStrategyInput)), true
 	case "Mutation.createHash":
 		if e.ComplexityRoot.Mutation.CreateHash == nil {
 			break
@@ -9987,6 +10080,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteCustomTimelineEvent(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteDistributionStrategy":
+		if e.ComplexityRoot.Mutation.DeleteDistributionStrategy == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteDistributionStrategy_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteDistributionStrategy(childComplexity, args["id"].(string)), true
 	case "Mutation.deleteHash":
 		if e.ComplexityRoot.Mutation.DeleteHash == nil {
 			break
@@ -10858,6 +10962,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateCustomTimelineEvent(childComplexity, args["id"].(string), args["input"].(model.UpdateCustomTimelineEventInput)), true
+	case "Mutation.updateDistributionStrategy":
+		if e.ComplexityRoot.Mutation.UpdateDistributionStrategy == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateDistributionStrategy_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateDistributionStrategy(childComplexity, args["id"].(string), args["input"].(model.DistributionStrategyInput)), true
 	case "Mutation.updateHash":
 		if e.ComplexityRoot.Mutation.UpdateHash == nil {
 			break
@@ -11740,6 +11855,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Credentials(childComplexity, args["operationId"].(string), args["search"].(*string), args["searchFields"].([]model.CredentialSearchField), args["type"].(*models.CredentialType), args["types"].([]models.CredentialType), args["tags"].([]string), args["validity"].([]models.CredentialValidity), args["sortBy"].(*model.CredentialSortField), args["sortDirection"].(*model.SortDirection), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
+	case "Query.distributionStrategies":
+		if e.ComplexityRoot.Query.DistributionStrategies == nil {
+			break
+		}
+
+		args, err := ec.field_Query_distributionStrategies_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DistributionStrategies(childComplexity, args["fileId"].(string)), true
 	case "Query.factoryKinds":
 		if e.ComplexityRoot.Query.FactoryKinds == nil {
 			break
@@ -15480,6 +15606,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputCreateWikiDocumentInput,
 		ec.unmarshalInputCredentialKeyInput,
 		ec.unmarshalInputCredentialPropertyInput,
+		ec.unmarshalInputDistributionStrategyInput,
 		ec.unmarshalInputIconUsageInput,
 		ec.unmarshalInputImportLocalPreferencesInput,
 		ec.unmarshalInputLoginInput,
@@ -17280,6 +17407,81 @@ extend type MinionSession {
   via: [MinionSessionVia!]!
   # When its messages began to come that way; null while via is empty.
   viaSince: String
+}
+`, BuiltIn: false},
+	{Name: "../schema/distribution_strategies.graphql", Input: `# =============================================================================
+# Distribution strategies — the ways a file kept in an operation may be handed
+# out
+# =============================================================================
+#
+# A file of an operation's Files page has none or any number of them, at most
+# 100: how many downloads one has left, whether it is on, and until when. They
+# go with their file (its delete, its group's, its operation's). Nothing hands
+# files out by them yet: they are kept, shown and edited, for the
+# distribution to come.
+#
+# Viewers of an operation read them; operators and admins make, change and
+# delete them. Agent API keys have no access (router.go, RequireHuman).
+
+# What a strategy comes to now.
+enum DistributionStrategyState {
+  # On, before its end, with downloads left.
+  ACTIVE
+  # Turned off.
+  INACTIVE
+  # Past its end (activeUntil).
+  EXPIRED
+  # No downloads left.
+  USED_UP
+}
+
+type DistributionStrategy {
+  id: ID!
+  fileId: ID!
+  operationId: ID!
+  # How many downloads it has left.
+  availableDownloads: Int!
+  # On or off, as an operator set it.
+  active: Boolean!
+  # When it ends (RFC 3339); null: it does not.
+  activeUntil: String
+  # What it comes to as it is read: off before all, then ended, then used
+  # up; else active.
+  state: DistributionStrategyState!
+  createdBy: ModuleActor!
+  createdAt: String!
+  updatedAt: String!
+}
+
+input DistributionStrategyInput {
+  # 0 or more.
+  availableDownloads: Int!
+  active: Boolean!
+  # When it ends (RFC 3339); null: it does not. A time past is a strategy
+  # ended.
+  activeUntil: String
+}
+
+extend type Query {
+  # A file's distribution strategies, oldest first. Needs at least viewer.
+  distributionStrategies(fileId: ID!): [DistributionStrategy!]!
+    @hasPermission(permission: "operation:member")
+}
+
+extend type Mutation {
+  # Gives a file a distribution strategy. Needs at least operator; agent API
+  # keys are rejected.
+  createDistributionStrategy(fileId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
+    @hasPermission(permission: "operation:member")
+
+  # Sets a strategy's downloads, on or off, and end. Needs at least
+  # operator; agent API keys are rejected.
+  updateDistributionStrategy(id: ID!, input: DistributionStrategyInput!): DistributionStrategy!
+    @hasPermission(permission: "operation:member")
+
+  # Deletes a strategy. Needs at least operator; agent API keys are rejected.
+  deleteDistributionStrategy(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
 }
 `, BuiltIn: false},
 	{Name: "../schema/file_browser.graphql", Input: `# The file browser (docs: contracts/file-browser.md): what core's minions
@@ -23090,6 +23292,22 @@ func (ec *executionContext) field_Mutation_createCustomTimelineEvent_args(ctx co
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createDistributionStrategy_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "fileId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["fileId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNDistributionStrategyInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyInput)
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createHash_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -23318,6 +23536,17 @@ func (ec *executionContext) field_Mutation_deleteCredential_args(ctx context.Con
 }
 
 func (ec *executionContext) field_Mutation_deleteCustomTimelineEvent_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteDistributionStrategy_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
@@ -24455,6 +24684,22 @@ func (ec *executionContext) field_Mutation_updateCustomTimelineEvent_args(ctx co
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_updateDistributionStrategy_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNDistributionStrategyInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyInput)
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_updateHash_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -24889,6 +25134,17 @@ func (ec *executionContext) field_Query_credentials_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["before"] = arg12
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_distributionStrategies_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "fileId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["fileId"] = arg0
 	return args, nil
 }
 
@@ -37340,6 +37596,304 @@ func (ec *executionContext) fieldContext_CredentialUsage_tasks(_ context.Context
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_id(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_fileId(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_fileId,
+		func(ctx context.Context) (any, error) {
+			return obj.FileID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_fileId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_operationId(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_operationId,
+		func(ctx context.Context) (any, error) {
+			return obj.OperationID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_operationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_availableDownloads(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_availableDownloads,
+		func(ctx context.Context) (any, error) {
+			return obj.AvailableDownloads, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_availableDownloads(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_active(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_active,
+		func(ctx context.Context) (any, error) {
+			return obj.Active, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_activeUntil(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_activeUntil,
+		func(ctx context.Context) (any, error) {
+			return obj.ActiveUntil, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_activeUntil(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_state(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_state,
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		ec.marshalNDistributionStrategyState2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyState,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DistributionStrategyState does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_createdBy(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_createdBy,
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedBy, nil
+		},
+		nil,
+		ec.marshalNModuleActor2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleActor,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_createdBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "type":
+				return ec.fieldContext_ModuleActor_type(ctx, field)
+			case "id":
+				return ec.fieldContext_ModuleActor_id(ctx, field)
+			case "name":
+				return ec.fieldContext_ModuleActor_name(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleActor", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_createdAt,
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_updatedAt(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_updatedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -65572,6 +66126,227 @@ func (ec *executionContext) fieldContext_Mutation_deleteCredentialComment(ctx co
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_createDistributionStrategy(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_createDistributionStrategy,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateDistributionStrategy(ctx, fc.Args["fileId"].(string), fc.Args["input"].(model.DistributionStrategyInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.DistributionStrategy
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.DistributionStrategy
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNDistributionStrategy2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategy,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_createDistributionStrategy(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_DistributionStrategy_id(ctx, field)
+			case "fileId":
+				return ec.fieldContext_DistributionStrategy_fileId(ctx, field)
+			case "operationId":
+				return ec.fieldContext_DistributionStrategy_operationId(ctx, field)
+			case "availableDownloads":
+				return ec.fieldContext_DistributionStrategy_availableDownloads(ctx, field)
+			case "active":
+				return ec.fieldContext_DistributionStrategy_active(ctx, field)
+			case "activeUntil":
+				return ec.fieldContext_DistributionStrategy_activeUntil(ctx, field)
+			case "state":
+				return ec.fieldContext_DistributionStrategy_state(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_DistributionStrategy_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_DistributionStrategy_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_DistributionStrategy_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionStrategy", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createDistributionStrategy_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateDistributionStrategy(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_updateDistributionStrategy,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateDistributionStrategy(ctx, fc.Args["id"].(string), fc.Args["input"].(model.DistributionStrategyInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.DistributionStrategy
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.DistributionStrategy
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNDistributionStrategy2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategy,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_updateDistributionStrategy(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_DistributionStrategy_id(ctx, field)
+			case "fileId":
+				return ec.fieldContext_DistributionStrategy_fileId(ctx, field)
+			case "operationId":
+				return ec.fieldContext_DistributionStrategy_operationId(ctx, field)
+			case "availableDownloads":
+				return ec.fieldContext_DistributionStrategy_availableDownloads(ctx, field)
+			case "active":
+				return ec.fieldContext_DistributionStrategy_active(ctx, field)
+			case "activeUntil":
+				return ec.fieldContext_DistributionStrategy_activeUntil(ctx, field)
+			case "state":
+				return ec.fieldContext_DistributionStrategy_state(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_DistributionStrategy_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_DistributionStrategy_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_DistributionStrategy_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionStrategy", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateDistributionStrategy_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteDistributionStrategy(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_deleteDistributionStrategy,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteDistributionStrategy(ctx, fc.Args["id"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal bool
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_deleteDistributionStrategy(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteDistributionStrategy_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_publishOperatorFocus(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -80071,6 +80846,87 @@ func (ec *executionContext) fieldContext_Query_myCredentialTags(ctx context.Cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_myCredentialTags_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_distributionStrategies(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_distributionStrategies,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().DistributionStrategies(ctx, fc.Args["fileId"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal []*model.DistributionStrategy
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal []*model.DistributionStrategy
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNDistributionStrategy2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_distributionStrategies(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_DistributionStrategy_id(ctx, field)
+			case "fileId":
+				return ec.fieldContext_DistributionStrategy_fileId(ctx, field)
+			case "operationId":
+				return ec.fieldContext_DistributionStrategy_operationId(ctx, field)
+			case "availableDownloads":
+				return ec.fieldContext_DistributionStrategy_availableDownloads(ctx, field)
+			case "active":
+				return ec.fieldContext_DistributionStrategy_active(ctx, field)
+			case "activeUntil":
+				return ec.fieldContext_DistributionStrategy_activeUntil(ctx, field)
+			case "state":
+				return ec.fieldContext_DistributionStrategy_state(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_DistributionStrategy_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_DistributionStrategy_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_DistributionStrategy_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionStrategy", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_distributionStrategies_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -104525,6 +105381,50 @@ func (ec *executionContext) unmarshalInputCredentialPropertyInput(ctx context.Co
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputDistributionStrategyInput(ctx context.Context, obj any) (model.DistributionStrategyInput, error) {
+	var it model.DistributionStrategyInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"availableDownloads", "active", "activeUntil"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "availableDownloads":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("availableDownloads"))
+			data, err := ec.unmarshalNInt2int(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AvailableDownloads = data
+		case "active":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("active"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Active = data
+		case "activeUntil":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("activeUntil"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ActiveUntil = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputIconUsageInput(ctx context.Context, obj any) (model.IconUsageInput, error) {
 	var it model.IconUsageInput
 	if obj == nil {
@@ -110324,6 +111224,87 @@ func (ec *executionContext) _CredentialUsage(ctx context.Context, sel ast.Select
 			}
 		case "tasks":
 			out.Values[i] = ec._CredentialUsage_tasks(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var distributionStrategyImplementors = []string{"DistributionStrategy"}
+
+func (ec *executionContext) _DistributionStrategy(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionStrategy) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionStrategyImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionStrategy")
+		case "id":
+			out.Values[i] = ec._DistributionStrategy_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fileId":
+			out.Values[i] = ec._DistributionStrategy_fileId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "operationId":
+			out.Values[i] = ec._DistributionStrategy_operationId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "availableDownloads":
+			out.Values[i] = ec._DistributionStrategy_availableDownloads(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "active":
+			out.Values[i] = ec._DistributionStrategy_active(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "activeUntil":
+			out.Values[i] = ec._DistributionStrategy_activeUntil(ctx, field, obj)
+		case "state":
+			out.Values[i] = ec._DistributionStrategy_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdBy":
+			out.Values[i] = ec._DistributionStrategy_createdBy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._DistributionStrategy_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._DistributionStrategy_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -117936,6 +118917,27 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "createDistributionStrategy":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createDistributionStrategy(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateDistributionStrategy":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateDistributionStrategy(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteDistributionStrategy":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteDistributionStrategy(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "publishOperatorFocus":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_publishOperatorFocus(ctx, field)
@@ -120474,6 +121476,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_myCredentialTags(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "distributionStrategies":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_distributionStrategies(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -130042,6 +131066,51 @@ func (ec *executionContext) marshalNCredentialValidity2githubᚗcomᚋlogoscore�
 		}
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNDistributionStrategy2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategy(ctx context.Context, sel ast.SelectionSet, v model.DistributionStrategy) graphql.Marshaler {
+	return ec._DistributionStrategy(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDistributionStrategy2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DistributionStrategy) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDistributionStrategy2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategy(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDistributionStrategy2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategy(ctx context.Context, sel ast.SelectionSet, v *model.DistributionStrategy) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionStrategy(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDistributionStrategyInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyInput(ctx context.Context, v any) (model.DistributionStrategyInput, error) {
+	res, err := ec.unmarshalInputDistributionStrategyInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNDistributionStrategyState2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyState(ctx context.Context, v any) (model.DistributionStrategyState, error) {
+	var res model.DistributionStrategyState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDistributionStrategyState2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyState(ctx context.Context, sel ast.SelectionSet, v model.DistributionStrategyState) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNEventAction2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐEventAction(ctx context.Context, v any) (model.EventAction, error) {

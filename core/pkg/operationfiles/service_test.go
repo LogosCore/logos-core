@@ -435,6 +435,118 @@ func (m *memGroups) get(id uuid.UUID) (models.OperationFileGroup, bool) {
 	return g, ok
 }
 
+// memStrategies is the distribution strategy repository in memory.
+type memStrategies struct {
+	repository.IDistributionStrategyRepository
+	mu   sync.Mutex
+	list []models.DistributionStrategy
+}
+
+func (m *memStrategies) Insert(_ context.Context, d *models.DistributionStrategy) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if d.CreateAt.IsZero() {
+		d.CreateAt = time.Now().UTC()
+	}
+	m.list = append(m.list, *d)
+	return nil
+}
+
+func (m *memStrategies) FindByID(_ context.Context, id uuid.UUID) (*models.DistributionStrategy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, d := range m.list {
+		if d.StrategyID == id {
+			return &d, nil
+		}
+	}
+	return nil, repository.ErrNotFound
+}
+
+func (m *memStrategies) ListByFile(_ context.Context, file uuid.UUID) ([]models.DistributionStrategy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.DistributionStrategy{}
+	for _, d := range m.list {
+		if d.FileID == file {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+func (m *memStrategies) CountByFile(ctx context.Context, file uuid.UUID) (int64, error) {
+	l, _ := m.ListByFile(ctx, file)
+	return int64(len(l)), nil
+}
+
+func (m *memStrategies) Update(_ context.Context, id uuid.UUID, downloads int64, active bool, until *time.Time) (*models.DistributionStrategy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.list {
+		if m.list[i].StrategyID == id {
+			m.list[i].AvailableDownloads, m.list[i].Active, m.list[i].ActiveUntil = downloads, active, until
+			d := m.list[i]
+			return &d, nil
+		}
+	}
+	return nil, repository.ErrNotFound
+}
+
+func (m *memStrategies) Delete(_ context.Context, id uuid.UUID) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.list {
+		if m.list[i].StrategyID == id {
+			m.list = append(m.list[:i], m.list[i+1:]...)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memStrategies) removeWhere(gone func(models.DistributionStrategy) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	kept := m.list[:0]
+	for _, d := range m.list {
+		if !gone(d) {
+			kept = append(kept, d)
+		}
+	}
+	m.list = kept
+}
+
+func (m *memStrategies) DeleteByFileID(_ context.Context, file uuid.UUID) error {
+	m.removeWhere(func(d models.DistributionStrategy) bool { return d.FileID == file })
+	return nil
+}
+
+func (m *memStrategies) DeleteByOperationID(_ context.Context, op uuid.UUID) error {
+	m.removeWhere(func(d models.DistributionStrategy) bool { return d.OperationID == op })
+	return nil
+}
+
+func (m *memStrategies) FileIDs(_ context.Context) ([]uuid.UUID, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := map[uuid.UUID]bool{}
+	var ids []uuid.UUID
+	for _, d := range m.list {
+		if !seen[d.FileID] {
+			seen[d.FileID] = true
+			ids = append(ids, d.FileID)
+		}
+	}
+	return ids, nil
+}
+
+func (m *memStrategies) len() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.list)
+}
+
 // busLog keeps what was published.
 type busLog struct {
 	eventbus.IEventBus
@@ -466,16 +578,17 @@ func (b *busLog) len() int {
 }
 
 type rig struct {
-	svc    *Service
-	store  *memStore
-	files  *memFiles
-	groups *memGroups
-	bus    *busLog
+	svc        *Service
+	store      *memStore
+	files      *memFiles
+	groups     *memGroups
+	strategies *memStrategies
+	bus        *busLog
 }
 
 func newRig(maxSize int64) *rig {
-	r := &rig{store: newMemStore(), files: newMemFiles(), groups: newMemGroups(), bus: &busLog{}}
-	r.svc = NewService(r.files, r.groups, r.store, r.bus, Config{MaxSize: maxSize}, zap.NewNop())
+	r := &rig{store: newMemStore(), files: newMemFiles(), groups: newMemGroups(), strategies: &memStrategies{}, bus: &busLog{}}
+	r.svc = NewService(r.files, r.groups, r.strategies, r.store, r.bus, Config{MaxSize: maxSize}, zap.NewNop())
 	return r
 }
 
@@ -1010,6 +1123,122 @@ func TestStartSweepsWhenKicked(t *testing.T) {
 			t.Fatalf("not swept: %d groups, %d records, %d objects", r.groups.len(), r.files.len(), r.store.len())
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A file's distribution strategies: made, listed oldest first, changed and
+// deleted, each change heard by the file's group; input refused, a file
+// gone, a strategy gone, and one past the most a file has.
+func TestStrategies(t *testing.T) {
+	r := newRig(1 << 20)
+	op := uuid.New()
+	f := r.put(t, op, "tools", "implant.exe", "MZ")
+	until := time.Date(2026, 12, 1, 18, 30, 0, 123456789, time.FixedZone("EET", 2*3600))
+
+	first, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 3, Active: true, ActiveUntil: &until})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.FileID != f.FileID || first.OperationID != op || first.AvailableDownloads != 3 || !first.Active || first.CreatedBy != alice ||
+		first.ActiveUntil == nil || !first.ActiveUntil.Equal(until.Truncate(time.Millisecond)) || first.ActiveUntil.Location() != time.UTC {
+		t.Fatalf("made: %+v", first)
+	}
+	if e := r.bus.last(); e.FileID != f.FileID.String() || e.GroupID != f.GroupID.String() || e.Deleted {
+		t.Fatalf("event: %+v", e)
+	}
+	second, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 0})
+	if err != nil || second.ActiveUntil != nil || second.Active {
+		t.Fatalf("no end, off: %+v %v", second, err)
+	}
+	list, err := r.svc.Strategies(context.Background(), f.FileID)
+	if err != nil || len(list) != 2 || list[0].StrategyID != first.StrategyID {
+		t.Fatalf("listed: %v %v", list, err)
+	}
+
+	updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, StrategyInput{AvailableDownloads: 10, Active: false})
+	if err != nil || updated.AvailableDownloads != 10 || updated.Active || updated.ActiveUntil != nil {
+		t.Fatalf("changed: %+v %v", updated, err)
+	}
+	var bad *StrategyError
+	if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: -1}); !errors.As(err, &bad) {
+		t.Fatalf("fewer than none: %v", err)
+	}
+	if _, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, StrategyInput{AvailableDownloads: -1}); !errors.As(err, &bad) {
+		t.Fatalf("changed to fewer than none: %v", err)
+	}
+	if _, err := r.svc.UpdateStrategy(context.Background(), uuid.New(), StrategyInput{}); !errors.Is(err, ErrStrategyGone) {
+		t.Fatalf("a strategy gone: %v", err)
+	}
+	if _, err := r.svc.CreateStrategy(context.Background(), uuid.New(), alice, StrategyInput{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("for a file gone: %v", err)
+	}
+
+	if err := r.svc.DeleteStrategy(context.Background(), second.StrategyID); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.DeleteStrategy(context.Background(), second.StrategyID); !errors.Is(err, ErrStrategyGone) {
+		t.Fatalf("deleted again: %v", err)
+	}
+	if list, _ := r.svc.Strategies(context.Background(), f.FileID); len(list) != 1 {
+		t.Fatalf("after the delete: %v", list)
+	}
+
+	for i := r.strategies.len(); i < MaxStrategiesPerFile; i++ {
+		if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 1}); !errors.As(err, &bad) {
+		t.Fatalf("one past the most: %v", err)
+	}
+}
+
+// A file's strategies go with it: its delete, its group's, its operation's.
+// A strategy of a file deleted is gone at once; a repair removes those a
+// file gone left.
+func TestStrategiesGoWithTheirFile(t *testing.T) {
+	r := newRig(1 << 20)
+	op := uuid.New()
+	a := r.put(t, op, "pair", "a.txt", "a")
+	b := r.putInto(t, op, a.GroupID, "b.txt", "b")
+	other := r.put(t, uuid.New(), "elsewhere", "c.txt", "c")
+	on := func(f *models.OperationFile) *models.DistributionStrategy {
+		d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 1, Active: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	ofA := on(a)
+	on(b)
+	on(other)
+
+	if err := r.svc.Delete(context.Background(), a.FileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Strategy(context.Background(), ofA.StrategyID); !errors.Is(err, ErrStrategyGone) || r.strategies.len() != 2 {
+		t.Fatalf("a deleted file's strategy: %v, %d left", err, r.strategies.len())
+	}
+	if err := r.svc.DeleteGroup(context.Background(), b.GroupID); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.Sweep(context.Background())
+	if r.strategies.len() != 1 {
+		t.Fatalf("after the group's delete: %d left", r.strategies.len())
+	}
+	if err := r.svc.DeleteByOperation(context.Background(), other.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	if r.strategies.len() != 0 {
+		t.Fatalf("after the operation's delete: %d left", r.strategies.len())
+	}
+
+	kept := r.put(t, op, "kept", "k.txt", "k")
+	on(kept)
+	_ = r.strategies.Insert(context.Background(), &models.DistributionStrategy{StrategyID: uuid.New(), FileID: uuid.New(), OperationID: op})
+	r.svc.Repair(context.Background())
+	if r.strategies.len() != 1 {
+		t.Fatalf("a gone file's strategy stayed, or a kept one went: %d", r.strategies.len())
 	}
 }
 

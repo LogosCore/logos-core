@@ -10,7 +10,7 @@ import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
 import { downloadOperationFile } from "./download"
-import { FileView } from "./file-view"
+import { FileView, type FileViewName } from "./file-view"
 
 type Group = OperationFileGroupFieldsFragment
 type FileRow = OperationFileFieldsFragment
@@ -55,16 +55,20 @@ export function GroupFiles({
   const [params, setParams] = useSearchParams()
   const picked = params.get("file")
   const shown = files.find((f) => f.id === picked) ?? files[0] ?? null
-  // In place of the entry: a click through the list is not history.
-  const pick = (id: string) =>
+  // In place of the entry: a click through the list, or its views, is not
+  // history.
+  const setParam = (name: string, value: string) =>
     setParams(
       (p) => {
         const next = new URLSearchParams(p)
-        next.set("file", id)
+        next.set(name, value)
         return next
       },
       { replace: true },
     )
+  const pick = (id: string) => setParam("file", id)
+  // The view picked (?view=) stays from one file to the next.
+  const pickView = (view: FileViewName) => setParam("view", view)
   const searching = search.trim() !== ""
 
   return (
@@ -163,6 +167,8 @@ export function GroupFiles({
             onRename={() => onRenameFile(shown)}
             onMove={() => onMoveFile(shown)}
             onDelete={() => onDeleteFile(shown)}
+            view={params.get("view")}
+            onView={pickView}
           />
         ) : (
           !isLoading && <p className="m-auto p-4 text-sm text-muted-foreground">{searching ? "No file matches the search." : "No files."}</p>

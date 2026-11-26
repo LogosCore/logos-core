@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest"
+import { downloadsProblem, strategyStateAt } from "./strategy-state"
+
+const now = Date.parse("2026-11-26T12:00:00Z")
+const past = "2026-11-26T11:59:00Z"
+const future = "2026-11-26T12:01:00Z"
+
+describe("strategy state", () => {
+  it("is off before all, then ended (at its end too), then used up, else active", () => {
+    expect(strategyStateAt({ active: true, availableDownloads: 3 }, now)).toBe("ACTIVE")
+    expect(strategyStateAt({ active: true, availableDownloads: 1, activeUntil: future }, now)).toBe("ACTIVE")
+    expect(strategyStateAt({ active: false, availableDownloads: 3, activeUntil: past }, now)).toBe("INACTIVE")
+    expect(strategyStateAt({ active: true, availableDownloads: 3, activeUntil: past }, now)).toBe("EXPIRED")
+    expect(strategyStateAt({ active: true, availableDownloads: 3, activeUntil: "2026-11-26T12:00:00Z" }, now)).toBe("EXPIRED")
+    expect(strategyStateAt({ active: true, availableDownloads: 0, activeUntil: past }, now)).toBe("EXPIRED")
+    expect(strategyStateAt({ active: true, availableDownloads: 0, activeUntil: null }, now)).toBe("USED_UP")
+  })
+
+  it("takes a whole number of downloads, 0 or more", () => {
+    expect(downloadsProblem("0")).toBeNull()
+    expect(downloadsProblem(" 25 ")).toBeNull()
+    expect(downloadsProblem("")).toBe("A whole number, 0 or more")
+    expect(downloadsProblem("-1")).toBe("A whole number, 0 or more")
+    expect(downloadsProblem("1.5")).toBe("A whole number, 0 or more")
+    expect(downloadsProblem("2147483648")).toBe("At most 2147483647")
+  })
+})

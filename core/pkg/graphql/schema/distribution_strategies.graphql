@@ -1,0 +1,74 @@
+# =============================================================================
+# Distribution strategies — the ways a file kept in an operation may be handed
+# out
+# =============================================================================
+#
+# A file of an operation's Files page has none or any number of them, at most
+# 100: how many downloads one has left, whether it is on, and until when. They
+# go with their file (its delete, its group's, its operation's). Nothing hands
+# files out by them yet: they are kept, shown and edited, for the
+# distribution to come.
+#
+# Viewers of an operation read them; operators and admins make, change and
+# delete them. Agent API keys have no access (router.go, RequireHuman).
+
+# What a strategy comes to now.
+enum DistributionStrategyState {
+  # On, before its end, with downloads left.
+  ACTIVE
+  # Turned off.
+  INACTIVE
+  # Past its end (activeUntil).
+  EXPIRED
+  # No downloads left.
+  USED_UP
+}
+
+type DistributionStrategy {
+  id: ID!
+  fileId: ID!
+  operationId: ID!
+  # How many downloads it has left.
+  availableDownloads: Int!
+  # On or off, as an operator set it.
+  active: Boolean!
+  # When it ends (RFC 3339); null: it does not.
+  activeUntil: String
+  # What it comes to as it is read: off before all, then ended, then used
+  # up; else active.
+  state: DistributionStrategyState!
+  createdBy: ModuleActor!
+  createdAt: String!
+  updatedAt: String!
+}
+
+input DistributionStrategyInput {
+  # 0 or more.
+  availableDownloads: Int!
+  active: Boolean!
+  # When it ends (RFC 3339); null: it does not. A time past is a strategy
+  # ended.
+  activeUntil: String
+}
+
+extend type Query {
+  # A file's distribution strategies, oldest first. Needs at least viewer.
+  distributionStrategies(fileId: ID!): [DistributionStrategy!]!
+    @hasPermission(permission: "operation:member")
+}
+
+extend type Mutation {
+  # Gives a file a distribution strategy. Needs at least operator; agent API
+  # keys are rejected.
+  createDistributionStrategy(fileId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
+    @hasPermission(permission: "operation:member")
+
+  # Sets a strategy's downloads, on or off, and end. Needs at least
+  # operator; agent API keys are rejected.
+  updateDistributionStrategy(id: ID!, input: DistributionStrategyInput!): DistributionStrategy!
+    @hasPermission(permission: "operation:member")
+
+  # Deletes a strategy. Needs at least operator; agent API keys are rejected.
+  deleteDistributionStrategy(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+}

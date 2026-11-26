@@ -12,6 +12,10 @@
 // only while it counts none. A deleted file or group is marked first, gone
 // from the lists from then on; the bytes and the records go after, and the
 // sweep finishes what a failure left (Start).
+//
+// A file has distribution strategies (models.DistributionStrategy): the
+// ways it may be handed out, which go with it. Nothing hands files out by
+// them yet.
 package operationfiles
 
 import (
@@ -71,25 +75,26 @@ type Config struct {
 }
 
 type Service struct {
-	files  repository.IOperationFileRepository
-	groups repository.IOperationFileGroupRepository
-	store  Store
-	bus    eventbus.IEventBus
-	cfg    Config
-	logger *zap.Logger
-	now    func() time.Time
+	files      repository.IOperationFileRepository
+	groups     repository.IOperationFileGroupRepository
+	strategies repository.IDistributionStrategyRepository
+	store      Store
+	bus        eventbus.IEventBus
+	cfg        Config
+	logger     *zap.Logger
+	now        func() time.Time
 
 	kick chan struct{}
 	stop chan struct{}
 	wg   sync.WaitGroup
 }
 
-func NewService(files repository.IOperationFileRepository, groups repository.IOperationFileGroupRepository, store Store,
-	bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
+func NewService(files repository.IOperationFileRepository, groups repository.IOperationFileGroupRepository,
+	strategies repository.IDistributionStrategyRepository, store Store, bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
 	if cfg.SweepEvery <= 0 {
 		cfg.SweepEvery = 10 * time.Minute
 	}
-	return &Service{files: files, groups: groups, store: store, bus: bus, cfg: cfg, logger: logger,
+	return &Service{files: files, groups: groups, strategies: strategies, store: store, bus: bus, cfg: cfg, logger: logger,
 		now: func() time.Time { return time.Now().UTC() }, kick: make(chan struct{}, 1), stop: make(chan struct{})}
 }
 
@@ -499,10 +504,14 @@ func (s *Service) markGroup(ctx context.Context, g *models.OperationFileGroup) {
 	}
 }
 
-// purge removes a deleted file's bytes, then its record.
+// purge removes a deleted file's bytes, then its distribution strategies,
+// then its record: what fails is tried again while the record is there.
 func (s *Service) purge(ctx context.Context, f *models.OperationFile) error {
 	if err := s.store.Delete(ctx, objectKey(f.OperationID, f.FileID)); err != nil {
 		return fmt.Errorf("delete the file's bytes: %w", err)
+	}
+	if err := s.strategies.DeleteByFileID(ctx, f.FileID); err != nil {
+		return fmt.Errorf("delete the file's distribution strategies: %w", err)
 	}
 	if _, err := s.files.Delete(ctx, f.FileID); err != nil {
 		return fmt.Errorf("delete the file's record: %w", err)
@@ -510,9 +519,12 @@ func (s *Service) purge(ctx context.Context, f *models.OperationFile) error {
 	return nil
 }
 
-// DeleteByOperation removes every file and group of an operation, bytes and
-// records: the operation's delete.
+// DeleteByOperation removes every file, group and distribution strategy of
+// an operation, bytes and records: the operation's delete.
 func (s *Service) DeleteByOperation(ctx context.Context, operationID uuid.UUID) error {
+	if err := s.strategies.DeleteByOperationID(ctx, operationID); err != nil {
+		return err
+	}
 	ids, err := s.files.FileIDsByOperation(ctx, operationID)
 	if err != nil {
 		return err
@@ -703,9 +715,167 @@ func (s *Service) Repair(ctx context.Context) {
 		}
 		grouped++
 	}
-	if recounted+emptied+grouped > 0 {
+	// Strategies of a file gone: a strategy made as its file was deleted.
+	strategied, err := s.strategies.FileIDs(ctx)
+	if err != nil {
+		s.logger.Error("operation files: repair: the distribution strategies", zap.Error(err))
+		return
+	}
+	orphaned := 0
+	for _, id := range strategied {
+		if _, err := s.files.FindByFileID(ctx, id); !repository.IsNotFound(err) {
+			continue
+		}
+		if err := s.strategies.DeleteByFileID(ctx, id); err != nil {
+			s.logger.Warn("operation files: repair: remove a gone file's strategies", zap.String("file_id", id.String()), zap.Error(err))
+			continue
+		}
+		orphaned++
+	}
+	if recounted+emptied+grouped+orphaned > 0 {
 		s.logger.Info("operation files repaired", zap.Int("groups_recounted", recounted), zap.Int("empty_groups_removed", emptied),
-			zap.Int("files_given_groups", grouped))
+			zap.Int("files_given_groups", grouped), zap.Int("gone_files_strategies_removed", orphaned))
+	}
+}
+
+// ErrStrategyGone is a distribution strategy that is not there (any more),
+// or whose file is gone.
+var ErrStrategyGone = errors.New("the distribution strategy is gone")
+
+// MaxStrategiesPerFile is the most distribution strategies a file takes: a
+// file's are read whole, not a page at a time.
+const MaxStrategiesPerFile = 100
+
+// StrategyInput is what an operator sets on a distribution strategy.
+type StrategyInput struct {
+	// AvailableDownloads is how many downloads it has left: 0 or more.
+	AvailableDownloads int64
+	Active             bool
+	// ActiveUntil is when it ends; nil, it does not. Any time: one past is
+	// a strategy ended.
+	ActiveUntil *time.Time
+}
+
+// StrategyError is a strategy's input refused, and why.
+type StrategyError struct{ Reason string }
+
+func (e *StrategyError) Error() string { return e.Reason }
+
+func (in StrategyInput) check() error {
+	if in.AvailableDownloads < 0 {
+		return &StrategyError{"the available downloads are 0 or more"}
+	}
+	return nil
+}
+
+// until is an end as a strategy keeps it: UTC, to the millisecond (BSON's).
+func (in StrategyInput) until() *time.Time {
+	if in.ActiveUntil == nil {
+		return nil
+	}
+	t := in.ActiveUntil.UTC().Truncate(time.Millisecond)
+	return &t
+}
+
+// Strategies is a file's distribution strategies, oldest first; ErrNotFound
+// when the file is gone.
+func (s *Service) Strategies(ctx context.Context, fileID uuid.UUID) ([]models.DistributionStrategy, error) {
+	if _, err := s.Get(ctx, fileID); err != nil {
+		return nil, err
+	}
+	return s.strategies.ListByFile(ctx, fileID)
+}
+
+// Strategy is one distribution strategy; ErrStrategyGone when there is
+// none, or its file is gone.
+func (s *Service) Strategy(ctx context.Context, strategyID uuid.UUID) (*models.DistributionStrategy, error) {
+	d, err := s.strategies.FindByID(ctx, strategyID)
+	if repository.IsNotFound(err) {
+		return nil, ErrStrategyGone
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.Get(ctx, d.FileID); errors.Is(err, ErrNotFound) {
+		return nil, ErrStrategyGone
+	} else if err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// CreateStrategy gives a file a distribution strategy; ErrNotFound when the
+// file is gone, a *StrategyError for input refused (or one too many).
+func (s *Service) CreateStrategy(ctx context.Context, fileID uuid.UUID, by models.ModuleActor, in StrategyInput) (*models.DistributionStrategy, error) {
+	if err := in.check(); err != nil {
+		return nil, err
+	}
+	f, err := s.Get(ctx, fileID)
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.strategies.CountByFile(ctx, fileID)
+	if err != nil {
+		return nil, err
+	}
+	if n >= MaxStrategiesPerFile {
+		return nil, &StrategyError{fmt.Sprintf("a file has at most %d distribution strategies", MaxStrategiesPerFile)}
+	}
+	d := &models.DistributionStrategy{StrategyID: uuid.New(), FileID: f.FileID, OperationID: f.OperationID,
+		AvailableDownloads: in.AvailableDownloads, Active: in.Active, ActiveUntil: in.until(), CreatedBy: by}
+	if err := s.strategies.Insert(ctx, d); err != nil {
+		return nil, fmt.Errorf("keep the distribution strategy: %w", err)
+	}
+	s.logger.Info("distribution strategy created", zap.String("strategy_id", d.StrategyID.String()), zap.String("file_id", fileID.String()),
+		zap.String("by", by.Name))
+	s.changed(f.OperationID, f.GroupID, f.FileID, false)
+	return d, nil
+}
+
+// UpdateStrategy sets what an operator sets on a distribution strategy;
+// ErrStrategyGone when it, or its file, is gone.
+func (s *Service) UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in StrategyInput) (*models.DistributionStrategy, error) {
+	if err := in.check(); err != nil {
+		return nil, err
+	}
+	d, err := s.Strategy(ctx, strategyID)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := s.strategies.Update(ctx, strategyID, in.AvailableDownloads, in.Active, in.until())
+	if repository.IsNotFound(err) {
+		return nil, ErrStrategyGone
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.strategyChanged(ctx, d.FileID)
+	return updated, nil
+}
+
+// DeleteStrategy removes a distribution strategy; ErrStrategyGone when it,
+// or its file, is gone.
+func (s *Service) DeleteStrategy(ctx context.Context, strategyID uuid.UUID) error {
+	d, err := s.Strategy(ctx, strategyID)
+	if err != nil {
+		return err
+	}
+	gone, err := s.strategies.Delete(ctx, strategyID)
+	if err != nil {
+		return err
+	}
+	if !gone {
+		return ErrStrategyGone
+	}
+	s.logger.Info("distribution strategy deleted", zap.String("strategy_id", strategyID.String()), zap.String("file_id", d.FileID.String()))
+	s.strategyChanged(ctx, d.FileID)
+	return nil
+}
+
+// strategyChanged tells the file's lists that one of its strategies changed.
+func (s *Service) strategyChanged(ctx context.Context, fileID uuid.UUID) {
+	if f, err := s.files.FindByFileID(ctx, fileID); err == nil {
+		s.changed(f.OperationID, f.GroupID, f.FileID, false)
 	}
 }
 

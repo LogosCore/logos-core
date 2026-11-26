@@ -9,6 +9,7 @@ import type { HexPlace } from "@/components/minion-sessions/hex"
 import { TabButton } from "@/components/minion-sessions/tab-button"
 import { useByteBlocks } from "@/components/minion-sessions/use-byte-blocks"
 import { VerifyHashCard } from "@/components/minion-sessions/verify-hash-card"
+import { DistributionStrategies } from "./distribution-strategies"
 import { Button } from "@/components/ui/button"
 import { InfoCard, LabelRow } from "@/components/ui/info-card"
 import type { OperationFileFieldsFragment } from "@/graphql/gql/graphql"
@@ -19,10 +20,12 @@ import { formatBytes } from "@/lib/format-bytes"
 
 // A file kept in the operation, shown in its group: its preview (the wiki's
 // renderers, for a type they show), what it is (its details and the commands
-// that check a download), and its bytes (Hex). The task File tab's views, for
-// a file that is whole from its upload.
+// that check a download), its bytes (Hex), and the ways it may be handed out
+// (Distribution). The task File tab's views, for a file that is whole from
+// its upload, and its distribution strategies.
 
-type View = "preview" | "overview" | "hex"
+export type FileViewName = "preview" | "overview" | "hex" | "distribution"
+type View = FileViewName
 
 export function FileView({
   file: f,
@@ -30,26 +33,31 @@ export function FileView({
   onRename,
   onMove,
   onDelete,
+  view: chosen,
+  onView,
 }: {
   file: OperationFileFieldsFragment
   canWrite: boolean
   onRename: () => void
   onMove: () => void
   onDelete: () => void
+  /** The view picked, kept by the caller (from one file to the next); a view the file has not, its first. */
+  view: string | null
+  onView: (view: FileViewName) => void
 }) {
   const url = operationFileUrl(f.id)
   const contentType = canonicalContentType(f.contentType) || "application/octet-stream"
   const kind = filePreviewKind(contentType, f.name, f.size)
   const previews = panelPreviews(kind) || kind.imageFormat !== null
   // A file with a preview opens on it; the others on what they are.
-  const views: View[] = [...(previews ? (["preview"] as const) : []), "overview", ...(f.size > 0 ? (["hex"] as const) : [])]
-  const [picked, setPicked] = useState<View | null>(null)
-  const view = picked !== null && views.includes(picked) ? picked : views[0]
+  const views: View[] = [...(previews ? (["preview"] as const) : []), "overview", ...(f.size > 0 ? (["hex"] as const) : []), "distribution"]
+  const view = views.find((v) => v === chosen) ?? views[0]
+  const setPicked = onView
   const bytes = useByteBlocks(url, f.size)
   const [hexPlace, setHexPlace] = useState<HexPlace>({ top: 0, sel: null })
   const onHexPlace = useCallback((update: (p: HexPlace) => HexPlace) => setHexPlace(update), [])
 
-  const LABEL: Record<View, string> = { preview: "Preview", overview: "Overview", hex: "Hex" }
+  const LABEL: Record<View, string> = { preview: "Preview", overview: "Overview", hex: "Hex", distribution: "Distribution" }
   // The file's name beside the tabs, in every view: which file it is stays
   // in sight.
   const toolbar = (tools: ReactNode) => (
@@ -92,6 +100,14 @@ export function FileView({
   }
   if (view === "hex") {
     return <FileHexView url={url} size={f.size} bytes={bytes} place={hexPlace} onPlace={onHexPlace} toolbar={toolbar} />
+  }
+  if (view === "distribution") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        {toolbar(null)}
+        <DistributionStrategies file={f} canWrite={canWrite} />
+      </div>
+    )
   }
   const typeName = fileTypeName(contentType, f.name)
   return (

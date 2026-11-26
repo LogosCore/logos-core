@@ -686,6 +686,31 @@ export type CredentialValidity =
   | 'UNKNOWN'
   | 'VALID';
 
+export type DistributionStrategy = {
+  active: Scalars['Boolean']['output'];
+  activeUntil?: Maybe<Scalars['String']['output']>;
+  availableDownloads: Scalars['Int']['output'];
+  createdAt: Scalars['String']['output'];
+  createdBy: ModuleActor;
+  fileId: Scalars['ID']['output'];
+  id: Scalars['ID']['output'];
+  operationId: Scalars['ID']['output'];
+  state: DistributionStrategyState;
+  updatedAt: Scalars['String']['output'];
+};
+
+export type DistributionStrategyInput = {
+  active: Scalars['Boolean']['input'];
+  activeUntil?: InputMaybe<Scalars['String']['input']>;
+  availableDownloads: Scalars['Int']['input'];
+};
+
+export type DistributionStrategyState =
+  | 'ACTIVE'
+  | 'EXPIRED'
+  | 'INACTIVE'
+  | 'USED_UP';
+
 export type EventAction =
   | 'CREATED'
   | 'DELETED'
@@ -1913,6 +1938,7 @@ export type Mutation = {
   createChannelEndpoint: ChannelEndpoint;
   createCredential: Credential;
   createCustomTimelineEvent: TimelineEvent;
+  createDistributionStrategy: DistributionStrategy;
   createHash: Hash;
   createHost: Host;
   createMinionSessionFolder: MinionSessionFolder;
@@ -1932,6 +1958,7 @@ export type Mutation = {
   deleteCredential: Scalars['Boolean']['output'];
   deleteCredentialComment: Credential;
   deleteCustomTimelineEvent: Scalars['Boolean']['output'];
+  deleteDistributionStrategy: Scalars['Boolean']['output'];
   deleteHash: Scalars['Boolean']['output'];
   deleteHost: Scalars['Boolean']['output'];
   deleteMinionSessionFolder: Scalars['Boolean']['output'];
@@ -2013,6 +2040,7 @@ export type Mutation = {
   updateCredential: Credential;
   updateCredentialComment: Credential;
   updateCustomTimelineEvent: TimelineEvent;
+  updateDistributionStrategy: DistributionStrategy;
   updateHash: Hash;
   updateHost: Host;
   updateMinionSessionFolder: MinionSessionFolder;
@@ -2147,6 +2175,12 @@ export type MutationCreateCustomTimelineEventArgs = {
 };
 
 
+export type MutationCreateDistributionStrategyArgs = {
+  fileId: Scalars['ID']['input'];
+  input: DistributionStrategyInput;
+};
+
+
 export type MutationCreateHashArgs = {
   input: CreateHashInput;
   operationId: Scalars['ID']['input'];
@@ -2241,6 +2275,11 @@ export type MutationDeleteCredentialCommentArgs = {
 
 
 export type MutationDeleteCustomTimelineEventArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteDistributionStrategyArgs = {
   id: Scalars['ID']['input'];
 };
 
@@ -2686,6 +2725,12 @@ export type MutationUpdateCustomTimelineEventArgs = {
 };
 
 
+export type MutationUpdateDistributionStrategyArgs = {
+  id: Scalars['ID']['input'];
+  input: DistributionStrategyInput;
+};
+
+
 export type MutationUpdateHashArgs = {
   id: Scalars['ID']['input'];
   input: UpdateHashInput;
@@ -2963,6 +3008,7 @@ export type Query = {
   credentialTags: Array<Scalars['String']['output']>;
   credentialTypes: Array<CredentialTypeSpec>;
   credentials: CredentialConnection;
+  distributionStrategies: Array<DistributionStrategy>;
   factoryKinds: Array<FactoryKind>;
   fileBrowser: FsMachine;
   fileBrowserEntries: FsEntryPage;
@@ -3139,6 +3185,11 @@ export type QueryCredentialsArgs = {
   type?: InputMaybe<CredentialType>;
   types?: InputMaybe<Array<CredentialType>>;
   validity?: InputMaybe<Array<CredentialValidity>>;
+};
+
+
+export type QueryDistributionStrategiesArgs = {
+  fileId: Scalars['ID']['input'];
 };
 
 
@@ -6052,6 +6103,38 @@ export type OperationFileChangedSubscriptionVariables = Exact<{
 
 export type OperationFileChangedSubscription = { operationFileChanged: { action: EventAction, operationId: string, groupId: string, fileId?: string | null } };
 
+export type DistributionStrategyFieldsFragment = { id: string, fileId: string, operationId: string, availableDownloads: number, active: boolean, activeUntil?: string | null, state: DistributionStrategyState, createdAt: string, updatedAt: string, createdBy: { type: string, id: string, name?: string | null } };
+
+export type DistributionStrategiesQueryVariables = Exact<{
+  fileId: Scalars['ID']['input'];
+}>;
+
+
+export type DistributionStrategiesQuery = { distributionStrategies: Array<{ id: string, fileId: string, operationId: string, availableDownloads: number, active: boolean, activeUntil?: string | null, state: DistributionStrategyState, createdAt: string, updatedAt: string, createdBy: { type: string, id: string, name?: string | null } }> };
+
+export type CreateDistributionStrategyMutationVariables = Exact<{
+  fileId: Scalars['ID']['input'];
+  input: DistributionStrategyInput;
+}>;
+
+
+export type CreateDistributionStrategyMutation = { createDistributionStrategy: { id: string, fileId: string, operationId: string, availableDownloads: number, active: boolean, activeUntil?: string | null, state: DistributionStrategyState, createdAt: string, updatedAt: string, createdBy: { type: string, id: string, name?: string | null } } };
+
+export type UpdateDistributionStrategyMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  input: DistributionStrategyInput;
+}>;
+
+
+export type UpdateDistributionStrategyMutation = { updateDistributionStrategy: { id: string, fileId: string, operationId: string, availableDownloads: number, active: boolean, activeUntil?: string | null, state: DistributionStrategyState, createdAt: string, updatedAt: string, createdBy: { type: string, id: string, name?: string | null } } };
+
+export type DeleteDistributionStrategyMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type DeleteDistributionStrategyMutation = { deleteDistributionStrategy: boolean };
+
 export type OperationalPortFieldsFragment = { id: string, operationId: string, operationName: string, port: number, front: string, to?: string | null, path?: string | null, program?: string | null, address?: string | null, sessionId: string, sessionNumber: number, taskId: string, openedBy: string, openedByName?: string | null, openedAt: string, listening: boolean, open: number, streams: number, stopsAt?: string | null };
 
 export type OperationalPortsQueryVariables = Exact<{
@@ -8288,6 +8371,24 @@ export const OperationFileGroupFieldsFragmentDoc = new TypedDocumentString(`
   }
   createdAt
 }`, {"fragmentName":"OperationFileGroupFields"}) as unknown as TypedDocumentString<OperationFileGroupFieldsFragment, unknown>;
+export const DistributionStrategyFieldsFragmentDoc = new TypedDocumentString(`
+    fragment DistributionStrategyFields on DistributionStrategy {
+  id
+  fileId
+  operationId
+  availableDownloads
+  active
+  activeUntil
+  state
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}
+    `, {"fragmentName":"DistributionStrategyFields"}) as unknown as TypedDocumentString<DistributionStrategyFieldsFragment, unknown>;
 export const OperationalPortFieldsFragmentDoc = new TypedDocumentString(`
     fragment OperationalPortFields on OperationalPort {
   id
@@ -15761,6 +15862,77 @@ export const OperationFileChangedDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<OperationFileChangedSubscription, OperationFileChangedSubscriptionVariables>;
+export const DistributionStrategiesDocument = new TypedDocumentString(`
+    query DistributionStrategies($fileId: ID!) {
+  distributionStrategies(fileId: $fileId) {
+    ...DistributionStrategyFields
+  }
+}
+    fragment DistributionStrategyFields on DistributionStrategy {
+  id
+  fileId
+  operationId
+  availableDownloads
+  active
+  activeUntil
+  state
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<DistributionStrategiesQuery, DistributionStrategiesQueryVariables>;
+export const CreateDistributionStrategyDocument = new TypedDocumentString(`
+    mutation CreateDistributionStrategy($fileId: ID!, $input: DistributionStrategyInput!) {
+  createDistributionStrategy(fileId: $fileId, input: $input) {
+    ...DistributionStrategyFields
+  }
+}
+    fragment DistributionStrategyFields on DistributionStrategy {
+  id
+  fileId
+  operationId
+  availableDownloads
+  active
+  activeUntil
+  state
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<CreateDistributionStrategyMutation, CreateDistributionStrategyMutationVariables>;
+export const UpdateDistributionStrategyDocument = new TypedDocumentString(`
+    mutation UpdateDistributionStrategy($id: ID!, $input: DistributionStrategyInput!) {
+  updateDistributionStrategy(id: $id, input: $input) {
+    ...DistributionStrategyFields
+  }
+}
+    fragment DistributionStrategyFields on DistributionStrategy {
+  id
+  fileId
+  operationId
+  availableDownloads
+  active
+  activeUntil
+  state
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<UpdateDistributionStrategyMutation, UpdateDistributionStrategyMutationVariables>;
+export const DeleteDistributionStrategyDocument = new TypedDocumentString(`
+    mutation DeleteDistributionStrategy($id: ID!) {
+  deleteDistributionStrategy(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteDistributionStrategyMutation, DeleteDistributionStrategyMutationVariables>;
 export const OperationalPortsDocument = new TypedDocumentString(`
     query OperationalPorts($operationId: ID, $search: String, $first: Int, $after: String) {
   operationalPorts(

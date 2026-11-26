@@ -435,3 +435,88 @@ func TestIntegrationOperationFileGroups(t *testing.T) {
 func sortIDs(ids []uuid.UUID) {
 	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 }
+
+// A file's distribution strategies: oldest first, counted, changed (an end
+// set, then taken off again), deleted one at a time, by file and by
+// operation, and the files that have any.
+func TestIntegrationDistributionStrategies(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewDistributionStrategyRepository(db)
+	if err := db.IndexSetupErr(); err != nil {
+		t.Fatalf("strategy indexes: %v", err)
+	}
+	op, other := uuid.New(), uuid.New()
+	file, second, elsewhere := uuid.New(), uuid.New(), uuid.New()
+	clock := newSeedClock(time.Second)
+	var mine []uuid.UUID
+	for i := 0; i < 3; i++ {
+		d := &models.DistributionStrategy{DefaultField: createdAt(clock.next()), StrategyID: uuid.New(), FileID: file, OperationID: op,
+			AvailableDownloads: int64(i + 1), Active: i%2 == 0, CreatedBy: models.ModuleActor{Type: "user", ID: "u-1", Name: "alice"}}
+		if err := repo.Insert(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		mine = append(mine, d.StrategyID)
+	}
+	for _, d := range []*models.DistributionStrategy{
+		{StrategyID: uuid.New(), FileID: second, OperationID: op, AvailableDownloads: 1},
+		{StrategyID: uuid.New(), FileID: elsewhere, OperationID: other, AvailableDownloads: 1},
+	} {
+		if err := repo.Insert(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.Insert(ctx, &models.DistributionStrategy{StrategyID: mine[0], FileID: file}); !mongo.IsDuplicateKeyError(err) {
+		t.Fatalf("a second record of one strategy: %v", err)
+	}
+
+	list, err := repo.ListByFile(ctx, file)
+	if err != nil || len(list) != 3 || list[0].StrategyID != mine[0] || list[2].StrategyID != mine[2] || list[0].AvailableDownloads != 1 || !list[0].Active {
+		t.Fatalf("a file's, oldest first: %v %v", list, err)
+	}
+	if n, err := repo.CountByFile(ctx, file); err != nil || n != 3 {
+		t.Fatalf("count: %d %v", n, err)
+	}
+
+	until := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Millisecond)
+	updated, err := repo.Update(ctx, mine[1], 7, true, &until)
+	if err != nil || updated.AvailableDownloads != 7 || !updated.Active || updated.ActiveUntil == nil || !updated.ActiveUntil.Equal(until) ||
+		!updated.UpdateAt.After(updated.CreateAt) {
+		t.Fatalf("update: %+v %v", updated, err)
+	}
+	if again, err := repo.Update(ctx, mine[1], 0, false, nil); err != nil || again.ActiveUntil != nil || again.Active || again.AvailableDownloads != 0 {
+		t.Fatalf("its end taken off: %+v %v", again, err)
+	}
+	if got, err := repo.FindByID(ctx, mine[1]); err != nil || got.ActiveUntil != nil {
+		t.Fatalf("read back: %+v %v", got, err)
+	}
+	if _, err := repo.Update(ctx, uuid.New(), 1, true, nil); !IsNotFound(err) {
+		t.Fatalf("update one that is not there: %v", err)
+	}
+
+	if ok, err := repo.Delete(ctx, mine[0]); !ok || err != nil {
+		t.Fatalf("delete: %v %v", ok, err)
+	}
+	if ok, err := repo.Delete(ctx, mine[0]); ok || err != nil {
+		t.Fatalf("delete again: %v %v", ok, err)
+	}
+	ids, err := repo.FileIDs(ctx)
+	sortIDs(ids)
+	want := []uuid.UUID{file, second, elsewhere}
+	sortIDs(want)
+	if err != nil || len(ids) != 3 || ids[0] != want[0] || ids[1] != want[1] || ids[2] != want[2] {
+		t.Fatalf("files with strategies: %v %v", ids, err)
+	}
+	if err := repo.DeleteByFileID(ctx, file); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := repo.CountByFile(ctx, file); n != 0 {
+		t.Fatalf("%d left of the file's", n)
+	}
+	if err := repo.DeleteByOperationID(ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _ := repo.FileIDs(ctx); len(ids) != 1 || ids[0] != elsewhere {
+		t.Fatalf("after the operation's delete: %v", ids)
+	}
+}

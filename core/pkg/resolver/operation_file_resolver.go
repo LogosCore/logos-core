@@ -21,7 +21,9 @@ import (
 // keep in an operation, in groups, the Files page. Their bytes go up and down
 // over REST (controller.OperationFileController); the logic is
 // operationfiles.Service. This resolver authorizes by operation role
-// (viewers read, operators write) and maps the results.
+// (viewers read, operators write) and maps the results. A file's
+// distribution strategies (distribution_strategies.graphql) are here too:
+// they go with their file.
 
 // OperationFiles is the files surface the resolver needs. Satisfied by
 // *operationfiles.Service.
@@ -40,6 +42,11 @@ type OperationFiles interface {
 	Move(ctx context.Context, fileID, groupID uuid.UUID) (*models.OperationFile, error)
 	Delete(ctx context.Context, fileID uuid.UUID) error
 	DeleteGroup(ctx context.Context, groupID uuid.UUID) error
+	Strategies(ctx context.Context, fileID uuid.UUID) ([]models.DistributionStrategy, error)
+	Strategy(ctx context.Context, strategyID uuid.UUID) (*models.DistributionStrategy, error)
+	CreateStrategy(ctx context.Context, fileID uuid.UUID, by models.ModuleActor, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
+	UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
+	DeleteStrategy(ctx context.Context, strategyID uuid.UUID) error
 }
 
 // IOperationFileResolver is the business logic behind operation_files.graphql.
@@ -52,6 +59,10 @@ type IOperationFileResolver interface {
 	RenameOperationFile(ctx context.Context, id string, name string) (*model.OperationFile, error)
 	MoveOperationFile(ctx context.Context, id string, groupID string) (*model.OperationFile, error)
 	DeleteOperationFile(ctx context.Context, id string) (bool, error)
+	DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error)
+	CreateDistributionStrategy(ctx context.Context, fileID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
+	UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
+	DeleteDistributionStrategy(ctx context.Context, id string) (bool, error)
 }
 
 type operationFileResolver struct {
@@ -117,9 +128,14 @@ func (r *operationFileResolver) group(ctx context.Context, id string, minRole mo
 // writeErr maps the service's errors for a write.
 func (r *operationFileResolver) writeErr(ctx context.Context, err error) error {
 	var bad *operationfiles.NameError
+	var refused *operationfiles.StrategyError
 	switch {
 	case errors.As(err, &bad):
 		return moduleGQLError(ctx, errCodeBadUserInput, bad.Reason)
+	case errors.As(err, &refused):
+		return moduleGQLError(ctx, errCodeBadUserInput, refused.Reason)
+	case errors.Is(err, operationfiles.ErrStrategyGone):
+		return moduleGQLError(ctx, errCodeNotFound, "the distribution strategy is gone")
 	case errors.Is(err, operationfiles.ErrNotFound):
 		return moduleGQLError(ctx, errCodeNotFound, "the file is gone")
 	case errors.Is(err, operationfiles.ErrGroupGone):
@@ -274,6 +290,120 @@ func (r *operationFileResolver) DeleteOperationFile(ctx context.Context, id stri
 		return false, r.writeErr(ctx, err)
 	}
 	return true, nil
+}
+
+func (r *operationFileResolver) DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error) {
+	fid, err := uuid.Parse(fileID)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid file ID")
+	}
+	f, err := r.files.Get(ctx, fid)
+	if errors.Is(err, operationfiles.ErrNotFound) {
+		return nil, moduleGQLError(ctx, errCodeNotFound, "the file is gone")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := r.authorize(ctx, f.OperationID, models.OperationRoleViewer, false); err != nil {
+		return nil, err
+	}
+	list, err := r.files.Strategies(ctx, f.FileID)
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
+	}
+	now := time.Now()
+	out := make([]*model.DistributionStrategy, len(list))
+	for i := range list {
+		out[i] = toDistributionStrategyModel(&list[i], now)
+	}
+	return out, nil
+}
+
+func (r *operationFileResolver) CreateDistributionStrategy(ctx context.Context, fileID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
+	f, err := r.file(ctx, fileID)
+	if err != nil {
+		return nil, err
+	}
+	in, err := strategyInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.files.CreateStrategy(ctx, f.FileID, managementActor(gqlctx.AuthFromContext(ctx)), in)
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
+	}
+	return toDistributionStrategyModel(d, time.Now()), nil
+}
+
+func (r *operationFileResolver) UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
+	d, err := r.strategy(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	in, err := strategyInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := r.files.UpdateStrategy(ctx, d.StrategyID, in)
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
+	}
+	return toDistributionStrategyModel(updated, time.Now()), nil
+}
+
+func (r *operationFileResolver) DeleteDistributionStrategy(ctx context.Context, id string) (bool, error) {
+	d, err := r.strategy(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	if err := r.files.DeleteStrategy(ctx, d.StrategyID); err != nil {
+		return false, r.writeErr(ctx, err)
+	}
+	return true, nil
+}
+
+// strategy is a strategy to write to, its operator's: NOT_FOUND when it, or
+// its file, is gone.
+func (r *operationFileResolver) strategy(ctx context.Context, id string) (*models.DistributionStrategy, error) {
+	sid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid distribution strategy ID")
+	}
+	d, err := r.files.Strategy(ctx, sid)
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
+	}
+	if err := r.authorize(ctx, d.OperationID, models.OperationRoleOperator, true); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// strategyInput is a strategy's input as the service takes it: its end an
+// RFC 3339 time, or none (null or "").
+func strategyInput(ctx context.Context, input model.DistributionStrategyInput) (operationfiles.StrategyInput, error) {
+	in := operationfiles.StrategyInput{AvailableDownloads: int64(input.AvailableDownloads), Active: input.Active}
+	if input.ActiveUntil != nil && strings.TrimSpace(*input.ActiveUntil) != "" {
+		t, err := time.Parse(time.RFC3339, strings.TrimSpace(*input.ActiveUntil))
+		if err != nil {
+			return in, moduleGQLError(ctx, errCodeBadUserInput, "activeUntil is an RFC 3339 time")
+		}
+		in.ActiveUntil = &t
+	}
+	return in, nil
+}
+
+func toDistributionStrategyModel(d *models.DistributionStrategy, now time.Time) *model.DistributionStrategy {
+	m := &model.DistributionStrategy{
+		ID: d.StrategyID.String(), FileID: d.FileID.String(), OperationID: d.OperationID.String(), AvailableDownloads: int(d.AvailableDownloads),
+		Active: d.Active, State: model.DistributionStrategyState(d.StateAt(now)), CreatedBy: toActorModel(d.CreatedBy),
+		CreatedAt: d.CreateAt.UTC().Format(time.RFC3339), UpdatedAt: d.UpdateAt.UTC().Format(time.RFC3339),
+	}
+	if d.ActiveUntil != nil {
+		until := d.ActiveUntil.UTC().Format(time.RFC3339)
+		m.ActiveUntil = &until
+	}
+	return m
 }
 
 func toOperationFileModel(f *models.OperationFile) *model.OperationFile {

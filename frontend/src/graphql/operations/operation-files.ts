@@ -134,3 +134,55 @@ export const OperationFileChangedSubscription = graphql(`
     }
   }
 `)
+
+// A file's distribution strategies: the ways it may be handed out. Nothing
+// hands files out by them yet.
+
+export const DistributionStrategyFields = graphql(`
+  fragment DistributionStrategyFields on DistributionStrategy {
+    id
+    fileId
+    operationId
+    availableDownloads
+    active
+    activeUntil
+    state
+    createdBy {
+      type
+      id
+      name
+    }
+    createdAt
+    updatedAt
+  }
+`)
+
+export const DistributionStrategiesQuery = graphql(`
+  query DistributionStrategies($fileId: ID!) {
+    distributionStrategies(fileId: $fileId) {
+      ...DistributionStrategyFields
+    }
+  }
+`)
+
+export const CreateDistributionStrategyMutation = graphql(`
+  mutation CreateDistributionStrategy($fileId: ID!, $input: DistributionStrategyInput!) {
+    createDistributionStrategy(fileId: $fileId, input: $input) {
+      ...DistributionStrategyFields
+    }
+  }
+`)
+
+export const UpdateDistributionStrategyMutation = graphql(`
+  mutation UpdateDistributionStrategy($id: ID!, $input: DistributionStrategyInput!) {
+    updateDistributionStrategy(id: $id, input: $input) {
+      ...DistributionStrategyFields
+    }
+  }
+`)
+
+export const DeleteDistributionStrategyMutation = graphql(`
+  mutation DeleteDistributionStrategy($id: ID!) {
+    deleteDistributionStrategy(id: $id)
+  }
+`)

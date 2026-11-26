@@ -531,6 +531,25 @@ type CredentialUsage struct {
 	Tasks     int                      `json:"tasks"`
 }
 
+type DistributionStrategy struct {
+	ID                 string                    `json:"id"`
+	FileID             string                    `json:"fileId"`
+	OperationID        string                    `json:"operationId"`
+	AvailableDownloads int                       `json:"availableDownloads"`
+	Active             bool                      `json:"active"`
+	ActiveUntil        *string                   `json:"activeUntil,omitempty"`
+	State              DistributionStrategyState `json:"state"`
+	CreatedBy          *ModuleActor              `json:"createdBy"`
+	CreatedAt          string                    `json:"createdAt"`
+	UpdatedAt          string                    `json:"updatedAt"`
+}
+
+type DistributionStrategyInput struct {
+	AvailableDownloads int     `json:"availableDownloads"`
+	Active             bool    `json:"active"`
+	ActiveUntil        *string `json:"activeUntil,omitempty"`
+}
+
 type FactoryKind struct {
 	ModuleName string       `json:"moduleName"`
 	Schema     *BuildSchema `json:"schema"`
@@ -2631,6 +2650,65 @@ func (e *CredentialSortField) UnmarshalJSON(b []byte) error {
 }
 
 func (e CredentialSortField) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type DistributionStrategyState string
+
+const (
+	DistributionStrategyStateActive   DistributionStrategyState = "ACTIVE"
+	DistributionStrategyStateInactive DistributionStrategyState = "INACTIVE"
+	DistributionStrategyStateExpired  DistributionStrategyState = "EXPIRED"
+	DistributionStrategyStateUsedUp   DistributionStrategyState = "USED_UP"
+)
+
+var AllDistributionStrategyState = []DistributionStrategyState{
+	DistributionStrategyStateActive,
+	DistributionStrategyStateInactive,
+	DistributionStrategyStateExpired,
+	DistributionStrategyStateUsedUp,
+}
+
+func (e DistributionStrategyState) IsValid() bool {
+	switch e {
+	case DistributionStrategyStateActive, DistributionStrategyStateInactive, DistributionStrategyStateExpired, DistributionStrategyStateUsedUp:
+		return true
+	}
+	return false
+}
+
+func (e DistributionStrategyState) String() string {
+	return string(e)
+}
+
+func (e *DistributionStrategyState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DistributionStrategyState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DistributionStrategyState", str)
+	}
+	return nil
+}
+
+func (e DistributionStrategyState) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DistributionStrategyState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DistributionStrategyState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
