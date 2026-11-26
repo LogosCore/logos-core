@@ -211,7 +211,7 @@ function MoveForm({ target, operationId, onClose }: { target: FileInGroup; opera
           To another group of the operation. {group.files <= 1 ? `It is the only file in ${group.name}: the group goes when it leaves.` : `It leaves ${group.name}.`}
         </DialogDescription>
       </DialogHeader>
-      <SearchInput value={search} onValueChange={setSearch} placeholder="Search groups..." className="w-full" inputClassName="w-full" />
+      <SearchInput value={search} onValueChange={setSearch} placeholder="Search groups..." className="relative w-full" />
       {/* A height of its own: the list is virtualized. */}
       <div className="flex h-72 flex-none flex-col">
         <VirtualizedDataTable

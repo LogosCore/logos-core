@@ -160,7 +160,7 @@ function GroupView({
         <div className="flex h-48 flex-none flex-col border-b sm:h-auto sm:w-72 sm:border-r sm:border-b-0">
           {(group.files > 1 || trimmed !== "") && (
             <div className="flex-none border-b p-2">
-              <SearchInput value={search} onValueChange={setSearch} placeholder="Search the group..." className="w-full" inputClassName="w-full" />
+              <SearchInput value={search} onValueChange={setSearch} placeholder="Search the group..." className="relative w-full" />
             </div>
           )}
           {error ? (
