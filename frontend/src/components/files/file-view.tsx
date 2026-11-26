@@ -18,11 +18,12 @@ import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { formatDateTime } from "@/lib/date-format"
 import { formatBytes } from "@/lib/format-bytes"
 
-// A file kept in the operation, shown in its group: its preview (the wiki's
-// renderers, for a type they show), what it is (its details and the commands
-// that check a download), its bytes (Hex), and the ways it may be handed out
-// (Distribution). The task File tab's views, for a file that is whole from
-// its upload, and its distribution strategies.
+// A file kept in the operation, shown in its group: the ways it may be
+// handed out (Distribution, first, what a file opens on), its preview (the
+// wiki's renderers, for a type they show), what it is (its details and the
+// commands that check a download), and its bytes (Hex). Its distribution
+// strategies, then the task File tab's views, for a file that is whole from
+// its upload.
 
 export type FileViewName = "preview" | "overview" | "hex" | "distribution"
 type View = FileViewName
@@ -49,8 +50,8 @@ export function FileView({
   const contentType = canonicalContentType(f.contentType) || "application/octet-stream"
   const kind = filePreviewKind(contentType, f.name, f.size)
   const previews = panelPreviews(kind) || kind.imageFormat !== null
-  // A file with a preview opens on it; the others on what they are.
-  const views: View[] = [...(previews ? (["preview"] as const) : []), "overview", ...(f.size > 0 ? (["hex"] as const) : []), "distribution"]
+  // A file opens on its distribution strategies (none picked in the URL).
+  const views: View[] = ["distribution", ...(previews ? (["preview"] as const) : []), "overview", ...(f.size > 0 ? (["hex"] as const) : [])]
   const view = views.find((v) => v === chosen) ?? views[0]
   const setPicked = onView
   const bytes = useByteBlocks(url, f.size)
