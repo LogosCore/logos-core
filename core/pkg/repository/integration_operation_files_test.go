@@ -1,18 +1,23 @@
 package repository
 
 import (
+	"sort"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/pagination"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
-// An operation's files: newest first a page at a time with no row dropped or
-// repeated at the seams, searched over name, type, SHA-256 and uploader,
-// renamed, deleted one at a time and with their operation, others' untouched.
+// A group's files: newest first a page at a time with no row dropped or
+// repeated at the seams, searched over name, type, SHA-256 and uploader;
+// the groups a search matches by their files; renamed, moved, marked
+// deleted one at a time and a group at a time (then out of every read but
+// FindByFileID and Marked), deleted, counted by group, and with their
+// operation, others' untouched.
 func TestIntegrationOperationFiles(t *testing.T) {
 	db := integrationDB(t)
 	ctx := testCtx(t)
@@ -21,10 +26,11 @@ func TestIntegrationOperationFiles(t *testing.T) {
 		t.Fatalf("file indexes: %v", err)
 	}
 	op, other := uuid.New(), uuid.New()
+	group, second := uuid.New(), uuid.New()
 	clock := newSeedClock(time.Second)
 	var want []string // newest first
 	for i := 0; i < 7; i++ {
-		f := &models.OperationFile{DefaultField: createdAt(clock.next()), FileID: uuid.New(), OperationID: op,
+		f := &models.OperationFile{DefaultField: createdAt(clock.next()), FileID: uuid.New(), OperationID: op, GroupID: group,
 			Name: "file-" + string(rune('a'+i)) + ".txt", Size: int64(i), SHA256: "00" + string(rune('a'+i)) + "ff",
 			ContentType: "text/plain; charset=utf-8", UploadedBy: models.ModuleActor{Type: "user", ID: "u-1", Name: "alice"}}
 		if i == 3 {
@@ -38,22 +44,27 @@ func TestIntegrationOperationFiles(t *testing.T) {
 	// Two at one instant: the _id breaks the tie, and neither is lost.
 	at := clock.next()
 	for i := 0; i < 2; i++ {
-		f := &models.OperationFile{DefaultField: createdAt(at), FileID: uuid.New(), OperationID: op, Name: "twin.bin"}
+		f := &models.OperationFile{DefaultField: createdAt(at), FileID: uuid.New(), OperationID: op, GroupID: group, Name: "twin.bin", Size: 100}
 		if err := repo.Insert(ctx, f); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := repo.Insert(ctx, &models.OperationFile{DefaultField: createdAt(clock.next()), FileID: uuid.New(), OperationID: other,
-		Name: "file-a.txt"}); err != nil {
-		t.Fatal(err)
+	inSecond := &models.OperationFile{DefaultField: createdAt(clock.next()), FileID: uuid.New(), OperationID: op, GroupID: second,
+		Name: "implant-config.json", Size: 1000}
+	elsewhere := &models.OperationFile{DefaultField: createdAt(clock.next()), FileID: uuid.New(), OperationID: other, GroupID: uuid.New(),
+		Name: "implant.exe"}
+	for _, f := range []*models.OperationFile{inSecond, elsewhere} {
+		if err := repo.Insert(ctx, f); err != nil {
+			t.Fatal(err)
+		}
 	}
-	dup := &models.OperationFile{FileID: uuid.MustParse(want[0]), OperationID: op, Name: "again"}
+	dup := &models.OperationFile{FileID: uuid.MustParse(want[0]), OperationID: op, GroupID: group, Name: "again"}
 	if err := repo.Insert(ctx, dup); !mongo.IsDuplicateKeyError(err) {
 		t.Fatalf("a second record of one file: %v", err)
 	}
 
 	all := pageAll(t, 3, 9, func(cursor *pagination.Cursor, limit int64) ([]models.OperationFile, error) {
-		return repo.List(ctx, op, OperationFileFilter{}, cursor, limit, true)
+		return repo.List(ctx, group, OperationFileFilter{}, cursor, limit, true)
 	}, OperationFileCursor)
 	var ids []string
 	for _, f := range all {
@@ -64,7 +75,7 @@ func TestIntegrationOperationFiles(t *testing.T) {
 		t.Fatalf("%d files listed, want 9", len(ids))
 	}
 	assertSameOrder(t, "files", ids[2:], want)
-	if n, err := repo.Count(ctx, op, OperationFileFilter{}); err != nil || n != 9 {
+	if n, err := repo.Count(ctx, group, OperationFileFilter{}); err != nil || n != 9 {
 		t.Fatalf("count: %d %v", n, err)
 	}
 
@@ -73,7 +84,7 @@ func TestIntegrationOperationFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	back, err := repo.List(ctx, op, OperationFileFilter{}, &last, 2, false)
+	back, err := repo.List(ctx, group, OperationFileFilter{}, &last, 2, false)
 	if err != nil || len(back) != 2 || back[0].FileID != all[len(all)-3].FileID || back[1].FileID != all[len(all)-2].FileID {
 		t.Fatalf("backward: %v %v", back, err)
 	}
@@ -90,11 +101,23 @@ func TestIntegrationOperationFiles(t *testing.T) {
 		{".txt", 6},                // regex characters taken as they are
 		{"nothing like it", 0},
 	} {
-		n, err := repo.Count(ctx, op, OperationFileFilter{Search: tc.search})
-		got, err2 := repo.List(ctx, op, OperationFileFilter{Search: tc.search}, nil, 20, true)
+		n, err := repo.Count(ctx, group, OperationFileFilter{Search: tc.search})
+		got, err2 := repo.List(ctx, group, OperationFileFilter{Search: tc.search}, nil, 20, true)
 		if err != nil || err2 != nil || n != tc.n || int64(len(got)) != tc.n {
 			t.Errorf("search %q: count %d, listed %d, want %d (%v %v)", tc.search, n, len(got), tc.n, err, err2)
 		}
+	}
+
+	// The groups a search matches by their files: the operation's only.
+	matching, err := repo.GroupIDsMatching(ctx, op, "implant")
+	sortIDs(matching)
+	wantGroups := []uuid.UUID{group, second}
+	sortIDs(wantGroups)
+	if err != nil || len(matching) != 2 || matching[0] != wantGroups[0] || matching[1] != wantGroups[1] {
+		t.Fatalf("groups matching: %v %v", matching, err)
+	}
+	if got, err := repo.FilesOfGroups(ctx, []uuid.UUID{second}, 10); err != nil || len(got) != 1 || got[0].FileID != inSecond.FileID {
+		t.Fatalf("files of a group: %v %v", got, err)
 	}
 
 	first := uuid.MustParse(want[0])
@@ -102,11 +125,71 @@ func TestIntegrationOperationFiles(t *testing.T) {
 	if err != nil || renamed.Name != "renamed.txt" || !renamed.UpdateAt.After(renamed.CreateAt) {
 		t.Fatalf("rename: %+v %v", renamed, err)
 	}
-	if got, err := repo.FindByFileID(ctx, first); err != nil || got.Name != "renamed.txt" {
-		t.Fatalf("renamed, read back: %+v %v", got, err)
-	}
 	if _, err := repo.Rename(ctx, uuid.New(), "x"); !IsNotFound(err) {
 		t.Fatalf("rename a file that is not there: %v", err)
+	}
+
+	// Moved only from the group it is in.
+	if ok, err := repo.Move(ctx, first, second, group); ok || err != nil {
+		t.Fatalf("moved from a group it is not in: %v %v", ok, err)
+	}
+	if ok, err := repo.Move(ctx, first, group, second); !ok || err != nil {
+		t.Fatalf("move: %v %v", ok, err)
+	}
+	if got, _ := repo.FindByFileID(ctx, first); got.GroupID != second {
+		t.Fatalf("moved to %v", got.GroupID)
+	}
+
+	// Counted by group: what is not marked, its bytes summed.
+	counts, err := repo.Counts(ctx)
+	if err != nil || counts[group] != (OperationFileCount{Files: 8, Size: 0 + 1 + 2 + 3 + 4 + 5 + 200}) || counts[second] != (OperationFileCount{Files: 2, Size: 1000 + 6}) {
+		t.Fatalf("counts: %+v %v", counts, err)
+	}
+
+	// Marked once: out of the lists, the searches, the counts and the
+	// writes, still read by id and by the sweep.
+	marked, ok, err := repo.Mark(ctx, first, time.Now().UTC())
+	if !ok || err != nil || marked.FileID != first || marked.DeletedAt != nil {
+		t.Fatalf("mark: %+v %v %v", marked, ok, err)
+	}
+	if _, ok, err := repo.Mark(ctx, first, time.Now().UTC()); ok || err != nil {
+		t.Fatalf("marked twice: %v %v", ok, err)
+	}
+	if got, err := repo.FindByFileID(ctx, first); err != nil || got.DeletedAt == nil {
+		t.Fatalf("a marked file by id: %+v %v", got, err)
+	}
+	if n, _ := repo.Count(ctx, second, OperationFileFilter{}); n != 1 {
+		t.Fatalf("a marked file listed: %d", n)
+	}
+	if _, err := repo.Rename(ctx, first, "x"); !IsNotFound(err) {
+		t.Fatalf("a marked file renamed: %v", err)
+	}
+	if ok, _ := repo.Move(ctx, first, second, group); ok {
+		t.Fatal("a marked file moved")
+	}
+	if n, _ := repo.Records(ctx, second); n != 2 {
+		t.Fatalf("records of a group, the marked too: %d", n)
+	}
+
+	// A group at a time: how many it marked.
+	if n, err := repo.MarkGroup(ctx, group, time.Now().UTC()); err != nil || n != 8 {
+		t.Fatalf("mark a group: %d %v", n, err)
+	}
+	if n, err := repo.MarkGroup(ctx, group, time.Now().UTC()); err != nil || n != 0 {
+		t.Fatalf("mark a group again: %d %v", n, err)
+	}
+	if got, _ := repo.GroupIDsMatching(ctx, op, "implant"); len(got) != 1 || got[0] != second {
+		t.Fatalf("marked files matched: %v", got)
+	}
+	if counts, _ := repo.Counts(ctx); counts[group].Files != 0 || counts[second].Files != 1 {
+		t.Fatalf("marked files counted: %+v", counts)
+	}
+	sweep, err := repo.Marked(ctx, 100)
+	if err != nil || len(sweep) != 9 {
+		t.Fatalf("marked: %d %v", len(sweep), err)
+	}
+	if got, _ := repo.Marked(ctx, 4); len(got) != 4 {
+		t.Fatalf("marked, a batch: %d", len(got))
 	}
 
 	if ok, err := repo.Delete(ctx, first); !ok || err != nil {
@@ -120,16 +203,235 @@ func TestIntegrationOperationFiles(t *testing.T) {
 	}
 
 	ofOp, err := repo.FileIDsByOperation(ctx, op)
-	if err != nil || len(ofOp) != 8 {
+	if err != nil || len(ofOp) != 9 {
 		t.Fatalf("the operation's ids: %d %v", len(ofOp), err)
 	}
 	if err := repo.DeleteByOperationID(ctx, op); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := repo.Count(ctx, op, OperationFileFilter{}); n != 0 {
+	if n, _ := repo.Records(ctx, second); n != 0 {
 		t.Fatalf("%d left after the operation's delete", n)
 	}
-	if n, _ := repo.Count(ctx, other, OperationFileFilter{}); n != 1 {
-		t.Fatalf("another operation's files: %d", n)
+	if got, _ := repo.FindByFileID(ctx, elsewhere.FileID); got == nil {
+		t.Fatal("another operation's file went")
 	}
+}
+
+// A repair's reads: the files of no group (no group_id at all, as kept
+// before files had groups, or the id of a group that is not there), and
+// putting one in a group.
+func TestIntegrationOperationFilesUngrouped(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewOperationFileRepository(db)
+	op := uuid.New()
+	before := uuid.New()
+	if _, err := db.Collection(operationFileCollection).InsertOne(ctx, bson.M{"file_id": before, "operation_id": op, "name": "before.txt",
+		"size": 3, "createAt": time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	lostGroup := uuid.New()
+	lost := &models.OperationFile{FileID: uuid.New(), OperationID: op, GroupID: lostGroup, Name: "lost.bin"}
+	grouped := &models.OperationFile{FileID: uuid.New(), OperationID: op, GroupID: uuid.New(), Name: "grouped.bin"}
+	for _, f := range []*models.OperationFile{lost, grouped} {
+		if err := repo.Insert(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	counts, err := repo.Counts(ctx)
+	if err != nil || len(counts) != 2 || counts[lostGroup].Files != 1 {
+		t.Fatalf("counts leave out a file of no group: %+v %v", counts, err)
+	}
+	got, err := repo.Ungrouped(ctx, []uuid.UUID{lostGroup})
+	var names []string
+	for _, f := range got {
+		names = append(names, f.Name)
+	}
+	sort.Strings(names)
+	if err != nil || len(names) != 2 || names[0] != "before.txt" || names[1] != "lost.bin" {
+		t.Fatalf("ungrouped: %v %v", names, err)
+	}
+	if got, err := repo.Ungrouped(ctx, nil); err != nil || len(got) != 1 || got[0].FileID != before {
+		t.Fatalf("no group_id: %v %v", got, err)
+	}
+	home := uuid.New()
+	if err := repo.SetGroup(ctx, before, home); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := repo.FindByFileID(ctx, before); f.GroupID != home {
+		t.Fatalf("put in a group: %v", f.GroupID)
+	}
+}
+
+// An operation's groups: newest first a page at a time, the deleting and
+// the empty left out, searched by name or by what their files matched;
+// counted in and out one write at a time (in, only while not deleting),
+// removed only when empty, marked deleting once, renamed only before, and
+// with their operation, others' untouched.
+func TestIntegrationOperationFileGroups(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewOperationFileGroupRepository(db)
+	if err := db.IndexSetupErr(); err != nil {
+		t.Fatalf("group indexes: %v", err)
+	}
+	op, other := uuid.New(), uuid.New()
+	clock := newSeedClock(time.Second)
+	var want []string // newest first
+	var groups []*models.OperationFileGroup
+	for i := 0; i < 6; i++ {
+		g := &models.OperationFileGroup{DefaultField: createdAt(clock.next()), GroupID: uuid.New(), OperationID: op,
+			Name: "group-" + string(rune('a'+i)), Files: 1, Size: int64(i)}
+		if i == 2 {
+			g.Name = "Loot / HOST-A"
+		}
+		if err := repo.Insert(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+		groups = append(groups, g)
+		want = append([]string{g.GroupID.String()}, want...)
+	}
+	// Two at one instant: the _id breaks the tie.
+	at := clock.next()
+	for i := 0; i < 2; i++ {
+		g := &models.OperationFileGroup{DefaultField: createdAt(at), GroupID: uuid.New(), OperationID: op, Name: "twin", Files: 2}
+		if err := repo.Insert(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	empty := &models.OperationFileGroup{DefaultField: createdAt(clock.next()), GroupID: uuid.New(), OperationID: op, Name: "empty"}
+	elsewhere := &models.OperationFileGroup{DefaultField: createdAt(clock.next()), GroupID: uuid.New(), OperationID: other, Name: "group-a", Files: 1}
+	for _, g := range []*models.OperationFileGroup{empty, elsewhere} {
+		if err := repo.Insert(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.Insert(ctx, &models.OperationFileGroup{GroupID: groups[0].GroupID, OperationID: op}); !mongo.IsDuplicateKeyError(err) {
+		t.Fatalf("a second record of one group: %v", err)
+	}
+
+	all := pageAll(t, 3, 8, func(cursor *pagination.Cursor, limit int64) ([]models.OperationFileGroup, error) {
+		return repo.List(ctx, op, OperationFileGroupFilter{}, cursor, limit, true)
+	}, OperationFileGroupCursor)
+	var ids []string
+	for _, g := range all {
+		ids = append(ids, g.GroupID.String())
+	}
+	assertNoDuplicates(t, "groups", ids)
+	if len(ids) != 8 {
+		t.Fatalf("%d groups listed, want 8 (the empty left out)", len(ids))
+	}
+	assertSameOrder(t, "groups", ids[2:], want)
+	if n, err := repo.Count(ctx, op, OperationFileGroupFilter{}); err != nil || n != 8 {
+		t.Fatalf("count: %d %v", n, err)
+	}
+	last, err := pagination.DecodeCursor(OperationFileGroupCursor(&all[len(all)-1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := repo.List(ctx, op, OperationFileGroupFilter{}, &last, 2, false)
+	if err != nil || len(back) != 2 || back[0].GroupID != all[len(all)-3].GroupID || back[1].GroupID != all[len(all)-2].GroupID {
+		t.Fatalf("backward: %v %v", back, err)
+	}
+
+	for _, tc := range []struct {
+		why    string
+		filter OperationFileGroupFilter
+		n      int64
+	}{
+		{"by name, case aside", OperationFileGroupFilter{Search: "host-a"}, 1},
+		{"a slash taken as it is", OperationFileGroupFilter{Search: "loot /"}, 1},
+		{"by its files", OperationFileGroupFilter{Search: "implant", Holding: []uuid.UUID{groups[4].GroupID, groups[5].GroupID}}, 2},
+		{"either", OperationFileGroupFilter{Search: "host-a", Holding: []uuid.UUID{groups[4].GroupID}}, 2},
+		{"another operation's held", OperationFileGroupFilter{Search: "zzz", Holding: []uuid.UUID{elsewhere.GroupID}}, 0},
+		{"the empty held", OperationFileGroupFilter{Search: "zzz", Holding: []uuid.UUID{empty.GroupID}}, 0},
+		{"nothing", OperationFileGroupFilter{Search: "nothing like it"}, 0},
+	} {
+		n, err := repo.Count(ctx, op, tc.filter)
+		got, err2 := repo.List(ctx, op, tc.filter, nil, 20, true)
+		if err != nil || err2 != nil || n != tc.n || int64(len(got)) != tc.n {
+			t.Errorf("%s: count %d, listed %d, want %d (%v %v)", tc.why, n, len(got), tc.n, err, err2)
+		}
+	}
+
+	g := groups[0]
+	added, ok, err := repo.Add(ctx, g.GroupID, 2, 50)
+	if !ok || err != nil || added.Files != 3 || added.Size != 50 || !added.UpdateAt.After(g.UpdateAt) {
+		t.Fatalf("counted in: %+v %v %v", added, ok, err)
+	}
+	if out, ok, err := repo.Add(ctx, g.GroupID, -1, -20); !ok || err != nil || out.Files != 2 || out.Size != 30 {
+		t.Fatalf("counted out: %+v %v %v", out, ok, err)
+	}
+	if _, ok, err := repo.Add(ctx, uuid.New(), 1, 1); ok || err != nil {
+		t.Fatalf("a group that is not there: %v %v", ok, err)
+	}
+	if gone, err := repo.DeleteIfEmpty(ctx, g.GroupID); gone || err != nil {
+		t.Fatalf("removed holding files: %v %v", gone, err)
+	}
+	renamed, err := repo.Rename(ctx, g.GroupID, "renamed")
+	if err != nil || renamed.Name != "renamed" || renamed.Files != 2 {
+		t.Fatalf("rename: %+v %v", renamed, err)
+	}
+
+	deleting, ok, err := repo.MarkDeleting(ctx, g.GroupID, time.Now().UTC())
+	if !ok || err != nil || deleting.DeletingAt == nil {
+		t.Fatalf("mark deleting: %+v %v %v", deleting, ok, err)
+	}
+	if _, ok, err := repo.MarkDeleting(ctx, g.GroupID, time.Now().UTC()); ok || err != nil {
+		t.Fatalf("marked deleting twice: %v %v", ok, err)
+	}
+	if _, ok, _ := repo.Add(ctx, g.GroupID, 1, 1); ok {
+		t.Fatal("counted into a deleting group")
+	}
+	if out, ok, err := repo.Add(ctx, g.GroupID, -2, 0); !ok || err != nil || out.Files != 0 {
+		t.Fatalf("counted out of a deleting group: %+v %v %v", out, ok, err)
+	}
+	if _, err := repo.Rename(ctx, g.GroupID, "late"); !IsNotFound(err) {
+		t.Fatalf("a deleting group renamed: %v", err)
+	}
+	if n, _ := repo.Count(ctx, op, OperationFileGroupFilter{}); n != 7 {
+		t.Fatalf("a deleting group listed: %d", n)
+	}
+	if got, err := repo.Deleting(ctx); err != nil || len(got) != 1 || got[0].GroupID != g.GroupID {
+		t.Fatalf("deleting: %v %v", got, err)
+	}
+	if got, err := repo.FindByGroupID(ctx, g.GroupID); err != nil || got.DeletingAt == nil {
+		t.Fatalf("a deleting group by id: %+v %v", got, err)
+	}
+	if gone, err := repo.DeleteIfEmpty(ctx, g.GroupID); !gone || err != nil {
+		t.Fatalf("remove an empty group: %v %v", gone, err)
+	}
+	if _, err := repo.FindByGroupID(ctx, g.GroupID); !IsNotFound(err) {
+		t.Fatalf("a removed group found: %v", err)
+	}
+	if gone, err := repo.DeleteIfEmpty(ctx, g.GroupID); gone || err != nil {
+		t.Fatalf("removed again: %v %v", gone, err)
+	}
+
+	if err := repo.SetCounts(ctx, groups[1].GroupID, 9, 99); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := repo.FindByGroupID(ctx, groups[1].GroupID); got.Files != 9 || got.Size != 99 {
+		t.Fatalf("set counts: %+v", got)
+	}
+	if err := repo.Delete(ctx, groups[1].GroupID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Delete(ctx, groups[1].GroupID); err != nil {
+		t.Fatalf("delete one gone: %v", err)
+	}
+	everything, err := repo.All(ctx)
+	if err != nil || len(everything) != 8 {
+		t.Fatalf("all: %d %v", len(everything), err)
+	}
+	if err := repo.DeleteByOperationID(ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	if everything, _ := repo.All(ctx); len(everything) != 1 || everything[0].GroupID != elsewhere.GroupID {
+		t.Fatalf("after the operation's delete: %v", everything)
+	}
+}
+
+func sortIDs(ids []uuid.UUID) {
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 }

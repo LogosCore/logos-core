@@ -3,7 +3,7 @@ import {
   BookOpenIcon,
   EthernetPortIcon,
   FileCode2Icon,
-  FolderIcon,
+  FilesIcon,
   HammerIcon,
   HardDriveIcon,
   KanbanSquareIcon,
@@ -92,7 +92,7 @@ export const navigationOperationItems: NavigationItem[] = [
     title: "Files",
     url: "/files",
     permission: null,
-    icon: FolderIcon,
+    icon: FilesIcon,
   },
   {
     title: "Ports",

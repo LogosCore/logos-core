@@ -75,6 +75,9 @@ definitions:
         type: string
       createdAt:
         type: string
+      groupId:
+        description: 'GroupID is the group it went into: the new one, for a groupName.'
+        type: string
       id:
         type: string
       name:
@@ -1320,10 +1323,18 @@ paths:
       consumes:
       - multipart/form-data
       parameters:
-      - description: Operation ID (UUID), before file
+      - description: Operation ID (UUID), first
         in: formData
         name: operationId
         required: true
+        type: string
+      - description: The group it goes into (UUID), before file; or groupName
+        in: formData
+        name: groupId
+        type: string
+      - description: A new group's name, before file; or groupId
+        in: formData
+        name: groupName
         type: string
       - description: File bytes (at most OPERATION_FILE_MAX_SIZE, 2 GiB by default)
         in: formData
@@ -1343,6 +1354,10 @@ paths:
             $ref: '#/definitions/responses.ErrorResponse'
         "403":
           description: Forbidden
+          schema:
+            $ref: '#/definitions/responses.ErrorResponse'
+        "404":
+          description: the group is gone
           schema:
             $ref: '#/definitions/responses.ErrorResponse'
         "413":

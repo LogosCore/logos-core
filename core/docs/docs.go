@@ -1502,10 +1502,22 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Operation ID (UUID), before file",
+                        "description": "Operation ID (UUID), first",
                         "name": "operationId",
                         "in": "formData",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The group it goes into (UUID), before file; or groupName",
+                        "name": "groupId",
+                        "in": "formData"
+                    },
+                    {
+                        "type": "string",
+                        "description": "A new group's name, before file; or groupId",
+                        "name": "groupName",
+                        "in": "formData"
                     },
                     {
                         "type": "file",
@@ -1530,6 +1542,12 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/responses.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "the group is gone",
                         "schema": {
                             "$ref": "#/definitions/responses.ErrorResponse"
                         }
@@ -2428,6 +2446,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "createdAt": {
+                    "type": "string"
+                },
+                "groupId": {
+                    "description": "GroupID is the group it went into: the new one, for a groupName.",
                     "type": "string"
                 },
                 "id": {

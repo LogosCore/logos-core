@@ -1,51 +1,116 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
 import { useSubscription } from "@/hooks/use-subscription"
 import {
   DeleteOperationFileDocument,
+  DeleteOperationFileGroupDocument,
+  MoveOperationFileDocument,
   OperationFileChangedDocument,
+  OperationFileGroupDocument,
+  OperationFileGroupsDocument,
   OperationFilesDocument,
   RenameOperationFileDocument,
+  RenameOperationFileGroupDocument,
 } from "@/graphql/gql/graphql"
 
-// The files operators keep in an operation (the Files page). Their bytes go
-// up and down over REST (lib/build-file-upload.ts: uploadOperationFile,
-// operationFileUrl); the list, a rename and a delete are GraphQL.
+// The files operators keep in an operation, in groups (the Files page).
+// Their bytes go up and down over REST (lib/build-file-upload.ts:
+// uploadOperationFile, operationFileUrl); the lists, renames, moves and
+// deletes are GraphQL.
 
 export const operationFileKeys = {
   all: ["operation-files"] as const,
-  lists: () => [...operationFileKeys.all, "list"] as const,
-  list: (params: OperationFileListParams) => [...operationFileKeys.lists(), params] as const,
+  groupLists: () => [...operationFileKeys.all, "groups"] as const,
+  groupList: (params: OperationFileGroupListParams) => [...operationFileKeys.groupLists(), params] as const,
+  group: (id: string) => [...operationFileKeys.all, "group", id] as const,
+  fileLists: () => [...operationFileKeys.all, "files"] as const,
+  fileList: (params: OperationFileListParams) => [...operationFileKeys.fileLists(), params] as const,
 }
 
-/** What the files list shows: the server searches. */
-export interface OperationFileListParams {
+/** What the groups list shows: the server searches. */
+export interface OperationFileGroupListParams {
   operationId: string
   search: string | null
 }
 
-/** An operation's files, newest first, a page at a time. */
-export function useInfiniteOperationFiles(params: OperationFileListParams) {
+/** What a group's files list shows: the server searches. */
+export interface OperationFileListParams {
+  groupId: string
+  search: string | null
+}
+
+/** An operation's groups, newest first, a page at a time. */
+export function useInfiniteOperationFileGroups(params: OperationFileGroupListParams) {
   return useInfiniteQuery({
-    queryKey: operationFileKeys.list(params),
-    queryFn: ({ pageParam }) => graphqlClient(OperationFilesDocument, { ...params, first: 50, after: pageParam }),
+    queryKey: operationFileKeys.groupList(params),
+    queryFn: ({ pageParam }) => graphqlClient(OperationFileGroupsDocument, { ...params, first: 50, after: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) =>
-      last.operationFiles.pageInfo.hasNextPage ? (last.operationFiles.pageInfo.endCursor ?? undefined) : undefined,
+      last.operationFileGroups.pageInfo.hasNextPage ? (last.operationFileGroups.pageInfo.endCursor ?? undefined) : undefined,
     enabled: params.operationId !== "",
   })
 }
 
-/** Refetches every files list shown: after an upload, a rename, a delete, or a teammate's. */
+/** One group; its data's group is null once it is gone (deleted, or gone with its last file). */
+export function useOperationFileGroup(id: string | null) {
+  return useQuery({
+    queryKey: operationFileKeys.group(id ?? ""),
+    queryFn: () => graphqlClient(OperationFileGroupDocument, { id: id ?? "" }),
+    enabled: id !== null && id !== "",
+  })
+}
+
+/** A group's files, newest first, a page at a time. */
+export function useInfiniteOperationFiles(params: OperationFileListParams) {
+  return useInfiniteQuery({
+    queryKey: operationFileKeys.fileList(params),
+    queryFn: ({ pageParam }) => graphqlClient(OperationFilesDocument, { ...params, first: 50, after: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) =>
+      last.operationFiles.pageInfo.hasNextPage ? (last.operationFiles.pageInfo.endCursor ?? undefined) : undefined,
+    enabled: params.groupId !== "",
+  })
+}
+
+/**
+ * Refetches all the Files page shows (the groups, a group, its files): after
+ * an upload, a rename, a move, a delete, or a teammate's. One change can
+ * reach all three (a file's delete takes its group with it, when it was the
+ * last).
+ */
 export function useInvalidateOperationFiles() {
   const queryClient = useQueryClient()
-  return () => queryClient.invalidateQueries({ queryKey: operationFileKeys.lists() })
+  return () => queryClient.invalidateQueries({ queryKey: operationFileKeys.all })
+}
+
+export function useRenameOperationFileGroup() {
+  const invalidate = useInvalidateOperationFiles()
+  return useMutation({
+    mutationFn: (vars: { id: string; name: string }) => graphqlClient(RenameOperationFileGroupDocument, vars),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteOperationFileGroup() {
+  const invalidate = useInvalidateOperationFiles()
+  return useMutation({
+    mutationFn: (id: string) => graphqlClient(DeleteOperationFileGroupDocument, { id }),
+    onSuccess: invalidate,
+  })
 }
 
 export function useRenameOperationFile() {
   const invalidate = useInvalidateOperationFiles()
   return useMutation({
     mutationFn: (vars: { id: string; name: string }) => graphqlClient(RenameOperationFileDocument, vars),
+    onSuccess: invalidate,
+  })
+}
+
+export function useMoveOperationFile() {
+  const invalidate = useInvalidateOperationFiles()
+  return useMutation({
+    mutationFn: (vars: { id: string; groupId: string }) => graphqlClient(MoveOperationFileDocument, vars),
     onSuccess: invalidate,
   })
 }
@@ -59,9 +124,9 @@ export function useDeleteOperationFile() {
 }
 
 /**
- * Keeps an operation's files live where they show: any change (uploaded,
- * renamed, deleted, by anyone) refetches them. Files change seldom enough
- * that refetching beats patching rows in place.
+ * Keeps an operation's files and groups live where they show: any change
+ * (uploaded, renamed, moved, deleted, by anyone) refetches them. They change
+ * seldom enough that refetching beats patching rows in place.
  */
 export function useOperationFileChangedSubscription(operationId: string) {
   const invalidate = useInvalidateOperationFiles()

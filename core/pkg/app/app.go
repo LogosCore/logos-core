@@ -102,6 +102,7 @@ type Repositories struct {
 	MinionTask         repository.IMinionTaskRepository
 	MinionFile         repository.IMinionFileRepository
 	OperationFile      repository.IOperationFileRepository
+	OperationFileGroup repository.IOperationFileGroupRepository
 	Recording          repository.IRecordingRepository
 	FsEntry            repository.IFsEntryRepository
 	MinionFeedback     repository.IMinionFeedbackRepository
@@ -566,6 +567,8 @@ func (a *App) startLifecycle() {
 	a.factoryCommands.Start()
 	a.scheduledTasks.Start()
 	a.storage.Start()
+	// Repairs what a stopped core left before core serves, then sweeps.
+	a.operationFiles.Start()
 	stopTasks, stopDelegates := a.minionSync.WatchTasks(), a.minionSync.WatchDelegates()
 	a.stopTaskWatch = func() { stopTasks(); stopDelegates() }
 	targetsCtx, stopTargets := context.WithCancel(context.Background())
@@ -601,6 +604,9 @@ func (a *App) stopLifecycle() {
 	}
 	if a.storage != nil {
 		a.storage.Stop()
+	}
+	if a.operationFiles != nil {
+		a.operationFiles.Stop()
 	}
 	if a.minionFiles != nil {
 		a.minionFiles.Stop()

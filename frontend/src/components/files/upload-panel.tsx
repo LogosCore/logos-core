@@ -6,9 +6,9 @@ import { cn } from "@/lib/utils"
 import { uploadsSummary, type UploadItem } from "./upload-queue"
 
 /**
- * The Files page's uploads above its list: each with its progress, one at a
- * time in order; a failed one says why, to try again or dismiss. Cancel stops
- * one on its way, or takes a queued one out.
+ * The Files page's uploads above its list: each with its progress and the
+ * group it goes into, one at a time in order; a failed one says why, to try
+ * again or dismiss. Cancel stops one on its way, or takes a queued one out.
  */
 export function UploadPanel({
   items,
@@ -34,10 +34,11 @@ export function UploadPanel({
       <ul className="min-h-0 overflow-y-auto">
         {items.map((u) => (
           <li key={u.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] items-center gap-3 border-b px-4 py-1.5 text-sm last:border-b-0">
-            <div className="flex min-w-0 items-baseline gap-2" title={u.name}>
+            <div className="flex min-w-0 items-baseline gap-2" title={`${u.name}, into ${u.target.name}`}>
               <FileTypeIcon contentType="" filename={u.name} className="size-4 shrink-0 self-center text-muted-foreground" />
               <span className="truncate">{u.name}</span>
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatBytes(u.size)}</span>
+              <span className="min-w-0 truncate text-xs text-muted-foreground">→ {u.target.name}</span>
             </div>
             {u.state === "failed" ? (
               <span className="truncate text-xs text-destructive" title={u.error ?? undefined}>

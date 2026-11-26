@@ -1,8 +1,17 @@
 // Package operationfiles keeps the files operators keep in an operation (the
-// Files page; docs: Core Infrastructure, operation files): uploaded from
-// their computers, streamed into the operation files bucket as they come,
-// kept as they came until someone deletes them or the operation is deleted.
-// Their records are models.OperationFile.
+// Files page; docs: Core Infrastructure, operation files), in groups:
+// uploaded from their computers, streamed into the operation files bucket as
+// they come, kept as they came until someone deletes them, their group or the
+// operation. Their records are models.OperationFile and
+// models.OperationFileGroup.
+//
+// A group is made by an upload, and goes with its last file. MongoDB here
+// has no transactions, so a group's counts (its files, their bytes) are
+// what keeps that true, each change one write: a file comes into a group by
+// being counted in first, which a deleted group refuses, and a group goes
+// only while it counts none. A deleted file or group is marked first, gone
+// from the lists from then on; the bytes and the records go after, and the
+// sweep finishes what a failure left (Start).
 package operationfiles
 
 import (
@@ -14,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -25,6 +35,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/pagination"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/qiniu/qmgo/field"
 	"go.uber.org/zap"
 )
 
@@ -34,8 +45,12 @@ var ErrTooLarge = errors.New("the file is over the largest an upload takes")
 // ErrNotFound is a file that is not there (any more).
 var ErrNotFound = errors.New("no such file")
 
-// MaxNameLen is the longest name a file takes, in bytes: what file systems
-// allow one.
+// ErrGroupGone is a group that is not there (any more): deleted, or gone
+// with its last file.
+var ErrGroupGone = errors.New("the group is gone")
+
+// MaxNameLen is the longest name a file or a group takes, in bytes: what
+// file systems allow a file.
 const MaxNameLen = 255
 
 // Store is what the service keeps the bytes in (blob.S3Store).
@@ -50,18 +65,32 @@ type Config struct {
 	// MaxSize is the largest file an upload takes, in bytes
 	// (OPERATION_FILE_MAX_SIZE).
 	MaxSize int64
+	// SweepEvery is how often the sweep finishes the deletes a failure
+	// left; 10 minutes when unset. A group's delete starts one at once.
+	SweepEvery time.Duration
 }
 
 type Service struct {
 	files  repository.IOperationFileRepository
+	groups repository.IOperationFileGroupRepository
 	store  Store
 	bus    eventbus.IEventBus
 	cfg    Config
 	logger *zap.Logger
+	now    func() time.Time
+
+	kick chan struct{}
+	stop chan struct{}
+	wg   sync.WaitGroup
 }
 
-func NewService(files repository.IOperationFileRepository, store Store, bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
-	return &Service{files: files, store: store, bus: bus, cfg: cfg, logger: logger}
+func NewService(files repository.IOperationFileRepository, groups repository.IOperationFileGroupRepository, store Store,
+	bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
+	if cfg.SweepEvery <= 0 {
+		cfg.SweepEvery = 10 * time.Minute
+	}
+	return &Service{files: files, groups: groups, store: store, bus: bus, cfg: cfg, logger: logger,
+		now: func() time.Time { return time.Now().UTC() }, kick: make(chan struct{}, 1), stop: make(chan struct{})}
 }
 
 // MaxSize is the largest file an upload takes.
@@ -76,7 +105,7 @@ func objectKey(operationID, fileID uuid.UUID) string {
 // default.
 const sniffLen = 3072
 
-// NameError is a name a file does not take, and why.
+// NameError is a name a file or a group does not take, and why.
 type NameError struct{ Reason string }
 
 func (e *NameError) Error() string { return e.Reason }
@@ -104,12 +133,49 @@ func CleanName(name string) (string, error) {
 	return name, nil
 }
 
+// CleanGroupName is a name as a group keeps it: its surrounding spaces
+// trimmed. A *NameError says what is wrong with one it does not take: none,
+// a control character, invalid UTF-8, or one over MaxNameLen bytes. A
+// group's name is only shown, never a path: a slash is fine.
+func CleanGroupName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	switch {
+	case name == "":
+		return "", &NameError{"a group needs a name"}
+	case !utf8.ValidString(name):
+		return "", &NameError{"a group's name is text (UTF-8)"}
+	case strings.IndexFunc(name, unicode.IsControl) >= 0:
+		return "", &NameError{"a group's name holds no control characters"}
+	case len(name) > MaxNameLen:
+		return "", &NameError{fmt.Sprintf("a group's name is at most %d bytes", MaxNameLen)}
+	}
+	return name, nil
+}
+
+// Target is the group an upload goes into: GroupID's, or, when it is
+// uuid.Nil, a new one named GroupName.
+type Target struct {
+	GroupID   uuid.UUID
+	GroupName string
+}
+
 // Put keeps a file an operator uploads to an operation, streamed from body
 // into the bucket as it comes, never held whole: at most MaxSize bytes, or
-// ErrTooLarge and nothing kept. Its type is what its first bytes say.
-func (s *Service) Put(ctx context.Context, operationID uuid.UUID, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error) {
+// ErrTooLarge and nothing kept. Its type is what its first bytes say. It
+// goes into the group target names (ErrGroupGone when that is not the
+// operation's, or is gone by the time the file is in), or into a new group
+// made with it.
+func (s *Service) Put(ctx context.Context, operationID uuid.UUID, target Target, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error) {
 	name, err := CleanName(name)
 	if err != nil {
+		return nil, err
+	}
+	var groupName string
+	if target.GroupID == uuid.Nil {
+		if groupName, err = CleanGroupName(target.GroupName); err != nil {
+			return nil, err
+		}
+	} else if _, err := s.groupIn(ctx, operationID, target.GroupID); err != nil {
 		return nil, err
 	}
 	// The first bytes say its type, which the object is stored with.
@@ -134,15 +200,42 @@ func (s *Service) Put(ctx context.Context, operationID uuid.UUID, by models.Modu
 		s.drop(ctx, key)
 		return nil, err
 	}
-	f := &models.OperationFile{FileID: id, OperationID: operationID, Name: name, Size: size,
+	f := &models.OperationFile{FileID: id, OperationID: operationID, GroupID: target.GroupID, Name: name, Size: size,
 		SHA256: hex.EncodeToString(sum.Sum(nil)), ContentType: contentType, UploadedBy: by}
-	if err := s.files.Insert(ctx, f); err != nil {
-		s.drop(ctx, key)
-		return nil, fmt.Errorf("keep the file's record: %w", err)
+	if target.GroupID == uuid.Nil {
+		// A new group counts its file from the start: no one else knows it
+		// until both are kept.
+		g := &models.OperationFileGroup{GroupID: uuid.New(), OperationID: operationID, Name: groupName, Files: 1, Size: size, CreatedBy: by}
+		if err := s.groups.Insert(ctx, g); err != nil {
+			s.drop(ctx, key)
+			return nil, fmt.Errorf("keep the group's record: %w", err)
+		}
+		f.GroupID = g.GroupID
+		if err := s.files.Insert(ctx, f); err != nil {
+			if err := s.groups.Delete(context.WithoutCancel(ctx), g.GroupID); err != nil {
+				s.logger.Warn("operation files: drop an upload's group", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+			}
+			s.drop(ctx, key)
+			return nil, fmt.Errorf("keep the file's record: %w", err)
+		}
+	} else {
+		// Counted in first: a group deleted meanwhile refuses it.
+		if _, ok, err := s.groups.Add(ctx, target.GroupID, 1, size); err != nil || !ok {
+			s.drop(ctx, key)
+			if err != nil {
+				return nil, fmt.Errorf("count the file in its group: %w", err)
+			}
+			return nil, ErrGroupGone
+		}
+		if err := s.files.Insert(ctx, f); err != nil {
+			s.leave(context.WithoutCancel(ctx), f.OperationID, target.GroupID, size)
+			s.drop(ctx, key)
+			return nil, fmt.Errorf("keep the file's record: %w", err)
+		}
 	}
-	s.logger.Info("operation file uploaded", zap.String("file_id", id.String()), zap.String("operation_id", operationID.String()),
-		zap.String("name", name), zap.Int64("size", size), zap.String("by", by.Name))
-	s.changed(f.OperationID, f.FileID, false)
+	s.logger.Info("operation file uploaded", zap.String("file_id", id.String()), zap.String("group_id", f.GroupID.String()),
+		zap.String("operation_id", operationID.String()), zap.String("name", name), zap.Int64("size", size), zap.String("by", by.Name))
+	s.changed(operationID, f.GroupID, f.FileID, false)
 	return f, nil
 }
 
@@ -156,13 +249,32 @@ func (s *Service) drop(ctx context.Context, key string) {
 	}
 }
 
-// Get is a file's record; ErrNotFound when there is none.
+// Get is a file's record; ErrNotFound when there is none, or it is deleted.
 func (s *Service) Get(ctx context.Context, fileID uuid.UUID) (*models.OperationFile, error) {
 	f, err := s.files.FindByFileID(ctx, fileID)
-	if repository.IsNotFound(err) {
+	if repository.IsNotFound(err) || (err == nil && f.DeletedAt != nil) {
 		return nil, ErrNotFound
 	}
 	return f, err
+}
+
+// Group is a group's record; ErrGroupGone when there is none, it is
+// deleted, or it holds no file (on its way out with its last).
+func (s *Service) Group(ctx context.Context, groupID uuid.UUID) (*models.OperationFileGroup, error) {
+	g, err := s.groups.FindByGroupID(ctx, groupID)
+	if repository.IsNotFound(err) || (err == nil && (g.DeletingAt != nil || g.Files <= 0)) {
+		return nil, ErrGroupGone
+	}
+	return g, err
+}
+
+// groupIn is Group, for a group of operationID only.
+func (s *Service) groupIn(ctx context.Context, operationID, groupID uuid.UUID) (*models.OperationFileGroup, error) {
+	g, err := s.Group(ctx, groupID)
+	if err == nil && g.OperationID != operationID {
+		return nil, ErrGroupGone
+	}
+	return g, err
 }
 
 // Open is a file's bytes, which the caller closes. The body seeks (ranges).
@@ -171,18 +283,71 @@ func (s *Service) Open(ctx context.Context, f *models.OperationFile) (io.ReadClo
 	return body, err
 }
 
-// List is a page of an operation's files, newest first.
-func (s *Service) List(ctx context.Context, operationID uuid.UUID, f repository.OperationFileFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.OperationFile, error) {
-	return s.files.List(ctx, operationID, f, cursor, limit, forward)
+// GroupFilter is an operation's groups list's filter for a search: over the
+// groups' names, and over their files' (name, type, SHA-256, uploader).
+func (s *Service) GroupFilter(ctx context.Context, operationID uuid.UUID, search string) (repository.OperationFileGroupFilter, error) {
+	f := repository.OperationFileGroupFilter{Search: search}
+	if search == "" {
+		return f, nil
+	}
+	ids, err := s.files.GroupIDsMatching(ctx, operationID, search)
+	f.Holding = ids
+	return f, err
 }
 
-// Count is how many of an operation's files match f.
-func (s *Service) Count(ctx context.Context, operationID uuid.UUID, f repository.OperationFileFilter) (int64, error) {
-	return s.files.Count(ctx, operationID, f)
+// ListGroups is a page of an operation's groups, newest first.
+func (s *Service) ListGroups(ctx context.Context, operationID uuid.UUID, f repository.OperationFileGroupFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.OperationFileGroup, error) {
+	return s.groups.List(ctx, operationID, f, cursor, limit, forward)
+}
+
+// CountGroups is how many of an operation's groups match f.
+func (s *Service) CountGroups(ctx context.Context, operationID uuid.UUID, f repository.OperationFileGroupFilter) (int64, error) {
+	return s.groups.Count(ctx, operationID, f)
+}
+
+// SoleFiles is the file of each of groups that holds one, by its group's
+// id: what the list shows such a group as.
+func (s *Service) SoleFiles(ctx context.Context, groups []models.OperationFileGroup) (map[uuid.UUID]*models.OperationFile, error) {
+	var ids []uuid.UUID
+	for _, g := range groups {
+		if g.Files == 1 {
+			ids = append(ids, g.GroupID)
+		}
+	}
+	out := map[uuid.UUID]*models.OperationFile{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	// Twice as many as asked: a group whose count is off shows as a group.
+	files, err := s.files.FilesOfGroups(ctx, ids, int64(2*len(ids)))
+	if err != nil {
+		return nil, err
+	}
+	seen := map[uuid.UUID]int{}
+	for i := range files {
+		seen[files[i].GroupID]++
+		out[files[i].GroupID] = &files[i]
+	}
+	for id, n := range seen {
+		if n != 1 {
+			delete(out, id)
+		}
+	}
+	return out, nil
+}
+
+// List is a page of a group's files, newest first.
+func (s *Service) List(ctx context.Context, groupID uuid.UUID, f repository.OperationFileFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.OperationFile, error) {
+	return s.files.List(ctx, groupID, f, cursor, limit, forward)
+}
+
+// Count is how many of a group's files match f.
+func (s *Service) Count(ctx context.Context, groupID uuid.UUID, f repository.OperationFileFilter) (int64, error) {
+	return s.files.Count(ctx, groupID, f)
 }
 
 // Rename gives a file another name (CleanName's rules); ErrNotFound when it
-// is gone.
+// is gone. Its group's name stays as it is.
 func (s *Service) Rename(ctx context.Context, fileID uuid.UUID, name string) (*models.OperationFile, error) {
 	name, err := CleanName(name)
 	if err != nil {
@@ -195,31 +360,158 @@ func (s *Service) Rename(ctx context.Context, fileID uuid.UUID, name string) (*m
 	if err != nil {
 		return nil, err
 	}
-	s.changed(f.OperationID, f.FileID, false)
+	s.changed(f.OperationID, f.GroupID, f.FileID, false)
 	return f, nil
 }
 
-// Delete removes a file, bytes and record: the bytes first, so a failure
-// leaves the file whole to delete again; ErrNotFound when it is gone.
-func (s *Service) Delete(ctx context.Context, fileID uuid.UUID) error {
+// RenameGroup gives a group another name (CleanGroupName's rules);
+// ErrGroupGone when it is gone. Its files' names stay as they are.
+func (s *Service) RenameGroup(ctx context.Context, groupID uuid.UUID, name string) (*models.OperationFileGroup, error) {
+	name, err := CleanGroupName(name)
+	if err != nil {
+		return nil, err
+	}
+	g, err := s.groups.Rename(ctx, groupID, name)
+	if repository.IsNotFound(err) {
+		return nil, ErrGroupGone
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.changed(g.OperationID, g.GroupID, uuid.Nil, false)
+	return g, nil
+}
+
+// Move puts a file in another group of its operation, which goes with it
+// when it was the last file there. ErrNotFound: the file is gone;
+// ErrGroupGone: the group it goes to is.
+func (s *Service) Move(ctx context.Context, fileID, groupID uuid.UUID) (*models.OperationFile, error) {
 	f, err := s.Get(ctx, fileID)
+	if err != nil {
+		return nil, err
+	}
+	if f.GroupID == groupID {
+		return f, nil
+	}
+	if _, err := s.groupIn(ctx, f.OperationID, groupID); err != nil {
+		return nil, err
+	}
+	// Counted in where it goes first, as an upload is.
+	if _, ok, err := s.groups.Add(ctx, groupID, 1, f.Size); err != nil {
+		return nil, fmt.Errorf("count the file in its group: %w", err)
+	} else if !ok {
+		return nil, ErrGroupGone
+	}
+	moved, err := s.files.Move(ctx, fileID, f.GroupID, groupID)
+	if err != nil || !moved {
+		s.leave(context.WithoutCancel(ctx), f.OperationID, groupID, f.Size)
+		if err != nil {
+			return nil, fmt.Errorf("move the file: %w", err)
+		}
+		return nil, ErrNotFound
+	}
+	from := f.GroupID
+	f.GroupID = groupID
+	s.leave(context.WithoutCancel(ctx), f.OperationID, from, f.Size)
+	s.logger.Info("operation file moved", zap.String("file_id", fileID.String()), zap.String("from", from.String()), zap.String("to", groupID.String()))
+	s.changed(f.OperationID, groupID, f.FileID, false)
+	return f, nil
+}
+
+// leave counts a file out of its group, and removes the group when that was
+// its last.
+func (s *Service) leave(ctx context.Context, operationID, groupID uuid.UUID, size int64) {
+	g, ok, err := s.groups.Add(ctx, groupID, -1, -size)
+	if err != nil {
+		s.logger.Warn("operation files: count a file out of its group", zap.String("group_id", groupID.String()), zap.Error(err))
+		return
+	}
+	if !ok || g.Files > 0 {
+		return
+	}
+	gone, err := s.groups.DeleteIfEmpty(ctx, groupID)
+	if err != nil {
+		s.logger.Warn("operation files: remove an empty group", zap.String("group_id", groupID.String()), zap.Error(err))
+		return
+	}
+	if gone {
+		s.logger.Info("operation file group gone with its last file", zap.String("group_id", groupID.String()))
+		s.changed(operationID, groupID, uuid.Nil, true)
+	}
+}
+
+// Delete deletes a file: marked, gone from the lists and the downloads at
+// once, then its bytes and its record removed (a failure leaves it to the
+// sweep). Its group goes with it when it was the group's last. ErrNotFound
+// when it is gone.
+func (s *Service) Delete(ctx context.Context, fileID uuid.UUID) error {
+	f, ok, err := s.files.Mark(ctx, fileID, s.now())
 	if err != nil {
 		return err
 	}
-	if err := s.store.Delete(ctx, objectKey(f.OperationID, f.FileID)); err != nil {
-		return fmt.Errorf("delete the file's bytes: %w", err)
+	if !ok {
+		return ErrNotFound
 	}
-	if _, err := s.files.Delete(ctx, fileID); err != nil {
-		return fmt.Errorf("delete the file's record: %w", err)
-	}
+	// Marked: what follows finishes though the caller goes.
+	ctx = context.WithoutCancel(ctx)
+	s.leave(ctx, f.OperationID, f.GroupID, f.Size)
+	s.changed(f.OperationID, f.GroupID, f.FileID, true)
 	s.logger.Info("operation file deleted", zap.String("file_id", fileID.String()), zap.String("operation_id", f.OperationID.String()),
 		zap.String("name", f.Name))
-	s.changed(f.OperationID, f.FileID, true)
+	if err := s.purge(ctx, f); err != nil {
+		s.logger.Warn("operation files: a deleted file's bytes stay until the next sweep", zap.String("file_id", fileID.String()), zap.Error(err))
+	}
 	return nil
 }
 
-// DeleteByOperation removes every file of an operation, bytes and records:
-// the operation's delete.
+// DeleteGroup deletes a group and its files: the group and its files
+// marked, gone from the lists and the downloads at once, their bytes and
+// records removed in the background. ErrGroupGone when it is gone.
+func (s *Service) DeleteGroup(ctx context.Context, groupID uuid.UUID) error {
+	g, ok, err := s.groups.MarkDeleting(ctx, groupID, s.now())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrGroupGone
+	}
+	s.markGroup(context.WithoutCancel(ctx), g)
+	s.changed(g.OperationID, g.GroupID, uuid.Nil, true)
+	s.logger.Info("operation file group deleted", zap.String("group_id", groupID.String()), zap.String("operation_id", g.OperationID.String()),
+		zap.String("name", g.Name), zap.Int64("files", g.Files))
+	s.Kick()
+	return nil
+}
+
+// markGroup marks a deleted group's files deleted and counts them out:
+// again each sweep, for one whose upload had counted it in just before the
+// group was deleted.
+func (s *Service) markGroup(ctx context.Context, g *models.OperationFileGroup) {
+	n, err := s.files.MarkGroup(ctx, g.GroupID, s.now())
+	if err != nil {
+		s.logger.Warn("operation files: mark a deleted group's files", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+		return
+	}
+	if n > 0 {
+		if _, _, err := s.groups.Add(ctx, g.GroupID, -n, 0); err != nil {
+			s.logger.Warn("operation files: count a deleted group's files out", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+		}
+	}
+}
+
+// purge removes a deleted file's bytes, then its record.
+func (s *Service) purge(ctx context.Context, f *models.OperationFile) error {
+	if err := s.store.Delete(ctx, objectKey(f.OperationID, f.FileID)); err != nil {
+		return fmt.Errorf("delete the file's bytes: %w", err)
+	}
+	if _, err := s.files.Delete(ctx, f.FileID); err != nil {
+		return fmt.Errorf("delete the file's record: %w", err)
+	}
+	return nil
+}
+
+// DeleteByOperation removes every file and group of an operation, bytes and
+// records: the operation's delete.
 func (s *Service) DeleteByOperation(ctx context.Context, operationID uuid.UUID) error {
 	ids, err := s.files.FileIDsByOperation(ctx, operationID)
 	if err != nil {
@@ -230,14 +522,200 @@ func (s *Service) DeleteByOperation(ctx context.Context, operationID uuid.UUID) 
 			s.logger.Warn("operation files: delete a deleted operation's file's bytes", zap.String("file_id", id.String()), zap.Error(err))
 		}
 	}
-	return s.files.DeleteByOperationID(ctx, operationID)
+	if err := s.files.DeleteByOperationID(ctx, operationID); err != nil {
+		return err
+	}
+	return s.groups.DeleteByOperationID(ctx, operationID)
 }
 
-func (s *Service) changed(operationID, fileID uuid.UUID, deleted bool) {
+// sweepBatch is how many deleted files a sweep reads at a time.
+const sweepBatch = 100
+
+// landingWait is how long a deleted group waits for a file an upload
+// counted in just before the delete: its record lands within it, or never
+// will (a core stopped between the two writes).
+const landingWait = time.Minute
+
+// Start repairs what a stopped core may have left (Repair), before core
+// serves, then sweeps now, every SweepEvery and when a group is deleted.
+func (s *Service) Start() {
+	s.Repair(context.Background())
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		tick := time.NewTicker(s.cfg.SweepEvery)
+		defer tick.Stop()
+		for {
+			s.Sweep(context.Background())
+			select {
+			case <-s.stop:
+				return
+			case <-tick.C:
+			case <-s.kick:
+			}
+		}
+	}()
+}
+
+func (s *Service) Stop() {
+	select {
+	case <-s.stop:
+	default:
+		close(s.stop)
+	}
+	s.wg.Wait()
+}
+
+// Kick has the sweep run now (once more, if it is running).
+func (s *Service) Kick() {
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
+}
+
+// Sweep finishes deletes: a deleted group's files marked (again), every
+// marked file's bytes and record removed, and a deleted group's record once
+// none of its files is left.
+func (s *Service) Sweep(ctx context.Context) {
+	deleting, err := s.groups.Deleting(ctx)
+	if err != nil {
+		s.logger.Error("operation files: sweep: the deleted groups", zap.Error(err))
+		return
+	}
+	for i := range deleting {
+		s.markGroup(ctx, &deleting[i])
+	}
+	for {
+		batch, err := s.files.Marked(ctx, sweepBatch)
+		if err != nil {
+			s.logger.Error("operation files: sweep: the deleted files", zap.Error(err))
+			return
+		}
+		failed := 0
+		for i := range batch {
+			if err := s.purge(ctx, &batch[i]); err != nil {
+				failed++
+				s.logger.Warn("operation files: sweep: remove a deleted file", zap.String("file_id", batch[i].FileID.String()), zap.Error(err))
+			}
+		}
+		// What failed is read again first: done until the next sweep.
+		if len(batch) < sweepBatch || failed == len(batch) {
+			break
+		}
+	}
+	landingSoon := false
+	for _, g := range deleting {
+		if s.finishGroup(ctx, g.GroupID) {
+			landingSoon = true
+		}
+	}
+	// A file still landing is marked and removed a moment later; a delete a
+	// failure held waits for the next sweep.
+	if landingSoon {
+		time.AfterFunc(2*time.Second, s.Kick)
+	}
+}
+
+// finishGroup removes a deleted group's record once none of its files is
+// left. It leaves it while some are, or while one its count says is on its
+// way may still land: true then.
+func (s *Service) finishGroup(ctx context.Context, groupID uuid.UUID) (landing bool) {
+	n, err := s.files.Records(ctx, groupID)
+	if err != nil || n > 0 {
+		return false
+	}
+	g, err := s.groups.FindByGroupID(ctx, groupID)
+	if err != nil {
+		return false
+	}
+	if g.Files > 0 && g.DeletingAt != nil && s.now().Sub(*g.DeletingAt) < landingWait {
+		return true
+	}
+	if err := s.groups.Delete(ctx, groupID); err != nil {
+		s.logger.Warn("operation files: sweep: remove a deleted group", zap.String("group_id", groupID.String()), zap.Error(err))
+		return false
+	}
+	s.logger.Info("operation file group's delete finished", zap.String("group_id", groupID.String()), zap.String("name", g.Name))
+	return false
+}
+
+// Repair puts right what a core stopped between two writes may have left,
+// before core serves (nothing is on its way then): a group counts what it
+// holds, a group that holds nothing goes, and a file of no group (one kept
+// before files had groups, or whose group is gone) gets a group of its own,
+// named as it, made when it was uploaded.
+func (s *Service) Repair(ctx context.Context) {
+	groups, err := s.groups.All(ctx)
+	if err != nil {
+		s.logger.Error("operation files: repair: the groups", zap.Error(err))
+		return
+	}
+	counts, err := s.files.Counts(ctx)
+	if err != nil {
+		s.logger.Error("operation files: repair: the files", zap.Error(err))
+		return
+	}
+	known := make(map[uuid.UUID]bool, len(groups))
+	recounted, emptied := 0, 0
+	for _, g := range groups {
+		known[g.GroupID] = true
+		c := counts[g.GroupID]
+		if c.Files == 0 && g.DeletingAt == nil {
+			if err := s.groups.Delete(ctx, g.GroupID); err != nil {
+				s.logger.Warn("operation files: repair: remove an empty group", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+			} else {
+				emptied++
+			}
+			continue
+		}
+		if c.Files != g.Files || c.Size != g.Size {
+			if err := s.groups.SetCounts(ctx, g.GroupID, c.Files, c.Size); err != nil {
+				s.logger.Warn("operation files: repair: count a group", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+			} else {
+				recounted++
+			}
+		}
+	}
+	var lost []uuid.UUID
+	for id := range counts {
+		if !known[id] {
+			lost = append(lost, id)
+		}
+	}
+	ungrouped, err := s.files.Ungrouped(ctx, lost)
+	if err != nil {
+		s.logger.Error("operation files: repair: the files of no group", zap.Error(err))
+		return
+	}
+	grouped := 0
+	for _, f := range ungrouped {
+		g := &models.OperationFileGroup{DefaultField: field.DefaultField{CreateAt: f.CreateAt}, GroupID: uuid.New(),
+			OperationID: f.OperationID, Name: f.Name, Files: 1, Size: f.Size, CreatedBy: f.UploadedBy}
+		if err := s.groups.Insert(ctx, g); err != nil {
+			s.logger.Warn("operation files: repair: a group for a file", zap.String("file_id", f.FileID.String()), zap.Error(err))
+			continue
+		}
+		if err := s.files.SetGroup(ctx, f.FileID, g.GroupID); err != nil {
+			s.logger.Warn("operation files: repair: put a file in its group", zap.String("file_id", f.FileID.String()), zap.Error(err))
+			_ = s.groups.Delete(ctx, g.GroupID)
+			continue
+		}
+		grouped++
+	}
+	if recounted+emptied+grouped > 0 {
+		s.logger.Info("operation files repaired", zap.Int("groups_recounted", recounted), zap.Int("empty_groups_removed", emptied),
+			zap.Int("files_given_groups", grouped))
+	}
+}
+
+func (s *Service) changed(operationID, groupID, fileID uuid.UUID, deleted bool) {
 	if s.bus == nil {
 		return
 	}
-	s.bus.Publish(eventbus.NewOperationFileChangedEvent(eventbus.OperationFileEventPayload{
-		FileID: fileID.String(), OperationID: operationID.String(), Deleted: deleted,
-	}))
+	p := eventbus.OperationFileEventPayload{OperationID: operationID.String(), GroupID: groupID.String(), Deleted: deleted}
+	if fileID != uuid.Nil {
+		p.FileID = fileID.String()
+	}
+	s.bus.Publish(eventbus.NewOperationFileChangedEvent(p))
 }

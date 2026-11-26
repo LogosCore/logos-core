@@ -62,6 +62,8 @@ export async function uploadTaskFile(
 /** A file kept in an operation as POST /operation-files returns it (the Files page). */
 export interface UploadedOperationFile {
   id: string
+  /** The group it went into: the one the upload made, for a groupName. */
+  groupId: string
   name: string
   size: number
   sha256: string
@@ -69,17 +71,22 @@ export interface UploadedOperationFile {
   createdAt: string
 }
 
+/** The group a file kept in an operation goes into: an existing one, or a new one the upload makes, named so. */
+export type OperationFileTarget = { groupId: string } | { groupName: string }
+
 /**
- * POST a file to keep in the operation (the Files page), with upload
- * progress. Core streams it into its operation files bucket and keeps it
- * until someone deletes it, or the operation is deleted.
+ * POST a file to keep in the operation (the Files page), in a group, with
+ * upload progress. Core streams it into its operation files bucket and keeps
+ * it until someone deletes it, its group, or the operation.
  */
 export async function uploadOperationFile(
   file: File,
   operationId: string,
+  target: OperationFileTarget,
   opts: UploadBuildFileOptions = {},
 ): Promise<UploadedOperationFile> {
-  return withRefresh(() => postFile<UploadedOperationFile>("/operation-files", file, operationId, opts))
+  const fields: Record<string, string> = "groupId" in target ? { groupId: target.groupId } : { groupName: target.groupName }
+  return withRefresh(() => postFile<UploadedOperationFile>("/operation-files", file, operationId, opts, fields))
 }
 
 /** The URL a file kept in an operation downloads from (the session cookie authenticates it). */
@@ -96,12 +103,14 @@ async function withRefresh<T>(send: () => Promise<T>): Promise<T> {
   }
 }
 
-function postFile<T>(path: string, file: File, operationId: string, opts: UploadBuildFileOptions): Promise<T> {
+function postFile<T>(path: string, file: File, operationId: string, opts: UploadBuildFileOptions, fields: Record<string, string> = {}): Promise<T> {
   return new Promise((resolve, reject) => {
-    // operationId first: core reads the body as it streams, and checks the
-    // caller's role before it takes the file.
+    // operationId first, then the other fields: core reads the body as it
+    // streams, and checks the caller's role (and a group) before it takes
+    // the file.
     const form = new FormData()
     form.append("operationId", operationId)
+    for (const [name, value] of Object.entries(fields)) form.append(name, value)
     form.append("file", file, file.name || "upload")
 
     const xhr = new XMLHttpRequest()

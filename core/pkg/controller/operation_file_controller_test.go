@@ -20,23 +20,37 @@ import (
 	"go.uber.org/zap"
 )
 
-// keptFiles is the operation files service in memory: files by id, each
-// read back seekable as the store's are.
+// keptFiles is the operation files service in memory: files and groups by
+// id, each file read back seekable as the store's are.
 type keptFiles struct {
-	max   int64
-	files map[uuid.UUID]*models.OperationFile
-	bytes map[uuid.UUID][]byte
+	max    int64
+	files  map[uuid.UUID]*models.OperationFile
+	groups map[uuid.UUID]*models.OperationFileGroup
+	bytes  map[uuid.UUID][]byte
 	// read is how much of an upload's body was read.
 	read int
 }
 
 func newKeptFiles(max int64) *keptFiles {
-	return &keptFiles{max: max, files: map[uuid.UUID]*models.OperationFile{}, bytes: map[uuid.UUID][]byte{}}
+	return &keptFiles{max: max, files: map[uuid.UUID]*models.OperationFile{}, groups: map[uuid.UUID]*models.OperationFileGroup{},
+		bytes: map[uuid.UUID][]byte{}}
 }
 
 func (k *keptFiles) MaxSize() int64 { return k.max }
 
-func (k *keptFiles) Put(_ context.Context, op uuid.UUID, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error) {
+func (k *keptFiles) Group(_ context.Context, id uuid.UUID) (*models.OperationFileGroup, error) {
+	g, ok := k.groups[id]
+	if !ok {
+		return nil, operationfiles.ErrGroupGone
+	}
+	return g, nil
+}
+
+func (k *keptFiles) Put(_ context.Context, op uuid.UUID, target operationfiles.Target, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error) {
+	g, ok := k.groups[target.GroupID]
+	if target.GroupID != uuid.Nil && (!ok || g.OperationID != op) {
+		return nil, operationfiles.ErrGroupGone
+	}
 	b, err := io.ReadAll(io.LimitReader(body, k.max+1))
 	k.read += len(b)
 	if err != nil {
@@ -45,7 +59,12 @@ func (k *keptFiles) Put(_ context.Context, op uuid.UUID, by models.ModuleActor, 
 	if int64(len(b)) > k.max {
 		return nil, operationfiles.ErrTooLarge
 	}
-	f := &models.OperationFile{FileID: uuid.New(), OperationID: op, Name: name, Size: int64(len(b)), SHA256: "abc123",
+	if target.GroupID == uuid.Nil {
+		g = &models.OperationFileGroup{GroupID: uuid.New(), OperationID: op, Name: target.GroupName, CreatedBy: by}
+		k.groups[g.GroupID] = g
+	}
+	g.Files++
+	f := &models.OperationFile{FileID: uuid.New(), OperationID: op, GroupID: g.GroupID, Name: name, Size: int64(len(b)), SHA256: "abc123",
 		ContentType: "text/plain; charset=utf-8", UploadedBy: by}
 	f.CreateAt = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 	k.files[f.FileID], k.bytes[f.FileID] = f, b
@@ -109,8 +128,10 @@ func multipartBody(t *testing.T, fields [][2]string, fileName string, content []
 }
 
 // An operator's upload is kept under the operation and its name, by who sent
-// it; a viewer's is refused before the file is read, as is one whose
-// operation comes after its file, or that is over the largest taken.
+// it, in a new group named as it says or in the group it names; a viewer's
+// is refused before the file is read, as is one whose operation or group
+// comes after its file, whose group is gone or another operation's, or that
+// is over the largest taken.
 func TestOperationFileUpload(t *testing.T) {
 	operator, viewer := uuid.New(), uuid.New()
 	opID := uuid.New()
@@ -127,17 +148,49 @@ func TestOperationFileUpload(t *testing.T) {
 		r.ServeHTTP(w, req)
 		return w
 	}
-	inOrder := [][2]string{{"operationId", opID.String()}, {"file", ""}}
+	inOrder := [][2]string{{"operationId", opID.String()}, {"groupName", "Loot / host-a"}, {"file", ""}}
 
 	w := post(inOrder, `C:\Users\me\loot.txt`, []byte("secrets"))
 	var got OperationFileResponse
 	_ = json.Unmarshal(w.Body.Bytes(), &got)
-	if w.Code != http.StatusCreated || got.Name != "loot.txt" || got.Size != 7 || got.CreatedAt != "2026-11-25T10:00:00Z" {
+	if w.Code != http.StatusCreated || got.Name != "loot.txt" || got.Size != 7 || got.CreatedAt != "2026-11-25T10:00:00Z" || got.GroupID == "" {
 		t.Fatalf("operator: %d %s", w.Code, w.Body.String())
 	}
 	f := files.files[uuid.MustParse(got.ID)]
-	if f.OperationID != opID || f.UploadedBy != (models.ModuleActor{Type: "user", ID: operator.String(), Name: "alice"}) {
+	if f.OperationID != opID || f.UploadedBy != (models.ModuleActor{Type: "user", ID: operator.String(), Name: "alice"}) ||
+		f.GroupID.String() != got.GroupID || files.groups[f.GroupID].Name != "Loot / host-a" {
 		t.Fatalf("kept: %+v", f)
+	}
+
+	// Into the group the first made.
+	intoGroup := [][2]string{{"operationId", opID.String()}, {"groupId", got.GroupID}, {"file", ""}}
+	w = post(intoGroup, "more.txt", []byte("more"))
+	var more OperationFileResponse
+	_ = json.Unmarshal(w.Body.Bytes(), &more)
+	if w.Code != http.StatusCreated || more.GroupID != got.GroupID || files.groups[f.GroupID].Files != 2 {
+		t.Fatalf("into a group: %d %s", w.Code, w.Body.String())
+	}
+	elsewhere := &models.OperationFileGroup{GroupID: uuid.New(), OperationID: uuid.New(), Name: "elsewhere"}
+	files.groups[elsewhere.GroupID] = elsewhere
+	for _, tc := range []struct {
+		why    string
+		fields [][2]string
+		code   int
+		says   string
+	}{
+		{"a group gone", [][2]string{{"operationId", opID.String()}, {"groupId", uuid.NewString()}, {"file", ""}}, http.StatusNotFound, "the group is gone"},
+		{"another operation's group", [][2]string{{"operationId", opID.String()}, {"groupId", elsewhere.GroupID.String()}, {"file", ""}}, http.StatusNotFound, "the group is gone"},
+		{"a group before the operation", [][2]string{{"groupId", got.GroupID}, {"operationId", opID.String()}, {"file", ""}}, http.StatusBadRequest, "operationId comes before groupId"},
+		{"a group id that is none", [][2]string{{"operationId", opID.String()}, {"groupId", "nope"}, {"file", ""}}, http.StatusBadRequest, "invalid groupId"},
+		{"no group", [][2]string{{"operationId", opID.String()}, {"file", ""}}, http.StatusBadRequest, "groupId or groupName"},
+		{"both", [][2]string{{"operationId", opID.String()}, {"groupId", got.GroupID}, {"groupName", "x"}, {"file", ""}}, http.StatusBadRequest, "groupId or groupName"},
+		{"a group name it does not take", [][2]string{{"operationId", opID.String()}, {"groupName", "new\nline"}, {"file", ""}}, http.StatusBadRequest, "control characters"},
+		{"a group after the file", [][2]string{{"operationId", opID.String()}, {"file", ""}, {"groupName", "late"}}, http.StatusBadRequest, "groupId or groupName"},
+	} {
+		files.read = 0
+		if w := post(tc.fields, "a.txt", []byte("data")); w.Code != tc.code || !strings.Contains(w.Body.String(), tc.says) || files.read != 0 {
+			t.Errorf("%s: %d %s, %d bytes read", tc.why, w.Code, w.Body.String(), files.read)
+		}
 	}
 
 	who, files.read = viewer, 0
@@ -149,7 +202,7 @@ func TestOperationFileUpload(t *testing.T) {
 		t.Fatalf("not a member: %d", w.Code)
 	}
 	who = operator
-	if w := post([][2]string{{"file", ""}, {"operationId", opID.String()}}, "a.txt", []byte("data")); w.Code != http.StatusBadRequest ||
+	if w := post([][2]string{{"file", ""}, {"operationId", opID.String()}, {"groupName", "g"}}, "a.txt", []byte("data")); w.Code != http.StatusBadRequest ||
 		!strings.Contains(w.Body.String(), "operationId comes before file") {
 		t.Fatalf("file first: %d %s", w.Code, w.Body.String())
 	}
@@ -180,7 +233,7 @@ func TestOperationFileDownload(t *testing.T) {
 	opID := uuid.New()
 	ops := operationsByID{opID: {OperationID: opID, Members: []models.OperationMember{{UserID: viewer, Role: models.OperationRoleViewer}}}}
 	files := newKeptFiles(1 << 20)
-	f, _ := files.Put(context.Background(), opID, models.ModuleActor{}, "notes.txt", strings.NewReader("hello, operation files"))
+	f, _ := files.Put(context.Background(), opID, operationfiles.Target{GroupName: "notes"}, models.ModuleActor{}, "notes.txt", strings.NewReader("hello, operation files"))
 	who := viewer
 	r := fileTestRouter(files, ops, &who)
 	get := func(path string, header ...string) *httptest.ResponseRecorder {

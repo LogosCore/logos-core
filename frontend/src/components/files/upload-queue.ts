@@ -1,17 +1,26 @@
+import type { OperationFileTarget } from "@/lib/build-file-upload"
 import { formatBytes } from "@/lib/format-bytes"
 
 // The Files page's uploads, one at a time in the order picked or dropped
 // (several large files at once would only share the same link): each
-// queued, then uploading with its progress, then gone into the list, or
+// queued, then uploading with its progress, then gone into its group, or
 // failed with why, to retry or dismiss. A file over the largest upload core
 // takes fails at once, never sent.
+//
+// Each goes into a group: one there is, or the new one its batch (the files
+// picked or dropped together) makes. The batch's first file to land makes
+// it; the others follow it there (batchLanded).
 
 export type UploadState = "queued" | "uploading" | "failed"
+
+/** Where an upload goes: a group there is, or the new group its batch makes; name is the group's, to show. */
+export type UploadTarget = { kind: "group"; groupId: string; name: string } | { kind: "new"; batch: string; name: string }
 
 export interface UploadItem {
   key: string
   name: string
   size: number
+  target: UploadTarget
   /** How much of it went, 0 to 1. */
   sent: number
   state: UploadState
@@ -23,7 +32,7 @@ export interface UploadItem {
 /** Files picked or dropped, queued after the others; those over maxSize (when known) fail at once. */
 export function queueUploads(
   items: readonly UploadItem[],
-  files: readonly { key: string; name: string; size: number }[],
+  files: readonly { key: string; name: string; size: number; target: UploadTarget }[],
   maxSize: number | null,
 ): UploadItem[] {
   return [
@@ -34,6 +43,7 @@ export function queueUploads(
         key: f.key,
         name: f.name,
         size: f.size,
+        target: f.target,
         sent: 0,
         state: over ? "failed" : "queued",
         error: over ? `Over the largest upload core takes (${formatBytes(maxSize)})` : null,
@@ -47,6 +57,18 @@ export function queueUploads(
 export function nextUpload(items: readonly UploadItem[]): UploadItem | null {
   if (items.some((i) => i.state === "uploading")) return null
   return items.find((i) => i.state === "queued") ?? null
+}
+
+/** What an upload tells core of its group: the group's id, or a new group's name. */
+export function requestTarget(target: UploadTarget): OperationFileTarget {
+  return target.kind === "group" ? { groupId: target.groupId } : { groupName: target.name }
+}
+
+/** A batch's new group made (its first file landed): the batch's other files go into it. */
+export function batchLanded(items: readonly UploadItem[], batch: string, groupId: string): UploadItem[] {
+  return items.map((i) =>
+    i.target.kind === "new" && i.target.batch === batch ? { ...i, target: { kind: "group", groupId, name: i.target.name } } : i,
+  )
 }
 
 export function startUpload(items: readonly UploadItem[], key: string): UploadItem[] {

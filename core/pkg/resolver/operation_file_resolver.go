@@ -18,29 +18,40 @@ import (
 )
 
 // Operation files over GraphQL (operation_files.graphql): the files operators
-// keep in an operation, the Files page. Their bytes go up and down over REST
-// (controller.OperationFileController); the logic is operationfiles.Service.
-// This resolver authorizes by operation role (viewers read, operators write)
-// and maps the results.
+// keep in an operation, in groups, the Files page. Their bytes go up and down
+// over REST (controller.OperationFileController); the logic is
+// operationfiles.Service. This resolver authorizes by operation role
+// (viewers read, operators write) and maps the results.
 
 // OperationFiles is the files surface the resolver needs. Satisfied by
 // *operationfiles.Service.
 type OperationFiles interface {
 	MaxSize() int64
 	Get(ctx context.Context, fileID uuid.UUID) (*models.OperationFile, error)
-	List(ctx context.Context, operationID uuid.UUID, f repository.OperationFileFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.OperationFile, error)
-	Count(ctx context.Context, operationID uuid.UUID, f repository.OperationFileFilter) (int64, error)
+	Group(ctx context.Context, groupID uuid.UUID) (*models.OperationFileGroup, error)
+	GroupFilter(ctx context.Context, operationID uuid.UUID, search string) (repository.OperationFileGroupFilter, error)
+	ListGroups(ctx context.Context, operationID uuid.UUID, f repository.OperationFileGroupFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.OperationFileGroup, error)
+	CountGroups(ctx context.Context, operationID uuid.UUID, f repository.OperationFileGroupFilter) (int64, error)
+	SoleFiles(ctx context.Context, groups []models.OperationFileGroup) (map[uuid.UUID]*models.OperationFile, error)
+	List(ctx context.Context, groupID uuid.UUID, f repository.OperationFileFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.OperationFile, error)
+	Count(ctx context.Context, groupID uuid.UUID, f repository.OperationFileFilter) (int64, error)
 	Rename(ctx context.Context, fileID uuid.UUID, name string) (*models.OperationFile, error)
+	RenameGroup(ctx context.Context, groupID uuid.UUID, name string) (*models.OperationFileGroup, error)
+	Move(ctx context.Context, fileID, groupID uuid.UUID) (*models.OperationFile, error)
 	Delete(ctx context.Context, fileID uuid.UUID) error
+	DeleteGroup(ctx context.Context, groupID uuid.UUID) error
 }
 
 // IOperationFileResolver is the business logic behind operation_files.graphql.
 type IOperationFileResolver interface {
-	OperationFiles(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error)
+	OperationFileGroups(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error)
+	OperationFileGroup(ctx context.Context, id string) (*model.OperationFileGroup, error)
+	OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error)
+	RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error)
+	DeleteOperationFileGroup(ctx context.Context, id string) (bool, error)
 	RenameOperationFile(ctx context.Context, id string, name string) (*model.OperationFile, error)
+	MoveOperationFile(ctx context.Context, id string, groupID string) (*model.OperationFile, error)
 	DeleteOperationFile(ctx context.Context, id string) (bool, error)
-	// Load is one file for an event, nil when it is gone or unreadable.
-	Load(ctx context.Context, id string) *model.OperationFile
 }
 
 type operationFileResolver struct {
@@ -83,7 +94,41 @@ func (r *operationFileResolver) file(ctx context.Context, id string) (*models.Op
 	return f, nil
 }
 
-func (r *operationFileResolver) OperationFiles(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error) {
+// group is a group, for minRole and up (write: an agent key refused);
+// NOT_FOUND when it is gone.
+func (r *operationFileResolver) group(ctx context.Context, id string, minRole models.OperationRole, write bool) (*models.OperationFileGroup, error) {
+	gid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid group ID")
+	}
+	g, err := r.files.Group(ctx, gid)
+	if errors.Is(err, operationfiles.ErrGroupGone) {
+		return nil, moduleGQLError(ctx, errCodeNotFound, "the group is gone")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := r.authorize(ctx, g.OperationID, minRole, write); err != nil {
+		return nil, err
+	}
+	return g, nil
+}
+
+// writeErr maps the service's errors for a write.
+func (r *operationFileResolver) writeErr(ctx context.Context, err error) error {
+	var bad *operationfiles.NameError
+	switch {
+	case errors.As(err, &bad):
+		return moduleGQLError(ctx, errCodeBadUserInput, bad.Reason)
+	case errors.Is(err, operationfiles.ErrNotFound):
+		return moduleGQLError(ctx, errCodeNotFound, "the file is gone")
+	case errors.Is(err, operationfiles.ErrGroupGone):
+		return moduleGQLError(ctx, errCodeNotFound, "the group is gone")
+	}
+	return err
+}
+
+func (r *operationFileResolver) OperationFileGroups(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error) {
 	op, err := uuid.Parse(operationID)
 	if err != nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid operation ID")
@@ -95,12 +140,66 @@ func (r *operationFileResolver) OperationFiles(ctx context.Context, operationID 
 	if err != nil {
 		return nil, fmt.Errorf("invalid pagination args: %w", err)
 	}
+	filter, err := r.files.GroupFilter(ctx, op, strings.TrimSpace(deref(search)))
+	if err != nil {
+		return nil, fmt.Errorf("search files: %w", err)
+	}
+	total, err := r.files.CountGroups(ctx, op, filter)
+	if err != nil {
+		return nil, fmt.Errorf("count groups: %w", err)
+	}
+	groups, err := r.files.ListGroups(ctx, op, filter, args.Cursor, args.Limit+1, args.Forward)
+	if err != nil {
+		return nil, fmt.Errorf("list groups: %w", err)
+	}
+	sole, err := r.files.SoleFiles(ctx, groups)
+	if err != nil {
+		return nil, fmt.Errorf("the groups' files: %w", err)
+	}
+	edges, pageInfo := pagination.BuildEdges(groups, args, repository.OperationFileGroupCursor,
+		func(g *models.OperationFileGroup, cursor string) *model.OperationFileGroupEdge {
+			return &model.OperationFileGroupEdge{Node: toOperationFileGroupModel(g, sole[g.GroupID]), Cursor: cursor}
+		})
+	return &model.OperationFileGroupConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total), MaxSize: int(r.files.MaxSize())}, nil
+}
+
+func (r *operationFileResolver) OperationFileGroup(ctx context.Context, id string) (*model.OperationFileGroup, error) {
+	gid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid group ID")
+	}
+	g, err := r.files.Group(ctx, gid)
+	if errors.Is(err, operationfiles.ErrGroupGone) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := r.authorize(ctx, g.OperationID, models.OperationRoleViewer, false); err != nil {
+		return nil, err
+	}
+	sole, err := r.files.SoleFiles(ctx, []models.OperationFileGroup{*g})
+	if err != nil {
+		return nil, fmt.Errorf("the group's file: %w", err)
+	}
+	return toOperationFileGroupModel(g, sole[g.GroupID]), nil
+}
+
+func (r *operationFileResolver) OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error) {
+	g, err := r.group(ctx, groupID, models.OperationRoleViewer, false)
+	if err != nil {
+		return nil, err
+	}
+	args, err := pagination.ParseArgs(first, after, last, before)
+	if err != nil {
+		return nil, fmt.Errorf("invalid pagination args: %w", err)
+	}
 	filter := repository.OperationFileFilter{Search: strings.TrimSpace(deref(search))}
-	total, err := r.files.Count(ctx, op, filter)
+	total, err := r.files.Count(ctx, g.GroupID, filter)
 	if err != nil {
 		return nil, fmt.Errorf("count files: %w", err)
 	}
-	files, err := r.files.List(ctx, op, filter, args.Cursor, args.Limit+1, args.Forward)
+	files, err := r.files.List(ctx, g.GroupID, filter, args.Cursor, args.Limit+1, args.Forward)
 	if err != nil {
 		return nil, fmt.Errorf("list files: %w", err)
 	}
@@ -108,7 +207,34 @@ func (r *operationFileResolver) OperationFiles(ctx context.Context, operationID 
 		func(f *models.OperationFile, cursor string) *model.OperationFileEdge {
 			return &model.OperationFileEdge{Node: toOperationFileModel(f), Cursor: cursor}
 		})
-	return &model.OperationFileConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total), MaxSize: int(r.files.MaxSize())}, nil
+	return &model.OperationFileConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total)}, nil
+}
+
+func (r *operationFileResolver) RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error) {
+	g, err := r.group(ctx, id, models.OperationRoleOperator, true)
+	if err != nil {
+		return nil, err
+	}
+	renamed, err := r.files.RenameGroup(ctx, g.GroupID, name)
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
+	}
+	sole, err := r.files.SoleFiles(ctx, []models.OperationFileGroup{*renamed})
+	if err != nil {
+		return nil, fmt.Errorf("the group's file: %w", err)
+	}
+	return toOperationFileGroupModel(renamed, sole[renamed.GroupID]), nil
+}
+
+func (r *operationFileResolver) DeleteOperationFileGroup(ctx context.Context, id string) (bool, error) {
+	g, err := r.group(ctx, id, models.OperationRoleOperator, true)
+	if err != nil {
+		return false, err
+	}
+	if err := r.files.DeleteGroup(ctx, g.GroupID); err != nil {
+		return false, r.writeErr(ctx, err)
+	}
+	return true, nil
 }
 
 func (r *operationFileResolver) RenameOperationFile(ctx context.Context, id string, name string) (*model.OperationFile, error) {
@@ -117,16 +243,26 @@ func (r *operationFileResolver) RenameOperationFile(ctx context.Context, id stri
 		return nil, err
 	}
 	renamed, err := r.files.Rename(ctx, f.FileID, name)
-	var bad *operationfiles.NameError
-	switch {
-	case errors.As(err, &bad):
-		return nil, moduleGQLError(ctx, errCodeBadUserInput, bad.Reason)
-	case errors.Is(err, operationfiles.ErrNotFound):
-		return nil, moduleGQLError(ctx, errCodeNotFound, "the file is gone")
-	case err != nil:
-		return nil, err
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
 	}
 	return toOperationFileModel(renamed), nil
+}
+
+func (r *operationFileResolver) MoveOperationFile(ctx context.Context, id string, groupID string) (*model.OperationFile, error) {
+	f, err := r.file(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	gid, err := uuid.Parse(groupID)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid group ID")
+	}
+	moved, err := r.files.Move(ctx, f.FileID, gid)
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
+	}
+	return toOperationFileModel(moved), nil
 }
 
 func (r *operationFileResolver) DeleteOperationFile(ctx context.Context, id string) (bool, error) {
@@ -134,28 +270,27 @@ func (r *operationFileResolver) DeleteOperationFile(ctx context.Context, id stri
 	if err != nil {
 		return false, err
 	}
-	err = r.files.Delete(ctx, f.FileID)
-	if errors.Is(err, operationfiles.ErrNotFound) {
-		return false, moduleGQLError(ctx, errCodeNotFound, "the file is gone")
+	if err := r.files.Delete(ctx, f.FileID); err != nil {
+		return false, r.writeErr(ctx, err)
 	}
-	return err == nil, err
-}
-
-func (r *operationFileResolver) Load(ctx context.Context, id string) *model.OperationFile {
-	fid, err := uuid.Parse(id)
-	if err != nil {
-		return nil
-	}
-	f, err := r.files.Get(ctx, fid)
-	if err != nil {
-		return nil
-	}
-	return toOperationFileModel(f)
+	return true, nil
 }
 
 func toOperationFileModel(f *models.OperationFile) *model.OperationFile {
 	return &model.OperationFile{
-		ID: f.FileID.String(), OperationID: f.OperationID.String(), Name: f.Name, Size: int(f.Size), Sha256: f.SHA256,
-		ContentType: f.ContentType, UploadedBy: toActorModel(f.UploadedBy), CreatedAt: f.CreateAt.UTC().Format(time.RFC3339),
+		ID: f.FileID.String(), OperationID: f.OperationID.String(), GroupID: f.GroupID.String(), Name: f.Name, Size: int(f.Size),
+		Sha256: f.SHA256, ContentType: f.ContentType, UploadedBy: toActorModel(f.UploadedBy), CreatedAt: f.CreateAt.UTC().Format(time.RFC3339),
 	}
+}
+
+// toOperationFileGroupModel maps a group, with its one file when sole is it.
+func toOperationFileGroupModel(g *models.OperationFileGroup, sole *models.OperationFile) *model.OperationFileGroup {
+	m := &model.OperationFileGroup{
+		ID: g.GroupID.String(), OperationID: g.OperationID.String(), Name: g.Name, Files: int(g.Files), Size: int(g.Size),
+		CreatedBy: toActorModel(g.CreatedBy), CreatedAt: g.CreateAt.UTC().Format(time.RFC3339), UpdatedAt: g.UpdateAt.UTC().Format(time.RFC3339),
+	}
+	if sole != nil {
+		m.SoleFile = toOperationFileModel(sole)
+	}
+	return m
 }

@@ -1939,6 +1939,7 @@ export type Mutation = {
   deleteMyAPIKey: Scalars['Boolean']['output'];
   deleteOperation: Scalars['Boolean']['output'];
   deleteOperationFile: Scalars['Boolean']['output'];
+  deleteOperationFileGroup: Scalars['Boolean']['output'];
   deleteRecording: Scalars['Boolean']['output'];
   deleteTask: Scalars['Boolean']['output'];
   deleteUser: Scalars['Boolean']['output'];
@@ -1956,6 +1957,7 @@ export type Mutation = {
   markMinionFeedbackRead: MinionSession;
   minionStreamLink: MinionStreamLink;
   moveMinionSessionFolder: Array<MinionSessionFolder>;
+  moveOperationFile: OperationFile;
   permanentlyDeleteWikiDocument: Scalars['Boolean']['output'];
   publishOperatorFocus: Scalars['Boolean']['output'];
   purgeTask: Scalars['Boolean']['output'];
@@ -1968,6 +1970,7 @@ export type Mutation = {
   removeOperationMember: Operation;
   removeSkill: Skill;
   renameOperationFile: OperationFile;
+  renameOperationFileGroup: OperationFileGroup;
   reorderWikiDocumentSiblings: Array<WikiDocument>;
   resetMinionProcessMark?: Maybe<MinionProcessMark>;
   restoreTask: Task;
@@ -2272,6 +2275,11 @@ export type MutationDeleteOperationFileArgs = {
 };
 
 
+export type MutationDeleteOperationFileGroupArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteRecordingArgs = {
   id: Scalars['ID']['input'];
 };
@@ -2369,6 +2377,12 @@ export type MutationMoveMinionSessionFolderArgs = {
 };
 
 
+export type MutationMoveOperationFileArgs = {
+  groupId: Scalars['ID']['input'];
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationPermanentlyDeleteWikiDocumentArgs = {
   id: Scalars['ID']['input'];
 };
@@ -2419,6 +2433,12 @@ export type MutationRemoveSkillArgs = {
 
 
 export type MutationRenameOperationFileArgs = {
+  id: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+};
+
+
+export type MutationRenameOperationFileGroupArgs = {
   id: Scalars['ID']['input'];
   name: Scalars['String']['input'];
 };
@@ -2774,6 +2794,7 @@ export type OperationEvent = {
 export type OperationFile = {
   contentType: Scalars['String']['output'];
   createdAt: Scalars['String']['output'];
+  groupId: Scalars['ID']['output'];
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
   operationId: Scalars['ID']['output'];
@@ -2784,7 +2805,6 @@ export type OperationFile = {
 
 export type OperationFileConnection = {
   edges: Array<OperationFileEdge>;
-  maxSize: Scalars['Int']['output'];
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -2796,9 +2816,33 @@ export type OperationFileEdge = {
 
 export type OperationFileEvent = {
   action: EventAction;
-  file?: Maybe<OperationFile>;
-  fileId: Scalars['ID']['output'];
+  fileId?: Maybe<Scalars['ID']['output']>;
+  groupId: Scalars['ID']['output'];
   operationId: Scalars['ID']['output'];
+};
+
+export type OperationFileGroup = {
+  createdAt: Scalars['String']['output'];
+  createdBy: ModuleActor;
+  files: Scalars['Int']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  operationId: Scalars['ID']['output'];
+  size: Scalars['Int']['output'];
+  soleFile?: Maybe<OperationFile>;
+  updatedAt: Scalars['String']['output'];
+};
+
+export type OperationFileGroupConnection = {
+  edges: Array<OperationFileGroupEdge>;
+  maxSize: Scalars['Int']['output'];
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type OperationFileGroupEdge = {
+  cursor: Scalars['String']['output'];
+  node: OperationFileGroup;
 };
 
 export type OperationMember = {
@@ -2966,6 +3010,8 @@ export type Query = {
   myOperatorFocus?: Maybe<OperatorFocus>;
   mySessions: SessionConnection;
   operation: Operation;
+  operationFileGroup?: Maybe<OperationFileGroup>;
+  operationFileGroups: OperationFileGroupConnection;
   operationFiles: OperationFileConnection;
   operationalPorts: OperationalPortConnection;
   operations: OperationConnection;
@@ -3421,12 +3467,27 @@ export type QueryOperationArgs = {
 };
 
 
-export type QueryOperationFilesArgs = {
+export type QueryOperationFileGroupArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryOperationFileGroupsArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   before?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
   operationId: Scalars['ID']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryOperationFilesArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  before?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  groupId: Scalars['ID']['input'];
+  last?: InputMaybe<Scalars['Int']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
 };
 
@@ -5914,9 +5975,11 @@ export type ModuleLogsSubscriptionVariables = Exact<{
 
 export type ModuleLogsSubscription = { moduleLogs: { backlog: boolean, dropped: number, lost: boolean, state?: ModuleLogStreamState | null, reason?: string | null, records: Array<{ time: string, level: ModuleLogLevel, message: string, attrs?: unknown | null }> } };
 
-export type OperationFileFieldsFragment = { id: string, operationId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } };
+export type OperationFileFieldsFragment = { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } };
 
-export type OperationFilesQueryVariables = Exact<{
+export type OperationFileGroupFieldsFragment = { id: string, operationId: string, name: string, files: number, size: number, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } };
+
+export type OperationFileGroupsQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
@@ -5924,7 +5987,39 @@ export type OperationFilesQueryVariables = Exact<{
 }>;
 
 
-export type OperationFilesQuery = { operationFiles: { totalCount: number, maxSize: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type OperationFileGroupsQuery = { operationFileGroups: { totalCount: number, maxSize: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, name: string, files: number, size: number, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+
+export type OperationFileGroupQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type OperationFileGroupQuery = { operationFileGroup?: { id: string, operationId: string, name: string, files: number, size: number, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
+
+export type OperationFilesQueryVariables = Exact<{
+  groupId: Scalars['ID']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type OperationFilesQuery = { operationFiles: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+
+export type RenameOperationFileGroupMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+}>;
+
+
+export type RenameOperationFileGroupMutation = { renameOperationFileGroup: { id: string, operationId: string, name: string, files: number, size: number, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } };
+
+export type DeleteOperationFileGroupMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type DeleteOperationFileGroupMutation = { deleteOperationFileGroup: boolean };
 
 export type RenameOperationFileMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5932,7 +6027,15 @@ export type RenameOperationFileMutationVariables = Exact<{
 }>;
 
 
-export type RenameOperationFileMutation = { renameOperationFile: { id: string, operationId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } };
+export type RenameOperationFileMutation = { renameOperationFile: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } };
+
+export type MoveOperationFileMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  groupId: Scalars['ID']['input'];
+}>;
+
+
+export type MoveOperationFileMutation = { moveOperationFile: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteOperationFileMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5946,7 +6049,7 @@ export type OperationFileChangedSubscriptionVariables = Exact<{
 }>;
 
 
-export type OperationFileChangedSubscription = { operationFileChanged: { action: EventAction, fileId: string, operationId: string } };
+export type OperationFileChangedSubscription = { operationFileChanged: { action: EventAction, operationId: string, groupId: string, fileId?: string | null } };
 
 export type OperationalPortFieldsFragment = { id: string, operationId: string, operationName: string, port: number, front: string, to?: string | null, path?: string | null, program?: string | null, address?: string | null, sessionId: string, sessionNumber: number, taskId: string, openedBy: string, openedByName?: string | null, openedAt: string, listening: boolean, open: number, streams: number, stopsAt?: string | null };
 
@@ -8138,6 +8241,7 @@ export const OperationFileFieldsFragmentDoc = new TypedDocumentString(`
     fragment OperationFileFields on OperationFile {
   id
   operationId
+  groupId
   name
   size
   sha256
@@ -8150,6 +8254,39 @@ export const OperationFileFieldsFragmentDoc = new TypedDocumentString(`
   createdAt
 }
     `, {"fragmentName":"OperationFileFields"}) as unknown as TypedDocumentString<OperationFileFieldsFragment, unknown>;
+export const OperationFileGroupFieldsFragmentDoc = new TypedDocumentString(`
+    fragment OperationFileGroupFields on OperationFileGroup {
+  id
+  operationId
+  name
+  files
+  size
+  soleFile {
+    ...OperationFileFields
+  }
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  groupId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}`, {"fragmentName":"OperationFileGroupFields"}) as unknown as TypedDocumentString<OperationFileGroupFieldsFragment, unknown>;
 export const OperationalPortFieldsFragmentDoc = new TypedDocumentString(`
     fragment OperationalPortFields on OperationalPort {
   id
@@ -15399,9 +15536,9 @@ export const ModuleLogsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ModuleLogsSubscription, ModuleLogsSubscriptionVariables>;
-export const OperationFilesDocument = new TypedDocumentString(`
-    query OperationFiles($operationId: ID!, $search: String, $first: Int, $after: String) {
-  operationFiles(
+export const OperationFileGroupsDocument = new TypedDocumentString(`
+    query OperationFileGroups($operationId: ID!, $search: String, $first: Int, $after: String) {
+  operationFileGroups(
     operationId: $operationId
     search: $search
     first: $first
@@ -15409,7 +15546,7 @@ export const OperationFilesDocument = new TypedDocumentString(`
   ) {
     edges {
       node {
-        ...OperationFileFields
+        ...OperationFileGroupFields
       }
       cursor
     }
@@ -15424,6 +15561,93 @@ export const OperationFilesDocument = new TypedDocumentString(`
     fragment OperationFileFields on OperationFile {
   id
   operationId
+  groupId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}
+fragment OperationFileGroupFields on OperationFileGroup {
+  id
+  operationId
+  name
+  files
+  size
+  soleFile {
+    ...OperationFileFields
+  }
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<OperationFileGroupsQuery, OperationFileGroupsQueryVariables>;
+export const OperationFileGroupDocument = new TypedDocumentString(`
+    query OperationFileGroup($id: ID!) {
+  operationFileGroup(id: $id) {
+    ...OperationFileGroupFields
+  }
+}
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  groupId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}
+fragment OperationFileGroupFields on OperationFileGroup {
+  id
+  operationId
+  name
+  files
+  size
+  soleFile {
+    ...OperationFileFields
+  }
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<OperationFileGroupQuery, OperationFileGroupQueryVariables>;
+export const OperationFilesDocument = new TypedDocumentString(`
+    query OperationFiles($groupId: ID!, $search: String, $first: Int, $after: String) {
+  operationFiles(groupId: $groupId, search: $search, first: $first, after: $after) {
+    edges {
+      node {
+        ...OperationFileFields
+      }
+      cursor
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    totalCount
+  }
+}
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  groupId
   name
   size
   sha256
@@ -15435,6 +15659,49 @@ export const OperationFilesDocument = new TypedDocumentString(`
   }
   createdAt
 }`) as unknown as TypedDocumentString<OperationFilesQuery, OperationFilesQueryVariables>;
+export const RenameOperationFileGroupDocument = new TypedDocumentString(`
+    mutation RenameOperationFileGroup($id: ID!, $name: String!) {
+  renameOperationFileGroup(id: $id, name: $name) {
+    ...OperationFileGroupFields
+  }
+}
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  groupId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}
+fragment OperationFileGroupFields on OperationFileGroup {
+  id
+  operationId
+  name
+  files
+  size
+  soleFile {
+    ...OperationFileFields
+  }
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<RenameOperationFileGroupMutation, RenameOperationFileGroupMutationVariables>;
+export const DeleteOperationFileGroupDocument = new TypedDocumentString(`
+    mutation DeleteOperationFileGroup($id: ID!) {
+  deleteOperationFileGroup(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteOperationFileGroupMutation, DeleteOperationFileGroupMutationVariables>;
 export const RenameOperationFileDocument = new TypedDocumentString(`
     mutation RenameOperationFile($id: ID!, $name: String!) {
   renameOperationFile(id: $id, name: $name) {
@@ -15444,6 +15711,7 @@ export const RenameOperationFileDocument = new TypedDocumentString(`
     fragment OperationFileFields on OperationFile {
   id
   operationId
+  groupId
   name
   size
   sha256
@@ -15455,6 +15723,27 @@ export const RenameOperationFileDocument = new TypedDocumentString(`
   }
   createdAt
 }`) as unknown as TypedDocumentString<RenameOperationFileMutation, RenameOperationFileMutationVariables>;
+export const MoveOperationFileDocument = new TypedDocumentString(`
+    mutation MoveOperationFile($id: ID!, $groupId: ID!) {
+  moveOperationFile(id: $id, groupId: $groupId) {
+    ...OperationFileFields
+  }
+}
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  groupId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}`) as unknown as TypedDocumentString<MoveOperationFileMutation, MoveOperationFileMutationVariables>;
 export const DeleteOperationFileDocument = new TypedDocumentString(`
     mutation DeleteOperationFile($id: ID!) {
   deleteOperationFile(id: $id)
@@ -15464,8 +15753,9 @@ export const OperationFileChangedDocument = new TypedDocumentString(`
     subscription OperationFileChanged($operationId: ID!) {
   operationFileChanged(operationId: $operationId) {
     action
-    fileId
     operationId
+    groupId
+    fileId
   }
 }
     `) as unknown as TypedDocumentString<OperationFileChangedSubscription, OperationFileChangedSubscriptionVariables>;

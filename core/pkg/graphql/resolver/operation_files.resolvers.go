@@ -12,9 +12,24 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
 
+// RenameOperationFileGroup is the resolver for the renameOperationFileGroup field.
+func (r *mutationResolver) RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error) {
+	return r.OperationFileResolver.RenameOperationFileGroup(ctx, id, name)
+}
+
+// DeleteOperationFileGroup is the resolver for the deleteOperationFileGroup field.
+func (r *mutationResolver) DeleteOperationFileGroup(ctx context.Context, id string) (bool, error) {
+	return r.OperationFileResolver.DeleteOperationFileGroup(ctx, id)
+}
+
 // RenameOperationFile is the resolver for the renameOperationFile field.
 func (r *mutationResolver) RenameOperationFile(ctx context.Context, id string, name string) (*model.OperationFile, error) {
 	return r.OperationFileResolver.RenameOperationFile(ctx, id, name)
+}
+
+// MoveOperationFile is the resolver for the moveOperationFile field.
+func (r *mutationResolver) MoveOperationFile(ctx context.Context, id string, groupID string) (*model.OperationFile, error) {
+	return r.OperationFileResolver.MoveOperationFile(ctx, id, groupID)
 }
 
 // DeleteOperationFile is the resolver for the deleteOperationFile field.
@@ -22,9 +37,19 @@ func (r *mutationResolver) DeleteOperationFile(ctx context.Context, id string) (
 	return r.OperationFileResolver.DeleteOperationFile(ctx, id)
 }
 
+// OperationFileGroups is the resolver for the operationFileGroups field.
+func (r *queryResolver) OperationFileGroups(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error) {
+	return r.OperationFileResolver.OperationFileGroups(ctx, operationID, search, first, after, last, before)
+}
+
+// OperationFileGroup is the resolver for the operationFileGroup field.
+func (r *queryResolver) OperationFileGroup(ctx context.Context, id string) (*model.OperationFileGroup, error) {
+	return r.OperationFileResolver.OperationFileGroup(ctx, id)
+}
+
 // OperationFiles is the resolver for the operationFiles field.
-func (r *queryResolver) OperationFiles(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error) {
-	return r.OperationFileResolver.OperationFiles(ctx, operationID, search, first, after, last, before)
+func (r *queryResolver) OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error) {
+	return r.OperationFileResolver.OperationFiles(ctx, groupID, search, first, after, last, before)
 }
 
 // OperationFileChanged is the resolver for the operationFileChanged field.

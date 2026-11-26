@@ -1,18 +1,23 @@
 import { describe, expect, it } from "vitest"
 import {
+  batchLanded,
   dropUpload,
   failUpload,
   nextUpload,
   queueUploads,
+  requestTarget,
   retryUpload,
   startUpload,
   uploadProgress,
   uploadsSummary,
+  type UploadTarget,
 } from "./upload-queue"
 
-const a = { key: "a", name: "a.txt", size: 100 }
-const b = { key: "b", name: "b.bin", size: 300 }
-const big = { key: "big", name: "dump.raw", size: 5000 }
+const fresh: UploadTarget = { kind: "new", batch: "1", name: "Loot" }
+const tools: UploadTarget = { kind: "group", groupId: "g-tools", name: "tools" }
+const a = { key: "a", name: "a.txt", size: 100, target: fresh }
+const b = { key: "b", name: "b.bin", size: 300, target: fresh }
+const big = { key: "big", name: "dump.raw", size: 5000, target: fresh }
 
 describe("upload queue", () => {
   it("queues files after the others, and fails one over the largest upload at once", () => {
@@ -35,6 +40,19 @@ describe("upload queue", () => {
     items = dropUpload(items, "a")
     expect(nextUpload(items)?.key).toBe("b")
     expect(nextUpload(failUpload(items, "b", "403"))).toBeNull()
+  })
+
+  it("names a new group until its batch's first file lands, then sends the rest into it", () => {
+    let items = queueUploads([], [a, b, { key: "c", name: "c.txt", size: 1, target: tools }], null)
+    expect(requestTarget(items[0].target)).toEqual({ groupName: "Loot" })
+    expect(requestTarget(items[2].target)).toEqual({ groupId: "g-tools" })
+    items = batchLanded(dropUpload(items, "a"), "1", "g-loot")
+    expect(items.map((i) => requestTarget(i.target))).toEqual([{ groupId: "g-loot" }, { groupId: "g-tools" }])
+    // Still shown under its group's name.
+    expect(items[0].target.name).toBe("Loot")
+    // Another batch's files stay as they were.
+    const other = queueUploads([], [{ ...a, target: { kind: "new", batch: "2", name: "Other" } }], null)
+    expect(batchLanded(other, "1", "g-loot")).toEqual(other)
   })
 
   it("keeps progress between 0 and 1, and only for the one uploading", () => {

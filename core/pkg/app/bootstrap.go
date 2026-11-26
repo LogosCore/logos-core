@@ -102,6 +102,7 @@ func newInfrastructure(ctx context.Context, e *environment.EnvironmentSettings, 
 		MinionTask:         repository.NewMinionTaskRepository(db),
 		MinionFile:         repository.NewMinionFileRepository(db),
 		OperationFile:      repository.NewOperationFileRepository(db),
+		OperationFileGroup: repository.NewOperationFileGroupRepository(db),
 		Recording:          repository.NewRecordingRepository(db),
 		FsEntry:            repository.NewFsEntryRepository(db),
 		MinionFeedback:     repository.NewMinionFeedbackRepository(db),
@@ -597,7 +598,7 @@ func newOperationFileService(ctx context.Context, e *environment.EnvironmentSett
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the operation file store: %w", err)
 	}
-	return operationfiles.NewService(repos.OperationFile, store, bus,
+	return operationfiles.NewService(repos.OperationFile, repos.OperationFileGroup, store, bus,
 		operationfiles.Config{MaxSize: e.OperationFileMaxSize}, l.Named("operationfiles")), nil
 }
 

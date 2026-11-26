@@ -2,18 +2,61 @@
 # Operation files — the files operators keep in an operation (the Files page)
 # =============================================================================
 #
-# Uploaded from an operator's computer through POST /api/v1/operation-files
-# (multipart: operationId, then file), streamed into the operation files
-# bucket as it comes, and downloaded from GET /api/v1/operation-files/{id}.
-# Kept as uploaded until someone deletes it, or the operation is deleted.
+# Kept in groups, one level: a group holds files, and each file is in one
+# group. An upload makes a group or adds to one: POST
+# /api/v1/operation-files (multipart: operationId, then groupId, an existing
+# group's, or groupName, a new group's, then file), streamed into the
+# operation files bucket as it comes; downloaded from GET
+# /api/v1/operation-files/{id}. A group's name is its own: the upload that
+# made it named it, and renaming its files leaves it as it is.
+#
+# Deleting a group deletes its files. A group whose last file is deleted or
+# moved out goes with it. What is deleted is gone from the lists at once;
+# its bytes are removed in the background. Kept until someone deletes them,
+# or the operation is deleted.
 #
 # Viewers of an operation list and download them; operators and admins
-# upload, rename and delete. Agent API keys have no access: they reach only
-# the MCP routes, never GraphQL or these REST paths (router.go, RequireHuman).
+# upload, rename, move and delete. Agent API keys have no access: they reach
+# only the MCP routes, never GraphQL or these REST paths (router.go,
+# RequireHuman).
+
+type OperationFileGroup {
+  id: ID!
+  operationId: ID!
+  # What the upload that made it named it, or an operator renamed it to.
+  # Not unique.
+  name: String!
+  # Its files, and their bytes.
+  files: Int!
+  size: Int!
+  # Its file, when it holds one: the list shows such a group as its file.
+  soleFile: OperationFile
+  createdBy: ModuleActor!
+  # When the upload that made it began to land (RFC 3339).
+  createdAt: String!
+  # When a file last came into it, or it was renamed (RFC 3339).
+  updatedAt: String!
+}
+
+type OperationFileGroupEdge {
+  node: OperationFileGroup!
+  cursor: String!
+}
+
+type OperationFileGroupConnection {
+  edges: [OperationFileGroupEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  # The largest file an upload takes, in bytes (OPERATION_FILE_MAX_SIZE): a
+  # client checks a file against it before sending it.
+  maxSize: Int!
+}
 
 type OperationFile {
   id: ID!
   operationId: ID!
+  # The group it is in.
+  groupId: ID!
   # The uploaded file's own name, or what an operator renamed it to. Not
   # unique: two uploads of one name are two files.
   name: String!
@@ -37,27 +80,43 @@ type OperationFileConnection {
   edges: [OperationFileEdge!]!
   pageInfo: PageInfo!
   totalCount: Int!
-  # The largest file an upload takes, in bytes (OPERATION_FILE_MAX_SIZE): a
-  # client checks a file against it before sending it.
-  maxSize: Int!
 }
 
-# An operation's file that changed: uploaded or renamed (UPDATED, with the
-# file), or deleted (DELETED, no file).
+# An operation's file or group that changed. A file's: uploaded, renamed or
+# moved (UPDATED), or deleted (DELETED), with its group. A group's (no
+# fileId): renamed (UPDATED), or deleted, or gone with its last file
+# (DELETED).
 type OperationFileEvent {
   action: EventAction!
-  fileId: ID!
   operationId: ID!
-  # null once deleted.
-  file: OperationFile
+  groupId: ID!
+  fileId: ID
 }
 
 extend type Query {
-  # An operation's files, newest first, a page at a time. search is the
-  # app's search (a substring, case aside; "quotes" for whole words) over
-  # the name, type, SHA-256 and who uploaded it. Needs at least viewer.
-  operationFiles(
+  # An operation's groups, newest first, a page at a time. search is the
+  # app's search (a substring, case aside; "quotes" for whole words) over a
+  # group's name, and over its files' names, types, SHA-256s and who
+  # uploaded them: a group matches by either. Needs at least viewer.
+  operationFileGroups(
     operationId: ID!
+    search: String
+    first: Int = 30
+    after: String
+    last: Int
+    before: String
+  ): OperationFileGroupConnection!
+    @hasPermission(permission: "operation:member")
+
+  # One group; null when it is gone. Needs at least viewer.
+  operationFileGroup(id: ID!): OperationFileGroup
+    @hasPermission(permission: "operation:member")
+
+  # A group's files, newest first, a page at a time. search is the app's
+  # search over a file's name, type, SHA-256 and who uploaded it. Needs at
+  # least viewer.
+  operationFiles(
+    groupId: ID!
     search: String
     first: Int = 30
     after: String
@@ -68,20 +127,37 @@ extend type Query {
 }
 
 extend type Mutation {
+  # Gives a group another name: none, a control character or over 255
+  # bytes is refused. Its files keep theirs. Needs at least operator; agent
+  # API keys are rejected.
+  renameOperationFileGroup(id: ID!, name: String!): OperationFileGroup!
+    @hasPermission(permission: "operation:member")
+
+  # Deletes a group and every file in it. Needs at least operator; agent API
+  # keys are rejected.
+  deleteOperationFileGroup(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+
   # Gives a file another name: none, ".", "..", a slash, a control character
-  # or over 255 bytes is refused. Needs at least operator; agent API keys
-  # are rejected.
+  # or over 255 bytes is refused. Its group keeps its name. Needs at least
+  # operator; agent API keys are rejected.
   renameOperationFile(id: ID!, name: String!): OperationFile!
     @hasPermission(permission: "operation:member")
 
-  # Deletes a file, its bytes and its record. Needs at least operator; agent
-  # API keys are rejected.
+  # Puts a file in another group of its operation; the group it leaves goes
+  # when that was its last file. Needs at least operator; agent API keys are
+  # rejected.
+  moveOperationFile(id: ID!, groupId: ID!): OperationFile!
+    @hasPermission(permission: "operation:member")
+
+  # Deletes a file; its group goes with it when it was the group's last.
+  # Needs at least operator; agent API keys are rejected.
   deleteOperationFile(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 }
 
 extend type Subscription {
-  # An operation's files as they change: uploaded, renamed, deleted.
+  # An operation's files and groups as they change.
   operationFileChanged(operationId: ID!): OperationFileEvent!
     @hasPermission(permission: "operation:member")
 }

@@ -325,11 +325,13 @@ func NewMinionTargetChangedEvent(p MinionTargetEventPayload) Event {
 	return NewEvent(TopicMinionTargetChanged, SystemActor(), p)
 }
 
-// OperationFileEventPayload is the payload for operation file events;
-// Deleted when the file is gone.
+// OperationFileEventPayload is the payload for operation file events: a
+// file's (FileID, in GroupID) or a group's (no FileID); Deleted when that
+// file or group is gone.
 type OperationFileEventPayload struct {
-	FileID      string
 	OperationID string
+	GroupID     string
+	FileID      string
 	Deleted     bool
 }
 

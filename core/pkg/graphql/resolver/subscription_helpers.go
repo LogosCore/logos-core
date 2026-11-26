@@ -1113,18 +1113,17 @@ func (r *subscriptionResolver) vpnTunnelEvent(ctx context.Context, event eventbu
 	return evt
 }
 
-func (r *subscriptionResolver) operationFileEvent(ctx context.Context, event eventbus.Event) *model.OperationFileEvent {
+func (r *subscriptionResolver) operationFileEvent(_ context.Context, event eventbus.Event) *model.OperationFileEvent {
 	p, ok := event.Payload.(eventbus.OperationFileEventPayload)
 	if !ok {
 		return nil
 	}
-	evt := &model.OperationFileEvent{Action: model.EventActionUpdated, FileID: p.FileID, OperationID: p.OperationID}
+	evt := &model.OperationFileEvent{Action: model.EventActionUpdated, OperationID: p.OperationID, GroupID: p.GroupID}
+	if p.FileID != "" {
+		evt.FileID = &p.FileID
+	}
 	if p.Deleted {
 		evt.Action = model.EventActionDeleted
-		return evt
-	}
-	if r.OperationFileResolver != nil {
-		evt.File = r.OperationFileResolver.Load(ctx, p.FileID)
 	}
 	return evt
 }

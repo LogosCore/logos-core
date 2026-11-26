@@ -18,9 +18,9 @@ import (
 )
 
 // OperationFileController serves the bytes of the files operators keep in an
-// operation (the Files page; docs: Core Infrastructure, operation files):
-// their upload and their download. Listing, renaming and deleting them is
-// GraphQL (operation_files.graphql).
+// operation, in groups (the Files page; docs: Core Infrastructure, operation
+// files): their upload and their download. Listing, renaming, moving and
+// deleting them and their groups is GraphQL (operation_files.graphql).
 type OperationFileController struct {
 	files  OperationFiles
 	opRepo repository.IOperationRepository
@@ -30,7 +30,8 @@ type OperationFileController struct {
 // OperationFiles keeps the operations' files (operationfiles.Service).
 type OperationFiles interface {
 	MaxSize() int64
-	Put(ctx context.Context, operationID uuid.UUID, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error)
+	Group(ctx context.Context, groupID uuid.UUID) (*models.OperationFileGroup, error)
+	Put(ctx context.Context, operationID uuid.UUID, target operationfiles.Target, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error)
 	Get(ctx context.Context, fileID uuid.UUID) (*models.OperationFile, error)
 	Open(ctx context.Context, f *models.OperationFile) (io.ReadCloser, error)
 }
@@ -41,7 +42,9 @@ func NewOperationFileController(files OperationFiles, opRepo repository.IOperati
 
 // OperationFileResponse is the JSON body POST /operation-files answers with.
 type OperationFileResponse struct {
-	ID          string `json:"id"`
+	ID string `json:"id"`
+	// GroupID is the group it went into: the new one, for a groupName.
+	GroupID     string `json:"groupId"`
 	Name        string `json:"name"`
 	Size        int64  `json:"size"`
 	SHA256      string `json:"sha256"`
@@ -50,27 +53,31 @@ type OperationFileResponse struct {
 }
 
 // multipartSlack is what a multipart body carries past its file: the
-// boundaries, the part headers and the operation's id.
+// boundaries, the part headers, the operation's id and the group's.
 const multipartSlack = 64 << 10
 
 // Upload handles POST /api/v1/operation-files (multipart/form-data).
 //
-// A file an operator keeps in an operation: streamed into the operation
-// files bucket as it comes, never held whole, so operationId must come
-// before file. It is kept until someone deletes it, or the operation is
-// deleted. A body that says it is larger than the largest file taken is
-// refused before any of it is read.
+// A file an operator keeps in an operation, in one of its groups: an
+// existing group's (groupId), or a new one the upload makes (groupName).
+// Streamed into the operation files bucket as it comes, never held whole,
+// so operationId and the group must come before file. It is kept until
+// someone deletes it, its group, or the operation. A body that says it is
+// larger than the largest file taken is refused before any of it is read.
 //
 //	@Summary		Upload a file to keep in an operation
 //	@Tags			Operation files
 //	@Accept			multipart/form-data
 //	@Produce		json
 //	@Security		BearerAuth
-//	@Param			operationId	formData	string	true	"Operation ID (UUID), before file"
+//	@Param			operationId	formData	string	true	"Operation ID (UUID), first"
+//	@Param			groupId		formData	string	false	"The group it goes into (UUID), before file; or groupName"
+//	@Param			groupName	formData	string	false	"A new group's name, before file; or groupId"
 //	@Param			file		formData	file	true	"File bytes (at most OPERATION_FILE_MAX_SIZE, 2 GiB by default)"
 //	@Success		201			{object}	OperationFileResponse
 //	@Failure		400			{object}	responses.ErrorResponse
 //	@Failure		403			{object}	responses.ErrorResponse
+//	@Failure		404			{object}	responses.ErrorResponse	"the group is gone"
 //	@Failure		413			{object}	responses.ErrorResponse
 //	@Router			/operation-files [post]
 func (oc *OperationFileController) Upload(c *gin.Context) {
@@ -87,7 +94,9 @@ func (oc *OperationFileController) Upload(c *gin.Context) {
 		c.JSON(http.StatusForbidden, responses.ErrForbidden)
 		return
 	}
-	var opID uuid.UUID
+	var opID, groupID uuid.UUID
+	var groupName string
+	groupGone := func() { c.JSON(http.StatusNotFound, responses.NewErrorResponse("the group is gone")) }
 	for {
 		part, err := mr.NextPart()
 		if err == io.EOF {
@@ -108,9 +117,42 @@ func (oc *OperationFileController) Upload(c *gin.Context) {
 				c.JSON(http.StatusForbidden, responses.ErrForbidden)
 				return
 			}
+		case "groupId":
+			if opID == uuid.Nil {
+				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("operationId comes before groupId"))
+				return
+			}
+			raw, _ := io.ReadAll(io.LimitReader(part, 64))
+			if groupID, err = uuid.Parse(strings.TrimSpace(string(raw))); err != nil {
+				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid groupId"))
+				return
+			}
+			// Refused before the file is read: a group gone, or another
+			// operation's.
+			g, err := oc.files.Group(c.Request.Context(), groupID)
+			if errors.Is(err, operationfiles.ErrGroupGone) || (err == nil && g.OperationID != opID) {
+				groupGone()
+				return
+			}
+			if err != nil {
+				oc.logger.Error("Failed to load an operation file group", zap.Error(err))
+				c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+				return
+			}
+		case "groupName":
+			raw, _ := io.ReadAll(io.LimitReader(part, 4*operationfiles.MaxNameLen))
+			groupName = string(raw)
+			if _, err := operationfiles.CleanGroupName(groupName); err != nil {
+				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("%s", err.Error()))
+				return
+			}
 		case "file":
 			if opID == uuid.Nil {
 				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("operationId comes before file"))
+				return
+			}
+			if (groupID == uuid.Nil) == (groupName == "") {
+				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("groupId or groupName, one of the two, comes before file"))
 				return
 			}
 			name := SanitizeUploadFilename(part.FileName())
@@ -119,9 +161,12 @@ func (oc *OperationFileController) Upload(c *gin.Context) {
 				return
 			}
 			by := models.ModuleActor{Type: "user", ID: c.GetString("userID"), Name: c.GetString("username")}
-			f, err := oc.files.Put(c.Request.Context(), opID, by, name, part)
+			f, err := oc.files.Put(c.Request.Context(), opID, operationfiles.Target{GroupID: groupID, GroupName: groupName}, by, name, part)
 			var bad *operationfiles.NameError
 			switch {
+			case errors.Is(err, operationfiles.ErrGroupGone):
+				groupGone()
+				return
 			case errors.Is(err, operationfiles.ErrTooLarge):
 				c.JSON(http.StatusRequestEntityTooLarge, responses.NewErrorResponse("the file is over the largest an upload takes (%d bytes)", oc.files.MaxSize()))
 				return
@@ -138,7 +183,7 @@ func (oc *OperationFileController) Upload(c *gin.Context) {
 				c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
 				return
 			}
-			c.JSON(http.StatusCreated, OperationFileResponse{ID: f.FileID.String(), Name: f.Name, Size: f.Size,
+			c.JSON(http.StatusCreated, OperationFileResponse{ID: f.FileID.String(), GroupID: f.GroupID.String(), Name: f.Name, Size: f.Size,
 				SHA256: f.SHA256, ContentType: f.ContentType, CreatedAt: f.CreateAt.UTC().Format(time.RFC3339)})
 			return
 		}

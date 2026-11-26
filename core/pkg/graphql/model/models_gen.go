@@ -1618,6 +1618,7 @@ type OperationEvent struct {
 type OperationFile struct {
 	ID          string       `json:"id"`
 	OperationID string       `json:"operationId"`
+	GroupID     string       `json:"groupId"`
 	Name        string       `json:"name"`
 	Size        int          `json:"size"`
 	Sha256      string       `json:"sha256"`
@@ -1630,7 +1631,6 @@ type OperationFileConnection struct {
 	Edges      []*OperationFileEdge `json:"edges"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
-	MaxSize    int                  `json:"maxSize"`
 }
 
 type OperationFileEdge struct {
@@ -1639,10 +1639,34 @@ type OperationFileEdge struct {
 }
 
 type OperationFileEvent struct {
-	Action      EventAction    `json:"action"`
-	FileID      string         `json:"fileId"`
+	Action      EventAction `json:"action"`
+	OperationID string      `json:"operationId"`
+	GroupID     string      `json:"groupId"`
+	FileID      *string     `json:"fileId,omitempty"`
+}
+
+type OperationFileGroup struct {
+	ID          string         `json:"id"`
 	OperationID string         `json:"operationId"`
-	File        *OperationFile `json:"file,omitempty"`
+	Name        string         `json:"name"`
+	Files       int            `json:"files"`
+	Size        int            `json:"size"`
+	SoleFile    *OperationFile `json:"soleFile,omitempty"`
+	CreatedBy   *ModuleActor   `json:"createdBy"`
+	CreatedAt   string         `json:"createdAt"`
+	UpdatedAt   string         `json:"updatedAt"`
+}
+
+type OperationFileGroupConnection struct {
+	Edges      []*OperationFileGroupEdge `json:"edges"`
+	PageInfo   *pagination.PageInfo      `json:"pageInfo"`
+	TotalCount int                       `json:"totalCount"`
+	MaxSize    int                       `json:"maxSize"`
+}
+
+type OperationFileGroupEdge struct {
+	Node   *OperationFileGroup `json:"node"`
+	Cursor string              `json:"cursor"`
 }
 
 type OperationMemberEvent struct {
