@@ -29,14 +29,18 @@ interface VirtualizedDataTableProps<T> {
   // Tailwind grid template class, e.g. "grid-cols-[2fr_1fr_140px]". Must be
   // the same value passed to dataTableRowClass by renderRow.
   gridCols: string
-  // Header cells, one element per column, in column order.
-  header: ReactNode
+  // Header cells, one element per column, in column order; none: no header
+  // row (a plain list).
+  header?: ReactNode
   renderRow: (item: T, index: number) => ReactNode
   // Rendered inside the standard centered empty container — typically an
   // icon plus a short message.
   emptyState: ReactNode
   // Plural noun for the end-of-list footer: "No more {entityNoun} to load".
   entityNoun: string
+  // false: no such footer at the end (a plain list); the spinner while the
+  // next page loads stays.
+  endNote?: boolean
   // Drawn straight in its pane (a task's view), edge to edge: no card around
   // it, no border or rounding of its own.
   bare?: boolean
@@ -61,6 +65,7 @@ export function VirtualizedDataTable<T>({
   entityNoun,
   bare = false,
   scrollX = false,
+  endNote = true,
 }: VirtualizedDataTableProps<T>) {
   const headerRef = useRef<HTMLDivElement>(null)
   const slowLoad = useDelayedFlag(isLoading, PLACEHOLDER_DELAY_MS)
@@ -80,7 +85,7 @@ export function VirtualizedDataTable<T>({
             </div>
           )
         }
-        if (!hasNextPage && itemCount > 0) {
+        if (endNote && !hasNextPage && itemCount > 0) {
           return (
             <div className="flex items-center justify-center py-4 text-sm text-muted-foreground">
               No more {entityNoun} to load
@@ -90,18 +95,20 @@ export function VirtualizedDataTable<T>({
         return null
       },
     }),
-    [isFetchingNextPage, hasNextPage, itemCount, entityNoun],
+    [isFetchingNextPage, hasNextPage, itemCount, entityNoun, endNote],
   )
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", !bare && "rounded-lg border bg-card")}>
-      <div ref={headerRef} className={cn("shrink-0 border-b bg-muted/50", scrollX && "overflow-hidden [scrollbar-gutter:stable]")}>
-        <div
-          className={`grid ${gridCols} gap-3 px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide`}
-        >
-          {header}
+      {header !== undefined && (
+        <div ref={headerRef} className={cn("shrink-0 border-b bg-muted/50", scrollX && "overflow-hidden [scrollbar-gutter:stable]")}>
+          <div
+            className={`grid ${gridCols} gap-3 px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide`}
+          >
+            {header}
+          </div>
         </div>
-      </div>
+      )}
 
       {slowLoad && (
         <div className="space-y-3 p-4 animate-in duration-200 fade-in-0">

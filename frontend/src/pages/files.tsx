@@ -175,10 +175,7 @@ function GroupPage({ groupId }: { groupId: string }) {
     icon: { kind: "lucide", component: FilesIcon },
   })
 
-  // The server searches the group (the operationFiles query).
-  const [search, setSearch] = useState("")
-  const trimmed = search.trim()
-  const filesQuery = useInfiniteOperationFiles({ groupId: group ? group.id : "", search: trimmed || null })
+  const filesQuery = useInfiniteOperationFiles({ groupId: group ? group.id : "", search: null })
   const files = useConnectionNodes(filesQuery.data, (p) => p.operationFiles)
   const maxSize = filesQuery.data?.pages[0]?.operationFiles.maxSize ?? null
 
@@ -258,10 +255,7 @@ function GroupPage({ groupId }: { groupId: string }) {
       </header>
       <UploadPanel items={uploads.items} onCancel={uploads.cancel} onRetry={uploads.retry} />
       <GroupFiles
-        group={group}
         files={files}
-        search={search}
-        onSearch={setSearch}
         isLoading={filesQuery.isLoading}
         isFetchingNextPage={filesQuery.isFetchingNextPage}
         hasNextPage={filesQuery.hasNextPage}

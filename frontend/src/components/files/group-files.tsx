@@ -2,32 +2,28 @@ import { useSearchParams } from "react-router"
 import { CopyIcon, DownloadIcon, EyeIcon, FolderInputIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
 import { ContextMenuRow } from "@/components/ui/context-menu-row"
-import { SearchInput } from "@/components/ui/search-input"
 import { VirtualizedDataTable } from "@/components/ui/virtualized-data-table"
 import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
-import type { OperationFileFieldsFragment, OperationFileGroupFieldsFragment } from "@/graphql/gql/graphql"
+import type { OperationFileFieldsFragment } from "@/graphql/gql/graphql"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
 import { downloadOperationFile } from "./download"
 import { FileView, type FileViewName } from "./file-view"
 
-type Group = OperationFileGroupFieldsFragment
 type FileRow = OperationFileFieldsFragment
 
 const LIST_COLS = "grid-cols-[minmax(0,1fr)_64px_32px]"
 
 /**
- * A group's files beside the one picked: the list (newest first, searched
- * by the server) on the left, the file on the right (its preview, what it
- * is, its bytes). The file picked is in the URL (?file=<id>), so a link
- * shows it; with none, or one the list has not (yet), the newest.
+ * A group's files beside the one picked: the list (newest first, a plain
+ * list: no header, no search) on the left, the file on the right (its
+ * distribution strategies, preview, what it is, its bytes). The file picked
+ * is in the URL (?file=<id>), so a link shows it; with none, or one the list
+ * has not (yet), the newest.
  */
 export function GroupFiles({
-  group,
   files,
-  search,
-  onSearch,
   isLoading,
   isFetchingNextPage,
   hasNextPage,
@@ -38,10 +34,7 @@ export function GroupFiles({
   onMoveFile,
   onDeleteFile,
 }: {
-  group: Group
   files: FileRow[]
-  search: string
-  onSearch: (search: string) => void
   isLoading: boolean
   isFetchingNextPage: boolean
   hasNextPage: boolean
@@ -69,16 +62,10 @@ export function GroupFiles({
   const pick = (id: string) => setParam("file", id)
   // The view picked (?view=) stays from one file to the next.
   const pickView = (view: FileViewName) => setParam("view", view)
-  const searching = search.trim() !== ""
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card md:flex-row">
       <div className="flex h-56 flex-none flex-col border-b md:h-auto md:w-80 md:border-r md:border-b-0 lg:w-96">
-        {(group.files > 1 || searching) && (
-          <div className="flex-none border-b p-2">
-            <SearchInput value={search} onValueChange={onSearch} placeholder="Search the group..." className="relative w-full" />
-          </div>
-        )}
         {error ? (
           <div className="p-3 text-sm text-destructive">{error.message}</div>
         ) : (
@@ -91,14 +78,8 @@ export function GroupFiles({
             fetchNextPage={fetchNextPage}
             gridCols={LIST_COLS}
             entityNoun="files"
-            header={
-              <>
-                <div>Name</div>
-                <div className="text-right">Size</div>
-                <div />
-              </>
-            }
-            emptyState={<p className="text-sm">{searching ? "No file matches the search." : "No files."}</p>}
+            endNote={false}
+            emptyState={<p className="text-sm">No files.</p>}
             renderRow={(f) => (
               <ContextMenuRow
                 gridCols={LIST_COLS}
@@ -171,7 +152,7 @@ export function GroupFiles({
             onView={pickView}
           />
         ) : (
-          !isLoading && <p className="m-auto p-4 text-sm text-muted-foreground">{searching ? "No file matches the search." : "No files."}</p>
+          !isLoading && <p className="m-auto p-4 text-sm text-muted-foreground">No files.</p>
         )}
       </div>
     </div>
