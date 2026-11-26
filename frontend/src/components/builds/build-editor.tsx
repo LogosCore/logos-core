@@ -672,6 +672,7 @@ function Editor({
                       setServerErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== "maxTasks")))
                     }}
                     inputMode="numeric"
+                    max={MAX_TASKS_LIMIT}
                     className="w-24"
                     aria-invalid={!!shown.maxTasks}
                     disabled={disabled}

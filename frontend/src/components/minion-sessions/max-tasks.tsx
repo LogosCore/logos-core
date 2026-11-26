@@ -119,6 +119,7 @@ function ChangeMaxTasks({ s }: { s: MinionSessionFieldsFragment }) {
               value={text}
               onChange={(e) => setText(e.target.value)}
               inputMode="numeric"
+              max={MAX_TASKS_LIMIT}
               className="w-20"
               aria-invalid={!parsed.ok && text !== ""}
               autoFocus

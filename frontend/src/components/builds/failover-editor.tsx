@@ -4,6 +4,7 @@ import { SettingRow, SettingsSection } from "@/components/ui/settings-rows"
 import {
   DEFAULT_FAILOVER,
   failoverAuto,
+  MAX_FAIL_AFTER,
   type ConnectionFailover,
   type FailoverPolicy,
 } from "./failover-values"
@@ -122,6 +123,8 @@ export function FailoverSettings({
             id="failover-fail_after"
             className="w-24"
             inputMode="numeric"
+            min={1}
+            max={MAX_FAIL_AFTER}
             value={countText(value.fail_after)}
             onChange={(e) => set({ fail_after: countOf(e.target.value) })}
             placeholder={String(DEFAULT_FAILOVER.fail_after)}
@@ -218,6 +221,8 @@ export function ConnectionFailoverSettings({
             id={`${idPrefix}-fail_after`}
             className="w-24"
             inputMode="numeric"
+            min={1}
+            max={MAX_FAIL_AFTER}
             value={countText(value?.fail_after)}
             onChange={(e) => set({ fail_after: e.target.value.trim() === "" ? undefined : countOf(e.target.value) })}
             placeholder={Number.isFinite(buildFailAfter) ? String(buildFailAfter) : ""}

@@ -359,6 +359,8 @@ export function FieldControl({
             aria-invalid={invalid || undefined}
             placeholder={placeholder}
             inputMode="numeric"
+            min={typeof field.min === "number" ? field.min : undefined}
+            max={typeof field.max === "number" ? field.max : undefined}
             className="w-full max-w-48"
           />
           {field.unit && (
@@ -377,6 +379,8 @@ export function FieldControl({
             aria-invalid={invalid || undefined}
             placeholder={placeholder}
             inputMode="decimal"
+            min={typeof field.min === "number" ? field.min : undefined}
+            max={typeof field.max === "number" ? field.max : undefined}
             className="w-full max-w-48"
           />
           {field.unit && (
@@ -560,6 +564,7 @@ function BytesControl({
         aria-invalid={invalid || undefined}
         placeholder={placeholder}
         inputMode="decimal"
+        min={0}
         className="w-40"
       />
       <Select

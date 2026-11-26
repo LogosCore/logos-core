@@ -44,7 +44,7 @@ export const DEFAULT_FAILOVER: FailoverPolicy = {
 export const FAILOVER_KEYS = Object.keys(DEFAULT_FAILOVER) as (keyof FailoverPolicy)[]
 const CONNECTION_FAILOVER_KEYS = ["auto", "fail_after"]
 
-const MAX_FAIL_AFTER = 1000
+export const MAX_FAIL_AFTER = 1000
 const HOUR_NS = 3_600_000_000_000
 /** The longest each duration may be, in nanoseconds (core's limits). */
 const DURATION_MAX: Record<"fail_for" | "cycle_pause" | "failback_after", [number, string]> = {
