@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"github.com/qiniu/qmgo"
 )
 
@@ -172,5 +173,81 @@ func TestIntegrationModuleRegistryBlock(t *testing.T) {
 	}
 	if ok, err := repo.Unblock(ctx, "nobody", at); ok || err != nil {
 		t.Fatalf("unblocking nobody: %v %v", ok, err)
+	}
+}
+
+// TestIntegrationModuleRegistryDistribution pins a channel's distribution
+// declaration: kept as it came (a param's default as JSON reads it, an empty
+// one kept as one), cleared by a registration without it, and the
+// distributors listed by instance, every state or registered ones alone.
+func TestIntegrationModuleRegistryDistribution(t *testing.T) {
+	db := integrationDB(t)
+	ctx := context.Background()
+	repo := NewModuleRegistryRepository(db)
+	if err := db.IndexSetupErr(); err != nil {
+		t.Fatalf("index setup: %v", err)
+	}
+	schema := protocol.DistributionSchema{Fields: []protocol.FieldSpec{
+		{Key: "path", Num: 1, Type: protocol.FieldString, Required: true},
+		{Key: "limit", Num: 2, Type: protocol.FieldInt, Min: 1, Default: 3},
+	}, Summary: []string{"path"}}
+	register := func(instance, moduleType string, d *protocol.DistributionSchema) {
+		t.Helper()
+		mod := &models.Module{Type: moduleType, Name: "example", Instance: instance, RPCQueue: "q." + instance, RegisteredAt: time.Now().UTC()}
+		if d != nil {
+			mod.Distribution = &models.ModuleDistributionSchema{DistributionSchema: *d}
+		}
+		if err := repo.Upsert(ctx, mod); err != nil {
+			t.Fatal(err)
+		}
+	}
+	register("dist-2", "channel", &protocol.DistributionSchema{})
+	register("dist-1", "channel", &schema)
+	register("plain-1", "channel", nil)
+	register("factory-1", "factory", nil)
+
+	got, err := repo.FindByInstance(ctx, "dist-1")
+	if err != nil || got.Distribution == nil || len(got.Distribution.Fields) != 2 || got.Distribution.Summary[0] != "path" {
+		t.Fatalf("dist-1's: %+v %v", got.Distribution, err)
+	}
+	if err := protocol.ValidateDistributionSchema(got.Distribution.DistributionSchema); err != nil {
+		t.Fatalf("read back, it does not validate: %v", err)
+	}
+	if p := protocol.ValidateDistributionParams(got.Distribution.DistributionSchema, map[string]any{"path": "/x", "limit": float64(2)}); p != nil {
+		t.Fatalf("params against it: %v", p)
+	}
+	if got, _ := repo.FindByInstance(ctx, "dist-2"); got.Distribution == nil || len(got.Distribution.Fields) != 0 {
+		t.Fatalf("an empty declaration: %+v", got.Distribution)
+	}
+	names := func(registeredOnly bool) []string {
+		t.Helper()
+		mods, err := repo.Distributors(ctx, registeredOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, m := range mods {
+			out = append(out, m.Instance)
+		}
+		return out
+	}
+	if got := names(false); len(got) != 2 || got[0] != "dist-1" || got[1] != "dist-2" {
+		t.Fatalf("distributors: %v", got)
+	}
+	if ok, err := repo.MarkDeregistered(ctx, "dist-2", "shutdown", time.Now().UTC()); !ok || err != nil {
+		t.Fatalf("deregister: %v %v", ok, err)
+	}
+	if got := names(true); len(got) != 1 || got[0] != "dist-1" {
+		t.Fatalf("registered distributors: %v", got)
+	}
+	if got := names(false); len(got) != 2 {
+		t.Fatalf("every distributor: %v", got)
+	}
+	register("dist-1", "channel", nil)
+	if got, _ := repo.FindByInstance(ctx, "dist-1"); got.Distribution != nil {
+		t.Fatalf("a registration without it kept it: %+v", got.Distribution)
+	}
+	if got := names(false); len(got) != 1 || got[0] != "dist-2" {
+		t.Fatalf("after dist-1 stopped distributing: %v", got)
 	}
 }

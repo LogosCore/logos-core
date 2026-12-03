@@ -34,6 +34,7 @@ type OperationFiles interface {
 	Put(ctx context.Context, operationID uuid.UUID, target operationfiles.Target, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error)
 	Get(ctx context.Context, fileID uuid.UUID) (*models.OperationFile, error)
 	Open(ctx context.Context, f *models.OperationFile) (io.ReadCloser, error)
+	DistributedFileFor(ctx context.Context, strategyID, fileID uuid.UUID, expires, sig string) (*models.OperationFile, error)
 }
 
 func NewOperationFileController(files OperationFiles, opRepo repository.IOperationRepository, logger *zap.Logger) *OperationFileController {
@@ -250,5 +251,70 @@ func (oc *OperationFileController) Download(c *gin.Context) {
 	c.Header("Content-Security-Policy", fileCSPFor(contentType))
 	if err := writeFileBody(c.Writer, c.Request, body, f.Size); err != nil {
 		oc.logger.Debug("Operation file download aborted", zap.Error(err))
+	}
+}
+
+// DistributionFile handles GET /api/channel/distribution/{strategy}/{file}:
+// the file of a fetch core granted a channel (docs: contracts/file-
+// distribution), from the link its grant carries. The link is the
+// credential, signed for the strategy and the file for
+// operationfiles.DistributionLinkTTL; the channel follows it from wherever it
+// reaches core, as often as it needs within that time. Ranges are answered,
+// the file's SHA-256 its ETag.
+//
+//	@Summary		A distributed file, for the channel granted it
+//	@Tags			Channels
+//	@Produce		octet-stream
+//	@Param			strategy	path	string	true	"Distribution strategy ID"
+//	@Param			file		path	string	true	"File ID"
+//	@Param			expires		query	int		true	"The link's expiry, Unix seconds"
+//	@Param			sig			query	string	true	"The link's signature"
+//	@Success		200
+//	@Failure		403	{object}	responses.ErrorResponse	"not a link of core's, or expired"
+//	@Failure		404	{object}	responses.ErrorResponse	"the file is deleted"
+//	@Router			/channel/distribution/{strategy}/{file} [get]
+func (oc *OperationFileController) DistributionFile(c *gin.Context) {
+	strategyID, err := uuid.Parse(c.Param("strategy"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("file not found"))
+		return
+	}
+	fileID, err := uuid.Parse(c.Param("file"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("file not found"))
+		return
+	}
+	f, err := oc.files.DistributedFileFor(c.Request.Context(), strategyID, fileID, c.Query("expires"), c.Query("sig"))
+	switch {
+	case errors.Is(err, operationfiles.ErrLinkRefused):
+		c.JSON(http.StatusForbidden, responses.NewErrorResponse("%s", err.Error()))
+		return
+	case errors.Is(err, operationfiles.ErrNotFound):
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("file not found"))
+		return
+	case err != nil:
+		oc.logger.Error("Failed to load a distributed file", zap.String("file_id", fileID.String()), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+		return
+	}
+	body, err := oc.files.Open(c.Request.Context(), f)
+	if err != nil {
+		oc.logger.Error("Failed to open a distributed file", zap.String("file_id", fileID.String()), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+		return
+	}
+	defer body.Close()
+	contentType := f.ContentType
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	c.Header("Content-Type", contentType)
+	c.Header("Content-Disposition", contentDispositionFor(f.Name, contentType, false))
+	c.Header("ETag", fileETagFor(f.SHA256))
+	// The link expires: nothing keeps it.
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	if err := writeFileBody(c.Writer, c.Request, body, f.Size); err != nil {
+		oc.logger.Debug("Distributed file download aborted", zap.Error(err))
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/controller"
 	"github.com/logoscore/logos-core/core/pkg/credentialrefs"
 	"github.com/logoscore/logos-core/core/pkg/database"
+	"github.com/logoscore/logos-core/core/pkg/distribution"
 	"github.com/logoscore/logos-core/core/pkg/environment"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/factorycommands"
@@ -191,6 +192,9 @@ type App struct {
 	// operationFiles keeps the files operators keep in an operation (the
 	// Files page).
 	operationFiles *operationfiles.Service
+	// distribution tells the channel instances that distribute files about
+	// the strategies naming them (docs: contracts/file-distribution).
+	distribution *distribution.Notifier
 	// minionStreams relays the files minions stream (stream_file tasks).
 	minionStreams *minionstreams.Service
 	// recordings keeps the desktops' and the terminals' recordings.
@@ -360,6 +364,15 @@ func NewApp() (*App, error) {
 		repos.ModuleRegistry, repos.ModuleRegistry, repos.User, rpcClient, compositeLinks, minionFiles, bus, l.Named("composites")).
 		WithNudger(minionSync)
 	minionSync.WithComposites(compositeSvc)
+	// File distribution: the channel instances operation files' strategies
+	// name are told about them over the same RPC client, and ask for their
+	// files on logos.core.rpc; the links of granted fetches share the
+	// composite tasks' key (their paths are their own).
+	distributionSvc := distribution.New(repos.ModuleRegistry, repos.DistributionStrategy, repos.OperationFile, rpcClient,
+		distribution.Config{}, l.Named("distribution"))
+	operationFiles.WithDistribution(repos.ModuleRegistry, distributionSvc, compositeLinks)
+	moduleService.SetDistribution(distributionSvc)
+	rpcServer.RegisterHandler(protocol.TypeDistributionFetch, operationFiles.HandleFetch)
 	// Factory commands' tasks (docs: Factory Commands): offered to their
 	// factory's instances over the same RPC client, with the session and its
 	// build; their reports come on logos.core.rpc. Their links share the
@@ -448,6 +461,7 @@ func NewApp() (*App, error) {
 		builds:          buildSvc,
 		minionFiles:     minionFiles,
 		operationFiles:  operationFiles,
+		distribution:    distributionSvc,
 		minionStreams:   minionStreams,
 		recordings:      recordingSvc,
 		minionTunnels:   minionTunnels,
@@ -570,6 +584,9 @@ func (a *App) startLifecycle() {
 	a.storage.Start()
 	// Repairs what a stopped core left before core serves, then sweeps.
 	a.operationFiles.Start()
+	// Every distributing instance gets its strategies again: what was
+	// pending when core stopped is gone.
+	a.distribution.Start()
 	stopTasks, stopDelegates := a.minionSync.WatchTasks(), a.minionSync.WatchDelegates()
 	a.stopTaskWatch = func() { stopTasks(); stopDelegates() }
 	targetsCtx, stopTargets := context.WithCancel(context.Background())
@@ -608,6 +625,10 @@ func (a *App) stopLifecycle() {
 	}
 	if a.operationFiles != nil {
 		a.operationFiles.Stop()
+	}
+	// Its calls use the RPC client.
+	if a.distribution != nil {
+		a.distribution.Stop()
 	}
 	if a.minionFiles != nil {
 		a.minionFiles.Stop()

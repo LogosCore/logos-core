@@ -55,6 +55,10 @@ func (a *App) NewRouter() *gin.Engine {
 	channel.POST("/sync", c.channel.Sync)
 	channel.GET("/connection", c.channel.Connection)
 	channel.GET("/link", c.link.Link)
+	// The file of a fetch core granted a channel: the link its grant
+	// carries, signed for the strategy and the file (the link is the
+	// credential; docs: contracts/file-distribution).
+	channel.GET("/distribution/:strategy/:file", c.operationFile.DistributionFile)
 	// A factory that translates its minions' codec keeps its link here,
 	// behind the same registration gate (docs: Codecs, The factory link).
 	factory := r.Group("/api/factory")

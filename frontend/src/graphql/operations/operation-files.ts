@@ -135,14 +135,46 @@ export const OperationFileChangedSubscription = graphql(`
   }
 `)
 
-// A file's distribution strategies: the ways it may be handed out. Nothing
-// hands files out by them yet.
+// A file's distribution strategies: the ways channel instances hand it out
+// (docs: contracts/file-distribution), each naming its instance and holding
+// that channel's params.
+
+export const DistributionChannelFields = graphql(`
+  fragment DistributionChannelFields on DistributionChannel {
+    instance
+    moduleName
+    icon
+    iconLight
+    status
+    fields {
+      ...ModuleFieldDefFields
+    }
+    summary
+  }
+`)
+
+export const DistributionChannelsQuery = graphql(`
+  query DistributionChannels {
+    distributionChannels {
+      ...DistributionChannelFields
+    }
+  }
+`)
 
 export const DistributionStrategyFields = graphql(`
   fragment DistributionStrategyFields on DistributionStrategy {
     id
     fileId
     operationId
+    channel
+    distributor {
+      ...DistributionChannelFields
+    }
+    params
+    problems {
+      key
+      message
+    }
     availableDownloads
     active
     activeUntil

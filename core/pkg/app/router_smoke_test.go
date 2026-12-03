@@ -48,6 +48,7 @@ func TestRouteTable(t *testing.T) {
 	want := []string{
 		"DELETE /api/v1/mcp",
 		"GET /api/channel/connection",
+		"GET /api/channel/distribution/:strategy/:file",
 		"GET /api/channel/link",
 		"GET /api/factory/builds/:build/files/:file",
 		"GET /api/factory/link",
@@ -197,6 +198,10 @@ func TestRouteAuthTiers(t *testing.T) {
 		"GET /api/channel/connection":        400,
 		"GET /api/channel/link":              400,
 		"GET /api/factory/link":              400,
+		// A distributed file, for the channel granted it: the link is the
+		// credential, checked by the handler; a path naming no strategy ends
+		// there first.
+		"GET /api/channel/distribution/:strategy/:file": 404,
 		// A factory's build transfers: the link is the credential, checked
 		// by the handler (an unsigned one is refused, 403); a path naming no
 		// build ends there first.

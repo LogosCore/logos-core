@@ -84,6 +84,10 @@ type IModuleRegistryRepository interface {
 	// LatestBuildSchemas is LatestBuildSchema for every factory kind that
 	// declared one, by module name.
 	LatestBuildSchemas(ctx context.Context) (map[string]*models.ModuleBuildSchema, error)
+	// Distributors lists the channel instances that declared distribution
+	// at their latest registration, by instance id: every lifecycle state,
+	// or only registered ones.
+	Distributors(ctx context.Context, registeredOnly bool) ([]models.Module, error)
 
 	// --- module management ---
 
@@ -209,6 +213,11 @@ func takeoverUpdate(reg *models.Module) bson.M {
 		set["build"] = reg.Build
 	} else {
 		unset["build"] = ""
+	}
+	if reg.Distribution != nil {
+		set["distribution"] = reg.Distribution
+	} else {
+		unset["distribution"] = ""
 	}
 	if reg.Icon != "" {
 		set["icon"] = reg.Icon
@@ -486,6 +495,22 @@ func (r *moduleRegistryRepository) LatestBuildSchemas(ctx context.Context) (map[
 		}
 	}
 	return out, nil
+}
+
+// distributorsFilter matches the channel instances that declared
+// distribution, registered ones alone when registeredOnly.
+func distributorsFilter(registeredOnly bool) bson.M {
+	q := bson.M{"module_type": protocol.ServiceChannel, "distribution": bson.M{"$exists": true}}
+	if registeredOnly {
+		q["status"] = models.ModuleStatusRegistered
+	}
+	return q
+}
+
+func (r *moduleRegistryRepository) Distributors(ctx context.Context, registeredOnly bool) ([]models.Module, error) {
+	out := []models.Module{}
+	err := r.coll.Find(ctx, distributorsFilter(registeredOnly)).Sort("instance").All(&out)
+	return out, err
 }
 
 func (r *moduleRegistryRepository) TouchHeartbeat(ctx context.Context, instance, status string, metrics map[string]any, appliedRevision *int64, at time.Time) (bool, error) {

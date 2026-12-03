@@ -464,7 +464,8 @@ paths:
           schema:
             $ref: '#/definitions/responses.ErrorResponse'
         "403":
-          description: instance is not a registered module
+          description: instance is not a registered channel that carries minions (one
+            that declared a minion connection schema)
           schema:
             $ref: '#/definitions/responses.ErrorResponse'
         "503":
@@ -472,6 +473,45 @@ paths:
           schema:
             $ref: '#/definitions/responses.ErrorResponse'
       summary: Channel connection socket (data plane)
+      tags:
+      - Channels
+  /channel/distribution/{strategy}/{file}:
+    get:
+      parameters:
+      - description: Distribution strategy ID
+        in: path
+        name: strategy
+        required: true
+        type: string
+      - description: File ID
+        in: path
+        name: file
+        required: true
+        type: string
+      - description: The link's expiry, Unix seconds
+        in: query
+        name: expires
+        required: true
+        type: integer
+      - description: The link's signature
+        in: query
+        name: sig
+        required: true
+        type: string
+      produces:
+      - application/octet-stream
+      responses:
+        "200":
+          description: OK
+        "403":
+          description: not a link of core's, or expired
+          schema:
+            $ref: '#/definitions/responses.ErrorResponse'
+        "404":
+          description: the file is deleted
+          schema:
+            $ref: '#/definitions/responses.ErrorResponse'
+      summary: A distributed file, for the channel granted it
       tags:
       - Channels
   /channel/link:
@@ -492,7 +532,8 @@ paths:
           schema:
             $ref: '#/definitions/responses.ErrorResponse'
         "403":
-          description: instance is not a registered channel
+          description: instance is not a registered channel that carries minions (one
+            that declared a minion connection schema)
           schema:
             $ref: '#/definitions/responses.ErrorResponse'
         "503":
@@ -551,7 +592,8 @@ paths:
           schema:
             $ref: '#/definitions/responses.ErrorResponse'
         "403":
-          description: instance is not a registered module
+          description: instance is not a registered channel that carries minions (one
+            that declared a minion connection schema)
           schema:
             $ref: '#/definitions/responses.ErrorResponse'
         "409":

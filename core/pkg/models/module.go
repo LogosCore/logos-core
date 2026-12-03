@@ -84,6 +84,13 @@ type Module struct {
 	// none. Replaced (or cleared) by every register.
 	Build *ModuleBuildSchema `bson:"build,omitempty" json:"build,omitempty"`
 
+	// Distribution is what the instance declared at its latest
+	// module.register to distribute files by distribution strategies
+	// (channels only; docs: contracts/file-distribution): the params a
+	// strategy naming it takes. Nil when it declared none: it does not
+	// distribute. Replaced (or cleared) by every register.
+	Distribution *ModuleDistributionSchema `bson:"distribution,omitempty" json:"distribution,omitempty"`
+
 	// BlockedAt, BlockedBy and BlockReason say who blocked the instance, when
 	// and why, while its status is blocked.
 	BlockedAt   *time.Time   `bson:"blocked_at,omitempty" json:"blocked_at,omitempty"`

@@ -120,7 +120,7 @@ func (a *App) buildControllers() *controllers {
 			OIDCStatus:        a.oidcStatus,
 		}),
 		channel:        controller.NewChannelController(a.moduleGate, a.minionSync, a.logger, a.env.ChannelSyncMaxSize),
-		link:           controller.NewChannelLinkController(a.moduleGate, a.channelModule, a.links),
+		link:           controller.NewChannelLinkController(a.moduleGate, a.links),
 		factory:        controller.NewFactoryLinkController(a.moduleGate, a.factoryModule, a.factoryLinks),
 		skill:          controller.NewSkillController(a.skillService, a.logger),
 		build:          controller.NewBuildController(a.builds, a.repos.Operation, a.logger, a.env.BuildFileMaxSize),
@@ -268,12 +268,14 @@ func (a *App) buildResolvers() *resolvers {
 			a.taskFactoryCommands()), a.repos.MinionProcessMark, a.builtinProcessMarks),
 		minionTargets:  resolver.NewMinionTargetResolver(a.minionTargets, a.repos.Build, a.repos.Operation),
 		storage:        resolver.NewStorageResolver(a.storage),
-		operationFiles: resolver.NewOperationFileResolver(a.operationFiles, a.repos.Operation),
+		operationFiles: resolver.NewOperationFileResolver(a.operationFiles, a.repos.Operation, a.repos.ModuleRegistry),
 	}
 }
 
-// channelModule is a registered channel instance's module name, for the
-// control link's handshake: "" for an instance that is not a channel.
+// factoryModule is a registered factory instance's module name, for the
+// factory link's handshake: "" for an instance that is not a factory. (The
+// channels' control link takes its module name from the registration gate,
+// which also checks the channel carries minions.)
 func (a *App) factoryModule(ctx context.Context, instance string) (string, error) {
 	m, err := a.repos.ModuleRegistry.FindByInstance(ctx, instance)
 	if err != nil {
@@ -283,20 +285,6 @@ func (a *App) factoryModule(ctx context.Context, instance string) (string, error
 		return "", err
 	}
 	if m.Type != protocol.ServiceFactory {
-		return "", nil
-	}
-	return m.Name, nil
-}
-
-func (a *App) channelModule(ctx context.Context, instance string) (string, error) {
-	m, err := a.repos.ModuleRegistry.FindByInstance(ctx, instance)
-	if err != nil {
-		if repository.IsNotFound(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	if m.Type != protocol.ServiceChannel {
 		return "", nil
 	}
 	return m.Name, nil

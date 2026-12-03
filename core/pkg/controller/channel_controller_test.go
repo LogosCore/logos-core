@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/logoscore/logos-core/core/pkg/minionsync"
+	"github.com/logoscore/logos-core/core/pkg/modulegate"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
@@ -21,6 +22,7 @@ import (
 // rejection/error variants are constructed inline per test.
 type fakeGate struct {
 	registered bool
+	carrier    bool
 	module     string
 	err        error
 }
@@ -29,11 +31,11 @@ func (g fakeGate) IsRegistered(_ context.Context, _ string) (bool, error) {
 	return g.registered, g.err
 }
 
-func (g fakeGate) Registration(_ context.Context, _ string) (string, bool, error) {
-	return g.module, g.registered, g.err
+func (g fakeGate) Registration(_ context.Context, _ string) (modulegate.Registration, bool, error) {
+	return modulegate.Registration{Module: g.module, Carrier: g.carrier}, g.registered, g.err
 }
 
-func registeredGate() fakeGate { return fakeGate{registered: true} }
+func registeredGate() fakeGate { return fakeGate{registered: true, carrier: true} }
 
 const (
 	testMessageID = "c4ca4238-a0b9-4382-8dcc-509a6f75849b"
@@ -114,7 +116,7 @@ func newCtrlWith(gate RegistrationGate, minions MinionHandler) IChannelControlle
 // 200 body, nothing as a 204, a message that does not open as a 422.
 func TestChannelSync_MinionAnswers(t *testing.T) {
 	m := &fakeMinions{reply: []byte{0x01, 0xff}}
-	w := doSync(newCtrlWith(fakeGate{registered: true, module: "http"}, m), validSyncHeaders(), ciphertext)
+	w := doSync(newCtrlWith(fakeGate{registered: true, carrier: true, module: "http"}, m), validSyncHeaders(), ciphertext)
 	if w.Code != http.StatusOK || !bytes.Equal(w.Body.Bytes(), m.reply) || w.Header().Get("Content-Type") != protocol.SyncContentType {
 		t.Fatalf("answer: %d %x %q", w.Code, w.Body.Bytes(), w.Header().Get("Content-Type"))
 	}
@@ -239,6 +241,20 @@ func TestChannelSync_UnregisteredInstanceRejected(t *testing.T) {
 	w := doSync(newCtrl(fakeGate{registered: false}), validSyncHeaders(), ciphertext)
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for unregistered instance, got %d (%s)", w.Code, w.Body.String())
+	}
+}
+
+// A registered channel that carries no minions (it declared no minion
+// connection schema: it only distributes files) is refused before its body
+// is read, with a message that says why.
+func TestChannelSync_NonCarrierRejected(t *testing.T) {
+	m := &fakeMinions{}
+	w := doSync(newCtrlWith(fakeGate{registered: true, module: "shelf"}, m), validSyncHeaders(), make([]byte, testMaxSize+1))
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "carries no minions") {
+		t.Fatalf("got %d (%s), want 403 saying it carries no minions", w.Code, w.Body.String())
+	}
+	if m.calls != 0 {
+		t.Fatalf("the minions were handed %d messages", m.calls)
 	}
 }
 

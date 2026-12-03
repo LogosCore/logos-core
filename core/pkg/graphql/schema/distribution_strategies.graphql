@@ -4,10 +4,13 @@
 # =============================================================================
 #
 # A file of an operation's Files page has none or any number of them, at most
-# 100: how many downloads one has left, whether it is on, and until when. They
-# go with their file (its delete, its group's, its operation's). Nothing hands
-# files out by them yet: they are kept, shown and edited, for the
-# distribution to come.
+# 100: the channel instance that distributes the file by it (one that
+# declares distribution at its registration), that channel's params for it,
+# how many downloads it has left, whether it is on, and until when. They go
+# with their file (its delete, its group's, its operation's). Core tells the
+# instance about every change to the strategies naming it, and grants its
+# fetches of their files, one download taken off for each (docs:
+# contracts/file-distribution).
 #
 # Viewers of an operation read them; operators and admins make, change and
 # delete them. Agent API keys have no access (router.go, RequireHuman).
@@ -28,6 +31,19 @@ type DistributionStrategy {
   id: ID!
   fileId: ID!
   operationId: ID!
+  # The channel instance that distributes the file by it, e.g. "http-1";
+  # empty on one kept before strategies named one.
+  channel: String!
+  # That instance, as the registry has it; null when it is not there (any
+  # more).
+  distributor: DistributionChannel
+  # The channel's params, by key, as set. A param not set takes the
+  # default the channel declared.
+  params: JSON!
+  # What keeps it from being distributed as it is: no channel, one gone or
+  # that no longer distributes, params that no longer fit what it declares.
+  # Empty when nothing does.
+  problems: [DistributionStrategyProblem!]!
   # How many downloads it has left.
   availableDownloads: Int!
   # On or off, as an operator set it.
@@ -42,7 +58,40 @@ type DistributionStrategy {
   updatedAt: String!
 }
 
+# Why a strategy is not distributed as it is.
+type DistributionStrategyProblem {
+  # The param it is about; null when it is the strategy's channel.
+  key: String
+  message: String!
+}
+
+# A channel instance that distributes files: it declared distribution at its
+# latest registration.
+type DistributionChannel {
+  # What a strategy names, e.g. "http-1".
+  instance: ID!
+  # Its kind, e.g. "http".
+  moduleName: String!
+  # Its icon (see Module.icon); empty when it sent none.
+  icon: String!
+  iconLight: String!
+  # "registered" | "deregistered" | "dead" | "blocked": only a registered
+  # one is told about its strategies and gets their files.
+  status: String!
+  # The params a strategy it distributes by takes.
+  fields: [ModuleField!]!
+  # The keys of the params that tell its strategies apart, in the order
+  # shown; empty when it names none: the first params set say it then.
+  summary: [String!]!
+}
+
 input DistributionStrategyInput {
+  # The channel instance that distributes the file by it: one that declares
+  # distribution (distributionChannels).
+  channel: String!
+  # Its params, by key. null, "" and [] leave a param unset (its default
+  # applies).
+  params: JSON
   # 0 or more.
   availableDownloads: Int!
   active: Boolean!
@@ -55,6 +104,11 @@ extend type Query {
   # A file's distribution strategies, oldest first. Needs at least viewer.
   distributionStrategies(fileId: ID!): [DistributionStrategy!]!
     @hasPermission(permission: "operation:member")
+
+  # The channel instances a strategy may name, by instance: those that
+  # declared distribution, in every lifecycle state.
+  distributionChannels: [DistributionChannel!]!
+    @hasPermission(permission: "operation:member")
 }
 
 extend type Mutation {
@@ -63,8 +117,8 @@ extend type Mutation {
   createDistributionStrategy(fileId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
-  # Sets a strategy's downloads, on or off, and end. Needs at least
-  # operator; agent API keys are rejected.
+  # Sets a strategy's channel, params, downloads, on or off, and end. Needs
+  # at least operator; agent API keys are rejected.
   updateDistributionStrategy(id: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 

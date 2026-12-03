@@ -79,6 +79,14 @@ func (k *keptFiles) Get(_ context.Context, id uuid.UUID) (*models.OperationFile,
 	return f, nil
 }
 
+// DistributedFileFor takes a link whose sig is "good" alone.
+func (k *keptFiles) DistributedFileFor(ctx context.Context, _, fileID uuid.UUID, _, sig string) (*models.OperationFile, error) {
+	if sig != "good" {
+		return nil, operationfiles.ErrLinkRefused
+	}
+	return k.Get(ctx, fileID)
+}
+
 type seekCloser struct{ *bytes.Reader }
 
 func (seekCloser) Close() error { return nil }
@@ -103,6 +111,8 @@ func fileTestRouter(files *keptFiles, ops operationsByID, who *uuid.UUID) *gin.E
 	}
 	r.POST("/operation-files", as, oc.Upload)
 	r.GET("/operation-files/:id", as, oc.Download)
+	// A channel's, outside the users' routes: the link is the credential.
+	r.GET("/channel/distribution/:strategy/:file", oc.DistributionFile)
 	return r
 }
 
@@ -280,6 +290,44 @@ func TestOperationFileDownload(t *testing.T) {
 		t.Fatalf("no such file: %d", w.Code)
 	}
 	if w := get("/operation-files/not-an-id"); w.Code != http.StatusNotFound {
+		t.Fatalf("not an id: %d", w.Code)
+	}
+}
+
+// A channel's granted fetch: the file by its link alone, as it was uploaded,
+// in ranges; a link core did not sign (or that expired) is refused, and a
+// file deleted since is not there.
+func TestOperationFileDistributionFile(t *testing.T) {
+	files := newKeptFiles(1 << 20)
+	f, _ := files.Put(context.Background(), uuid.New(), operationfiles.Target{GroupName: "tools"}, models.ModuleActor{}, "setup.exe", strings.NewReader("the file's bytes"))
+	nobody := uuid.Nil
+	r := fileTestRouter(files, operationsByID{}, &nobody)
+	get := func(path string, header ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+	url := "/channel/distribution/" + uuid.NewString() + "/" + f.FileID.String()
+
+	w := get(url + "?expires=1&sig=good")
+	if w.Code != http.StatusOK || w.Body.String() != "the file's bytes" || w.Header().Get("ETag") != `"abc123"` ||
+		w.Header().Get("Cache-Control") != "private, no-store" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), `attachment; filename="setup.exe"`) {
+		t.Fatalf("the file: %d %q %v", w.Code, w.Body.String(), w.Header())
+	}
+	if w := get(url+"?expires=1&sig=good", "Range", "bytes=4-7"); w.Code != http.StatusPartialContent || w.Body.String() != "file" {
+		t.Fatalf("a range: %d %q", w.Code, w.Body.String())
+	}
+	if w := get(url + "?expires=1&sig=other"); w.Code != http.StatusForbidden {
+		t.Fatalf("a link not core's: %d", w.Code)
+	}
+	if w := get("/channel/distribution/" + uuid.NewString() + "/" + uuid.NewString() + "?sig=good"); w.Code != http.StatusNotFound {
+		t.Fatalf("a file deleted since: %d", w.Code)
+	}
+	if w := get("/channel/distribution/x/" + f.FileID.String() + "?sig=good"); w.Code != http.StatusNotFound {
 		t.Fatalf("not an id: %d", w.Code)
 	}
 }

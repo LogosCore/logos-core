@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/logger"
 	"github.com/logoscore/logos-core/core/pkg/minionsync"
+	"github.com/logoscore/logos-core/core/pkg/modulegate"
 	"github.com/logoscore/logos-core/core/pkg/responses"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
@@ -26,13 +27,14 @@ import (
 const handleWithin = 2 * time.Minute
 
 // RegistrationGate reports whether a module instance is currently registered.
-// Satisfied by *modulegate.Gate; the data-plane endpoint rejects sync messages
-// from instances that have not registered over the AMQP control plane.
+// Satisfied by *modulegate.Gate; the data-plane endpoints reject traffic from
+// instances that have not registered over the AMQP control plane, and from
+// any that carries no minions (a channel that only distributes files).
 type RegistrationGate interface {
 	IsRegistered(ctx context.Context, instance string) (bool, error)
 	// Registration is whether instance is registered, and its module's
-	// name ("" when not known).
-	Registration(ctx context.Context, instance string) (module string, registered bool, err error)
+	// name and whether it carries minions.
+	Registration(ctx context.Context, instance string) (reg modulegate.Registration, registered bool, err error)
 }
 
 type IChannelController interface {
@@ -104,7 +106,7 @@ var traceParentPattern = regexp.MustCompile(`^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{
 //	@Success		200
 //	@Success		204
 //	@Failure		400	{object}	responses.ErrorResponse
-//	@Failure		403	{object}	responses.ErrorResponse	"instance is not a registered module"
+//	@Failure		403	{object}	responses.ErrorResponse	"instance is not a registered channel that carries minions (one that declared a minion connection schema)"
 //	@Failure		409	{object}	responses.ErrorResponse	"a replay: the message was seen before and its reply is no longer kept"
 //	@Failure		413	{object}	responses.ErrorResponse
 //	@Failure		415	{object}	responses.ErrorResponse
@@ -136,12 +138,13 @@ func (ctrl *channelController) Sync(c *gin.Context) {
 	}
 
 	// Registration gate: reject data-plane traffic from channels that have not
-	// registered over the AMQP control plane. Checked before the body is read,
-	// so an unregistered sender never costs an upload. This is a registration
-	// check, not authentication — the instance id is self-asserted;
-	// cryptographic channel auth is a separate follow-up. A registry read
-	// failure fails closed (503) rather than admitting unverified senders.
-	module, registered, err := ctrl.gate.Registration(ctx, in.ChannelInstance)
+	// registered over the AMQP control plane, or that carry no minions.
+	// Checked before the body is read, so a refused sender never costs an
+	// upload. This is a registration check, not authentication — the
+	// instance id is self-asserted; cryptographic channel auth is a separate
+	// follow-up. A registry read failure fails closed (503) rather than
+	// admitting unverified senders.
+	reg, registered, err := ctrl.gate.Registration(ctx, in.ChannelInstance)
 	if err != nil {
 		log.Warn("channel sync: registration check failed, rejecting",
 			zap.String("instance", in.ChannelInstance), zap.Error(err))
@@ -154,6 +157,13 @@ func (ctrl *channelController) Sync(c *gin.Context) {
 		c.JSON(http.StatusForbidden, responses.ErrChannelNotRegistered)
 		return
 	}
+	if !reg.Carrier {
+		log.Info("channel sync: rejected an instance that carries no minions",
+			zap.String("instance", in.ChannelInstance))
+		c.JSON(http.StatusForbidden, responses.ErrChannelCarriesNoMinions)
+		return
+	}
+	module := reg.Module
 
 	tooLarge := responses.NewErrorResponse("the body is over the %d-byte limit", ctrl.maxSize)
 	if c.Request.ContentLength > ctrl.maxSize {

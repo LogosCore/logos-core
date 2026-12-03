@@ -14,24 +14,41 @@ import {
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { errorMessage } from "@/components/modules/management/api-errors"
-import { localInputToRFC3339, rfc3339ToLocalInput } from "@/components/modules/management/field-values"
-import type { DistributionStrategyFieldsFragment, DistributionStrategyState, OperationFileFieldsFragment } from "@/graphql/gql/graphql"
+import { ModuleIcon } from "@/components/modules/module-icon"
+import { errorMessage, graphqlErrorProblems } from "@/components/modules/management/api-errors"
+import {
+  evaluateParams,
+  initialDraft,
+  initialParamDrafts,
+  localInputToRFC3339,
+  rfc3339ToLocalInput,
+  type Draft,
+} from "@/components/modules/management/field-values"
+import { ParamFields } from "@/components/modules/management/param-fields"
+import type {
+  DistributionChannelFieldsFragment,
+  DistributionStrategyFieldsFragment,
+  DistributionStrategyState,
+  OperationFileFieldsFragment,
+} from "@/graphql/gql/graphql"
 import {
   useCreateDistributionStrategy,
   useDeleteDistributionStrategy,
+  useDistributionChannels,
   useDistributionStrategies,
   useUpdateDistributionStrategy,
 } from "@/graphql/hooks/operation-files"
 import { useNow } from "@/hooks/use-now"
 import { cn } from "@/lib/utils"
-import { downloadsProblem, STRATEGY_STATE_LABEL, strategyStateAt } from "./strategy-state"
+import { downloadsProblem, STRATEGY_STATE_LABEL, strategyStateAt, strategySummary } from "./strategy-state"
 
 type Strategy = DistributionStrategyFieldsFragment
+type Channel = DistributionChannelFieldsFragment
 
-const COLS = "grid-cols-[96px_104px_minmax(0,1.1fr)_minmax(0,1.4fr)_48px_64px]"
+const COLS = "grid-cols-[96px_minmax(0,1.6fr)_96px_minmax(0,1fr)_minmax(0,1.2fr)_48px_64px]"
 
 const DOT: Record<DistributionStrategyState, string> = {
   ACTIVE: "bg-emerald-500",
@@ -49,12 +66,25 @@ function StateLabel({ state }: { state: DistributionStrategyState }) {
   )
 }
 
+/** A channel instance as a strategy names it: its icon and id, and "down" unless it is registered. */
+function ChannelName({ instance, channel }: { instance: string; channel: Channel | null | undefined }) {
+  return (
+    <span className="inline-flex min-w-0 items-baseline gap-1.5">
+      <ModuleIcon type="channel" icon={channel} className="self-center" />
+      <span className="truncate">{instance}</span>
+      {channel && channel.status !== "registered" && <span className="shrink-0 text-xs text-muted-foreground">{channel.status}</span>}
+    </span>
+  )
+}
+
 /**
  * A file's distribution strategies (the file view's Distribution tab): the
- * ways it may be handed out, each with the downloads it has left, on or
- * off, and until when, and what that comes to now (live: one shows as ended
- * the moment its end passes). Operators add, switch, change and delete
- * them. Nothing hands files out by them yet.
+ * ways channel instances hand it out, each naming its instance, with that
+ * channel's params, the downloads it has left, on or off, and until when,
+ * and what that comes to now (live: one shows as ended the moment its end
+ * passes). Core tells the instance about every change, and gives it the file
+ * while the strategy is active, a download taken off each time. Operators
+ * add, switch, change and delete them.
  */
 export function DistributionStrategies({ file, canWrite }: { file: OperationFileFieldsFragment; canWrite: boolean }) {
   const { data, isLoading, error } = useDistributionStrategies(file.id)
@@ -66,7 +96,10 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
 
   const switchTo = (d: Strategy, active: boolean) =>
     update.mutate(
-      { id: d.id, input: { availableDownloads: d.availableDownloads, active, activeUntil: d.activeUntil ?? null } },
+      {
+        id: d.id,
+        input: { channel: d.channel, params: d.params, availableDownloads: d.availableDownloads, active, activeUntil: d.activeUntil ?? null },
+      },
       { onError: (err) => toast.error(errorMessage(err, "Could not switch the strategy")) },
     )
 
@@ -84,8 +117,8 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          The ways the file may be handed out: how many downloads one has left, whether it is on, and until when. Nothing hands files out by
-          them yet.
+          The ways channels hand the file out: the channel instance that does, with its params, how many downloads it has left, whether it is
+          on, and until when. The channel gets the file while the strategy is active, one download each time.
         </p>
         {error ? (
           <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
@@ -95,48 +128,74 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
           <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No distribution strategies.</div>
         ) : (
           <div className="overflow-x-auto rounded-lg border bg-card">
-            <div className="min-w-[36rem]">
+            <div className="min-w-[46rem]">
               <div className={`grid ${COLS} gap-3 border-b bg-muted/50 px-4 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase`}>
                 <div>State</div>
+                <div>Channel</div>
                 <div className="text-right">Downloads</div>
                 <div>Active until</div>
                 <div>Created</div>
                 <div>On</div>
                 <div />
               </div>
-              {strategies.map((d) => (
-                <div key={d.id} className={`grid ${COLS} items-center gap-3 border-b px-4 py-2 text-sm last:border-b-0`}>
-                  <StateLabel state={strategyStateAt(d, now)} />
-                  <div className="text-right tabular-nums" title="Downloads it has left">
-                    {d.availableDownloads.toLocaleString("en-US")}
+              {strategies.map((d) => {
+                const summary = d.distributor ? strategySummary(d.params as Record<string, unknown>, d.distributor.fields, d.distributor.summary) : []
+                return (
+                  <div key={d.id} className={`grid ${COLS} items-center gap-3 border-b px-4 py-2 text-sm last:border-b-0`}>
+                    <StateLabel state={strategyStateAt(d, now)} />
+                    <div className="min-w-0">
+                      {d.channel ? <ChannelName instance={d.channel} channel={d.distributor} /> : <span className="text-muted-foreground">No channel</span>}
+                      {summary.length > 0 && (
+                        <div className="truncate font-mono text-xs text-muted-foreground" title={summary.map((s) => `${s.label}: ${s.text}`).join("\n")}>
+                          {summary.map((s) => s.text).join(" · ")}
+                        </div>
+                      )}
+                      {d.problems.map((p) => (
+                        <div key={p.key ?? ""} className="text-xs text-amber-700 dark:text-amber-400">
+                          {p.key ? `${p.key}: ` : ""}
+                          {p.message}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="text-right tabular-nums" title="Downloads it has left">
+                      {d.availableDownloads.toLocaleString("en-US")}
+                    </div>
+                    <div className="truncate tabular-nums">
+                      {d.activeUntil ? <FormattedDateTimeText date={d.activeUntil} /> : <span className="text-muted-foreground">No end</span>}
+                    </div>
+                    <div className="truncate text-muted-foreground">
+                      <FormattedDateTimeText date={d.createdAt} />
+                      {d.createdBy.name && <span> by {d.createdBy.name}</span>}
+                    </div>
+                    <Switch
+                      checked={d.active}
+                      // One that names no channel is changed in its dialog first.
+                      disabled={!canWrite || update.isPending || d.channel === ""}
+                      onCheckedChange={(on) => switchTo(d, on)}
+                      aria-label={d.active ? "Turn the strategy off" : "Turn the strategy on"}
+                    />
+                    <div className="flex justify-end gap-1">
+                      {canWrite && (
+                        <>
+                          <Button variant="ghost" size="icon-xs" title="Change" aria-label="Change the strategy" onClick={() => setEditing(d)}>
+                            <PencilIcon />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            className="text-destructive"
+                            title="Delete"
+                            aria-label="Delete the strategy"
+                            onClick={() => setDeleting(d)}
+                          >
+                            <Trash2Icon />
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="truncate tabular-nums">
-                    {d.activeUntil ? <FormattedDateTimeText date={d.activeUntil} /> : <span className="text-muted-foreground">No end</span>}
-                  </div>
-                  <div className="truncate text-muted-foreground">
-                    <FormattedDateTimeText date={d.createdAt} />
-                    {d.createdBy.name && <span> by {d.createdBy.name}</span>}
-                  </div>
-                  <Switch
-                    checked={d.active}
-                    disabled={!canWrite || update.isPending}
-                    onCheckedChange={(on) => switchTo(d, on)}
-                    aria-label={d.active ? "Turn the strategy off" : "Turn the strategy on"}
-                  />
-                  <div className="flex justify-end gap-1">
-                    {canWrite && (
-                      <>
-                        <Button variant="ghost" size="icon-xs" title="Change" aria-label="Change the strategy" onClick={() => setEditing(d)}>
-                          <PencilIcon />
-                        </Button>
-                        <Button variant="ghost" size="icon-xs" className="text-destructive" title="Delete" aria-label="Delete the strategy" onClick={() => setDeleting(d)}>
-                          <Trash2Icon />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
         )}
@@ -151,18 +210,50 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
 function StrategyDialog({ fileId, editing, onClose }: { fileId: string; editing: Strategy | "new" | null; onClose: () => void }) {
   return (
     <Dialog open={editing !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        {editing !== null && <StrategyForm key={editing === "new" ? "new" : editing.id} fileId={fileId} strategy={editing === "new" ? null : editing} onClose={onClose} />}
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        {editing !== null && <StrategyFormLoader key={editing === "new" ? "new" : editing.id} fileId={fileId} strategy={editing === "new" ? null : editing} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function StrategyForm({ fileId, strategy, onClose }: { fileId: string; strategy: Strategy | null; onClose: () => void }) {
+/** The form, once the channel instances to pick from are there. */
+function StrategyFormLoader({ fileId, strategy, onClose }: { fileId: string; strategy: Strategy | null; onClose: () => void }) {
+  const { data, isLoading, error } = useDistributionChannels()
+  if (isLoading) return <Skeleton className="h-64 w-full" />
+  if (error) return <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+  return <StrategyForm fileId={fileId} strategy={strategy} channels={data?.distributionChannels ?? []} onClose={onClose} />
+}
+
+/** The drafts of a channel's params: a strategy's values when it is its channel, else the channel's defaults. */
+function draftsFor(channel: Channel | null, strategy: Strategy | null): Record<string, Draft> {
+  if (!channel) return {}
+  if (!strategy || strategy.channel !== channel.instance) return initialParamDrafts(channel.fields)
+  const params = (strategy.params ?? {}) as Record<string, unknown>
+  const out: Record<string, Draft> = {}
+  for (const f of channel.fields) out[f.key] = initialDraft(f, params[f.key] ?? f.default ?? null, { secretAsText: true })
+  return out
+}
+
+function StrategyForm({
+  fileId,
+  strategy,
+  channels,
+  onClose,
+}: {
+  fileId: string
+  strategy: Strategy | null
+  channels: readonly Channel[]
+  onClose: () => void
+}) {
   const create = useCreateDistributionStrategy()
   const update = useUpdateDistributionStrategy()
   const pending = create.isPending || update.isPending
-  // A new one: one download, on, no end.
+  // A new one: the only channel when there is one, one download, on, no end.
+  const [channel, setChannel] = useState(strategy ? strategy.channel : channels.length === 1 ? channels[0].instance : "")
+  const picked = channels.find((c) => c.instance === channel) ?? null
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => draftsFor(picked, strategy))
+  const [paramErrors, setParamErrors] = useState<Record<string, string>>({})
   const [downloads, setDownloads] = useState(strategy ? String(strategy.availableDownloads) : "1")
   const [active, setActive] = useState(strategy ? strategy.active : true)
   const [until, setUntil] = useState(strategy?.activeUntil ? rfc3339ToLocalInput(strategy.activeUntil) : "")
@@ -170,16 +261,29 @@ function StrategyForm({ fileId, strategy, onClose }: { fileId: string; strategy:
   const downloadsWrong = downloadsProblem(downloads)
   const untilValue = until.trim() === "" ? null : localInputToRFC3339(until.trim())
   const untilWrong = until.trim() !== "" && untilValue === null ? "Not a date and time" : null
+  // The strategy's instance, no longer one that distributes: listed so it shows, not picked again.
+  const gone = strategy && strategy.channel !== "" && !channels.some((c) => c.instance === strategy.channel) ? strategy.channel : null
+  const channelWrong = picked ? null : "Pick the channel instance that distributes the file"
+
+  const pick = (instance: string) => {
+    setChannel(instance)
+    setDrafts(draftsFor(channels.find((c) => c.instance === instance) ?? null, strategy))
+    setParamErrors({})
+  }
 
   async function submit() {
-    if (downloadsWrong || untilWrong || pending) return
+    if (!picked || downloadsWrong || untilWrong || pending) return
+    const { values, errors } = evaluateParams(picked.fields, drafts)
+    setParamErrors(errors)
+    if (Object.keys(errors).length > 0) return
     setError(null)
-    const input = { availableDownloads: Number(downloads.trim()), active, activeUntil: untilValue }
+    const input = { channel: picked.instance, params: values, availableDownloads: Number(downloads.trim()), active, activeUntil: untilValue }
     try {
       if (strategy) await update.mutateAsync({ id: strategy.id, input })
       else await create.mutateAsync({ fileId, input })
       onClose()
     } catch (err) {
+      setParamErrors(graphqlErrorProblems(err) ?? {})
       setError(errorMessage(err, strategy ? "Could not change the strategy" : "Could not add the strategy"))
     }
   }
@@ -194,8 +298,63 @@ function StrategyForm({ fileId, strategy, onClose }: { fileId: string; strategy:
     >
       <DialogHeader>
         <DialogTitle>{strategy ? "Change the distribution strategy" : "Add a distribution strategy"}</DialogTitle>
-        <DialogDescription>How many downloads it has left, whether it is on, and until when.</DialogDescription>
+        <DialogDescription>
+          The channel instance that hands the file out, with its params, how many downloads it has left, whether it is on, and until when.
+        </DialogDescription>
       </DialogHeader>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="strategy-channel">Channel</Label>
+        {channels.length === 0 && !gone ? (
+          <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+            No channel distributes files yet: a channel instance declares it when it registers.
+          </p>
+        ) : (
+          <Select value={channel} onValueChange={(v) => pick(String(v ?? ""))} disabled={pending}>
+            <SelectTrigger id="strategy-channel" className="w-full" aria-invalid={channel !== "" && !picked}>
+              <SelectValue>
+                {(v) =>
+                  v ? (
+                    <ChannelName instance={String(v)} channel={channels.find((c) => c.instance === v)} />
+                  ) : (
+                    <span className="text-muted-foreground">Pick a channel instance</span>
+                  )
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {channels.map((c) => (
+                <SelectItem key={c.instance} value={c.instance}>
+                  <ChannelName instance={c.instance} channel={c} />
+                  <span className="ml-auto pl-3 text-xs text-muted-foreground">{c.moduleName}</span>
+                </SelectItem>
+              ))}
+              {gone && (
+                <SelectItem value={gone} disabled>
+                  {gone} <span className="text-xs text-muted-foreground">gone</span>
+                </SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        )}
+        {gone && channel === gone && <p className="text-xs text-amber-700 dark:text-amber-400">{gone} no longer distributes files: pick another.</p>}
+      </div>
+      {picked && picked.fields.length > 0 && (
+        <ParamFields
+          params={picked.fields}
+          drafts={drafts}
+          onChange={(key, d) => {
+            setDrafts((prev) => ({ ...prev, [key]: d }))
+            setParamErrors((prev) => {
+              const next = { ...prev }
+              delete next[key]
+              return next
+            })
+          }}
+          errors={paramErrors}
+          idPrefix="strategy-param"
+          disabled={pending}
+        />
+      )}
       <div className="flex flex-col gap-2">
         <Label htmlFor="strategy-downloads">Available downloads</Label>
         <Input
@@ -205,7 +364,6 @@ function StrategyForm({ fileId, strategy, onClose }: { fileId: string; strategy:
           min={0}
           step={1}
           value={downloads}
-          autoFocus
           disabled={pending}
           aria-invalid={downloadsWrong !== null}
           onChange={(e) => setDownloads(e.target.value)}
@@ -226,7 +384,7 @@ function StrategyForm({ fileId, strategy, onClose }: { fileId: string; strategy:
         <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
           Cancel
         </Button>
-        <Button type="submit" disabled={downloadsWrong !== null || untilWrong !== null || pending}>
+        <Button type="submit" disabled={channelWrong !== null || downloadsWrong !== null || untilWrong !== null || pending}>
           {pending ? "Saving…" : strategy ? "Save" : "Add"}
         </Button>
       </DialogFooter>
@@ -264,7 +422,9 @@ function DeleteStrategyDialog({ strategy, onClose }: { strategy: Strategy | null
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Delete the distribution strategy?</DialogTitle>
-          <DialogDescription>Its downloads, switch and end go; the file stays.</DialogDescription>
+          <DialogDescription>
+            {strategy?.channel ? `${strategy.channel} stops handing the file out by it; ` : ""}its downloads, switch and end go. The file stays.
+          </DialogDescription>
         </DialogHeader>
         {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
         <DialogFooter>

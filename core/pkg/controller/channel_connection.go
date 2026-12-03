@@ -55,7 +55,7 @@ var connUpgrader = websocket.Upgrader{
 //	@Param			Logos-Peer-Address		header	string	false	"The minion's address, as the channel saw it"
 //	@Success		101
 //	@Failure		400	{object}	responses.ErrorResponse
-//	@Failure		403	{object}	responses.ErrorResponse	"instance is not a registered module"
+//	@Failure		403	{object}	responses.ErrorResponse	"instance is not a registered channel that carries minions (one that declared a minion connection schema)"
 //	@Failure		503	{object}	responses.ErrorResponse	"module registry unavailable"
 //	@Router			/channel/connection [get]
 func (ctrl *channelController) Connection(c *gin.Context) {
@@ -80,7 +80,7 @@ func (ctrl *channelController) Connection(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid input: a %s socket names its open (%s)", kind, protocol.HeaderOpenRequest))
 		return
 	}
-	module, registered, err := ctrl.gate.Registration(ctx, instance)
+	reg, registered, err := ctrl.gate.Registration(ctx, instance)
 	if err != nil {
 		log.Warn("channel connection: registration check failed, rejecting", zap.String("instance", instance), zap.Error(err))
 		c.JSON(http.StatusServiceUnavailable, responses.ErrRegistryUnavailable)
@@ -91,6 +91,12 @@ func (ctrl *channelController) Connection(c *gin.Context) {
 		c.JSON(http.StatusForbidden, responses.ErrChannelNotRegistered)
 		return
 	}
+	if !reg.Carrier {
+		log.Info("channel connection: rejected an instance that carries no minions", zap.String("instance", instance))
+		c.JSON(http.StatusForbidden, responses.ErrChannelCarriesNoMinions)
+		return
+	}
+	module := reg.Module
 	// A bind-persistent socket answers an open core is waiting for: its
 	// target's connection.
 	var target uuid.UUID

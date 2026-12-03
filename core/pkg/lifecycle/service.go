@@ -80,6 +80,15 @@ type ManagementHooks interface {
 	HeartbeatApplied(instance string, appliedRevision int64)
 }
 
+// DistributionHooks connects the lifecycle handlers to file distribution
+// (distribution.Notifier); nil-safe: a declaration is still validated and
+// stored.
+type DistributionHooks interface {
+	// Registered says instance registered declaring distribution: a new
+	// process, owed its whole set of strategies.
+	Registered(instance string)
+}
+
 // Config carries the bootstrap values handed back to a module on register and
 // the liveness parameters used by the reaper.
 type Config struct {
@@ -96,6 +105,7 @@ type Service struct {
 	invalidator RegistrationInvalidator
 	publisher   ModuleEventPublisher
 	mgmt        ManagementHooks
+	dist        DistributionHooks
 	logger      *zap.Logger
 	cfg         Config
 	now         func() time.Time
@@ -104,6 +114,10 @@ type Service struct {
 // SetManagement attaches module management. Separate from NewService because
 // management depends on the RPC client, which is built after the service.
 func (s *Service) SetManagement(m ManagementHooks) { s.mgmt = m }
+
+// SetDistribution attaches file distribution, built after the RPC client as
+// management is.
+func (s *Service) SetDistribution(d DistributionHooks) { s.dist = d }
 
 // NewService builds the lifecycle service. emitter may be nil (AMQP audit
 // events are then skipped) so core can run with the broker present but events
@@ -149,6 +163,9 @@ type registerRequest struct {
 	Connection *protocol.ConnectionSchema `json:"connection"`
 	// Build is the optional build schema (factories).
 	Build *protocol.BuildSchema `json:"build"`
+	// Distribution is the optional distribution declaration (channels that
+	// distribute files).
+	Distribution *protocol.DistributionSchema `json:"distribution"`
 }
 
 type registerReply struct {
@@ -253,6 +270,15 @@ func (s *Service) HandleRegister(ctx context.Context, req messaging.Envelope) (a
 		}
 		reg.Build = &models.ModuleBuildSchema{BuildSchema: *p.Build}
 	}
+	if p.Distribution != nil {
+		if p.ModuleType != protocol.ServiceChannel {
+			return nil, validationErr("only channels declare a distribution")
+		}
+		if err := protocol.ValidateDistributionSchema(*p.Distribution); err != nil {
+			return nil, validationErr("invalid distribution: " + err.Error())
+		}
+		reg.Distribution = &models.ModuleDistributionSchema{DistributionSchema: *p.Distribution}
+	}
 	if p.Icon != "" {
 		// An icon is cosmetic: a module with a broken one still registers,
 		// and the UI shows its type's default.
@@ -282,6 +308,12 @@ func (s *Service) HandleRegister(ctx context.Context, req messaging.Envelope) (a
 		}
 		return nil, fmt.Errorf("persist registration: %w", err)
 	}
+	// The data plane's gate re-reads what the instance is now: a channel that
+	// registered without its connection schema carries no minions from here
+	// on, not after the gate's cache expires.
+	if s.invalidator != nil {
+		s.invalidator.Invalidate(ctx, p.Instance)
+	}
 
 	var mgmtCfg *protocol.ManagementConfig
 	if p.Management != nil {
@@ -294,6 +326,12 @@ func (s *Service) HandleRegister(ctx context.Context, req messaging.Envelope) (a
 			}
 		}
 		mgmtCfg = &cfg
+	}
+
+	if s.dist != nil && reg.Distribution != nil {
+		// A new process holds no strategies: its whole set follows, once the
+		// reply is on its way.
+		s.dist.Registered(p.Instance)
 	}
 
 	s.emit(ctx, p.ModuleType, p.Instance, EventRegistered)

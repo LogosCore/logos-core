@@ -207,6 +207,21 @@ func (m *ModuleBuildSchema) Current() bool {
 	return m != nil && m.SchemaVersion == protocol.BuildSchemaV3
 }
 
+// ModuleDistributionSchema is the stored distribution declaration of a
+// channel (docs: contracts/file-distribution), JSON-encoded like the
+// manifest so its params' defaults and bounds round-trip.
+type ModuleDistributionSchema struct {
+	protocol.DistributionSchema
+}
+
+func (m ModuleDistributionSchema) MarshalBSON() ([]byte, error) {
+	return jsonToBSONDoc(m.DistributionSchema)
+}
+
+func (m *ModuleDistributionSchema) UnmarshalBSON(data []byte) error {
+	return bsonDocToJSON(data, &m.DistributionSchema)
+}
+
 // storedFormat is a stored schema document's schema_version; "" when it has
 // none.
 func storedFormat(data []byte) string {

@@ -30,3 +30,8 @@ func (r *mutationResolver) DeleteDistributionStrategy(ctx context.Context, id st
 func (r *queryResolver) DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error) {
 	return r.OperationFileResolver.DistributionStrategies(ctx, fileID)
 }
+
+// DistributionChannels is the resolver for the distributionChannels field.
+func (r *queryResolver) DistributionChannels(ctx context.Context) ([]*model.DistributionChannel, error) {
+	return r.OperationFileResolver.DistributionChannels(ctx)
+}

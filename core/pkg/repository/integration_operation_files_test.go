@@ -2,6 +2,8 @@ package repository
 
 import (
 	"sort"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -479,18 +481,24 @@ func TestIntegrationDistributionStrategies(t *testing.T) {
 	}
 
 	until := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Millisecond)
-	updated, err := repo.Update(ctx, mine[1], 7, true, &until)
+	updated, err := repo.Update(ctx, mine[1], StrategySet{Channel: "dist-1", Params: models.JSONMap{"path": "/x", "n": 2},
+		AvailableDownloads: 7, Active: true, ActiveUntil: &until})
 	if err != nil || updated.AvailableDownloads != 7 || !updated.Active || updated.ActiveUntil == nil || !updated.ActiveUntil.Equal(until) ||
-		!updated.UpdateAt.After(updated.CreateAt) {
+		!updated.UpdateAt.After(updated.CreateAt) || updated.Channel != "dist-1" || updated.Params["path"] != "/x" {
 		t.Fatalf("update: %+v %v", updated, err)
 	}
-	if again, err := repo.Update(ctx, mine[1], 0, false, nil); err != nil || again.ActiveUntil != nil || again.Active || again.AvailableDownloads != 0 {
+	// A number's JSON form round-trips: float64, as the protocol reads it.
+	if n, ok := updated.Params["n"].(float64); !ok || n != 2 {
+		t.Fatalf("a number param: %#v", updated.Params["n"])
+	}
+	if again, err := repo.Update(ctx, mine[1], StrategySet{Channel: "dist-1"}); err != nil || again.ActiveUntil != nil || again.Active ||
+		again.AvailableDownloads != 0 || len(again.Params) != 0 {
 		t.Fatalf("its end taken off: %+v %v", again, err)
 	}
 	if got, err := repo.FindByID(ctx, mine[1]); err != nil || got.ActiveUntil != nil {
 		t.Fatalf("read back: %+v %v", got, err)
 	}
-	if _, err := repo.Update(ctx, uuid.New(), 1, true, nil); !IsNotFound(err) {
+	if _, err := repo.Update(ctx, uuid.New(), StrategySet{AvailableDownloads: 1, Active: true}); !IsNotFound(err) {
 		t.Fatalf("update one that is not there: %v", err)
 	}
 
@@ -518,5 +526,114 @@ func TestIntegrationDistributionStrategies(t *testing.T) {
 	}
 	if ids, _ := repo.FileIDs(ctx); len(ids) != 1 || ids[0] != elsewhere {
 		t.Fatalf("after the operation's delete: %v", ids)
+	}
+}
+
+// A strategy's downloads, taken one at a time by the instance it names: only
+// while it is on, before its end (none kept, none set since, or later) and
+// with one left. The strategies naming an instance, and some by id.
+func TestIntegrationDistributionStrategyTakes(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewDistributionStrategyRepository(db)
+	if err := db.IndexSetupErr(); err != nil {
+		t.Fatalf("strategy indexes: %v", err)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	past, future := now.Add(-time.Hour), now.Add(time.Hour)
+	mk := func(channel string, downloads int64, active bool, until *time.Time) uuid.UUID {
+		d := &models.DistributionStrategy{StrategyID: uuid.New(), FileID: uuid.New(), OperationID: uuid.New(), Channel: channel,
+			AvailableDownloads: downloads, Active: active, ActiveUntil: until}
+		if err := repo.Insert(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+		return d.StrategyID
+	}
+	noEnd := mk("dist-1", 2, true, nil)
+	later := mk("dist-1", 1, true, &future)
+	ended := mk("dist-1", 5, true, &past)
+	off := mk("dist-1", 5, false, nil)
+	none := mk("dist-1", 0, true, nil)
+	elsewhere := mk("dist-2", 5, true, nil)
+	// One whose end was set to none since: null, not absent.
+	endless := mk("dist-1", 1, true, &future)
+	if _, err := repo.Update(ctx, endless, StrategySet{Channel: "dist-1", AvailableDownloads: 1, Active: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	take := func(id uuid.UUID, channel string) (*models.DistributionStrategy, bool) {
+		t.Helper()
+		d, ok, err := repo.TakeDownload(ctx, id, channel, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d, ok
+	}
+	if d, ok := take(noEnd, "dist-1"); !ok || d.AvailableDownloads != 1 || d.UpdateAt.Before(now) {
+		t.Fatalf("a take: %+v %v", d, ok)
+	}
+	if d, ok := take(noEnd, "dist-1"); !ok || d.AvailableDownloads != 0 {
+		t.Fatalf("the last one: %+v %v", d, ok)
+	}
+	if _, ok := take(noEnd, "dist-1"); ok {
+		t.Fatal("a take past the last")
+	}
+	if _, ok := take(later, "dist-1"); !ok {
+		t.Fatal("one before its end refused")
+	}
+	if _, ok := take(endless, "dist-1"); !ok {
+		t.Fatal("one whose end was taken off refused")
+	}
+	for name, id := range map[string]uuid.UUID{"ended": ended, "off": off, "none left": none} {
+		if _, ok := take(id, "dist-1"); ok {
+			t.Errorf("%s: taken", name)
+		}
+	}
+	if _, ok := take(elsewhere, "dist-1"); ok {
+		t.Error("another instance's: taken")
+	}
+	if _, ok := take(uuid.New(), "dist-1"); ok {
+		t.Error("one that is not there: taken")
+	}
+	if got, _ := repo.FindByID(ctx, ended); got.AvailableDownloads != 5 {
+		t.Errorf("a refused take changed it: %+v", got)
+	}
+
+	// Two at once never take the last twice.
+	race := mk("dist-1", 1, true, nil)
+	var wg sync.WaitGroup
+	var taken atomic.Int32
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, ok, err := repo.TakeDownload(ctx, race, "dist-1", now); err == nil && ok {
+				taken.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if taken.Load() != 1 {
+		t.Fatalf("the last download taken %d times", taken.Load())
+	}
+
+	list, err := repo.ListByChannel(ctx, "dist-1")
+	if err != nil || len(list) != 7 {
+		t.Fatalf("dist-1's: %d %v", len(list), err)
+	}
+	for i := 1; i < len(list); i++ {
+		if list[i-1].StrategyID.String() >= list[i].StrategyID.String() {
+			t.Fatalf("not by id: %v then %v", list[i-1].StrategyID, list[i].StrategyID)
+		}
+	}
+	if list, err := repo.ListByChannel(ctx, "dist-2"); err != nil || len(list) != 1 || list[0].StrategyID != elsewhere {
+		t.Fatalf("dist-2's: %v %v", list, err)
+	}
+	got, err := repo.FindByIDs(ctx, []uuid.UUID{off, elsewhere, uuid.New()})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("by ids: %v %v", got, err)
+	}
+	if got, err := repo.FindByIDs(ctx, nil); err != nil || len(got) != 0 {
+		t.Fatalf("by no ids: %v %v", got, err)
 	}
 }

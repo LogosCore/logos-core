@@ -4,6 +4,7 @@ import { useSubscription } from "@/hooks/use-subscription"
 import {
   CreateDistributionStrategyDocument,
   DeleteDistributionStrategyDocument,
+  DistributionChannelsDocument,
   DistributionStrategiesDocument,
   UpdateDistributionStrategyDocument,
   type DistributionStrategyInput,
@@ -31,6 +32,7 @@ export const operationFileKeys = {
   fileLists: () => [...operationFileKeys.all, "files"] as const,
   fileList: (params: OperationFileListParams) => [...operationFileKeys.fileLists(), params] as const,
   strategies: (fileId: string) => [...operationFileKeys.all, "strategies", fileId] as const,
+  channels: () => [...operationFileKeys.all, "distribution-channels"] as const,
 }
 
 /** What the groups list shows: the server searches. */
@@ -126,6 +128,14 @@ export function useDeleteOperationFile() {
   return useMutation({
     mutationFn: (id: string) => graphqlClient(DeleteOperationFileDocument, { id }),
     onSuccess: invalidate,
+  })
+}
+
+/** The channel instances a strategy may name: those that declared distribution, by instance. */
+export function useDistributionChannels() {
+  return useQuery({
+    queryKey: operationFileKeys.channels(),
+    queryFn: () => graphqlClient(DistributionChannelsDocument),
   })
 }
 

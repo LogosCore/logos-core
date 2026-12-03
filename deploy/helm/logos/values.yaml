@@ -500,6 +500,9 @@ ingress:
   #   /api/factory/tasks/ (a composite task's transfers for its factory,
   #     the links its factory.compose calls carry): the same; core caps a
   #     file the factory puts at core.config.minionFile.maxSize.
+  #   /api/channel/distribution/ (an operation file for the channel a
+  #     distribution.fetch granted it, the link the grant carries): the
+  #     same, downloads alone.
   minionTransfers:
     enabled: true
     # Extra annotations for the transfer Ingresses only.

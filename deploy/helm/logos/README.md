@@ -67,7 +67,7 @@ origin. The Ingress routes by path. WebSocket upgrades flow through
 `/api/v1/ws/wiki/` to the hocuspocus Service.
 
 ### Minion transfers get Ingresses of their own
-ingress-nginx annotations apply to a whole Ingress, and three paths need
+ingress-nginx annotations apply to a whole Ingress, and some paths need
 what the rest of `/api/` must not have (`ingress.minionTransfers`):
 
 | Ingress | Path | Body | Buffering | Timeouts |
@@ -75,6 +75,7 @@ what the rest of `/api/` must not have (`ingress.minionTransfers`):
 | `<release>-minion-files` | `POST /api/v1/minion-files` (task files for uploads) | `core.config.minionFile.maxSize` + 64 MiB | none: passed to core as it comes | 1 h |
 | `<release>-minion-streams` | `/api/v1/minion-streams/` (stream_download, stream_upload) | no limit | none, either way | 1 h |
 | `<release>-build-transfers` | `/api/factory/builds/` (a factory's build files and artifacts: the links its `factory.build` carries) | no limit: core caps the artifact | none, either way | 1 h |
+| `<release>-distribution-transfers` | `/api/channel/distribution/` (an operation file for the channel a `distribution.fetch` granted it: the link the grant carries) | no limit (downloads only) | none, either way | 1 h |
 
 They carry `ingress.annotations` too (TLS, cert-manager), with
 `ingress.minionTransfers.annotations` over the transfer defaults: a longer

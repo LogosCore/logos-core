@@ -136,25 +136,53 @@ func TestIsRegistered_RegisteredCachesPositive(t *testing.T) {
 	}
 }
 
-// The module's name comes with the registration, from the registry and
-// then from the cache.
-func TestRegistration_ModuleName(t *testing.T) {
-	repo := &fakeRepo{row: &models.Module{Name: "http", Instance: "http-1", Status: models.ModuleStatusRegistered}}
+// The module's name, and whether the instance carries minions, come with the
+// registration, from the registry and then from the cache. Only a channel
+// that declared a minion connection schema carries them: not one that only
+// distributes files, nor a factory.
+func TestRegistration_NameAndCarrier(t *testing.T) {
+	schema := &models.ModuleConnectionSchema{}
+	for _, tc := range []struct {
+		name string
+		row  models.Module
+		want Registration
+	}{
+		{"a channel with a connection schema", models.Module{Type: protocol.ServiceChannel, Name: "http", Connection: schema}, Registration{Module: "http", Carrier: true}},
+		{"a channel that only distributes", models.Module{Type: protocol.ServiceChannel, Name: "shelf", Distribution: &models.ModuleDistributionSchema{}}, Registration{Module: "shelf"}},
+		{"a factory", models.Module{Type: protocol.ServiceFactory, Name: "bob"}, Registration{Module: "bob"}},
+		{"a factory with a connection schema", models.Module{Type: protocol.ServiceFactory, Name: "odd", Connection: schema}, Registration{Module: "odd"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := tc.row
+			row.Instance, row.Status = "x-1", models.ModuleStatusRegistered
+			repo := &fakeRepo{row: &row}
+			g := newGate(repo, newMemCache())
+			for i := range 2 {
+				reg, ok, err := g.Registration(context.Background(), "x-1")
+				if err != nil || !ok || reg != tc.want {
+					t.Fatalf("check %d: %+v %v %v, want %+v", i+1, reg, ok, err, tc.want)
+				}
+			}
+			if repo.calls != 1 {
+				t.Fatalf("repo calls = %d, want 1 (the second from the cache)", repo.calls)
+			}
+		})
+	}
+}
+
+// A cached value in no form the gate writes (an older core's) is a miss: the
+// registry decides, and its answer replaces the value.
+func TestRegistration_UnknownCachedValueReadsTheRegistry(t *testing.T) {
+	repo := &fakeRepo{row: &models.Module{Type: protocol.ServiceChannel, Name: "shelf", Instance: "shelf-1", Status: models.ModuleStatusRegistered}}
 	c := newMemCache()
+	c.data[cacheKeyPrefix+"shelf-1"] = "shelf"
 	g := newGate(repo, c)
-	for i := range 2 {
-		module, ok, err := g.Registration(context.Background(), "http-1")
-		if err != nil || !ok || module != "http" {
-			t.Fatalf("check %d: %q %v %v", i+1, module, ok, err)
-		}
+	reg, ok, err := g.Registration(context.Background(), "shelf-1")
+	if err != nil || !ok || reg != (Registration{Module: "shelf"}) {
+		t.Fatalf("%+v %v %v", reg, ok, err)
 	}
-	if repo.calls != 1 {
-		t.Fatalf("repo calls = %d, want 1 (the second from the cache)", repo.calls)
-	}
-	// An entry from before names were cached: registered, no name.
-	c.data[cacheKeyPrefix+"http-2"] = cacheValueRegistered
-	if module, ok, err := g.Registration(context.Background(), "http-2"); err != nil || !ok || module != "" {
-		t.Fatalf("an old entry: %q %v %v", module, ok, err)
+	if repo.calls != 1 || c.data[cacheKeyPrefix+"shelf-1"] != otherMark+"shelf" {
+		t.Fatalf("repo calls %d, cached %q", repo.calls, c.data[cacheKeyPrefix+"shelf-1"])
 	}
 }
 
@@ -242,6 +270,8 @@ func (f *fakeRepo) LatestBuildSchema(context.Context, string) (*models.ModuleBui
 func (f *fakeRepo) LatestIcons(context.Context, string) (map[string]models.ModuleIcon, error) {
 	return nil, nil
 }
+func (f *fakeRepo) Distributors(context.Context, bool) ([]models.Module, error) { return nil, nil }
+
 func (f *fakeRepo) LatestBuildSchemas(context.Context) (map[string]*models.ModuleBuildSchema, error) {
 	return nil, nil
 }

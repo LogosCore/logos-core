@@ -531,23 +531,44 @@ type CredentialUsage struct {
 	Tasks     int                      `json:"tasks"`
 }
 
+type DistributionChannel struct {
+	Instance   string         `json:"instance"`
+	ModuleName string         `json:"moduleName"`
+	Icon       string         `json:"icon"`
+	IconLight  string         `json:"iconLight"`
+	Status     string         `json:"status"`
+	Fields     []*ModuleField `json:"fields"`
+	Summary    []string       `json:"summary"`
+}
+
 type DistributionStrategy struct {
-	ID                 string                    `json:"id"`
-	FileID             string                    `json:"fileId"`
-	OperationID        string                    `json:"operationId"`
-	AvailableDownloads int                       `json:"availableDownloads"`
-	Active             bool                      `json:"active"`
-	ActiveUntil        *string                   `json:"activeUntil,omitempty"`
-	State              DistributionStrategyState `json:"state"`
-	CreatedBy          *ModuleActor              `json:"createdBy"`
-	CreatedAt          string                    `json:"createdAt"`
-	UpdatedAt          string                    `json:"updatedAt"`
+	ID                 string                         `json:"id"`
+	FileID             string                         `json:"fileId"`
+	OperationID        string                         `json:"operationId"`
+	Channel            string                         `json:"channel"`
+	Distributor        *DistributionChannel           `json:"distributor,omitempty"`
+	Params             any                            `json:"params"`
+	Problems           []*DistributionStrategyProblem `json:"problems"`
+	AvailableDownloads int                            `json:"availableDownloads"`
+	Active             bool                           `json:"active"`
+	ActiveUntil        *string                        `json:"activeUntil,omitempty"`
+	State              DistributionStrategyState      `json:"state"`
+	CreatedBy          *ModuleActor                   `json:"createdBy"`
+	CreatedAt          string                         `json:"createdAt"`
+	UpdatedAt          string                         `json:"updatedAt"`
 }
 
 type DistributionStrategyInput struct {
+	Channel            string  `json:"channel"`
+	Params             any     `json:"params,omitempty"`
 	AvailableDownloads int     `json:"availableDownloads"`
 	Active             bool    `json:"active"`
 	ActiveUntil        *string `json:"activeUntil,omitempty"`
+}
+
+type DistributionStrategyProblem struct {
+	Key     *string `json:"key,omitempty"`
+	Message string  `json:"message"`
 }
 
 type FactoryKind struct {

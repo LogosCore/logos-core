@@ -30,6 +30,9 @@ type IOperationFileRepository interface {
 	// FindByFileID returns one file, marked deleted or not; IsNotFound on a
 	// miss.
 	FindByFileID(ctx context.Context, fileID uuid.UUID) (*models.OperationFile, error)
+	// FindByFileIDs returns the records of ids that are there, marked ones
+	// too.
+	FindByFileIDs(ctx context.Context, ids []uuid.UUID) ([]models.OperationFile, error)
 	// List returns a page of a group's files, newest first: limit of them
 	// from cursor (nil: the first), in display order either way.
 	List(ctx context.Context, groupID uuid.UUID, f OperationFileFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.OperationFile, error)
@@ -140,6 +143,15 @@ func (r *operationFileRepository) FindByFileID(ctx context.Context, fileID uuid.
 		return nil, err
 	}
 	return &f, nil
+}
+
+func (r *operationFileRepository) FindByFileIDs(ctx context.Context, ids []uuid.UUID) ([]models.OperationFile, error) {
+	out := []models.OperationFile{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	err := r.coll.Find(ctx, bson.M{"file_id": bson.M{"$in": ids}}).All(&out)
+	return out, err
 }
 
 func (r *operationFileRepository) List(ctx context.Context, groupID uuid.UUID, f OperationFileFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.OperationFile, error) {

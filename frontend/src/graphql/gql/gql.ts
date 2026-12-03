@@ -210,7 +210,9 @@ type Documents = {
     "\n  mutation MoveOperationFile($id: ID!, $groupId: ID!) {\n    moveOperationFile(id: $id, groupId: $groupId) {\n      ...OperationFileFields\n    }\n  }\n": typeof types.MoveOperationFileDocument,
     "\n  mutation DeleteOperationFile($id: ID!) {\n    deleteOperationFile(id: $id)\n  }\n": typeof types.DeleteOperationFileDocument,
     "\n  subscription OperationFileChanged($operationId: ID!) {\n    operationFileChanged(operationId: $operationId) {\n      action\n      operationId\n      groupId\n      fileId\n    }\n  }\n": typeof types.OperationFileChangedDocument,
-    "\n  fragment DistributionStrategyFields on DistributionStrategy {\n    id\n    fileId\n    operationId\n    availableDownloads\n    active\n    activeUntil\n    state\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n": typeof types.DistributionStrategyFieldsFragmentDoc,
+    "\n  fragment DistributionChannelFields on DistributionChannel {\n    instance\n    moduleName\n    icon\n    iconLight\n    status\n    fields {\n      ...ModuleFieldDefFields\n    }\n    summary\n  }\n": typeof types.DistributionChannelFieldsFragmentDoc,
+    "\n  query DistributionChannels {\n    distributionChannels {\n      ...DistributionChannelFields\n    }\n  }\n": typeof types.DistributionChannelsDocument,
+    "\n  fragment DistributionStrategyFields on DistributionStrategy {\n    id\n    fileId\n    operationId\n    channel\n    distributor {\n      ...DistributionChannelFields\n    }\n    params\n    problems {\n      key\n      message\n    }\n    availableDownloads\n    active\n    activeUntil\n    state\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n": typeof types.DistributionStrategyFieldsFragmentDoc,
     "\n  query DistributionStrategies($fileId: ID!) {\n    distributionStrategies(fileId: $fileId) {\n      ...DistributionStrategyFields\n    }\n  }\n": typeof types.DistributionStrategiesDocument,
     "\n  mutation CreateDistributionStrategy($fileId: ID!, $input: DistributionStrategyInput!) {\n    createDistributionStrategy(fileId: $fileId, input: $input) {\n      ...DistributionStrategyFields\n    }\n  }\n": typeof types.CreateDistributionStrategyDocument,
     "\n  mutation UpdateDistributionStrategy($id: ID!, $input: DistributionStrategyInput!) {\n    updateDistributionStrategy(id: $id, input: $input) {\n      ...DistributionStrategyFields\n    }\n  }\n": typeof types.UpdateDistributionStrategyDocument,
@@ -539,7 +541,9 @@ const documents: Documents = {
     "\n  mutation MoveOperationFile($id: ID!, $groupId: ID!) {\n    moveOperationFile(id: $id, groupId: $groupId) {\n      ...OperationFileFields\n    }\n  }\n": types.MoveOperationFileDocument,
     "\n  mutation DeleteOperationFile($id: ID!) {\n    deleteOperationFile(id: $id)\n  }\n": types.DeleteOperationFileDocument,
     "\n  subscription OperationFileChanged($operationId: ID!) {\n    operationFileChanged(operationId: $operationId) {\n      action\n      operationId\n      groupId\n      fileId\n    }\n  }\n": types.OperationFileChangedDocument,
-    "\n  fragment DistributionStrategyFields on DistributionStrategy {\n    id\n    fileId\n    operationId\n    availableDownloads\n    active\n    activeUntil\n    state\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n": types.DistributionStrategyFieldsFragmentDoc,
+    "\n  fragment DistributionChannelFields on DistributionChannel {\n    instance\n    moduleName\n    icon\n    iconLight\n    status\n    fields {\n      ...ModuleFieldDefFields\n    }\n    summary\n  }\n": types.DistributionChannelFieldsFragmentDoc,
+    "\n  query DistributionChannels {\n    distributionChannels {\n      ...DistributionChannelFields\n    }\n  }\n": types.DistributionChannelsDocument,
+    "\n  fragment DistributionStrategyFields on DistributionStrategy {\n    id\n    fileId\n    operationId\n    channel\n    distributor {\n      ...DistributionChannelFields\n    }\n    params\n    problems {\n      key\n      message\n    }\n    availableDownloads\n    active\n    activeUntil\n    state\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n": types.DistributionStrategyFieldsFragmentDoc,
     "\n  query DistributionStrategies($fileId: ID!) {\n    distributionStrategies(fileId: $fileId) {\n      ...DistributionStrategyFields\n    }\n  }\n": types.DistributionStrategiesDocument,
     "\n  mutation CreateDistributionStrategy($fileId: ID!, $input: DistributionStrategyInput!) {\n    createDistributionStrategy(fileId: $fileId, input: $input) {\n      ...DistributionStrategyFields\n    }\n  }\n": types.CreateDistributionStrategyDocument,
     "\n  mutation UpdateDistributionStrategy($id: ID!, $input: DistributionStrategyInput!) {\n    updateDistributionStrategy(id: $id, input: $input) {\n      ...DistributionStrategyFields\n    }\n  }\n": types.UpdateDistributionStrategyDocument,
@@ -1456,7 +1460,15 @@ export function graphql(source: "\n  subscription OperationFileChanged($operatio
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment DistributionStrategyFields on DistributionStrategy {\n    id\n    fileId\n    operationId\n    availableDownloads\n    active\n    activeUntil\n    state\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n"): typeof import('./graphql').DistributionStrategyFieldsFragmentDoc;
+export function graphql(source: "\n  fragment DistributionChannelFields on DistributionChannel {\n    instance\n    moduleName\n    icon\n    iconLight\n    status\n    fields {\n      ...ModuleFieldDefFields\n    }\n    summary\n  }\n"): typeof import('./graphql').DistributionChannelFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query DistributionChannels {\n    distributionChannels {\n      ...DistributionChannelFields\n    }\n  }\n"): typeof import('./graphql').DistributionChannelsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  fragment DistributionStrategyFields on DistributionStrategy {\n    id\n    fileId\n    operationId\n    channel\n    distributor {\n      ...DistributionChannelFields\n    }\n    params\n    problems {\n      key\n      message\n    }\n    availableDownloads\n    active\n    activeUntil\n    state\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n"): typeof import('./graphql').DistributionStrategyFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

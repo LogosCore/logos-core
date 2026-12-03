@@ -79,7 +79,8 @@ spec:
       (dict "name" "operation-files" "path" "/api/v1/operation-files" "pathType" "Exact" "body" "0")
       (dict "name" "minion-streams" "path" "/api/v1/minion-streams/" "pathType" "Prefix" "body" "0")
       (dict "name" "build-transfers" "path" "/api/factory/builds/" "pathType" "Prefix" "body" "0")
-      (dict "name" "task-transfers" "path" "/api/factory/tasks/" "pathType" "Prefix" "body" "0") }}
+      (dict "name" "task-transfers" "path" "/api/factory/tasks/" "pathType" "Prefix" "body" "0")
+      (dict "name" "distribution-transfers" "path" "/api/channel/distribution/" "pathType" "Prefix" "body" "0") }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

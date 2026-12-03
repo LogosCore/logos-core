@@ -312,6 +312,10 @@ func (f *fakeModuleRepo) LatestBuildSchema(context.Context, string) (*models.Mod
 func (f *fakeModuleRepo) LatestIcons(context.Context, string) (map[string]models.ModuleIcon, error) {
 	return nil, nil
 }
+func (f *fakeModuleRepo) Distributors(context.Context, bool) ([]models.Module, error) {
+	return nil, nil
+}
+
 func (f *fakeModuleRepo) LatestBuildSchemas(context.Context) (map[string]*models.ModuleBuildSchema, error) {
 	return nil, nil
 }

@@ -438,6 +438,30 @@ func TestHandleDeregister_InvalidatesGate(t *testing.T) {
 	}
 }
 
+// A registration busts the data plane's gate, so what the instance declares
+// now (a channel that dropped its connection schema carries no minions)
+// holds at once; a refused one does not.
+func TestHandleRegister_InvalidatesGate(t *testing.T) {
+	repo := newFakeRepo()
+	inv := &fakeInvalidator{}
+	svc := NewService(repo, &fakeEmitter{}, inv, nil, Config{}, zap.NewNop())
+	req := registerRequest{ModuleType: "channel", ModuleName: "http", Instance: "http-1", RPCQueue: "q.http-1"}
+	if _, err := svc.HandleRegister(context.Background(), envFor(t, OpRegister, req)); err != nil {
+		t.Fatal(err)
+	}
+	if len(inv.instances) != 1 || inv.instances[0] != "http-1" {
+		t.Fatalf("invalidated = %v, want [http-1]", inv.instances)
+	}
+	inv.instances = nil
+	req.ModuleName = ""
+	if _, err := svc.HandleRegister(context.Background(), envFor(t, OpRegister, req)); err == nil {
+		t.Fatal("a registration with no module name went through")
+	}
+	if len(inv.instances) != 0 {
+		t.Fatalf("a refused registration invalidated %v", inv.instances)
+	}
+}
+
 func TestHandleRegister_PublishesBusEvent(t *testing.T) {
 	repo := newFakeRepo()
 	pub := &fakePublisher{}
@@ -612,6 +636,8 @@ func (f *fakeRepo) LatestIcons(context.Context, string) (map[string]models.Modul
 	return nil, nil
 }
 
+func (f *fakeRepo) Distributors(context.Context, bool) ([]models.Module, error) { return nil, nil }
+
 func (f *fakeRepo) LatestBuildSchemas(context.Context) (map[string]*models.ModuleBuildSchema, error) {
 	return nil, nil
 }
@@ -632,6 +658,7 @@ func TestBlockUnblockDelete(t *testing.T) {
 	if err := register(); err != nil {
 		t.Fatal(err)
 	}
+	inv.instances = nil // the register's own (TestHandleRegister_InvalidatesGate)
 	ana := models.ModuleActor{Type: "user", ID: "u-1", Name: "ana"}
 
 	// Blocking a running instance cuts it off at once.
@@ -726,4 +753,50 @@ func TestHandleRegister_CryptoSuite(t *testing.T) {
 		t.Fatalf("no suite: %v", err)
 	}
 	assertRPCCode(t, register("x25519-xchacha20poly1305"), messaging.CodeValidationFailed)
+}
+
+// distributionHooks records the instances told they registered declaring
+// distribution.
+type distributionHooks struct{ registered []string }
+
+func (d *distributionHooks) Registered(instance string) {
+	d.registered = append(d.registered, instance)
+}
+
+// A channel's distribution: kept and told to distribution when valid, a
+// registration without it clearing it; refused from another module type,
+// or invalid.
+func TestHandleRegister_Distribution(t *testing.T) {
+	svc, repo, _ := newTestService()
+	hooks := &distributionHooks{}
+	svc.SetDistribution(hooks)
+	schema := &protocol.DistributionSchema{Fields: []protocol.FieldSpec{{Key: "path", Num: 1, Type: protocol.FieldString, Required: true}}}
+	register := func(moduleType string, d *protocol.DistributionSchema) error {
+		_, err := svc.HandleRegister(context.Background(), envFor(t, OpRegister, registerRequest{
+			ModuleType: moduleType, ModuleName: "example", Instance: "dist-1", Version: "1.0.0",
+			RPCQueue: "logos." + moduleType + ".rpc.dist-1", Distribution: d,
+		}))
+		return err
+	}
+	if err := register("channel", schema); err != nil {
+		t.Fatal(err)
+	}
+	if row := repo.rows["dist-1"]; row.Distribution == nil || row.Distribution.Fields[0].Key != "path" {
+		t.Fatalf("not kept: %+v", row.Distribution)
+	}
+	if len(hooks.registered) != 1 || hooks.registered[0] != "dist-1" {
+		t.Fatalf("told: %v", hooks.registered)
+	}
+	if err := register("channel", nil); err != nil {
+		t.Fatal(err)
+	}
+	if row := repo.rows["dist-1"]; row.Distribution != nil || len(hooks.registered) != 1 {
+		t.Fatalf("a registration without it: %+v, told %v", row.Distribution, hooks.registered)
+	}
+	assertRPCCode(t, register("factory", schema), messaging.CodeValidationFailed)
+	assertRPCCode(t, register("channel", &protocol.DistributionSchema{Fields: []protocol.FieldSpec{{Key: "path", Type: protocol.FieldString}}}),
+		messaging.CodeValidationFailed)
+	if len(hooks.registered) != 1 {
+		t.Fatalf("a refused registration told: %v", hooks.registered)
+	}
 }

@@ -211,13 +211,71 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "instance is not a registered module",
+                        "description": "instance is not a registered channel that carries minions (one that declared a minion connection schema)",
                         "schema": {
                             "$ref": "#/definitions/responses.ErrorResponse"
                         }
                     },
                     "503": {
                         "description": "module registry unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/responses.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/channel/distribution/{strategy}/{file}": {
+            "get": {
+                "produces": [
+                    "application/octet-stream"
+                ],
+                "tags": [
+                    "Channels"
+                ],
+                "summary": "A distributed file, for the channel granted it",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Distribution strategy ID",
+                        "name": "strategy",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "File ID",
+                        "name": "file",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "The link's expiry, Unix seconds",
+                        "name": "expires",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The link's signature",
+                        "name": "sig",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "403": {
+                        "description": "not a link of core's, or expired",
+                        "schema": {
+                            "$ref": "#/definitions/responses.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "the file is deleted",
                         "schema": {
                             "$ref": "#/definitions/responses.ErrorResponse"
                         }
@@ -252,7 +310,7 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "instance is not a registered channel",
+                        "description": "instance is not a registered channel that carries minions (one that declared a minion connection schema)",
                         "schema": {
                             "$ref": "#/definitions/responses.ErrorResponse"
                         }
@@ -332,7 +390,7 @@ const docTemplate = `{
                         }
                     },
                     "403": {
-                        "description": "instance is not a registered module",
+                        "description": "instance is not a registered channel that carries minions (one that declared a minion connection schema)",
                         "schema": {
                             "$ref": "#/definitions/responses.ErrorResponse"
                         }

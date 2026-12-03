@@ -19,8 +19,12 @@ var (
 
 	// Channel data-plane (registration gate).
 	ErrChannelNotRegistered = ErrorResponse{Error: "channel not registered"}
-	ErrFactoryNotRegistered = ErrorResponse{Error: "factory not registered"}
-	ErrRegistryUnavailable  = ErrorResponse{Error: "registry unavailable"}
+	// ErrChannelCarriesNoMinions refuses a registered instance that is not
+	// a channel with a minion connection schema: one that only distributes
+	// files, or another module type.
+	ErrChannelCarriesNoMinions = ErrorResponse{Error: "channel carries no minions: it declared no minion connection schema"}
+	ErrFactoryNotRegistered    = ErrorResponse{Error: "factory not registered"}
+	ErrRegistryUnavailable     = ErrorResponse{Error: "registry unavailable"}
 )
 
 func NewErrorResponse(format string, args ...interface{}) ErrorResponse {

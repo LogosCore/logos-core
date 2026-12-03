@@ -436,6 +436,8 @@ func (f *fakeRegistry) LatestBuildSchema(_ context.Context, name string) (*model
 	return f.schemas[name], nil
 }
 
+func (f *fakeRegistry) Distributors(context.Context, bool) ([]models.Module, error) { return nil, nil }
+
 func (f *fakeRegistry) LatestBuildSchemas(context.Context) (map[string]*models.ModuleBuildSchema, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

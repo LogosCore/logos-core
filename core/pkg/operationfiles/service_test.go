@@ -5,8 +5,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,8 +19,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/blob"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/messaging"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
 
@@ -103,6 +109,18 @@ func (m *memFiles) FindByFileID(_ context.Context, id uuid.UUID) (*models.Operat
 		return nil, repository.ErrNotFound
 	}
 	return &f, nil
+}
+
+func (m *memFiles) FindByFileIDs(_ context.Context, ids []uuid.UUID) ([]models.OperationFile, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.OperationFile{}
+	for _, id := range ids {
+		if f, ok := m.files[id]; ok {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }
 
 func (m *memFiles) GroupIDsMatching(_ context.Context, op uuid.UUID, search string) ([]uuid.UUID, error) {
@@ -480,17 +498,64 @@ func (m *memStrategies) CountByFile(ctx context.Context, file uuid.UUID) (int64,
 	return int64(len(l)), nil
 }
 
-func (m *memStrategies) Update(_ context.Context, id uuid.UUID, downloads int64, active bool, until *time.Time) (*models.DistributionStrategy, error) {
+func (m *memStrategies) Update(_ context.Context, id uuid.UUID, set repository.StrategySet) (*models.DistributionStrategy, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.list {
 		if m.list[i].StrategyID == id {
-			m.list[i].AvailableDownloads, m.list[i].Active, m.list[i].ActiveUntil = downloads, active, until
-			d := m.list[i]
-			return &d, nil
+			d := &m.list[i]
+			d.Channel, d.Params, d.AvailableDownloads, d.Active, d.ActiveUntil = set.Channel, set.Params, set.AvailableDownloads, set.Active, set.ActiveUntil
+			out := *d
+			return &out, nil
 		}
 	}
 	return nil, repository.ErrNotFound
+}
+
+// TakeDownload holds the real one's conditions: its channel's, on, before
+// its end, a download left.
+func (m *memStrategies) TakeDownload(_ context.Context, id uuid.UUID, channel string, now time.Time) (*models.DistributionStrategy, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.list {
+		d := &m.list[i]
+		if d.StrategyID != id {
+			continue
+		}
+		if d.Channel != channel || !d.Active || d.AvailableDownloads <= 0 || (d.ActiveUntil != nil && !now.Before(*d.ActiveUntil)) {
+			return nil, false, nil
+		}
+		d.AvailableDownloads--
+		out := *d
+		return &out, true, nil
+	}
+	return nil, false, nil
+}
+
+func (m *memStrategies) ListByChannel(_ context.Context, channel string) ([]models.DistributionStrategy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.DistributionStrategy{}
+	for _, d := range m.list {
+		if d.Channel == channel {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+func (m *memStrategies) FindByIDs(_ context.Context, ids []uuid.UUID) ([]models.DistributionStrategy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.DistributionStrategy{}
+	for _, d := range m.list {
+		for _, id := range ids {
+			if d.StrategyID == id {
+				out = append(out, d)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (m *memStrategies) Delete(_ context.Context, id uuid.UUID) (bool, error) {
@@ -577,6 +642,94 @@ func (b *busLog) len() int {
 	return len(b.events)
 }
 
+// memRegistry is the module registry: instances by id.
+type memRegistry struct {
+	mu   sync.Mutex
+	mods map[string]models.Module
+}
+
+func (m *memRegistry) FindByInstance(_ context.Context, instance string) (models.Module, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mod, ok := m.mods[instance]
+	if !ok {
+		return models.Module{}, repository.ErrNotFound
+	}
+	return mod, nil
+}
+
+func (m *memRegistry) set(mod models.Module) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.mods[mod.Instance] = mod
+}
+
+// told is what the notifier was told: the ids changed, by instance, and the
+// syncs of every instance asked for.
+type told struct {
+	mu      sync.Mutex
+	changed map[string][]uuid.UUID
+	all     int
+}
+
+func (t *told) Changed(instance string, ids ...uuid.UUID) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.changed[instance] = append(t.changed[instance], ids...)
+}
+
+func (t *told) ResyncAll() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.all++
+}
+
+// take is what was told since the last take, and forgets it.
+func (t *told) take() (map[string][]uuid.UUID, int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	c, a := t.changed, t.all
+	t.changed, t.all = map[string][]uuid.UUID{}, 0
+	return c, a
+}
+
+// signer signs a link with its path and expiry, as builds.Links does in
+// effect: a link signed for another path, or past its expiry, is refused.
+type signer struct{}
+
+func (signer) Sign(path string, expires time.Time) string {
+	return path + "?expires=" + strconv.FormatInt(expires.Unix(), 10) + "&sig=" + sigOf(path, strconv.FormatInt(expires.Unix(), 10))
+}
+
+func (signer) Check(path, expires, sig string, now time.Time) error {
+	exp, err := strconv.ParseInt(expires, 10, 64)
+	if err != nil || sig != sigOf(path, expires) {
+		return errors.New("not signed for this")
+	}
+	if now.Unix() > exp {
+		return errors.New("expired")
+	}
+	return nil
+}
+
+func sigOf(path, expires string) string {
+	sum := sha256.Sum256([]byte(path + "\x00" + expires))
+	return hex.EncodeToString(sum[:8])
+}
+
+// distSchema is what the rig's distributors declare: a path, required, and
+// a name with a default.
+var distSchema = protocol.DistributionSchema{Fields: []protocol.FieldSpec{
+	{Key: "path", Num: 1, Type: protocol.FieldString, Required: true},
+	{Key: "save_as", Num: 2, Type: protocol.FieldString, Default: "file.bin"},
+}}
+
+// distributor is a registered channel instance that distributes by distSchema.
+func distributor(instance string) models.Module {
+	return models.Module{Type: protocol.ServiceChannel, Name: "example", Instance: instance, Status: models.ModuleStatusRegistered,
+		RPCQueue: "logos.channel.rpc." + instance, Distribution: &models.ModuleDistributionSchema{DistributionSchema: distSchema}}
+}
+
 type rig struct {
 	svc        *Service
 	store      *memStore
@@ -584,12 +737,25 @@ type rig struct {
 	groups     *memGroups
 	strategies *memStrategies
 	bus        *busLog
+	registry   *memRegistry
+	told       *told
 }
 
+// newRig is a service whose strategies may name dist-1 and dist-2, two
+// registered distributors.
 func newRig(maxSize int64) *rig {
-	r := &rig{store: newMemStore(), files: newMemFiles(), groups: newMemGroups(), strategies: &memStrategies{}, bus: &busLog{}}
-	r.svc = NewService(r.files, r.groups, r.strategies, r.store, r.bus, Config{MaxSize: maxSize}, zap.NewNop())
+	r := &rig{store: newMemStore(), files: newMemFiles(), groups: newMemGroups(), strategies: &memStrategies{}, bus: &busLog{},
+		registry: &memRegistry{mods: map[string]models.Module{}}, told: &told{changed: map[string][]uuid.UUID{}}}
+	r.registry.set(distributor("dist-1"))
+	r.registry.set(distributor("dist-2"))
+	r.svc = NewService(r.files, r.groups, r.strategies, r.store, r.bus, Config{MaxSize: maxSize}, zap.NewNop()).
+		WithDistribution(r.registry, r.told, signer{})
 	return r
+}
+
+// via is a strategy's input naming dist-1, with a path.
+func via(downloads int64, active bool) StrategyInput {
+	return StrategyInput{Channel: "dist-1", Params: map[string]any{"path": "/x"}, AvailableDownloads: downloads, Active: active}
 }
 
 var alice = models.ModuleActor{Type: "user", ID: "u-1", Name: "alice"}
@@ -1127,15 +1293,19 @@ func TestStartSweepsWhenKicked(t *testing.T) {
 }
 
 // A file's distribution strategies: made, listed oldest first, changed and
-// deleted, each change heard by the file's group; input refused, a file
-// gone, a strategy gone, and one past the most a file has.
+// deleted, each change heard by the file's group and told to the instance
+// it names; input refused, a file gone, a strategy gone, and one past the
+// most a file has.
 func TestStrategies(t *testing.T) {
 	r := newRig(1 << 20)
 	op := uuid.New()
 	f := r.put(t, op, "tools", "implant.exe", "MZ")
 	until := time.Date(2026, 12, 1, 18, 30, 0, 123456789, time.FixedZone("EET", 2*3600))
 
-	first, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 3, Active: true, ActiveUntil: &until})
+	in := via(3, true)
+	in.ActiveUntil = &until
+	in.Params = map[string]any{"path": "/x", "save_as": "", "other": nil}
+	first, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1143,10 +1313,17 @@ func TestStrategies(t *testing.T) {
 		first.ActiveUntil == nil || !first.ActiveUntil.Equal(until.Truncate(time.Millisecond)) || first.ActiveUntil.Location() != time.UTC {
 		t.Fatalf("made: %+v", first)
 	}
+	// What is left unset is not kept.
+	if first.Channel != "dist-1" || !reflect.DeepEqual(map[string]any(first.Params), map[string]any{"path": "/x"}) {
+		t.Fatalf("made's channel and params: %+v", first)
+	}
 	if e := r.bus.last(); e.FileID != f.FileID.String() || e.GroupID != f.GroupID.String() || e.Deleted {
 		t.Fatalf("event: %+v", e)
 	}
-	second, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 0})
+	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {first.StrategyID}}) {
+		t.Fatalf("told: %v", c)
+	}
+	second, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(0, false))
 	if err != nil || second.ActiveUntil != nil || second.Active {
 		t.Fatalf("no end, off: %+v %v", second, err)
 	}
@@ -1154,27 +1331,63 @@ func TestStrategies(t *testing.T) {
 	if err != nil || len(list) != 2 || list[0].StrategyID != first.StrategyID {
 		t.Fatalf("listed: %v %v", list, err)
 	}
+	r.told.take()
 
-	updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, StrategyInput{AvailableDownloads: 10, Active: false})
-	if err != nil || updated.AvailableDownloads != 10 || updated.Active || updated.ActiveUntil != nil {
+	// Moved to another instance: both are told.
+	moved := via(10, false)
+	moved.Channel = "dist-2"
+	updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, moved)
+	if err != nil || updated.AvailableDownloads != 10 || updated.Active || updated.ActiveUntil != nil || updated.Channel != "dist-2" {
 		t.Fatalf("changed: %+v %v", updated, err)
 	}
+	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {first.StrategyID}, "dist-2": {first.StrategyID}}) {
+		t.Fatalf("told of the move: %v", c)
+	}
+
 	var bad *StrategyError
-	if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: -1}); !errors.As(err, &bad) {
-		t.Fatalf("fewer than none: %v", err)
+	refused := func(name string, in StrategyInput, want string) {
+		t.Helper()
+		if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, in); !errors.As(err, &bad) || !strings.Contains(bad.Reason, want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, in); !errors.As(err, &bad) || !strings.Contains(bad.Reason, want) {
+			t.Errorf("%s, changed to: %v", name, err)
+		}
 	}
-	if _, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, StrategyInput{AvailableDownloads: -1}); !errors.As(err, &bad) {
-		t.Fatalf("changed to fewer than none: %v", err)
+	refused("fewer than none", via(-1, true), "0 or more")
+	refused("no channel", StrategyInput{Params: map[string]any{"path": "/x"}}, "names the channel instance")
+	gone := via(1, true)
+	gone.Channel = "dist-9"
+	refused("an instance not there", gone, `no channel instance "dist-9"`)
+	r.registry.set(models.Module{Type: protocol.ServiceChannel, Instance: "plain-1", Status: models.ModuleStatusRegistered})
+	plain := via(1, true)
+	plain.Channel = "plain-1"
+	refused("a channel that does not distribute", plain, "plain-1 does not distribute")
+	r.registry.set(models.Module{Type: protocol.ServiceFactory, Instance: "factory-1", Distribution: &models.ModuleDistributionSchema{}})
+	factory := via(1, true)
+	factory.Channel = "factory-1"
+	refused("a factory", factory, "does not distribute")
+	refused("no path", StrategyInput{Channel: "dist-1", Params: map[string]any{"path": ""}}, "path: value is required")
+	refused("a param it does not declare", StrategyInput{Channel: "dist-1", Params: map[string]any{"path": "/x", "speed": 3}}, "speed: not a param")
+	if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{Channel: "dist-1", Params: map[string]any{"path": 3}}); !errors.As(err, &bad) || bad.Problems["path"] == "" {
+		t.Errorf("a path that is no string: %v, problems %v", err, bad)
 	}
-	if _, err := r.svc.UpdateStrategy(context.Background(), uuid.New(), StrategyInput{}); !errors.Is(err, ErrStrategyGone) {
+	if c, all := r.told.take(); len(c) != 0 || all != 0 {
+		t.Fatalf("refused input told: %v %d", c, all)
+	}
+
+	if _, err := r.svc.UpdateStrategy(context.Background(), uuid.New(), via(1, true)); !errors.Is(err, ErrStrategyGone) {
 		t.Fatalf("a strategy gone: %v", err)
 	}
-	if _, err := r.svc.CreateStrategy(context.Background(), uuid.New(), alice, StrategyInput{}); !errors.Is(err, ErrNotFound) {
+	if _, err := r.svc.CreateStrategy(context.Background(), uuid.New(), alice, via(1, true)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("for a file gone: %v", err)
 	}
 
 	if err := r.svc.DeleteStrategy(context.Background(), second.StrategyID); err != nil {
 		t.Fatal(err)
+	}
+	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {second.StrategyID}}) {
+		t.Fatalf("told of the delete: %v", c)
 	}
 	if err := r.svc.DeleteStrategy(context.Background(), second.StrategyID); !errors.Is(err, ErrStrategyGone) {
 		t.Fatalf("deleted again: %v", err)
@@ -1184,18 +1397,43 @@ func TestStrategies(t *testing.T) {
 	}
 
 	for i := r.strategies.len(); i < MaxStrategiesPerFile; i++ {
-		if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 1}); err != nil {
+		if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(1, true)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 1}); !errors.As(err, &bad) {
+	if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(1, true)); !errors.As(err, &bad) {
 		t.Fatalf("one past the most: %v", err)
 	}
 }
 
-// A file's strategies go with it: its delete, its group's, its operation's.
-// A strategy of a file deleted is gone at once; a repair removes those a
-// file gone left.
+// What keeps a strategy from being distributed as it is.
+func TestStrategyProblems(t *testing.T) {
+	mod := distributor("dist-1")
+	d := &models.DistributionStrategy{Channel: "dist-1", Params: models.JSONMap{"path": "/x"}}
+	if p := StrategyProblems(d, &mod); len(p) != 0 {
+		t.Fatalf("a strategy that fits: %v", p)
+	}
+	for name, c := range map[string]struct {
+		d    *models.DistributionStrategy
+		mod  *models.Module
+		want StrategyProblem
+	}{
+		"no channel":       {&models.DistributionStrategy{}, &mod, StrategyProblem{Message: "it names no channel instance: pick the one that distributes the file"}},
+		"an instance gone": {d, nil, StrategyProblem{Message: "the channel instance dist-1 is gone"}},
+		"no distribution":  {d, &models.Module{Type: protocol.ServiceChannel, Instance: "dist-1"}, StrategyProblem{Message: "dist-1 does not distribute files (any more)"}},
+		"a param it no longer declares": {&models.DistributionStrategy{Channel: "dist-1", Params: models.JSONMap{"path": "/x", "old": 1}}, &mod,
+			StrategyProblem{Key: "old", Message: "not a param of this channel's distribution"}},
+	} {
+		if p := StrategyProblems(c.d, c.mod); len(p) != 1 || p[0] != c.want {
+			t.Errorf("%s: %v", name, p)
+		}
+	}
+}
+
+// A file's strategies go with it: its delete, its group's, its operation's,
+// told to their channels. A strategy of a file deleted is gone at once; a
+// repair removes those a file gone left. A rename is not told: a channel
+// knows a strategy by its id and params, and a grant carries the name.
 func TestStrategiesGoWithTheirFile(t *testing.T) {
 	r := newRig(1 << 20)
 	op := uuid.New()
@@ -1203,7 +1441,7 @@ func TestStrategiesGoWithTheirFile(t *testing.T) {
 	b := r.putInto(t, op, a.GroupID, "b.txt", "b")
 	other := r.put(t, uuid.New(), "elsewhere", "c.txt", "c")
 	on := func(f *models.OperationFile) *models.DistributionStrategy {
-		d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{AvailableDownloads: 1, Active: true})
+		d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(1, true))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1212,12 +1450,22 @@ func TestStrategiesGoWithTheirFile(t *testing.T) {
 	ofA := on(a)
 	on(b)
 	on(other)
+	r.told.take()
 
+	if _, err := r.svc.Rename(context.Background(), b.FileID, "b2.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if c, all := r.told.take(); len(c) != 0 || all != 0 {
+		t.Fatalf("a rename told: %v %d", c, all)
+	}
 	if err := r.svc.Delete(context.Background(), a.FileID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.svc.Strategy(context.Background(), ofA.StrategyID); !errors.Is(err, ErrStrategyGone) || r.strategies.len() != 2 {
 		t.Fatalf("a deleted file's strategy: %v, %d left", err, r.strategies.len())
+	}
+	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {ofA.StrategyID}}) {
+		t.Fatalf("told of a file's delete: %v", c)
 	}
 	if err := r.svc.DeleteGroup(context.Background(), b.GroupID); err != nil {
 		t.Fatal(err)
@@ -1226,11 +1474,17 @@ func TestStrategiesGoWithTheirFile(t *testing.T) {
 	if r.strategies.len() != 1 {
 		t.Fatalf("after the group's delete: %d left", r.strategies.len())
 	}
+	if _, all := r.told.take(); all != 1 {
+		t.Fatalf("a group's delete asked for %d syncs of every instance", all)
+	}
 	if err := r.svc.DeleteByOperation(context.Background(), other.OperationID); err != nil {
 		t.Fatal(err)
 	}
 	if r.strategies.len() != 0 {
 		t.Fatalf("after the operation's delete: %d left", r.strategies.len())
+	}
+	if _, all := r.told.take(); all != 1 {
+		t.Fatalf("an operation's delete asked for %d syncs of every instance", all)
 	}
 
 	kept := r.put(t, op, "kept", "k.txt", "k")
@@ -1239,6 +1493,165 @@ func TestStrategiesGoWithTheirFile(t *testing.T) {
 	r.svc.Repair(context.Background())
 	if r.strategies.len() != 1 {
 		t.Fatalf("a gone file's strategy stayed, or a kept one went: %d", r.strategies.len())
+	}
+}
+
+// A fetch: granted to the instance a strategy names while it is active,
+// each grant a download, with a link to its file that DistributedFileFor
+// takes; the last one told, as the strategy stops. Refused otherwise: a
+// strategy that does not serve the instance is not_found, whatever it is.
+func TestFetch(t *testing.T) {
+	r := newRig(1 << 20)
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	r.svc.now = func() time.Time { return now }
+	f := r.put(t, uuid.New(), "tools", "setup.exe", "MZ-bytes")
+	d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(2, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.told.take()
+	before := r.bus.len()
+
+	g, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Strategy.AvailableDownloads != 1 || g.File.FileID != f.FileID || !g.ExpiresAt.Equal(now.Add(DistributionLinkTTL)) {
+		t.Fatalf("the grant: %+v", g)
+	}
+	// One left: nothing the instance serves changed.
+	if c, _ := r.told.take(); len(c) != 0 || r.bus.len() != before+1 {
+		t.Fatalf("a grant that leaves some told %v, %d events", c, r.bus.len()-before)
+	}
+	path, query, _ := strings.Cut(g.URL, "?")
+	if path != DistributionPath(d.StrategyID, f.FileID) {
+		t.Fatalf("the link: %s", g.URL)
+	}
+	q := strings.Split(query, "&")
+	expires, sig := strings.TrimPrefix(q[0], "expires="), strings.TrimPrefix(q[1], "sig=")
+	if got, err := r.svc.DistributedFileFor(context.Background(), d.StrategyID, f.FileID, expires, sig); err != nil || got.FileID != f.FileID {
+		t.Fatalf("the link's file: %v %v", got, err)
+	}
+	if _, err := r.svc.DistributedFileFor(context.Background(), uuid.New(), f.FileID, expires, sig); !errors.Is(err, ErrLinkRefused) {
+		t.Fatalf("a link for another strategy: %v", err)
+	}
+	now = now.Add(DistributionLinkTTL + time.Second)
+	if _, err := r.svc.DistributedFileFor(context.Background(), d.StrategyID, f.FileID, expires, sig); !errors.Is(err, ErrLinkRefused) {
+		t.Fatalf("an expired link: %v", err)
+	}
+	now = now.Add(-DistributionLinkTTL - time.Second)
+
+	code := func(instance string, id uuid.UUID) string {
+		t.Helper()
+		_, err := r.svc.Fetch(context.Background(), instance, id)
+		var refused *FetchRefusal
+		if !errors.As(err, &refused) {
+			t.Fatalf("not refused: %v", err)
+		}
+		return refused.Code
+	}
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {d.StrategyID}}) {
+		t.Fatalf("the last download told %v", c)
+	}
+	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound {
+		t.Errorf("used up: %s", c)
+	}
+	if c := code("dist-2", d.StrategyID); c != protocol.CodeNotFound {
+		t.Errorf("another instance's: %s", c)
+	}
+	if c := code("dist-1", uuid.New()); c != protocol.CodeNotFound {
+		t.Errorf("no such strategy: %s", c)
+	}
+	if c := code("dist-9", d.StrategyID); c != protocol.CodeUnknownInstance {
+		t.Errorf("an instance not there: %s", c)
+	}
+	dead := distributor("dist-1")
+	dead.Status = models.ModuleStatusDead
+	r.registry.set(dead)
+	if c := code("dist-1", d.StrategyID); c != protocol.CodeUnknownInstance {
+		t.Errorf("an instance that is dead: %s", c)
+	}
+	plain := distributor("dist-1")
+	plain.Distribution = nil
+	r.registry.set(plain)
+	if c := code("dist-1", d.StrategyID); c != protocol.CodeValidationFailed {
+		t.Errorf("an instance that no longer distributes: %s", c)
+	}
+	r.registry.set(distributor("dist-1"))
+
+	set := func(in StrategyInput) {
+		t.Helper()
+		if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(via(5, false))
+	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound {
+		t.Errorf("off: %s", c)
+	}
+	ended := via(5, true)
+	ended.ActiveUntil = &now
+	set(ended)
+	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound {
+		t.Errorf("at its end: %s", c)
+	}
+	set(via(5, true))
+	if err := r.svc.Delete(context.Background(), f.FileID); err != nil {
+		t.Fatal(err)
+	}
+	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound {
+		t.Errorf("its file deleted: %s", c)
+	}
+}
+
+// distribution.fetch as the RPC server serves it: the asking instance is
+// the envelope's source, a refusal an RPC error with its code.
+func TestHandleFetch(t *testing.T) {
+	r := newRig(1 << 20)
+	f := r.put(t, uuid.New(), "tools", "setup.exe", "MZ-bytes")
+	d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(1, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(instance string, payload string) (any, error) {
+		return r.svc.HandleFetch(context.Background(), messaging.Envelope{Type: protocol.TypeDistributionFetch,
+			Source: messaging.Source{Service: protocol.ServiceChannel, Instance: instance}, Payload: json.RawMessage(payload)})
+	}
+	rpcCode := func(err error) string {
+		var e *messaging.RPCError
+		if !errors.As(err, &e) {
+			return "not an RPC error: " + fmt.Sprint(err)
+		}
+		return e.Code
+	}
+	payload := `{"strategy_id":"` + d.StrategyID.String() + `"}`
+	if _, err := call("dist-2", payload); rpcCode(err) != protocol.CodeNotFound {
+		t.Errorf("another instance asks: %v", err)
+	}
+	got, err := call("dist-1", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, ok := got.(protocol.DistributionFetchReply)
+	if !ok || reply.Validate() != nil || reply.File.Name != "setup.exe" || reply.File.Size != f.Size || reply.File.SHA256 != f.SHA256 ||
+		!strings.HasPrefix(reply.URL, DistributionPath(d.StrategyID, f.FileID)+"?") {
+		t.Fatalf("the reply: %+v (%v)", got, reply.Validate())
+	}
+	// Used up, or another instance's: the same refusal, saying no more.
+	_, usedUp := call("dist-1", payload)
+	_, others := call("dist-2", payload)
+	var a, b *messaging.RPCError
+	if !errors.As(usedUp, &a) || !errors.As(others, &b) || a.Code != protocol.CodeNotFound ||
+		a.Message != "dist-1 has no active strategy "+d.StrategyID.String() || b.Message != "dist-2 has no active strategy "+d.StrategyID.String() {
+		t.Errorf("asked again: %v; another's: %v", usedUp, others)
+	}
+	for _, bad := range []string{`{`, `{}`, `{"strategy_id":"x"}`} {
+		if _, err := call("dist-1", bad); rpcCode(err) != protocol.CodeValidationFailed {
+			t.Errorf("payload %s: %v", bad, err)
+		}
 	}
 }
 

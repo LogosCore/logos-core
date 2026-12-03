@@ -2,6 +2,10 @@ package resolver
 
 import (
 	"context"
+	"errors"
+	"maps"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +16,8 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/operationfiles"
 	"github.com/logoscore/logos-core/core/pkg/pagination"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-golang-protocol/protocol"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
 // fakeOperationFiles is operationfiles.Service in memory, newest last.
@@ -52,14 +58,17 @@ func (f *fakeOperationFiles) CreateStrategy(ctx context.Context, file uuid.UUID,
 	if in.AvailableDownloads < 0 {
 		return nil, &operationfiles.StrategyError{Reason: "the available downloads are 0 or more"}
 	}
+	if _, ok := in.Params["bad"]; ok {
+		return nil, &operationfiles.StrategyError{Reason: "bad: not a param", Problems: map[string]string{"bad": "not a param"}}
+	}
 	got, err := f.Get(ctx, file)
 	if err != nil {
 		return nil, err
 	}
 	f.writes++
 	f.by = by
-	d := models.DistributionStrategy{StrategyID: uuid.New(), FileID: file, OperationID: got.OperationID, AvailableDownloads: in.AvailableDownloads,
-		Active: in.Active, ActiveUntil: in.ActiveUntil, CreatedBy: by}
+	d := models.DistributionStrategy{StrategyID: uuid.New(), FileID: file, OperationID: got.OperationID, Channel: in.Channel,
+		Params: models.JSONMap(in.Params), AvailableDownloads: in.AvailableDownloads, Active: in.Active, ActiveUntil: in.ActiveUntil, CreatedBy: by}
 	f.strategies = append(f.strategies, d)
 	return &d, nil
 }
@@ -69,6 +78,7 @@ func (f *fakeOperationFiles) UpdateStrategy(_ context.Context, id uuid.UUID, in 
 	for i := range f.strategies {
 		if f.strategies[i].StrategyID == id {
 			f.strategies[i].AvailableDownloads, f.strategies[i].Active, f.strategies[i].ActiveUntil = in.AvailableDownloads, in.Active, in.ActiveUntil
+			f.strategies[i].Channel, f.strategies[i].Params = in.Channel, models.JSONMap(in.Params)
 			c := f.strategies[i]
 			return &c, nil
 		}
@@ -274,7 +284,7 @@ func TestOperationFiles(t *testing.T) {
 			return op, nil
 		}
 		return models.Operation{}, repository.ErrNotFound
-	}})
+	}}, nil)
 	as := func(user uuid.UUID) context.Context {
 		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: user.String(), Roles: []string{"user"}})
 	}
@@ -402,17 +412,56 @@ func TestDistributionStrategies(t *testing.T) {
 			return op, nil
 		}
 		return models.Operation{}, repository.ErrNotFound
-	}})
+	}}, distributors{
+		"dist-1":   {Type: "channel", Name: "example", Instance: "dist-1", Status: models.ModuleStatusRegistered, Distribution: &distDecl},
+		"dist-old": {Type: "channel", Name: "example", Instance: "dist-old", Status: models.ModuleStatusDead, Distribution: &distDecl},
+		"plain-1":  {Type: "channel", Name: "example", Instance: "plain-1", Status: models.ModuleStatusRegistered},
+	})
 	as := func(user uuid.UUID, name string) context.Context {
 		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: user.String(), Username: name, Roles: []string{"user"}})
 	}
 	until := "2026-12-01T18:30:00+02:00"
-	input := model.DistributionStrategyInput{AvailableDownloads: 3, Active: true, ActiveUntil: &until}
+	input := model.DistributionStrategyInput{Channel: " dist-1 ", Params: map[string]any{"path": "/x"}, AvailableDownloads: 3, Active: true, ActiveUntil: &until}
 
 	made, err := r.CreateDistributionStrategy(as(operator, "alice"), file.FileID.String(), input)
 	if err != nil || made.AvailableDownloads != 3 || !made.Active || made.ActiveUntil == nil || *made.ActiveUntil != "2026-12-01T16:30:00Z" ||
 		made.FileID != file.FileID.String() || made.OperationID != op.OperationID.String() || files.by != (models.ModuleActor{Type: "user", ID: operator.String(), Name: "alice"}) {
 		t.Fatalf("made: %+v %v (by %+v)", made, err, files.by)
+	}
+	if made.Channel != "dist-1" || made.Distributor == nil || made.Distributor.Instance != "dist-1" ||
+		made.Distributor.ModuleName != "example" || len(made.Distributor.Fields) != 1 || made.Distributor.Fields[0].Key != "path" ||
+		!reflect.DeepEqual(made.Params, map[string]any{"path": "/x"}) || len(made.Problems) != 0 {
+		t.Fatalf("made's channel: %+v %+v", made, made.Distributor)
+	}
+	// Its channel gone, or one that does not distribute: no distributor, a
+	// problem saying so.
+	for instance, want := range map[string]string{"dist-9": "the channel instance dist-9 is gone", "plain-1": "plain-1 does not distribute files (any more)"} {
+		elsewhere := input
+		elsewhere.Channel = instance
+		d, err := r.CreateDistributionStrategy(as(operator, "alice"), file.FileID.String(), elsewhere)
+		if err != nil || d.Distributor != nil || len(d.Problems) != 1 || d.Problems[0].Key != nil || d.Problems[0].Message != want {
+			t.Fatalf("one naming %s: %+v %v", instance, d, err)
+		}
+		if _, err := r.DeleteDistributionStrategy(as(operator, "alice"), d.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A param refused: each problem under its key.
+	refused := input
+	refused.Params = map[string]any{"bad": 1}
+	_, err = r.CreateDistributionStrategy(as(operator, "alice"), file.FileID.String(), refused)
+	var gqlErr *gqlerror.Error
+	if !errors.As(err, &gqlErr) || gqlCode(err) != errCodeBadUserInput || !reflect.DeepEqual(gqlErr.Extensions["problems"], map[string]string{"bad": "not a param"}) {
+		t.Fatalf("a param refused: %v", err)
+	}
+	notAnObject := input
+	notAnObject.Params = []any{"x"}
+	if _, err := r.CreateDistributionStrategy(as(operator, "alice"), file.FileID.String(), notAnObject); gqlCode(err) != errCodeBadUserInput {
+		t.Fatalf("params that are no object: %v", err)
+	}
+	channels, err := r.DistributionChannels(as(viewer, "vic"))
+	if err != nil || len(channels) != 2 || channels[0].Instance != "dist-1" || channels[1].Instance != "dist-old" || channels[1].Status != models.ModuleStatusDead {
+		t.Fatalf("the distributors: %+v %v", channels, err)
 	}
 	list, err := r.DistributionStrategies(as(viewer, "vic"), file.FileID.String())
 	if err != nil || len(list) != 1 || list[0].ID != made.ID {
@@ -443,7 +492,7 @@ func TestDistributionStrategies(t *testing.T) {
 		t.Fatalf("%d writes by those who may not", files.writes-writes)
 	}
 
-	off := model.DistributionStrategyInput{AvailableDownloads: 0, Active: false}
+	off := model.DistributionStrategyInput{Channel: "dist-1", AvailableDownloads: 0, Active: false}
 	updated, err := r.UpdateDistributionStrategy(as(operator, "alice"), made.ID, off)
 	if err != nil || updated.Active || updated.ActiveUntil != nil || updated.State != model.DistributionStrategyStateInactive {
 		t.Fatalf("changed: %+v %v", updated, err)
@@ -470,4 +519,29 @@ func TestDistributionStrategies(t *testing.T) {
 	if _, err := r.UpdateDistributionStrategy(as(operator, "alice"), "nope", off); gqlCode(err) != errCodeBadUserInput {
 		t.Errorf("a bad id: %v", err)
 	}
+}
+
+// distDecl is what the test's distributors declare.
+var distDecl = models.ModuleDistributionSchema{DistributionSchema: protocol.DistributionSchema{
+	Fields: []protocol.FieldSpec{{Key: "path", Num: 1, Type: protocol.FieldString, Required: true}}, Summary: []string{"path"}}}
+
+// distributors is the registry, as strategies read it: instances by id.
+type distributors map[string]models.Module
+
+func (d distributors) FindByInstance(_ context.Context, instance string) (models.Module, error) {
+	m, ok := d[instance]
+	if !ok {
+		return models.Module{}, repository.ErrNotFound
+	}
+	return m, nil
+}
+
+func (d distributors) Distributors(_ context.Context, registeredOnly bool) ([]models.Module, error) {
+	var out []models.Module
+	for _, id := range slices.Sorted(maps.Keys(d)) {
+		if m := d[id]; m.Distribution != nil && (!registeredOnly || m.Status == models.ModuleStatusRegistered) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
 }

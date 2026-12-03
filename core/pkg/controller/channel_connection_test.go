@@ -45,7 +45,7 @@ func TestConnectionSlowHandlingIsNotSilence(t *testing.T) {
 	t.Cleanup(func() { connSilentFor = was })
 	gin.SetMode(gin.TestMode)
 	minions := &slowMinions{slow: 500 * time.Millisecond}
-	ctrl := NewChannelController(fakeGate{registered: true, module: "http"}, minions, zap.NewNop(), 1<<20)
+	ctrl := NewChannelController(fakeGate{registered: true, carrier: true, module: "http"}, minions, zap.NewNop(), 1<<20)
 	r := gin.New()
 	r.GET("/channel/connection", ctrl.Connection)
 	srv := httptest.NewServer(r)
