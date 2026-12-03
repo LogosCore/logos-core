@@ -26,6 +26,7 @@ import { move } from "@/components/builds/build-values"
 import { FORMATS as GENERATED_FORMATS } from "@/lib/word-generator"
 import { UserAgentCheck, UserAgentGenerator } from "./user-agent-generator"
 import { TimezoneInput } from "./timezone-input"
+import { MediaTypeInput } from "./media-type-input"
 import { WordGenerator } from "./word-generator"
 import {
   BYTE_UNITS,
@@ -45,6 +46,8 @@ import {
 const MULTILINE_FORMAT = "multiline"
 /** A time zone as IANA names it (protocol.FormatTimezone): Europe/Berlin. */
 const TIMEZONE_FORMAT = "timezone"
+/** A media type (protocol.FormatMediaType): application/pdf. */
+const MEDIA_TYPE_FORMAT = "media_type"
 
 interface FieldControlProps {
   field: FieldDef
@@ -446,6 +449,21 @@ export function FieldControl({
       if (field.type === "string" && field.format === TIMEZONE_FORMAT) {
         return (
           <TimezoneInput
+            id={id}
+            value={text}
+            onChange={setText}
+            disabled={disabled}
+            invalid={invalid}
+            placeholder={placeholder}
+            maxLength={field.maxLength ?? undefined}
+          />
+        )
+      }
+      // A media type (protocol.FormatMediaType): common ones suggested as it
+      // is typed.
+      if (field.type === "string" && field.format === MEDIA_TYPE_FORMAT) {
+        return (
+          <MediaTypeInput
             id={id}
             value={text}
             onChange={setText}
