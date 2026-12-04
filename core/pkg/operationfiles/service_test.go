@@ -890,6 +890,18 @@ func newRig(maxSize int64) *rig {
 	return r
 }
 
+// whole is a patch that sets all in sets: a change as the full input
+// made it.
+func whole(in StrategyInput) StrategyPatch {
+	rolling, match, files, rules := in.Rolling, in.RulesMatch, in.Files, in.Rules
+	params := in.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	return StrategyPatch{Files: &files, Rolling: &rolling, PerFile: &in.PerFile, Rules: &rules, RulesMatch: &match, Channel: &in.Channel,
+		Params: &params, AvailableDownloads: &in.AvailableDownloads, Active: &in.Active, SetActiveUntil: true, ActiveUntil: in.ActiveUntil}
+}
+
 // via is a strategy's input of files naming dist-1, with a path.
 func via(downloads int64, active bool, files ...*models.OperationFile) StrategyInput {
 	in := StrategyInput{Channel: "dist-1", Params: map[string]any{"path": "/x"}, AvailableDownloads: downloads, Active: active}
@@ -1489,7 +1501,7 @@ func TestStrategies(t *testing.T) {
 	// changed: both are told; the file kept keeps what it was granted.
 	moved := via(10, false, g, f)
 	moved.Channel, moved.Rolling, moved.PerFile = "dist-2", models.RollingSequential, 2
-	updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, moved)
+	updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, whole(moved))
 	if err != nil || updated.AvailableDownloads != 10 || updated.Active || updated.ActiveUntil != nil || updated.Channel != "dist-2" {
 		t.Fatalf("changed: %+v %v", updated, err)
 	}
@@ -1503,7 +1515,7 @@ func TestStrategies(t *testing.T) {
 	// Another rolling: no share kept.
 	back := via(10, false, g, f)
 	back.PerFile = 5
-	if updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, back); err != nil || updated.PerFile != 0 || updated.Rolling != models.RollingInTurn {
+	if updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, whole(back)); err != nil || updated.PerFile != 0 || updated.Rolling != models.RollingInTurn {
 		t.Fatalf("in turn again: %+v %v", updated, err)
 	}
 	r.told.take()
@@ -1514,7 +1526,7 @@ func TestStrategies(t *testing.T) {
 		if _, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, in); !errors.As(err, &bad) || !strings.Contains(bad.Reason, want) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if _, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, in); !errors.As(err, &bad) || !strings.Contains(bad.Reason, want) {
+		if _, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, whole(in)); !errors.As(err, &bad) || !strings.Contains(bad.Reason, want) {
 			t.Errorf("%s, changed to: %v", name, err)
 		}
 	}
@@ -1555,7 +1567,7 @@ func TestStrategies(t *testing.T) {
 		t.Fatalf("refused input told: %v %d", c, all)
 	}
 
-	if _, err := r.svc.UpdateStrategy(context.Background(), uuid.New(), via(1, true, f)); !errors.Is(err, ErrStrategyGone) {
+	if _, err := r.svc.UpdateStrategy(context.Background(), uuid.New(), whole(via(1, true, f))); !errors.Is(err, ErrStrategyGone) {
 		t.Fatalf("a strategy gone: %v", err)
 	}
 	if _, err := r.svc.CreateStrategy(context.Background(), uuid.New(), alice, via(1, true, f)); !errors.Is(err, ErrGroupGone) {
@@ -1605,9 +1617,126 @@ func TestUpdateStrategyRetries(t *testing.T) {
 		s.Granted++
 		s.Revision++
 	}
-	updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, via(9, true, f))
+	updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, whole(via(9, true, f)))
 	if err != nil || updated.AvailableDownloads != 9 || updated.Files[0].Grants != 1 || updated.Granted != 1 {
 		t.Fatalf("changed: %+v %v", updated, err)
+	}
+}
+
+// A patch sets what it sets and nothing else: a download granted since it
+// was read stays taken, params the channel no longer declares stay unless
+// it sets the channel or params, and an end is set or taken off.
+func TestUpdateStrategyPatch(t *testing.T) {
+	r := newRig(1 << 20)
+	f := r.put(t, uuid.New(), "tools", "a.exe", "a")
+	in := via(5, true, f)
+	in.Rules = []models.DistributionRule{{Path: "method", Op: models.RuleEquals, Value: "GET"}}
+	d, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two downloads after a client read it (5 left then).
+	for range 2 {
+		if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, &protocol.DistributionRecipient{Details: map[string]any{"method": "GET"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	off := false
+	got, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{Active: &off})
+	if err != nil || got.Active || got.AvailableDownloads != 3 || got.Granted != 2 || len(got.Rules) != 1 || got.Params["path"] != "/x" || got.Channel != "dist-1" {
+		t.Fatalf("turned off: %+v %v", got, err)
+	}
+	until := time.Now().Add(time.Hour)
+	if got, err = r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{SetActiveUntil: true, ActiveUntil: &until}); err != nil || got.ActiveUntil == nil {
+		t.Fatalf("an end set: %+v %v", got, err)
+	}
+	if got, err = r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{SetActiveUntil: true}); err != nil || got.ActiveUntil != nil || got.Active {
+		t.Fatalf("its end taken off: %+v %v", got, err)
+	}
+	seq, two := models.RollingSequential, int64(2)
+	if got, err = r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{Rolling: &seq, PerFile: &two}); err != nil || got.PerFile != 2 {
+		t.Fatalf("sequential: %+v %v", got, err)
+	}
+	inTurn := models.RollingInTurn
+	if got, err = r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{Rolling: &inTurn}); err != nil || got.PerFile != 0 {
+		t.Fatalf("in turn: no share kept: %+v %v", got, err)
+	}
+	none := []models.DistributionRule{}
+	if got, err = r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{Rules: &none}); err != nil || got.Rules != nil || got.RulesMatch != "" {
+		t.Fatalf("rules taken off: %+v %v", got, err)
+	}
+
+	// The channel declares other params since: a change of its downloads
+	// alone goes through; one of its params is checked.
+	changed := distributor("dist-1")
+	changed.Distribution.Fields = []protocol.FieldSpec{{Key: "route", Num: 1, Type: protocol.FieldString, Required: true}}
+	r.registry.set(changed)
+	nine := int64(9)
+	if got, err = r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{AvailableDownloads: &nine}); err != nil || got.AvailableDownloads != 9 {
+		t.Fatalf("downloads alone: %+v %v", got, err)
+	}
+	var bad *StrategyError
+	params := map[string]any{"path": "/y"}
+	if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{Params: &params}); !errors.As(err, &bad) || bad.Problems["route"] == "" {
+		t.Fatalf("params checked: %v", err)
+	}
+	minus := int64(-1)
+	if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{AvailableDownloads: &minus}); !errors.As(err, &bad) {
+		t.Fatalf("fewer than none: %v", err)
+	}
+	if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, StrategyPatch{Rolling: &seq, PerFile: new0()}); !errors.As(err, &bad) {
+		t.Fatalf("a sequence of no share: %v", err)
+	}
+}
+
+func new0() *int64 { var n int64; return &n }
+
+// Files added after those a strategy holds (once each, the group's alone)
+// and taken out (one kept at least); grants of those kept stay, nothing to
+// change writes nothing, and the instance is told.
+func TestAddRemoveStrategyFiles(t *testing.T) {
+	r := newRig(1 << 20)
+	op := uuid.New()
+	a := r.put(t, op, "set", "a.bin", "a")
+	b := r.putInto(t, op, a.GroupID, "b.bin", "b")
+	c := r.putInto(t, op, a.GroupID, "c.bin", "c")
+	other := r.put(t, op, "other", "o.bin", "o")
+	d, err := r.svc.CreateStrategy(context.Background(), a.GroupID, alice, via(5, true, a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, nil); err != nil {
+		t.Fatal(err)
+	}
+	r.told.take()
+	got, err := r.svc.AddStrategyFiles(context.Background(), d.StrategyID, []uuid.UUID{b.FileID, a.FileID, c.FileID, b.FileID})
+	if err != nil || !reflect.DeepEqual(got.Files, []models.StrategyFile{{FileID: a.FileID, Grants: 1}, {FileID: b.FileID}, {FileID: c.FileID}}) ||
+		got.AvailableDownloads != 4 {
+		t.Fatalf("added: %+v %v", got, err)
+	}
+	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {d.StrategyID}}) {
+		t.Fatalf("told: %v", c)
+	}
+	rev := got.Revision
+	if again, err := r.svc.AddStrategyFiles(context.Background(), d.StrategyID, []uuid.UUID{c.FileID}); err != nil || again.Revision != rev {
+		t.Fatalf("nothing new: %+v %v", again, err)
+	}
+	var bad *StrategyError
+	if _, err := r.svc.AddStrategyFiles(context.Background(), d.StrategyID, []uuid.UUID{other.FileID}); !errors.As(err, &bad) {
+		t.Fatalf("another group's: %v", err)
+	}
+	got, err = r.svc.RemoveStrategyFiles(context.Background(), d.StrategyID, []uuid.UUID{b.FileID, other.FileID})
+	if err != nil || !reflect.DeepEqual(got.FileIDs(), []uuid.UUID{a.FileID, c.FileID}) || got.Files[0].Grants != 1 {
+		t.Fatalf("taken out: %+v %v", got, err)
+	}
+	if again, err := r.svc.RemoveStrategyFiles(context.Background(), d.StrategyID, []uuid.UUID{b.FileID}); err != nil || again.Revision != got.Revision {
+		t.Fatalf("nothing to take out: %+v %v", again, err)
+	}
+	if _, err := r.svc.RemoveStrategyFiles(context.Background(), d.StrategyID, []uuid.UUID{a.FileID, c.FileID}); !errors.As(err, &bad) || !strings.Contains(bad.Reason, "delete it") {
+		t.Fatalf("all taken out: %v", err)
+	}
+	if _, err := r.svc.AddStrategyFiles(context.Background(), uuid.New(), []uuid.UUID{a.FileID}); !errors.Is(err, ErrStrategyGone) {
+		t.Fatalf("a strategy gone: %v", err)
 	}
 }
 
@@ -1796,7 +1925,7 @@ func TestRolling(t *testing.T) {
 	// A file added has granted none: it comes first, then the least.
 	add := via(100, true, a, b, c)
 	add.Rolling = models.RollingLeastDownloaded
-	if _, err := r.svc.UpdateStrategy(context.Background(), least, add); err != nil {
+	if _, err := r.svc.UpdateStrategy(context.Background(), least, whole(add)); err != nil {
 		t.Fatal(err)
 	}
 	if got := given(least, 3); got != "c b c" {
@@ -1939,7 +2068,7 @@ func TestFetch(t *testing.T) {
 
 	set := func(in StrategyInput) {
 		t.Helper()
-		if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, in); err != nil {
+		if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, whole(in)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -2054,7 +2183,7 @@ func TestChangeEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("a strategy made", strategies, false)
-	if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, via(4, true, f)); err != nil {
+	if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, whole(via(4, true, f))); err != nil {
 		t.Fatal(err)
 	}
 	expect("a strategy changed", strategies, false)
@@ -2126,7 +2255,7 @@ func TestFetchRules(t *testing.T) {
 	// Any: one is enough.
 	anyOf := in
 	anyOf.RulesMatch = models.RulesMatchAny
-	updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, anyOf)
+	updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, whole(anyOf))
 	if err != nil || updated.RulesMatch != models.RulesMatchAny || len(updated.Rules) != 2 {
 		t.Fatalf("changed: %+v %v", updated, err)
 	}
@@ -2135,7 +2264,7 @@ func TestFetchRules(t *testing.T) {
 	}
 	// None: anyone, and no match kept.
 	none := via(5, true, f)
-	if updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, none); err != nil || updated.Rules != nil || updated.RulesMatch != "" {
+	if updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, whole(none)); err != nil || updated.Rules != nil || updated.RulesMatch != "" {
 		t.Fatalf("rules taken off: %+v %v", updated, err)
 	}
 

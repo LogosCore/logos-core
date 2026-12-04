@@ -1,6 +1,13 @@
 import { compareFields, formatValue, type FieldDef } from "@/components/modules/management/field-values"
 import type { AttrPair } from "@/components/structured/attrs"
-import type { DistributionRolling, DistributionRuleOp, DistributionRulesMatch, DistributionStrategyState } from "@/graphql/gql/graphql"
+import type {
+  DistributionRolling,
+  DistributionRuleOp,
+  DistributionRulesMatch,
+  DistributionStrategyInput,
+  DistributionStrategyPatch,
+  DistributionStrategyState,
+} from "@/graphql/gql/graphql"
 
 // What a distribution strategy comes to at a time, as core says it
 // (models.DistributionStrategy.StateAt): off before all, then ended (at its
@@ -302,4 +309,27 @@ export function ruleProblem(r: RuleOf): string | null {
     }
   }
   return null
+}
+
+/**
+ * A change of a strategy as its form makes it: of now (what the form holds)
+ * what differs from was (what it held when it opened), alone, so it puts
+ * back nothing core changed since (a download granted). A sequence's share
+ * goes with a change to sequential; params with a change of channel; an
+ * end taken off is "".
+ */
+export function strategyPatch(was: DistributionStrategyInput, now: DistributionStrategyInput): DistributionStrategyPatch {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+  const p: DistributionStrategyPatch = {}
+  if (!same(now.fileIds, was.fileIds)) p.fileIds = now.fileIds
+  if (now.rolling !== was.rolling) p.rolling = now.rolling
+  if (now.rolling === "SEQUENTIAL" && (now.rolling !== was.rolling || now.perFile !== was.perFile)) p.perFile = now.perFile
+  if (!same(now.rules, was.rules)) p.rules = now.rules
+  if (now.rulesMatch !== was.rulesMatch) p.rulesMatch = now.rulesMatch
+  if (now.channel !== was.channel) p.channel = now.channel
+  if (now.channel !== was.channel || !same(now.params, was.params)) p.params = now.params
+  if (now.availableDownloads !== was.availableDownloads) p.availableDownloads = now.availableDownloads
+  if (now.active !== was.active) p.active = now.active
+  if ((now.activeUntil ?? null) !== (was.activeUntil ?? null)) p.activeUntil = now.activeUntil ?? ""
+  return p
 }

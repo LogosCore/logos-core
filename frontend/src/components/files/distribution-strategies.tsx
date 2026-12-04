@@ -73,6 +73,7 @@ import {
   STRATEGY_STATE_LABEL,
   strategyCopyItems,
   strategyParamPairs,
+  strategyPatch,
   strategyStateAt,
 } from "./strategy-state"
 import { StrategyFilesField, type StrategyFileDraft } from "./strategy-files-field"
@@ -191,23 +192,6 @@ function StrategyMenu({
   )
 }
 
-/** The input that sets d as it is, but patch: its files those there. */
-function inputOf(d: Strategy, patch: Partial<DistributionStrategyInput>): DistributionStrategyInput {
-  return {
-    fileIds: d.files.filter((f) => f.file).map((f) => f.fileId),
-    rolling: d.rolling,
-    perFile: d.perFile ?? null,
-    rules: d.rules.map(({ path, op, value }) => ({ path, op, value })),
-    rulesMatch: d.rulesMatch,
-    channel: d.channel,
-    params: d.params,
-    availableDownloads: d.availableDownloads,
-    active: d.active,
-    activeUntil: d.activeUntil ?? null,
-    ...patch,
-  }
-}
-
 /**
  * A strategy's files: how many and how they roll, then their names in its
  * order (the picked tile's in bold, one not there struck out), wrapped up
@@ -270,13 +254,14 @@ export function DistributionStrategies({
   const [deleting, setDeleting] = useState<Strategy | null>(null)
   const pickedId = pickedFile?.id ?? null
 
-  // Downloads or the end set in place (the row's cells): the rest as it is.
-  const setDownloads = (d: Strategy, availableDownloads: number) => update.mutateAsync({ id: d.id, input: inputOf(d, { availableDownloads }) })
-  const setActiveUntil = (d: Strategy, activeUntil: string | null) => update.mutateAsync({ id: d.id, input: inputOf(d, { activeUntil }) })
+  // Downloads or the end set in place (the row's cells): that alone, the
+  // rest as core has it (a download granted meanwhile stays taken).
+  const setDownloads = (d: Strategy, availableDownloads: number) => update.mutateAsync({ id: d.id, input: { availableDownloads } })
+  const setActiveUntil = (d: Strategy, activeUntil: string | null) => update.mutateAsync({ id: d.id, input: { activeUntil: activeUntil ?? "" } })
 
   const switchTo = (d: Strategy, active: boolean) =>
     update.mutate(
-      { id: d.id, input: inputOf(d, { active }) },
+      { id: d.id, input: { active } },
       { onError: (err) => toast.error(errorMessage(err, "Could not switch the strategy")) },
     )
 
@@ -704,6 +689,11 @@ function filesDraft(strategy: Strategy | null, pickedFile: OperationFileFieldsFr
   return strategy.files.flatMap((f) => (f.file ? [{ id: f.file.id, name: f.file.name, size: f.file.size, contentType: f.file.contentType }] : []))
 }
 
+/** Rules as an input carries them: paths trimmed, no value where the op takes none. */
+function rulesInput(rules: readonly { path: string; op: RuleDraft["op"]; value: string }[]) {
+  return rules.map((r) => ({ path: r.path.trim(), op: r.op, value: ruleTakesValue(r.op) ? r.value : "" }))
+}
+
 /** The drafts of a channel's params: a strategy's values when it is its channel, else the channel's defaults. */
 function draftsFor(channel: Channel | null, strategy: Strategy | null): Record<string, Draft> {
   if (!channel) return {}
@@ -737,6 +727,26 @@ function StrategyForm({
   const [perFile, setPerFile] = useState(strategy?.perFile ? String(strategy.perFile) : "1")
   const [rules, setRules] = useState<RuleDraft[]>(() => (strategy?.rules ?? []).map((r) => ({ key: ruleKey(), path: r.path, op: r.op, value: r.value })))
   const [rulesMatch, setRulesMatch] = useState<DistributionRulesMatch>(strategy?.rulesMatch ?? "ALL")
+  // What the form held when it opened, as an input: a change sends only
+  // what differs from it (strategyPatch), so it puts back nothing core
+  // changed since (a download granted).
+  const [opened] = useState((): DistributionStrategyInput | null => {
+    if (!strategy) return null
+    const channelOpened = channels.find((c) => c.instance === strategy.channel) ?? null
+    return {
+      fileIds: filesDraft(strategy, null).map((f) => f.id),
+      rolling: strategy.rolling,
+      perFile: strategy.perFile ?? null,
+      rules: rulesInput(strategy.rules),
+      rulesMatch: strategy.rulesMatch,
+      channel: strategy.channel,
+      // As the form evaluates them: its own values over the channel's defaults.
+      params: channelOpened ? evaluateParams(channelOpened.fields, draftsFor(channelOpened, strategy)).values : strategy.params,
+      availableDownloads: strategy.availableDownloads,
+      active: strategy.active,
+      activeUntil: strategy.activeUntil ? localInputToRFC3339(rfc3339ToLocalInput(strategy.activeUntil)) : null,
+    }
+  })
   const [channel, setChannel] = useState(strategy ? strategy.channel : channels.length === 1 ? channels[0].instance : "")
   const picked = channels.find((c) => c.instance === channel) ?? null
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => draftsFor(picked, strategy))
@@ -772,7 +782,7 @@ function StrategyForm({
       fileIds: files.map((f) => f.id),
       rolling,
       perFile: rolling === "SEQUENTIAL" ? Number(perFile.trim()) : null,
-      rules: rules.map((r) => ({ path: r.path.trim(), op: r.op, value: ruleTakesValue(r.op) ? r.value : "" })),
+      rules: rulesInput(rules),
       rulesMatch,
       channel: picked.instance,
       params: values,
@@ -781,8 +791,10 @@ function StrategyForm({
       activeUntil: untilValue,
     }
     try {
-      if (strategy) await update.mutateAsync({ id: strategy.id, input })
-      else await create.mutateAsync({ groupId, input })
+      if (strategy && opened) {
+        const patch = strategyPatch(opened, input)
+        if (Object.keys(patch).length > 0) await update.mutateAsync({ id: strategy.id, input: patch })
+      } else await create.mutateAsync({ groupId, input })
       onClose()
     } catch (err) {
       setParamErrors(graphqlErrorProblems(err) ?? {})

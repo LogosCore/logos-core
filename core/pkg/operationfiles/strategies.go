@@ -121,18 +121,8 @@ func (in StrategyInput) check() error {
 	if in.AvailableDownloads < 0 {
 		return &StrategyError{Reason: "the available downloads are 0 or more"}
 	}
-	if len(in.Files) == 0 {
-		return &StrategyError{Reason: "a strategy hands out one file at least"}
-	}
-	if len(in.Files) > MaxFilesPerStrategy {
-		return &StrategyError{Reason: fmt.Sprintf("a strategy holds at most %d files", MaxFilesPerStrategy)}
-	}
-	seen := make(map[uuid.UUID]bool, len(in.Files))
-	for _, id := range in.Files {
-		if seen[id] {
-			return &StrategyError{Reason: fmt.Sprintf("file %s comes twice", id)}
-		}
-		seen[id] = true
+	if err := checkFileIDs(in.Files); err != nil {
+		return err
 	}
 	if !in.rolling().Valid() {
 		return &StrategyError{Reason: fmt.Sprintf("no rolling %q: in turn, random, least downloaded or sequential", in.Rolling)}
@@ -418,26 +408,161 @@ func (s *Service) CreateStrategy(ctx context.Context, groupID uuid.UUID, by mode
 	return d, nil
 }
 
-// UpdateStrategy sets what an operator sets on a distribution strategy, its
-// files and channel too (a file kept keeps the downloads granted of it);
-// ErrStrategyGone when it, or its group, is gone.
-func (s *Service) UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in StrategyInput) (*models.DistributionStrategy, error) {
-	params, err := s.checkInput(ctx, in)
-	if err != nil {
-		return nil, err
+// StrategyPatch is a change of a distribution strategy: each field it sets
+// is set, each it leaves nil stays as it is, so a change never puts back
+// what it did not mean to (a download granted since it was read).
+type StrategyPatch struct {
+	// Files replaces its files, in order: one at least, each once, of its
+	// group. A file kept keeps the downloads granted of it.
+	Files *[]uuid.UUID
+	// Rolling "" is in turn.
+	Rolling *models.DistributionRolling
+	PerFile *int64
+	// Rules replaces its rules (none: anyone); RulesMatch, how they combine.
+	Rules      *[]models.DistributionRule
+	RulesMatch *models.DistributionRulesMatch
+	Channel    *string
+	// Params replaces its params (an empty map: none set).
+	Params             *map[string]any
+	AvailableDownloads *int64
+	Active             *bool
+	// SetActiveUntil sets its end to ActiveUntil (nil: none).
+	SetActiveUntil bool
+	ActiveUntil    *time.Time
+}
+
+// checkFileIDs refuses a file list a strategy cannot hold: none, too many,
+// one twice.
+func checkFileIDs(ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return &StrategyError{Reason: "a strategy hands out one file at least"}
 	}
-	rules, match := in.rules()
+	if len(ids) > MaxFilesPerStrategy {
+		return &StrategyError{Reason: fmt.Sprintf("a strategy holds at most %d files", MaxFilesPerStrategy)}
+	}
+	seen := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			return &StrategyError{Reason: fmt.Sprintf("file %s comes twice", id)}
+		}
+		seen[id] = true
+	}
+	return nil
+}
+
+// apply is d with p applied, as the write sets it. What p sets is checked,
+// and what it changes depends on (a new channel's params, a new rolling's
+// share); what it leaves stays as it is, checked or not since (params a
+// channel no longer declares, a file gone and not yet let go).
+func (s *Service) apply(ctx context.Context, d *models.DistributionStrategy, p StrategyPatch) (repository.StrategySet, error) {
+	set := repository.StrategySet{Files: d.Files, Rolling: d.Rolling, PerFile: d.PerFile, Rules: d.Rules, RulesMatch: d.RulesMatch,
+		Channel: d.Channel, Params: d.Params, AvailableDownloads: d.AvailableDownloads, Active: d.Active, ActiveUntil: d.ActiveUntil}
+	if p.Files != nil {
+		if err := checkFileIDs(*p.Files); err != nil {
+			return set, err
+		}
+		// Those it holds already are its own; the others must be the group's.
+		held := make(map[uuid.UUID]bool, len(d.Files))
+		for _, f := range d.Files {
+			held[f.FileID] = true
+		}
+		var added []uuid.UUID
+		for _, id := range *p.Files {
+			if !held[id] {
+				added = append(added, id)
+			}
+		}
+		if len(added) > 0 {
+			if err := s.checkFiles(ctx, d.GroupID, added); err != nil {
+				return set, err
+			}
+		}
+		set.Files = strategyFiles(*p.Files, d.Files)
+	}
+	if p.Rolling != nil {
+		set.Rolling = *p.Rolling
+		if set.Rolling == "" {
+			set.Rolling = models.RollingInTurn
+		}
+		if !set.Rolling.Valid() {
+			return set, &StrategyError{Reason: fmt.Sprintf("no rolling %q: in turn, random, least downloaded or sequential", *p.Rolling)}
+		}
+	}
+	if p.PerFile != nil {
+		set.PerFile = *p.PerFile
+	}
+	if set.Rolling != models.RollingSequential {
+		set.PerFile = 0
+	} else if set.PerFile < 1 {
+		return set, &StrategyError{Reason: "a sequential strategy gives each file 1 download or more"}
+	}
+	if p.Rules != nil || p.RulesMatch != nil {
+		if p.Rules != nil {
+			set.Rules = *p.Rules
+		}
+		if p.RulesMatch != nil {
+			set.RulesMatch = *p.RulesMatch
+		}
+		if why := models.CheckDistributionRules(set.Rules, set.RulesMatch); why != "" {
+			return set, &StrategyError{Reason: why}
+		}
+		set.Rules, set.RulesMatch = StrategyInput{Rules: set.Rules, RulesMatch: set.RulesMatch}.rules()
+	}
+	if p.Channel != nil || p.Params != nil {
+		if p.Channel != nil {
+			set.Channel = *p.Channel
+		}
+		if p.Params != nil {
+			set.Params = cleanParams(*p.Params)
+		}
+		schema, err := s.distribution(ctx, set.Channel)
+		if err != nil {
+			return set, err
+		}
+		if problems := protocol.ValidateDistributionParams(*schema, set.Params); problems != nil {
+			keys := protocol.SortedProblemKeys(problems)
+			return set, &StrategyError{Reason: fmt.Sprintf("%s: %s", keys[0], problems[keys[0]]), Problems: problems}
+		}
+	}
+	if p.AvailableDownloads != nil {
+		if *p.AvailableDownloads < 0 {
+			return set, &StrategyError{Reason: "the available downloads are 0 or more"}
+		}
+		set.AvailableDownloads = *p.AvailableDownloads
+	}
+	if p.Active != nil {
+		set.Active = *p.Active
+	}
+	if p.SetActiveUntil {
+		set.ActiveUntil = StrategyInput{ActiveUntil: p.ActiveUntil}.until()
+	}
+	return set, nil
+}
+
+// patchStrategy changes a strategy by the patch patchOf makes of it as it
+// is read (nil: nothing to change, it is returned as it is), in one write
+// that holds only while it has not moved since (a grant, another change):
+// read and made again when it has. ErrStrategyGone when it, or its group,
+// is gone.
+func (s *Service) patchStrategy(ctx context.Context, strategyID uuid.UUID,
+	patchOf func(d *models.DistributionStrategy) (*StrategyPatch, error)) (*models.DistributionStrategy, error) {
 	for range maxWriteTries {
 		d, err := s.Strategy(ctx, strategyID)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.checkFiles(ctx, d.GroupID, in.Files); err != nil {
+		p, err := patchOf(d)
+		if err != nil {
 			return nil, err
 		}
-		updated, ok, err := s.strategies.Update(ctx, strategyID, d.Revision, repository.StrategySet{Files: strategyFiles(in.Files, d.Files),
-			Rolling: in.rolling(), PerFile: in.perFile(), Rules: rules, RulesMatch: match, Channel: in.Channel, Params: params, AvailableDownloads: in.AvailableDownloads,
-			Active: in.Active, ActiveUntil: in.until()})
+		if p == nil {
+			return d, nil
+		}
+		set, err := s.apply(ctx, d, *p)
+		if err != nil {
+			return nil, err
+		}
+		updated, ok, err := s.strategies.Update(ctx, strategyID, d.Revision, set)
 		if err != nil {
 			return nil, err
 		}
@@ -454,6 +579,62 @@ func (s *Service) UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in S
 		return updated, nil
 	}
 	return nil, fmt.Errorf("distribution strategy %s changed under %d tries to change it", strategyID, maxWriteTries)
+}
+
+// UpdateStrategy changes what p sets of a distribution strategy, and
+// nothing else (a download granted meanwhile stays taken); ErrStrategyGone
+// when it, or its group, is gone, a *StrategyError for what p sets refused.
+func (s *Service) UpdateStrategy(ctx context.Context, strategyID uuid.UUID, p StrategyPatch) (*models.DistributionStrategy, error) {
+	return s.patchStrategy(ctx, strategyID, func(*models.DistributionStrategy) (*StrategyPatch, error) { return &p, nil })
+}
+
+// AddStrategyFiles adds files of its group to a strategy, after those it
+// holds, in their order; those it holds already, or that come twice, are
+// added once. Nothing to add: it is returned as it is.
+func (s *Service) AddStrategyFiles(ctx context.Context, strategyID uuid.UUID, ids []uuid.UUID) (*models.DistributionStrategy, error) {
+	return s.patchStrategy(ctx, strategyID, func(d *models.DistributionStrategy) (*StrategyPatch, error) {
+		files := d.FileIDs()
+		have := make(map[uuid.UUID]bool, len(files)+len(ids))
+		for _, id := range files {
+			have[id] = true
+		}
+		for _, id := range ids {
+			if !have[id] {
+				have[id] = true
+				files = append(files, id)
+			}
+		}
+		if len(files) == len(d.Files) {
+			return nil, nil
+		}
+		return &StrategyPatch{Files: &files}, nil
+	})
+}
+
+// RemoveStrategyFiles takes files out of a strategy (those it does not hold
+// are none of its); the downloads granted of them go with them. It keeps
+// one file at least: one to take them all out is refused (delete it
+// instead). Nothing to take out: it is returned as it is.
+func (s *Service) RemoveStrategyFiles(ctx context.Context, strategyID uuid.UUID, ids []uuid.UUID) (*models.DistributionStrategy, error) {
+	return s.patchStrategy(ctx, strategyID, func(d *models.DistributionStrategy) (*StrategyPatch, error) {
+		out := make(map[uuid.UUID]bool, len(ids))
+		for _, id := range ids {
+			out[id] = true
+		}
+		var files []uuid.UUID
+		for _, id := range d.FileIDs() {
+			if !out[id] {
+				files = append(files, id)
+			}
+		}
+		switch {
+		case len(files) == len(d.Files):
+			return nil, nil
+		case len(files) == 0:
+			return nil, &StrategyError{Reason: "a strategy hands out one file at least: delete it to take them all out"}
+		}
+		return &StrategyPatch{Files: &files}, nil
+	})
 }
 
 // DeleteStrategy removes a distribution strategy (its files stay);

@@ -49,7 +49,9 @@ type OperationFiles interface {
 	StrategyFiles(ctx context.Context, list []models.DistributionStrategy) (map[uuid.UUID]*models.OperationFile, error)
 	Strategy(ctx context.Context, strategyID uuid.UUID) (*models.DistributionStrategy, error)
 	CreateStrategy(ctx context.Context, groupID uuid.UUID, by models.ModuleActor, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
-	UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
+	UpdateStrategy(ctx context.Context, strategyID uuid.UUID, p operationfiles.StrategyPatch) (*models.DistributionStrategy, error)
+	AddStrategyFiles(ctx context.Context, strategyID uuid.UUID, ids []uuid.UUID) (*models.DistributionStrategy, error)
+	RemoveStrategyFiles(ctx context.Context, strategyID uuid.UUID, ids []uuid.UUID) (*models.DistributionStrategy, error)
 	DeleteStrategy(ctx context.Context, strategyID uuid.UUID) error
 	ListRecords(ctx context.Context, groupID uuid.UUID, f repository.DistributionRecordFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.DistributionRecord, error)
 	CountRecords(ctx context.Context, groupID uuid.UUID, f repository.DistributionRecordFilter) (int64, error)
@@ -68,7 +70,9 @@ type IOperationFileResolver interface {
 	DeleteOperationFile(ctx context.Context, id string) (bool, error)
 	DistributionStrategies(ctx context.Context, groupID string) ([]*model.DistributionStrategy, error)
 	CreateDistributionStrategy(ctx context.Context, groupID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
-	UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
+	UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyPatch) (*model.DistributionStrategy, error)
+	AddDistributionStrategyFiles(ctx context.Context, id string, fileIDs []string) (*model.DistributionStrategy, error)
+	RemoveDistributionStrategyFiles(ctx context.Context, id string, fileIDs []string) (*model.DistributionStrategy, error)
 	DeleteDistributionStrategy(ctx context.Context, id string) (bool, error)
 	DistributionChannels(ctx context.Context) ([]*model.DistributionChannel, error)
 	DistributionRecords(ctx context.Context, groupID string, outcome *model.DistributionOutcome, fileIDs []string, channels []string, search *string, first *int, after *string, last *int, before *string) (*model.DistributionRecordConnection, error)
@@ -493,20 +497,128 @@ func (r *operationFileResolver) CreateDistributionStrategy(ctx context.Context, 
 	return r.strategyModel(ctx, d)
 }
 
-func (r *operationFileResolver) UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
+func (r *operationFileResolver) UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyPatch) (*model.DistributionStrategy, error) {
 	d, err := r.strategy(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	in, err := strategyInput(ctx, input)
+	p, err := strategyPatch(ctx, input)
 	if err != nil {
 		return nil, err
 	}
-	updated, err := r.files.UpdateStrategy(ctx, d.StrategyID, in)
+	updated, err := r.files.UpdateStrategy(ctx, d.StrategyID, p)
 	if err != nil {
 		return nil, r.writeErr(ctx, err)
 	}
 	return r.strategyModel(ctx, updated)
+}
+
+func (r *operationFileResolver) AddDistributionStrategyFiles(ctx context.Context, id string, fileIDs []string) (*model.DistributionStrategy, error) {
+	return r.changeStrategyFiles(ctx, id, fileIDs, r.files.AddStrategyFiles)
+}
+
+func (r *operationFileResolver) RemoveDistributionStrategyFiles(ctx context.Context, id string, fileIDs []string) (*model.DistributionStrategy, error) {
+	return r.changeStrategyFiles(ctx, id, fileIDs, r.files.RemoveStrategyFiles)
+}
+
+// changeStrategyFiles adds or takes out (change) some of a strategy's files.
+func (r *operationFileResolver) changeStrategyFiles(ctx context.Context, id string, fileIDs []string,
+	change func(context.Context, uuid.UUID, []uuid.UUID) (*models.DistributionStrategy, error)) (*model.DistributionStrategy, error) {
+	d, err := r.strategy(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := fileIDsOf(ctx, fileIDs)
+	if err != nil {
+		return nil, err
+	}
+	changed, err := change(ctx, d.StrategyID, ids)
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
+	}
+	return r.strategyModel(ctx, changed)
+}
+
+// fileIDsOf parses file ids, BAD_USER_INPUT naming one that is none.
+func fileIDsOf(ctx context.Context, raw []string) ([]uuid.UUID, error) {
+	ids := make([]uuid.UUID, 0, len(raw))
+	for _, s := range raw {
+		id, err := uuid.Parse(s)
+		if err != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("invalid file ID %q", s))
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// rulesOf are rule inputs as a strategy keeps them, paths trimmed.
+func rulesOf(in []*model.DistributionRuleInput) []models.DistributionRule {
+	out := make([]models.DistributionRule, 0, len(in))
+	for _, r := range in {
+		value := ""
+		if r.Value != nil {
+			value = *r.Value
+		}
+		out = append(out, models.DistributionRule{Path: strings.TrimSpace(r.Path), Op: models.DistributionRuleOp(r.Op), Value: value})
+	}
+	return out
+}
+
+// strategyPatch is a patch input as the service takes it: what it leaves
+// null stays nil; an end of "" is none.
+func strategyPatch(ctx context.Context, input model.DistributionStrategyPatch) (operationfiles.StrategyPatch, error) {
+	var p operationfiles.StrategyPatch
+	if input.FileIds != nil {
+		ids, err := fileIDsOf(ctx, input.FileIds)
+		if err != nil {
+			return p, err
+		}
+		p.Files = &ids
+	}
+	if input.Rolling != nil {
+		rolling := models.DistributionRolling(*input.Rolling)
+		p.Rolling = &rolling
+	}
+	if input.PerFile != nil {
+		n := int64(*input.PerFile)
+		p.PerFile = &n
+	}
+	if input.Rules != nil {
+		rules := rulesOf(input.Rules)
+		p.Rules = &rules
+	}
+	if input.RulesMatch != nil {
+		match := models.DistributionRulesMatch(*input.RulesMatch)
+		p.RulesMatch = &match
+	}
+	if input.Channel != nil {
+		channel := strings.TrimSpace(*input.Channel)
+		p.Channel = &channel
+	}
+	switch v := input.Params.(type) {
+	case nil:
+	case map[string]any:
+		p.Params = &v
+	default:
+		return p, moduleGQLError(ctx, errCodeBadUserInput, "params is an object of the channel's params by key")
+	}
+	if input.AvailableDownloads != nil {
+		n := int64(*input.AvailableDownloads)
+		p.AvailableDownloads = &n
+	}
+	p.Active = input.Active
+	if input.ActiveUntil != nil {
+		p.SetActiveUntil = true
+		if v := strings.TrimSpace(*input.ActiveUntil); v != "" {
+			t, err := time.Parse(time.RFC3339, v)
+			if err != nil {
+				return p, moduleGQLError(ctx, errCodeBadUserInput, "activeUntil is an RFC 3339 time, or \"\" for no end")
+			}
+			p.ActiveUntil = &t
+		}
+	}
+	return p, nil
 }
 
 func (r *operationFileResolver) DeleteDistributionStrategy(ctx context.Context, id string) (bool, error) {
@@ -542,22 +654,16 @@ func (r *operationFileResolver) strategy(ctx context.Context, id string) (*model
 func strategyInput(ctx context.Context, input model.DistributionStrategyInput) (operationfiles.StrategyInput, error) {
 	in := operationfiles.StrategyInput{Channel: strings.TrimSpace(input.Channel), AvailableDownloads: int64(input.AvailableDownloads),
 		Active: input.Active, Rolling: models.DistributionRolling(input.Rolling)}
-	for _, id := range input.FileIds {
-		fileID, err := uuid.Parse(id)
-		if err != nil {
-			return in, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("invalid file ID %q", id))
-		}
-		in.Files = append(in.Files, fileID)
+	files, err := fileIDsOf(ctx, input.FileIds)
+	if err != nil {
+		return in, err
 	}
+	in.Files = files
 	if input.PerFile != nil {
 		in.PerFile = int64(*input.PerFile)
 	}
-	for _, r := range input.Rules {
-		value := ""
-		if r.Value != nil {
-			value = *r.Value
-		}
-		in.Rules = append(in.Rules, models.DistributionRule{Path: strings.TrimSpace(r.Path), Op: models.DistributionRuleOp(r.Op), Value: value})
+	if len(input.Rules) > 0 {
+		in.Rules = rulesOf(input.Rules)
 	}
 	if input.RulesMatch != nil {
 		in.RulesMatch = models.DistributionRulesMatch(*input.RulesMatch)

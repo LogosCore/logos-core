@@ -32,6 +32,8 @@ type fakeOperationFiles struct {
 	writes       int
 	// by is who made the last strategy.
 	by models.ModuleActor
+	// patch is the last change of a strategy.
+	patch operationfiles.StrategyPatch
 }
 
 func (f *fakeOperationFiles) Strategies(ctx context.Context, group uuid.UUID) ([]models.DistributionStrategy, error) {
@@ -92,22 +94,57 @@ func (f *fakeOperationFiles) CreateStrategy(ctx context.Context, group uuid.UUID
 	return &d, nil
 }
 
-func (f *fakeOperationFiles) UpdateStrategy(_ context.Context, id uuid.UUID, in operationfiles.StrategyInput) (*models.DistributionStrategy, error) {
+func (f *fakeOperationFiles) UpdateStrategy(_ context.Context, id uuid.UUID, p operationfiles.StrategyPatch) (*models.DistributionStrategy, error) {
 	f.writes++
+	f.patch = p
 	for i := range f.strategies {
-		if f.strategies[i].StrategyID == id {
-			f.strategies[i].AvailableDownloads, f.strategies[i].Active, f.strategies[i].ActiveUntil = in.AvailableDownloads, in.Active, in.ActiveUntil
-			f.strategies[i].Channel, f.strategies[i].Params = in.Channel, models.JSONMap(in.Params)
-			f.strategies[i].Rolling, f.strategies[i].PerFile = in.Rolling, in.PerFile
-			f.strategies[i].Files = nil
-			for _, id := range in.Files {
-				f.strategies[i].Files = append(f.strategies[i].Files, models.StrategyFile{FileID: id})
-			}
-			c := f.strategies[i]
-			return &c, nil
+		d := &f.strategies[i]
+		if d.StrategyID != id {
+			continue
 		}
+		if p.Files != nil {
+			d.Files = nil
+			for _, id := range *p.Files {
+				d.Files = append(d.Files, models.StrategyFile{FileID: id})
+			}
+		}
+		if p.Rolling != nil {
+			d.Rolling = *p.Rolling
+		}
+		if d.Rolling != models.RollingSequential {
+			d.PerFile = 0
+		}
+		if p.AvailableDownloads != nil {
+			d.AvailableDownloads = *p.AvailableDownloads
+		}
+		if p.Active != nil {
+			d.Active = *p.Active
+		}
+		if p.SetActiveUntil {
+			d.ActiveUntil = p.ActiveUntil
+		}
+		c := *d
+		return &c, nil
 	}
 	return nil, operationfiles.ErrStrategyGone
+}
+
+func (f *fakeOperationFiles) AddStrategyFiles(ctx context.Context, id uuid.UUID, ids []uuid.UUID) (*models.DistributionStrategy, error) {
+	d, err := f.Strategy(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	files := append(d.FileIDs(), ids...)
+	return f.UpdateStrategy(ctx, id, operationfiles.StrategyPatch{Files: &files})
+}
+
+func (f *fakeOperationFiles) RemoveStrategyFiles(ctx context.Context, id uuid.UUID, ids []uuid.UUID) (*models.DistributionStrategy, error) {
+	d, err := f.Strategy(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	files := slices.DeleteFunc(d.FileIDs(), func(x uuid.UUID) bool { return slices.Contains(ids, x) })
+	return f.UpdateStrategy(ctx, id, operationfiles.StrategyPatch{Files: &files})
 }
 
 func (f *fakeOperationFiles) DeleteStrategy(_ context.Context, id uuid.UUID) error {
@@ -562,12 +599,19 @@ func TestDistributionStrategies(t *testing.T) {
 	agent := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: operator.String(),
 		Agent: &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleAdmin, AllowWrites: true, OperationScopes: []uuid.UUID{op.OperationID}}})
 	writes := files.writes
+	on := true
 	for _, who := range []context.Context{as(viewer, "vic"), as(uuid.New(), "eve"), agent} {
 		if _, err := r.CreateDistributionStrategy(who, gid, input); err == nil {
 			t.Error("made a strategy")
 		}
-		if _, err := r.UpdateDistributionStrategy(who, made.ID, input); err == nil {
+		if _, err := r.UpdateDistributionStrategy(who, made.ID, model.DistributionStrategyPatch{Active: &on}); err == nil {
 			t.Error("changed a strategy")
+		}
+		if _, err := r.AddDistributionStrategyFiles(who, made.ID, []string{file.FileID.String()}); err == nil {
+			t.Error("added a file")
+		}
+		if _, err := r.RemoveDistributionStrategyFiles(who, made.ID, []string{file.FileID.String()}); err == nil {
+			t.Error("took a file out")
 		}
 		if _, err := r.DeleteDistributionStrategy(who, made.ID); err == nil {
 			t.Error("deleted a strategy")
@@ -580,17 +624,37 @@ func TestDistributionStrategies(t *testing.T) {
 		t.Fatalf("%d writes by those who may not", files.writes-writes)
 	}
 
-	// Its files all gone: a problem says so.
-	off := model.DistributionStrategyInput{FileIds: []string{gone.String()}, Rolling: model.DistributionRollingInTurn, Channel: "dist-1",
-		Params: map[string]any{"path": "/x"}, AvailableDownloads: 0, Active: false}
-	updated, err := r.UpdateDistributionStrategy(as(operator, "alice"), made.ID, off)
+	// Its files all gone: a problem says so. What the patch leaves out is
+	// left out of the service's patch too; an end of "" is none.
+	inTurn, zero, off, noEnd := model.DistributionRollingInTurn, 0, false, ""
+	patch := model.DistributionStrategyPatch{FileIds: []string{gone.String()}, Rolling: &inTurn, AvailableDownloads: &zero, Active: &off, ActiveUntil: &noEnd}
+	updated, err := r.UpdateDistributionStrategy(as(operator, "alice"), made.ID, patch)
 	if err != nil || updated.Active || updated.ActiveUntil != nil || updated.State != model.DistributionStrategyStateInactive || updated.PerFile != nil ||
 		len(updated.Problems) != 1 || updated.Problems[0].Message != "it has no files: add some of the group's" {
 		t.Fatalf("changed: %+v %v", updated, err)
 	}
+	if p := files.patch; !p.SetActiveUntil || p.ActiveUntil != nil || p.Params != nil || p.Channel != nil || p.Rules != nil || p.PerFile != nil {
+		t.Fatalf("the service's patch: %+v", p)
+	}
+	if _, err := r.UpdateDistributionStrategy(as(operator, "alice"), made.ID, model.DistributionStrategyPatch{Active: &on}); err != nil || files.patch.SetActiveUntil || files.patch.Files != nil {
+		t.Fatalf("on alone: %+v %v", files.patch, err)
+	}
 	notATime := "tomorrow"
-	if _, err := r.UpdateDistributionStrategy(as(operator, "alice"), made.ID, model.DistributionStrategyInput{ActiveUntil: &notATime}); gqlCode(err) != errCodeBadUserInput {
+	if _, err := r.UpdateDistributionStrategy(as(operator, "alice"), made.ID, model.DistributionStrategyPatch{ActiveUntil: &notATime}); gqlCode(err) != errCodeBadUserInput {
 		t.Errorf("an end that is no time: %v", err)
+	}
+	if _, err := r.UpdateDistributionStrategy(as(operator, "alice"), made.ID, model.DistributionStrategyPatch{Params: []any{"x"}}); gqlCode(err) != errCodeBadUserInput {
+		t.Errorf("params that are no object: %v", err)
+	}
+	added, err := r.AddDistributionStrategyFiles(as(operator, "alice"), made.ID, []string{file.FileID.String()})
+	if err != nil || len(added.Files) != 2 || added.Files[1].FileID != file.FileID.String() {
+		t.Fatalf("a file added: %+v %v", added, err)
+	}
+	if removed, err := r.RemoveDistributionStrategyFiles(as(operator, "alice"), made.ID, []string{gone.String()}); err != nil || len(removed.Files) != 1 {
+		t.Fatalf("a file taken out: %+v %v", removed, err)
+	}
+	if _, err := r.AddDistributionStrategyFiles(as(operator, "alice"), made.ID, []string{"nope"}); gqlCode(err) != errCodeBadUserInput {
+		t.Errorf("a file id that is none: %v", err)
 	}
 	if _, err := r.CreateDistributionStrategy(as(operator, "alice"), gid, model.DistributionStrategyInput{AvailableDownloads: -1}); gqlCode(err) != errCodeBadUserInput {
 		t.Errorf("fewer than none: %v", err)
@@ -607,7 +671,7 @@ func TestDistributionStrategies(t *testing.T) {
 	if _, err := r.DeleteDistributionStrategy(as(operator, "alice"), made.ID); gqlCode(err) != errCodeNotFound {
 		t.Errorf("deleted again: %v", err)
 	}
-	if _, err := r.UpdateDistributionStrategy(as(operator, "alice"), "nope", off); gqlCode(err) != errCodeBadUserInput {
+	if _, err := r.UpdateDistributionStrategy(as(operator, "alice"), "nope", patch); gqlCode(err) != errCodeBadUserInput {
 		t.Errorf("a bad id: %v", err)
 	}
 }

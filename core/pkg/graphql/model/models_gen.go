@@ -644,6 +644,19 @@ type DistributionStrategyInput struct {
 	ActiveUntil        *string                  `json:"activeUntil,omitempty"`
 }
 
+type DistributionStrategyPatch struct {
+	FileIds            []string                 `json:"fileIds,omitempty"`
+	Rolling            *DistributionRolling     `json:"rolling,omitempty"`
+	PerFile            *int                     `json:"perFile,omitempty"`
+	Rules              []*DistributionRuleInput `json:"rules,omitempty"`
+	RulesMatch         *DistributionRulesMatch  `json:"rulesMatch,omitempty"`
+	Channel            *string                  `json:"channel,omitempty"`
+	Params             any                      `json:"params,omitempty"`
+	AvailableDownloads *int                     `json:"availableDownloads,omitempty"`
+	Active             *bool                    `json:"active,omitempty"`
+	ActiveUntil        *string                  `json:"activeUntil,omitempty"`
+}
+
 type DistributionStrategyProblem struct {
 	Key     *string `json:"key,omitempty"`
 	Message string  `json:"message"`

@@ -17,8 +17,18 @@ func (r *mutationResolver) CreateDistributionStrategy(ctx context.Context, group
 }
 
 // UpdateDistributionStrategy is the resolver for the updateDistributionStrategy field.
-func (r *mutationResolver) UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
+func (r *mutationResolver) UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyPatch) (*model.DistributionStrategy, error) {
 	return r.OperationFileResolver.UpdateDistributionStrategy(ctx, id, input)
+}
+
+// AddDistributionStrategyFiles is the resolver for the addDistributionStrategyFiles field.
+func (r *mutationResolver) AddDistributionStrategyFiles(ctx context.Context, id string, fileIds []string) (*model.DistributionStrategy, error) {
+	return r.OperationFileResolver.AddDistributionStrategyFiles(ctx, id, fileIds)
+}
+
+// RemoveDistributionStrategyFiles is the resolver for the removeDistributionStrategyFiles field.
+func (r *mutationResolver) RemoveDistributionStrategyFiles(ctx context.Context, id string, fileIds []string) (*model.DistributionStrategy, error) {
+	return r.OperationFileResolver.RemoveDistributionStrategyFiles(ctx, id, fileIds)
 }
 
 // DeleteDistributionStrategy is the resolver for the deleteDistributionStrategy field.

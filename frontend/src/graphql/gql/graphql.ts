@@ -839,6 +839,19 @@ export type DistributionStrategyInput = {
   rulesMatch?: InputMaybe<DistributionRulesMatch>;
 };
 
+export type DistributionStrategyPatch = {
+  active?: InputMaybe<Scalars['Boolean']['input']>;
+  activeUntil?: InputMaybe<Scalars['String']['input']>;
+  availableDownloads?: InputMaybe<Scalars['Int']['input']>;
+  channel?: InputMaybe<Scalars['String']['input']>;
+  fileIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+  params?: InputMaybe<Scalars['JSON']['input']>;
+  perFile?: InputMaybe<Scalars['Int']['input']>;
+  rolling?: InputMaybe<DistributionRolling>;
+  rules?: InputMaybe<Array<DistributionRuleInput>>;
+  rulesMatch?: InputMaybe<DistributionRulesMatch>;
+};
+
 export type DistributionStrategyProblem = {
   key?: Maybe<Scalars['String']['output']>;
   message: Scalars['String']['output'];
@@ -2057,6 +2070,7 @@ export type ModuleSyncState =
 
 export type Mutation = {
   addCredentialComment: Credential;
+  addDistributionStrategyFiles: DistributionStrategy;
   addMinionTarget: MinionTarget;
   addOperationMember: Operation;
   addTaskWikiReference: Task;
@@ -2132,6 +2146,7 @@ export type Mutation = {
   recordIconUse: User;
   regenerateAgentKey: AgentKeyWithSecret;
   regenerateMyAPIKey: ApiKeyWithSecret;
+  removeDistributionStrategyFiles: DistributionStrategy;
   removeMinionTarget: Scalars['Boolean']['output'];
   removeOperationMember: Operation;
   removeSkill: Skill;
@@ -2197,6 +2212,12 @@ export type Mutation = {
 export type MutationAddCredentialCommentArgs = {
   credentialId: Scalars['ID']['input'];
   text: Scalars['String']['input'];
+};
+
+
+export type MutationAddDistributionStrategyFilesArgs = {
+  fileIds: Array<Scalars['ID']['input']>;
+  id: Scalars['ID']['input'];
 };
 
 
@@ -2594,6 +2615,12 @@ export type MutationRegenerateAgentKeyArgs = {
 };
 
 
+export type MutationRemoveDistributionStrategyFilesArgs = {
+  fileIds: Array<Scalars['ID']['input']>;
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationRemoveMinionTargetArgs = {
   id: Scalars['ID']['input'];
 };
@@ -2866,7 +2893,7 @@ export type MutationUpdateCustomTimelineEventArgs = {
 
 export type MutationUpdateDistributionStrategyArgs = {
   id: Scalars['ID']['input'];
-  input: DistributionStrategyInput;
+  input: DistributionStrategyPatch;
 };
 
 
@@ -6301,11 +6328,27 @@ export type CreateDistributionStrategyMutation = { createDistributionStrategy: {
 
 export type UpdateDistributionStrategyMutationVariables = Exact<{
   id: Scalars['ID']['input'];
-  input: DistributionStrategyInput;
+  input: DistributionStrategyPatch;
 }>;
 
 
 export type UpdateDistributionStrategyMutation = { updateDistributionStrategy: { id: string, groupId: string, operationId: string, rolling: DistributionRolling, perFile?: number | null, granted: number, rulesMatch: DistributionRulesMatch, channel: string, params: unknown, availableDownloads: number, active: boolean, activeUntil?: string | null, state: DistributionStrategyState, createdAt: string, updatedAt: string, files: Array<{ fileId: string, grants: number, file?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null }>, rules: Array<{ path: string, op: DistributionRuleOp, value: string }>, distributor?: { instance: string, moduleName: string, icon: string, iconLight: string, status: string, summary: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, problems: Array<{ key?: string | null, message: string }>, createdBy: { type: string, id: string, name?: string | null } } };
+
+export type AddDistributionStrategyFilesMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  fileIds: Array<Scalars['ID']['input']> | Scalars['ID']['input'];
+}>;
+
+
+export type AddDistributionStrategyFilesMutation = { addDistributionStrategyFiles: { id: string, groupId: string, operationId: string, rolling: DistributionRolling, perFile?: number | null, granted: number, rulesMatch: DistributionRulesMatch, channel: string, params: unknown, availableDownloads: number, active: boolean, activeUntil?: string | null, state: DistributionStrategyState, createdAt: string, updatedAt: string, files: Array<{ fileId: string, grants: number, file?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null }>, rules: Array<{ path: string, op: DistributionRuleOp, value: string }>, distributor?: { instance: string, moduleName: string, icon: string, iconLight: string, status: string, summary: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, problems: Array<{ key?: string | null, message: string }>, createdBy: { type: string, id: string, name?: string | null } } };
+
+export type RemoveDistributionStrategyFilesMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  fileIds: Array<Scalars['ID']['input']> | Scalars['ID']['input'];
+}>;
+
+
+export type RemoveDistributionStrategyFilesMutation = { removeDistributionStrategyFiles: { id: string, groupId: string, operationId: string, rolling: DistributionRolling, perFile?: number | null, granted: number, rulesMatch: DistributionRulesMatch, channel: string, params: unknown, availableDownloads: number, active: boolean, activeUntil?: string | null, state: DistributionStrategyState, createdAt: string, updatedAt: string, files: Array<{ fileId: string, grants: number, file?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null }>, rules: Array<{ path: string, op: DistributionRuleOp, value: string }>, distributor?: { instance: string, moduleName: string, icon: string, iconLight: string, status: string, summary: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, problems: Array<{ key?: string | null, message: string }>, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteDistributionStrategyMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -16480,7 +16523,7 @@ fragment DistributionStrategyFields on DistributionStrategy {
   updatedAt
 }`) as unknown as TypedDocumentString<CreateDistributionStrategyMutation, CreateDistributionStrategyMutationVariables>;
 export const UpdateDistributionStrategyDocument = new TypedDocumentString(`
-    mutation UpdateDistributionStrategy($id: ID!, $input: DistributionStrategyInput!) {
+    mutation UpdateDistributionStrategy($id: ID!, $input: DistributionStrategyPatch!) {
   updateDistributionStrategy(id: $id, input: $input) {
     ...DistributionStrategyFields
   }
@@ -16585,6 +16628,218 @@ fragment DistributionStrategyFields on DistributionStrategy {
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<UpdateDistributionStrategyMutation, UpdateDistributionStrategyMutationVariables>;
+export const AddDistributionStrategyFilesDocument = new TypedDocumentString(`
+    mutation AddDistributionStrategyFiles($id: ID!, $fileIds: [ID!]!) {
+  addDistributionStrategyFiles(id: $id, fileIds: $fileIds) {
+    ...DistributionStrategyFields
+  }
+}
+    fragment ModuleFieldDefFields on ModuleField {
+  key
+  num
+  type
+  label
+  description
+  group
+  order
+  unit
+  placeholder
+  format
+  required
+  default
+  min
+  max
+  pattern
+  maxLength
+  keyPattern
+  maxItems
+  options {
+    value
+    label
+    description
+  }
+  accept
+  maxSize
+  when {
+    key
+    values
+  }
+  advanced
+  platforms
+}
+fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  groupId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}
+fragment DistributionChannelFields on DistributionChannel {
+  instance
+  moduleName
+  icon
+  iconLight
+  status
+  fields {
+    ...ModuleFieldDefFields
+  }
+  summary
+}
+fragment DistributionStrategyFields on DistributionStrategy {
+  id
+  groupId
+  operationId
+  files {
+    fileId
+    grants
+    file {
+      ...OperationFileFields
+    }
+  }
+  rolling
+  perFile
+  granted
+  rules {
+    path
+    op
+    value
+  }
+  rulesMatch
+  channel
+  distributor {
+    ...DistributionChannelFields
+  }
+  params
+  problems {
+    key
+    message
+  }
+  availableDownloads
+  active
+  activeUntil
+  state
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<AddDistributionStrategyFilesMutation, AddDistributionStrategyFilesMutationVariables>;
+export const RemoveDistributionStrategyFilesDocument = new TypedDocumentString(`
+    mutation RemoveDistributionStrategyFiles($id: ID!, $fileIds: [ID!]!) {
+  removeDistributionStrategyFiles(id: $id, fileIds: $fileIds) {
+    ...DistributionStrategyFields
+  }
+}
+    fragment ModuleFieldDefFields on ModuleField {
+  key
+  num
+  type
+  label
+  description
+  group
+  order
+  unit
+  placeholder
+  format
+  required
+  default
+  min
+  max
+  pattern
+  maxLength
+  keyPattern
+  maxItems
+  options {
+    value
+    label
+    description
+  }
+  accept
+  maxSize
+  when {
+    key
+    values
+  }
+  advanced
+  platforms
+}
+fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  groupId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}
+fragment DistributionChannelFields on DistributionChannel {
+  instance
+  moduleName
+  icon
+  iconLight
+  status
+  fields {
+    ...ModuleFieldDefFields
+  }
+  summary
+}
+fragment DistributionStrategyFields on DistributionStrategy {
+  id
+  groupId
+  operationId
+  files {
+    fileId
+    grants
+    file {
+      ...OperationFileFields
+    }
+  }
+  rolling
+  perFile
+  granted
+  rules {
+    path
+    op
+    value
+  }
+  rulesMatch
+  channel
+  distributor {
+    ...DistributionChannelFields
+  }
+  params
+  problems {
+    key
+    message
+  }
+  availableDownloads
+  active
+  activeUntil
+  state
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<RemoveDistributionStrategyFilesMutation, RemoveDistributionStrategyFilesMutationVariables>;
 export const DeleteDistributionStrategyDocument = new TypedDocumentString(`
     mutation DeleteDistributionStrategy($id: ID!) {
   deleteDistributionStrategy(id: $id)

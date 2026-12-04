@@ -11,6 +11,7 @@ import {
   ruleText,
   strategyCopyItems,
   strategyParamPairs,
+  strategyPatch,
   strategyStateAt,
 } from "./strategy-state"
 
@@ -159,5 +160,42 @@ describe("strategy rules", () => {
     expect(ruleProblem({ path: "address", op: "IN_NETWORK", value: " , " })).toMatch(/^A network at least/)
     expect(ruleProblem({ path: "address", op: "NOT_IN_NETWORK", value: "10.0.0.0/33" })).toBe('"10.0.0.0/33" is no address or network')
     expect(ruleProblem({ path: "address", op: "IN_NETWORK", value: "10.0.0.256" })).toBe('"10.0.0.256" is no address or network')
+  })
+})
+
+describe("a strategy's change", () => {
+  const was = {
+    fileIds: ["a", "b"],
+    rolling: "IN_TURN" as const,
+    perFile: null,
+    rules: [{ path: "method", op: "EQUALS" as const, value: "GET" }],
+    rulesMatch: "ALL" as const,
+    channel: "http-1",
+    params: { path: "/x", content_type: "application/octet-stream" },
+    availableDownloads: 5,
+    active: true,
+    activeUntil: "2026-12-31T10:00:00Z",
+  }
+
+  it("is nothing when nothing changed", () => {
+    expect(strategyPatch(was, { ...was, fileIds: [...was.fileIds], params: { ...was.params } })).toEqual({})
+  })
+
+  it("is what changed alone: the downloads are not put back", () => {
+    expect(strategyPatch(was, { ...was, active: false })).toEqual({ active: false })
+    expect(strategyPatch(was, { ...was, fileIds: ["b", "a"] })).toEqual({ fileIds: ["b", "a"] })
+    expect(strategyPatch(was, { ...was, availableDownloads: 9 })).toEqual({ availableDownloads: 9 })
+    expect(strategyPatch(was, { ...was, rules: [] })).toEqual({ rules: [] })
+  })
+
+  it("an end taken off is empty", () => {
+    expect(strategyPatch(was, { ...was, activeUntil: null })).toEqual({ activeUntil: "" })
+  })
+
+  it("a sequence takes its share; a channel its params", () => {
+    expect(strategyPatch(was, { ...was, rolling: "SEQUENTIAL", perFile: 3 })).toEqual({ rolling: "SEQUENTIAL", perFile: 3 })
+    expect(strategyPatch({ ...was, rolling: "SEQUENTIAL", perFile: 3 }, { ...was, rolling: "SEQUENTIAL", perFile: 4 })).toEqual({ perFile: 4 })
+    expect(strategyPatch(was, { ...was, channel: "http-2" })).toEqual({ channel: "http-2", params: was.params })
+    expect(strategyPatch(was, { ...was, params: { path: "/y" } })).toEqual({ params: { path: "/y" } })
   })
 })

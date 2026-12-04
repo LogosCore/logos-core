@@ -235,8 +235,24 @@ export const CreateDistributionStrategyMutation = graphql(`
 `)
 
 export const UpdateDistributionStrategyMutation = graphql(`
-  mutation UpdateDistributionStrategy($id: ID!, $input: DistributionStrategyInput!) {
+  mutation UpdateDistributionStrategy($id: ID!, $input: DistributionStrategyPatch!) {
     updateDistributionStrategy(id: $id, input: $input) {
+      ...DistributionStrategyFields
+    }
+  }
+`)
+
+export const AddDistributionStrategyFilesMutation = graphql(`
+  mutation AddDistributionStrategyFiles($id: ID!, $fileIds: [ID!]!) {
+    addDistributionStrategyFiles(id: $id, fileIds: $fileIds) {
+      ...DistributionStrategyFields
+    }
+  }
+`)
+
+export const RemoveDistributionStrategyFilesMutation = graphql(`
+  mutation RemoveDistributionStrategyFiles($id: ID!, $fileIds: [ID!]!) {
+    removeDistributionStrategyFiles(id: $id, fileIds: $fileIds) {
       ...DistributionStrategyFields
     }
   }

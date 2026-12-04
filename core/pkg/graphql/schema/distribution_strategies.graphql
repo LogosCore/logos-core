@@ -195,6 +195,29 @@ input DistributionStrategyInput {
   activeUntil: String
 }
 
+# A change of a strategy: each field set is set, each null or left out
+# stays as it is, so a change never puts back what it did not mean to (a
+# download granted since it was read). The same rules as
+# DistributionStrategyInput's for what is set.
+input DistributionStrategyPatch {
+  # Replaces its files, in order; a file kept keeps the downloads granted
+  # of it (addDistributionStrategyFiles and removeDistributionStrategyFiles
+  # change some).
+  fileIds: [ID!]
+  rolling: DistributionRolling
+  perFile: Int
+  # Replaces its rules; [] for none.
+  rules: [DistributionRuleInput!]
+  rulesMatch: DistributionRulesMatch
+  channel: String
+  # Replaces its params; {} for none set.
+  params: JSON
+  availableDownloads: Int
+  active: Boolean
+  # When it ends (RFC 3339); "" for no end.
+  activeUntil: String
+}
+
 # A fetch of a strategy's file core decided (docs: contracts/file-distribution,
 # What core records): granted, a download taken off, of the file the
 # strategy's rolling picked, or refused, and why. Kept with the strategy's
@@ -345,9 +368,21 @@ extend type Mutation {
   createDistributionStrategy(groupId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
-  # Sets a strategy's files, rolling, channel, params, downloads, on or off,
-  # and end. Needs at least operator; agent API keys are rejected.
-  updateDistributionStrategy(id: ID!, input: DistributionStrategyInput!): DistributionStrategy!
+  # Changes what input sets of a strategy, and nothing else. Needs at least
+  # operator; agent API keys are rejected.
+  updateDistributionStrategy(id: ID!, input: DistributionStrategyPatch!): DistributionStrategy!
+    @hasPermission(permission: "operation:member")
+
+  # Adds files of its group to a strategy, after those it holds, in their
+  # order; those it holds already, or that come twice, once. Needs at
+  # least operator; agent API keys are rejected.
+  addDistributionStrategyFiles(id: ID!, fileIds: [ID!]!): DistributionStrategy!
+    @hasPermission(permission: "operation:member")
+
+  # Takes files out of a strategy (the downloads granted of them go with
+  # them); one file at least stays: delete the strategy to take all out.
+  # Needs at least operator; agent API keys are rejected.
+  removeDistributionStrategyFiles(id: ID!, fileIds: [ID!]!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
   # Deletes a strategy. Needs at least operator; agent API keys are rejected.

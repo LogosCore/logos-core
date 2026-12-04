@@ -13,6 +13,7 @@ import {
   DistributionStrategiesDocument,
   UpdateDistributionStrategyDocument,
   type DistributionStrategyInput,
+  type DistributionStrategyPatch,
   DeleteOperationFileDocument,
   DeleteOperationFileGroupDocument,
   MoveOperationFileDocument,
@@ -209,7 +210,9 @@ export function useCreateDistributionStrategy() {
 export function useUpdateDistributionStrategy() {
   const invalidate = useInvalidateOperationFiles()
   return useMutation({
-    mutationFn: (vars: { id: string; input: DistributionStrategyInput }) => graphqlClient(UpdateDistributionStrategyDocument, vars),
+    // What input sets, and nothing else: a download granted since the
+    // strategy was read stays taken.
+    mutationFn: (vars: { id: string; input: DistributionStrategyPatch }) => graphqlClient(UpdateDistributionStrategyDocument, vars),
     onSuccess: invalidate,
   })
 }
