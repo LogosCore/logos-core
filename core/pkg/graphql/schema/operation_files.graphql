@@ -89,8 +89,20 @@ type OperationFileConnection {
 # moved (UPDATED), or deleted (DELETED), with its group. A group's (no
 # fileId): renamed (UPDATED), or deleted, or gone with its last file
 # (DELETED).
+# What an operation file event says changed in its group.
+enum OperationFileChange {
+  # Its files, or the group itself.
+  FILES
+  # Its distribution strategies.
+  STRATEGIES
+  # A fetch of a strategy's file was decided: a record, and the strategy's
+  # downloads.
+  RECORDS
+}
+
 type OperationFileEvent {
   action: EventAction!
+  change: OperationFileChange!
   operationId: ID!
   groupId: ID!
   fileId: ID

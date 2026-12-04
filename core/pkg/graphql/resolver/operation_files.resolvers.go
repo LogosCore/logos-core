@@ -62,5 +62,8 @@ func (r *subscriptionResolver) OperationFileChanged(ctx context.Context, operati
 	if err != nil {
 		return nil, err
 	}
-	return stream(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicOperationFileChanged}, filter, r.operationFileEvent), nil
+	// A burst (every download decided is one) goes out as one event a group
+	// and change, so a busy group never fills the subscription's buffer.
+	return streamLatest(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicOperationFileChanged}, filter, operationFileKey, operationFileMerge,
+		r.operationFileEvent), nil
 }

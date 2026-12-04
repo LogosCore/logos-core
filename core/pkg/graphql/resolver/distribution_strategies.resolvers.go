@@ -45,3 +45,11 @@ func (r *queryResolver) DistributionStrategies(ctx context.Context, groupID stri
 func (r *queryResolver) DistributionChannels(ctx context.Context) ([]*model.DistributionChannel, error) {
 	return r.OperationFileResolver.DistributionChannels(ctx)
 }
+
+// DistributionChannelChanged is the resolver for the distributionChannelChanged field.
+func (r *subscriptionResolver) DistributionChannelChanged(ctx context.Context) (<-chan *model.DistributionChannelEvent, error) {
+	if _, err := subscriberAuth(ctx); err != nil {
+		return nil, err
+	}
+	return stream(ctx, r.EventBus, distributionChannelTopics, nil, r.distributionChannelEvent), nil
+}

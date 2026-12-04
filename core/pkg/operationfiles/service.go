@@ -825,11 +825,28 @@ func (s *Service) dropRecords(ctx context.Context, groupID uuid.UUID) {
 	}
 }
 
+// changed tells the group's pages a file, or the group, changed (deleted:
+// went).
 func (s *Service) changed(operationID, groupID, fileID uuid.UUID, deleted bool) {
+	s.publish(operationID, groupID, fileID, deleted, eventbus.OperationFileChangeFiles)
+}
+
+// strategiesChanged tells the group's pages one of its strategies changed.
+func (s *Service) strategiesChanged(operationID, groupID uuid.UUID) {
+	s.publish(operationID, groupID, uuid.Nil, false, eventbus.OperationFileChangeStrategies)
+}
+
+// recordsChanged tells the group's pages a fetch was decided: a record, and
+// the strategy's downloads.
+func (s *Service) recordsChanged(operationID, groupID uuid.UUID) {
+	s.publish(operationID, groupID, uuid.Nil, false, eventbus.OperationFileChangeRecords)
+}
+
+func (s *Service) publish(operationID, groupID, fileID uuid.UUID, deleted bool, change string) {
 	if s.bus == nil {
 		return
 	}
-	p := eventbus.OperationFileEventPayload{OperationID: operationID.String(), GroupID: groupID.String(), Deleted: deleted}
+	p := eventbus.OperationFileEventPayload{OperationID: operationID.String(), GroupID: groupID.String(), Deleted: deleted, Change: change}
 	if fileID != uuid.Nil {
 		p.FileID = fileID.String()
 	}

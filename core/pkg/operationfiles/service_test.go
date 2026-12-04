@@ -1463,7 +1463,7 @@ func TestStrategies(t *testing.T) {
 	if first.Channel != "dist-1" || !reflect.DeepEqual(map[string]any(first.Params), map[string]any{"path": "/x"}) {
 		t.Fatalf("made's channel and params: %+v", first)
 	}
-	if e := r.bus.last(); e.FileID != "" || e.GroupID != f.GroupID.String() || e.Deleted {
+	if e := r.bus.last(); e.FileID != "" || e.GroupID != f.GroupID.String() || e.Deleted || e.Change != eventbus.OperationFileChangeStrategies {
 		t.Fatalf("event: %+v", e)
 	}
 	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {first.StrategyID}}) {
@@ -2029,6 +2029,52 @@ func TestFetch(t *testing.T) {
 	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound || len(r.records.all()) != 0 {
 		t.Errorf("a fetch after its group went: %s, %d records", c, len(r.records.all()))
 	}
+}
+
+// What each change tells the group's pages changed: its files (an upload,
+// a rename, a move, a delete), its strategies, or a fetch decided.
+func TestChangeEvents(t *testing.T) {
+	r := newRig(1 << 20)
+	op := uuid.New()
+	f := r.put(t, op, "tools", "a.exe", "a")
+	files, strategies, records := eventbus.OperationFileChangeFiles, eventbus.OperationFileChangeStrategies, eventbus.OperationFileChangeRecords
+	expect := func(what, change string, deleted bool) {
+		t.Helper()
+		if e := r.bus.last(); e.Change != change || e.Deleted != deleted || e.GroupID != f.GroupID.String() {
+			t.Fatalf("%s: %+v", what, e)
+		}
+	}
+	expect("an upload", files, false)
+	if _, err := r.svc.Rename(context.Background(), f.FileID, "b.exe"); err != nil {
+		t.Fatal(err)
+	}
+	expect("a rename", files, false)
+	d, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(5, true, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect("a strategy made", strategies, false)
+	if _, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, via(4, true, f)); err != nil {
+		t.Fatal(err)
+	}
+	expect("a strategy changed", strategies, false)
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, nil); err != nil {
+		t.Fatal(err)
+	}
+	expect("a grant", records, false)
+	if _, err := r.svc.Fetch(context.Background(), "dist-2", d.StrategyID, nil); err == nil {
+		t.Fatal("another's fetch granted")
+	}
+	expect("a refusal", records, false)
+	if err := r.svc.DeleteStrategy(context.Background(), d.StrategyID); err != nil {
+		t.Fatal(err)
+	}
+	expect("a strategy deleted", strategies, false)
+	r.putInto(t, op, f.GroupID, "c.exe", "c")
+	if err := r.svc.Delete(context.Background(), f.FileID); err != nil {
+		t.Fatal(err)
+	}
+	expect("a delete", files, true)
 }
 
 // A strategy's rules decide each fetch by its recipient: one that does not

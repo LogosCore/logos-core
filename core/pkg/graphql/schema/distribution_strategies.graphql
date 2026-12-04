@@ -323,6 +323,22 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 }
 
+# A channel instance's lifecycle changed (registered, deregistered, dead,
+# blocked, unblocked, deleted): what a strategy naming it shows of it.
+type DistributionChannelEvent {
+  instance: ID!
+  # "registered" | "deregistered" | "dead" | "blocked"; "" once deleted.
+  status: String!
+}
+
+extend type Subscription {
+  # Channel instances' lifecycle changes, for the strategies that name them
+  # (not their heartbeats). Any member: the Modules page's moduleChanged is
+  # for admins.
+  distributionChannelChanged: DistributionChannelEvent!
+    @hasPermission(permission: "operation:member")
+}
+
 extend type Mutation {
   # Gives a group a distribution strategy of some of its files. Needs at
   # least operator; agent API keys are rejected.

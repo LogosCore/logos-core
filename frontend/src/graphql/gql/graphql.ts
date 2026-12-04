@@ -696,6 +696,11 @@ export type DistributionChannel = {
   summary: Array<Scalars['String']['output']>;
 };
 
+export type DistributionChannelEvent = {
+  instance: Scalars['ID']['output'];
+  status: Scalars['String']['output'];
+};
+
 export type DistributionOutcome =
   | 'GRANTED'
   | 'REFUSED';
@@ -2982,6 +2987,11 @@ export type OperationFile = {
   uploadedBy: ModuleActor;
 };
 
+export type OperationFileChange =
+  | 'FILES'
+  | 'RECORDS'
+  | 'STRATEGIES';
+
 export type OperationFileConnection = {
   edges: Array<OperationFileEdge>;
   maxSize: Scalars['Int']['output'];
@@ -2996,6 +3006,7 @@ export type OperationFileEdge = {
 
 export type OperationFileEvent = {
   action: EventAction;
+  change: OperationFileChange;
   fileId?: Maybe<Scalars['ID']['output']>;
   groupId: Scalars['ID']['output'];
   operationId: Scalars['ID']['output'];
@@ -4307,6 +4318,7 @@ export type StorageWarning = {
 export type Subscription = {
   agentActivity: AgentActivityEvent;
   credentialChanged: CredentialEvent;
+  distributionChannelChanged: DistributionChannelEvent;
   fileBrowserChanged: FsChange;
   hashChanged: HashEvent;
   hostChanged: HostEvent;
@@ -6256,9 +6268,14 @@ export type OperationFileChangedSubscriptionVariables = Exact<{
 }>;
 
 
-export type OperationFileChangedSubscription = { operationFileChanged: { action: EventAction, operationId: string, groupId: string, fileId?: string | null } };
+export type OperationFileChangedSubscription = { operationFileChanged: { action: EventAction, change: OperationFileChange, operationId: string, groupId: string, fileId?: string | null } };
 
 export type DistributionChannelFieldsFragment = { instance: string, moduleName: string, icon: string, iconLight: string, status: string, summary: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> };
+
+export type DistributionChannelChangedSubscriptionVariables = Exact<{ [key: string]: never; }>;
+
+
+export type DistributionChannelChangedSubscription = { distributionChannelChanged: { instance: string, status: string } };
 
 export type DistributionChannelsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -16185,12 +16202,21 @@ export const OperationFileChangedDocument = new TypedDocumentString(`
     subscription OperationFileChanged($operationId: ID!) {
   operationFileChanged(operationId: $operationId) {
     action
+    change
     operationId
     groupId
     fileId
   }
 }
     `) as unknown as TypedDocumentString<OperationFileChangedSubscription, OperationFileChangedSubscriptionVariables>;
+export const DistributionChannelChangedDocument = new TypedDocumentString(`
+    subscription DistributionChannelChanged {
+  distributionChannelChanged {
+    instance
+    status
+  }
+}
+    `) as unknown as TypedDocumentString<DistributionChannelChangedSubscription, DistributionChannelChangedSubscriptionVariables>;
 export const DistributionChannelsDocument = new TypedDocumentString(`
     query DistributionChannels {
   distributionChannels {

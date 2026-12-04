@@ -128,6 +128,7 @@ export const OperationFileChangedSubscription = graphql(`
   subscription OperationFileChanged($operationId: ID!) {
     operationFileChanged(operationId: $operationId) {
       action
+      change
       operationId
       groupId
       fileId
@@ -151,6 +152,17 @@ export const DistributionChannelFields = graphql(`
       ...ModuleFieldDefFields
     }
     summary
+  }
+`)
+
+// Channel instances' lifecycle (registered, down, blocked), for what a
+// strategy naming one shows of it.
+export const DistributionChannelChangedSubscription = graphql(`
+  subscription DistributionChannelChanged {
+    distributionChannelChanged {
+      instance
+      status
+    }
   }
 `)
 

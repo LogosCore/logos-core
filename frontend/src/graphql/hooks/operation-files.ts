@@ -1,8 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
 import { useSubscription } from "@/hooks/use-subscription"
+import { scheduleRefresh } from "@/lib/live-lists"
 import {
   CreateDistributionStrategyDocument,
+  DistributionChannelChangedDocument,
   DeleteDistributionStrategyDocument,
   DistributionChannelsDocument,
   DistributionRecordFacetsDocument,
@@ -15,6 +17,7 @@ import {
   DeleteOperationFileGroupDocument,
   MoveOperationFileDocument,
   OperationFileChangedDocument,
+  type OperationFileChange,
   OperationFileGroupDocument,
   OperationFileGroupsDocument,
   OperationFilesDocument,
@@ -34,9 +37,11 @@ export const operationFileKeys = {
   group: (id: string) => [...operationFileKeys.all, "group", id] as const,
   fileLists: () => [...operationFileKeys.all, "files"] as const,
   fileList: (params: OperationFileListParams) => [...operationFileKeys.fileLists(), params] as const,
-  strategies: (groupId: string) => [...operationFileKeys.all, "strategies", groupId] as const,
+  strategyLists: () => [...operationFileKeys.all, "strategies"] as const,
+  strategies: (groupId: string) => [...operationFileKeys.strategyLists(), groupId] as const,
   channels: () => [...operationFileKeys.all, "distribution-channels"] as const,
-  records: (params: DistributionRecordListParams) => [...operationFileKeys.all, "distribution-records", params] as const,
+  recordLists: () => [...operationFileKeys.all, "distribution-records"] as const,
+  records: (params: DistributionRecordListParams) => [...operationFileKeys.recordLists(), params] as const,
   recordFacets: (groupId: string) => [...operationFileKeys.all, "distribution-record-facets", groupId] as const,
 }
 
@@ -217,19 +222,68 @@ export function useDeleteDistributionStrategy() {
   })
 }
 
+/** A query a change refetches: a key and its descendants, or that key alone. */
+export interface RefreshKey {
+  queryKey: readonly unknown[]
+  exact: boolean
+}
+
 /**
- * Keeps an operation's files and groups live where they show: any change
- * (uploaded, renamed, moved, deleted, by anyone) refetches them. They change
- * seldom enough that refetching beats patching rows in place.
+ * What one group's change refetches, by what changed: its files (or the
+ * group) anything of the section's (a file's delete takes its group with it,
+ * and its strategies and records move with a file); its strategies those
+ * alone; a fetch decided its records, their filters' counts and its
+ * strategies (the downloads left, granted, a sequence used up).
+ */
+export function refreshKeysFor(change: OperationFileChange, groupId: string): RefreshKey[] {
+  switch (change) {
+    case "STRATEGIES":
+      return [{ queryKey: operationFileKeys.strategies(groupId), exact: true }]
+    case "RECORDS":
+      return [
+        { queryKey: operationFileKeys.recordLists(), exact: false },
+        { queryKey: operationFileKeys.recordFacets(groupId), exact: true },
+        { queryKey: operationFileKeys.strategies(groupId), exact: true },
+      ]
+  }
+  return [{ queryKey: operationFileKeys.all, exact: false }]
+}
+
+/**
+ * Keeps the Distributions section live: each change (an upload, a rename, a
+ * move, a delete, a strategy's change, a download decided, by anyone)
+ * refetches what it touched (refreshKeysFor), only where it shows. The
+ * refetches of a burst are one, and none cancels another on its way
+ * (scheduleRefresh): a group downloading steadily still lands its lists.
+ * Core sends a burst of one group's downloads as one event too.
  */
 export function useOperationFileChangedSubscription(operationId: string) {
-  const invalidate = useInvalidateOperationFiles()
+  const queryClient = useQueryClient()
   useSubscription(
     OperationFileChangedDocument,
     { operationId },
     {
       enabled: operationId !== "",
-      onData: () => void invalidate(),
+      onData: (data) => {
+        const e = data.operationFileChanged
+        for (const k of refreshKeysFor(e.change, e.groupId)) scheduleRefresh(queryClient, k.queryKey, { exact: k.exact })
+      },
     },
   )
+}
+
+/**
+ * Keeps what strategies show of their channel instances live: one that
+ * registers, goes down, is blocked or deleted refetches the strategies
+ * (their channel's status, their problems) and the channels to pick from.
+ */
+export function useDistributionChannelChangedSubscription(enabled: boolean) {
+  const queryClient = useQueryClient()
+  useSubscription(DistributionChannelChangedDocument, undefined, {
+    enabled,
+    onData: () => {
+      scheduleRefresh(queryClient, operationFileKeys.strategyLists())
+      scheduleRefresh(queryClient, operationFileKeys.channels(), { exact: true })
+    },
+  })
 }

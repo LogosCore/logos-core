@@ -414,7 +414,7 @@ func (s *Service) CreateStrategy(ctx context.Context, groupID uuid.UUID, by mode
 	s.logger.Info("distribution strategy created", zap.String("strategy_id", d.StrategyID.String()), zap.String("group_id", groupID.String()),
 		zap.Int("files", len(d.Files)), zap.String("rolling", string(d.Rolling)), zap.String("channel", d.Channel), zap.String("by", by.Name))
 	s.tell(d.Channel, d.StrategyID)
-	s.changed(g.OperationID, g.GroupID, uuid.Nil, false)
+	s.strategiesChanged(g.OperationID, g.GroupID)
 	return d, nil
 }
 
@@ -450,7 +450,7 @@ func (s *Service) UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in S
 			s.tell(d.Channel, strategyID)
 		}
 		s.tell(updated.Channel, strategyID)
-		s.changed(updated.OperationID, updated.GroupID, uuid.Nil, false)
+		s.strategiesChanged(updated.OperationID, updated.GroupID)
 		return updated, nil
 	}
 	return nil, fmt.Errorf("distribution strategy %s changed under %d tries to change it", strategyID, maxWriteTries)
@@ -472,7 +472,7 @@ func (s *Service) DeleteStrategy(ctx context.Context, strategyID uuid.UUID) erro
 	}
 	s.logger.Info("distribution strategy deleted", zap.String("strategy_id", strategyID.String()), zap.String("group_id", d.GroupID.String()))
 	s.tell(d.Channel, strategyID)
-	s.changed(d.OperationID, d.GroupID, uuid.Nil, false)
+	s.strategiesChanged(d.OperationID, d.GroupID)
 	return nil
 }
 
@@ -708,8 +708,8 @@ func (s *Service) CountRecords(ctx context.Context, groupID uuid.UUID, f reposit
 // record keeps what core decided of instance's (of kind, its module's
 // name; "" when unknown) fetch of strategy d for to: of file f (nil for a
 // refusal: none was picked), with d's group, while it is there; a failure is
-// logged, the decision stands. The group is told it changed: its page lists
-// the records.
+// logged, the decision stands. The group is told a fetch was decided: its
+// page lists the records, and the strategy's downloads.
 func (s *Service) record(ctx context.Context, instance, kind string, d *models.DistributionStrategy, f *models.OperationFile,
 	to *protocol.DistributionRecipient, outcome models.DistributionOutcome, why models.DistributionRefusal, detail string, left *int64) {
 	ctx = context.WithoutCancel(ctx)
@@ -738,7 +738,7 @@ func (s *Service) record(ctx context.Context, instance, kind string, d *models.D
 			s.logger.Warn("operation files: keep a distribution record", zap.String("strategy_id", d.StrategyID.String()), zap.Error(err))
 		}
 	}
-	s.changed(d.OperationID, d.GroupID, uuid.Nil, false)
+	s.recordsChanged(d.OperationID, d.GroupID)
 }
 
 // DistributedFile is a file as a channel gets it with a grant.

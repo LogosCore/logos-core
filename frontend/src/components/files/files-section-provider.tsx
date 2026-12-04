@@ -3,15 +3,15 @@ import { useBlocker } from "react-router"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Permissions } from "@/constants/permissions"
-import { useOperationFileChangedSubscription } from "@/graphql/hooks/operation-files"
+import { useDistributionChannelChangedSubscription, useOperationFileChangedSubscription } from "@/graphql/hooks/operation-files"
 import { useMyOperationRole } from "@/graphql/hooks/operations"
 import { useAuthStore } from "@/stores/auth"
 import { FilesSectionContext, type FilesSection } from "./files-section"
 import { useUploads } from "./use-uploads"
 
-/** Whether a path is in the Files section: the groups list, or a group's page. */
+/** Whether a path is in the Distributions section: the groups list, or a group's page. */
 function inFiles(pathname: string): boolean {
-  return pathname === "/files" || pathname.startsWith("/files/")
+  return pathname === "/distributions" || pathname.startsWith("/distributions/")
 }
 
 /**
@@ -35,6 +35,7 @@ export function FilesSectionProvider({
   // only they hold.
   const canWrite = role === "ADMIN" || role === "OPERATOR" || hasPermission(Permissions.OPERATION_DELETE)
   useOperationFileChangedSubscription(operationId)
+  useDistributionChannelChangedSubscription(operationId !== "")
   const uploads = useUploads(operationId)
 
   // One hidden file input for every Upload of the section: pick says where

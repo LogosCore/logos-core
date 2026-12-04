@@ -1118,7 +1118,13 @@ func (r *subscriptionResolver) operationFileEvent(_ context.Context, event event
 	if !ok {
 		return nil
 	}
-	evt := &model.OperationFileEvent{Action: model.EventActionUpdated, OperationID: p.OperationID, GroupID: p.GroupID}
+	evt := &model.OperationFileEvent{Action: model.EventActionUpdated, Change: model.OperationFileChangeFiles, OperationID: p.OperationID, GroupID: p.GroupID}
+	switch p.Change {
+	case eventbus.OperationFileChangeStrategies:
+		evt.Change = model.OperationFileChangeStrategies
+	case eventbus.OperationFileChangeRecords:
+		evt.Change = model.OperationFileChangeRecords
+	}
 	if p.FileID != "" {
 		evt.FileID = &p.FileID
 	}
@@ -1126,6 +1132,44 @@ func (r *subscriptionResolver) operationFileEvent(_ context.Context, event event
 		evt.Action = model.EventActionDeleted
 	}
 	return evt
+}
+
+// operationFileKey is what an operation file event is about, for
+// streamLatest: the events of one group and change that wait are one (a
+// burst of downloads, one event).
+func operationFileKey(event eventbus.Event) string {
+	p, _ := event.Payload.(eventbus.OperationFileEventPayload)
+	return p.GroupID + "|" + p.Change
+}
+
+// operationFileMerge keeps a waiting delete a delete: what went is what the
+// client must learn.
+func operationFileMerge(waiting, next eventbus.Event) eventbus.Event {
+	if w, _ := waiting.Payload.(eventbus.OperationFileEventPayload); w.Deleted {
+		return waiting
+	}
+	return next
+}
+
+// distributionChannelTopics are a module's lifecycle changes: moduleTopics
+// but its updates (heartbeats, settings).
+var distributionChannelTopics = []eventbus.Topic{
+	eventbus.TopicModuleRegistered,
+	eventbus.TopicModuleDeregistered,
+	eventbus.TopicModuleDead,
+	eventbus.TopicModuleBlocked,
+	eventbus.TopicModuleUnblocked,
+	eventbus.TopicModuleDeleted,
+}
+
+// distributionChannelEvent is a channel instance's lifecycle change; nil for
+// a factory's.
+func (r *subscriptionResolver) distributionChannelEvent(_ context.Context, event eventbus.Event) *model.DistributionChannelEvent {
+	p, ok := event.Payload.(eventbus.ModuleEventPayload)
+	if !ok || p.Type != "channel" {
+		return nil
+	}
+	return &model.DistributionChannelEvent{Instance: p.Instance, Status: p.Status}
 }
 
 func (r *subscriptionResolver) minionTargetEvent(ctx context.Context, event eventbus.Event) *model.MinionTargetEvent {

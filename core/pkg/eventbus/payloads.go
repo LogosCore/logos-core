@@ -333,7 +333,19 @@ type OperationFileEventPayload struct {
 	GroupID     string
 	FileID      string
 	Deleted     bool
+	// Change is what changed in the group: OperationFileChangeFiles (its
+	// files, or the group: "" reads as it), ...Strategies (its distribution
+	// strategies) or ...Records (a fetch decided: a record, and the
+	// strategy's downloads).
+	Change string
 }
+
+// What an operation file event says changed.
+const (
+	OperationFileChangeFiles      = "FILES"
+	OperationFileChangeStrategies = "STRATEGIES"
+	OperationFileChangeRecords    = "RECORDS"
+)
 
 func NewOperationFileChangedEvent(p OperationFileEventPayload) Event {
 	return NewEvent(TopicOperationFileChanged, SystemActor(), p)

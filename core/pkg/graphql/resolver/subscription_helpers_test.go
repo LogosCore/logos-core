@@ -525,3 +525,86 @@ func TestToModuleEventAction(t *testing.T) {
 		}
 	}
 }
+
+// An operation file event says what changed, and a burst of one group's
+// events of one change waits as one (a delete stays one), each group and
+// change apart.
+func TestOperationFileEvents(t *testing.T) {
+	r := &subscriptionResolver{}
+	ev := func(group, change string, deleted bool) eventbus.Event {
+		return eventbus.Event{Topic: eventbus.TopicOperationFileChanged,
+			Payload: eventbus.OperationFileEventPayload{OperationID: "op", GroupID: group, Change: change, Deleted: deleted}}
+	}
+	for change, want := range map[string]model.OperationFileChange{
+		"":                                     model.OperationFileChangeFiles,
+		eventbus.OperationFileChangeFiles:      model.OperationFileChangeFiles,
+		eventbus.OperationFileChangeStrategies: model.OperationFileChangeStrategies,
+		eventbus.OperationFileChangeRecords:    model.OperationFileChangeRecords,
+	} {
+		if got := r.operationFileEvent(context.Background(), ev("g", change, false)); got.Change != want || got.GroupID != "g" {
+			t.Errorf("%q: %+v", change, got)
+		}
+	}
+	if got := r.operationFileEvent(context.Background(), ev("g", "", true)); got.Action != model.EventActionDeleted {
+		t.Errorf("a delete: %+v", got)
+	}
+
+	bus := &capturingBus{unsubscribed: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started, gate := make(chan struct{}), make(chan struct{})
+	var builds atomic.Int32
+	ch := streamLatest(ctx, bus, []eventbus.Topic{eventbus.TopicOperationFileChanged}, nil, operationFileKey, operationFileMerge,
+		func(c context.Context, e eventbus.Event) *string {
+			if builds.Add(1) == 1 {
+				close(started)
+				<-gate
+			}
+			got := r.operationFileEvent(c, e)
+			s := fmt.Sprintf("%s %s %s", got.GroupID, got.Change, got.Action)
+			return &s
+		})
+	recs := eventbus.OperationFileChangeRecords
+	bus.handler(context.Background(), ev("g", recs, false))
+	<-started
+	for range 50 {
+		bus.handler(context.Background(), ev("g", recs, false))
+	}
+	bus.handler(context.Background(), ev("h", recs, false))
+	bus.handler(context.Background(), ev("g", "", true))
+	bus.handler(context.Background(), ev("g", "", false))
+	close(gate)
+	want := []string{"g RECORDS UPDATED", "g RECORDS UPDATED", "h RECORDS UPDATED", "g FILES DELETED"}
+	for i, w := range want {
+		select {
+		case got := <-ch:
+			if *got != w {
+				t.Fatalf("payload %d = %q, want %q", i, *got, w)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("payload %d never came", i)
+		}
+	}
+	select {
+	case got := <-ch:
+		t.Fatalf("an extra payload %q: a burst was not merged", *got)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+// The channel feed: a channel's lifecycle, not a factory's.
+func TestDistributionChannelEvent(t *testing.T) {
+	r := &subscriptionResolver{}
+	got := r.distributionChannelEvent(context.Background(), eventbus.Event{Topic: eventbus.TopicModuleDead,
+		Payload: eventbus.ModuleEventPayload{Instance: "http-1", Type: "channel", Status: "dead"}})
+	if got == nil || got.Instance != "http-1" || got.Status != "dead" {
+		t.Fatalf("a channel: %+v", got)
+	}
+	if got := r.distributionChannelEvent(context.Background(), eventbus.Event{Topic: eventbus.TopicModuleDead,
+		Payload: eventbus.ModuleEventPayload{Instance: "bob-1", Type: "factory", Status: "dead"}}); got != nil {
+		t.Fatalf("a factory: %+v", got)
+	}
+	if slices.Contains(distributionChannelTopics, eventbus.TopicModuleUpdated) {
+		t.Fatal("heartbeats in the feed")
+	}
+}

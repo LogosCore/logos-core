@@ -541,6 +541,11 @@ type DistributionChannel struct {
 	Summary    []string       `json:"summary"`
 }
 
+type DistributionChannelEvent struct {
+	Instance string `json:"instance"`
+	Status   string `json:"status"`
+}
+
 type DistributionRecord struct {
 	ID            string               `json:"id"`
 	FileID        *string              `json:"fileId,omitempty"`
@@ -1753,10 +1758,11 @@ type OperationFileEdge struct {
 }
 
 type OperationFileEvent struct {
-	Action      EventAction `json:"action"`
-	OperationID string      `json:"operationId"`
-	GroupID     string      `json:"groupId"`
-	FileID      *string     `json:"fileId,omitempty"`
+	Action      EventAction         `json:"action"`
+	Change      OperationFileChange `json:"change"`
+	OperationID string              `json:"operationId"`
+	GroupID     string              `json:"groupId"`
+	FileID      *string             `json:"fileId,omitempty"`
 }
 
 type OperationFileGroup struct {
@@ -3734,6 +3740,63 @@ func (e *ModuleSyncState) UnmarshalJSON(b []byte) error {
 }
 
 func (e ModuleSyncState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type OperationFileChange string
+
+const (
+	OperationFileChangeFiles      OperationFileChange = "FILES"
+	OperationFileChangeStrategies OperationFileChange = "STRATEGIES"
+	OperationFileChangeRecords    OperationFileChange = "RECORDS"
+)
+
+var AllOperationFileChange = []OperationFileChange{
+	OperationFileChangeFiles,
+	OperationFileChangeStrategies,
+	OperationFileChangeRecords,
+}
+
+func (e OperationFileChange) IsValid() bool {
+	switch e {
+	case OperationFileChangeFiles, OperationFileChangeStrategies, OperationFileChangeRecords:
+		return true
+	}
+	return false
+}
+
+func (e OperationFileChange) String() string {
+	return string(e)
+}
+
+func (e *OperationFileChange) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = OperationFileChange(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid OperationFileChange", str)
+	}
+	return nil
+}
+
+func (e OperationFileChange) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *OperationFileChange) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e OperationFileChange) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

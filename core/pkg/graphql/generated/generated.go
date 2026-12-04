@@ -520,6 +520,11 @@ type ComplexityRoot struct {
 		Summary    func(childComplexity int) int
 	}
 
+	DistributionChannelEvent struct {
+		Instance func(childComplexity int) int
+		Status   func(childComplexity int) int
+	}
+
 	DistributionRecord struct {
 		Address       func(childComplexity int) int
 		Channel       func(childComplexity int) int
@@ -1823,6 +1828,7 @@ type ComplexityRoot struct {
 
 	OperationFileEvent struct {
 		Action      func(childComplexity int) int
+		Change      func(childComplexity int) int
 		FileID      func(childComplexity int) int
 		GroupID     func(childComplexity int) int
 		OperationID func(childComplexity int) int
@@ -2324,6 +2330,7 @@ type ComplexityRoot struct {
 	Subscription struct {
 		AgentActivity               func(childComplexity int, operationID string) int
 		CredentialChanged           func(childComplexity int, operationID string) int
+		DistributionChannelChanged  func(childComplexity int) int
 		FileBrowserChanged          func(childComplexity int, sessionID string) int
 		HashChanged                 func(childComplexity int, operationID string) int
 		HostChanged                 func(childComplexity int, operationID string) int
@@ -3081,6 +3088,7 @@ type SubscriptionResolver interface {
 	AgentActivity(ctx context.Context, operationID string) (<-chan *model.AgentActivityEvent, error)
 	CredentialChanged(ctx context.Context, operationID string) (<-chan *model.CredentialEvent, error)
 	MyCredentialChanged(ctx context.Context, operationIds []string) (<-chan *model.CredentialEvent, error)
+	DistributionChannelChanged(ctx context.Context) (<-chan *model.DistributionChannelEvent, error)
 	FileBrowserChanged(ctx context.Context, sessionID string) (<-chan *model.FsChange, error)
 	HashChanged(ctx context.Context, operationID string) (<-chan *model.HashEvent, error)
 	MyHashChanged(ctx context.Context, operationIds []string) (<-chan *model.HashEvent, error)
@@ -5117,6 +5125,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionChannel.Summary(childComplexity), true
+
+	case "DistributionChannelEvent.instance":
+		if e.ComplexityRoot.DistributionChannelEvent.Instance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionChannelEvent.Instance(childComplexity), true
+	case "DistributionChannelEvent.status":
+		if e.ComplexityRoot.DistributionChannelEvent.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionChannelEvent.Status(childComplexity), true
 
 	case "DistributionRecord.address":
 		if e.ComplexityRoot.DistributionRecord.Address == nil {
@@ -11710,6 +11731,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OperationFileEvent.Action(childComplexity), true
+	case "OperationFileEvent.change":
+		if e.ComplexityRoot.OperationFileEvent.Change == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFileEvent.Change(childComplexity), true
 	case "OperationFileEvent.fileId":
 		if e.ComplexityRoot.OperationFileEvent.FileID == nil {
 			break
@@ -14501,6 +14528,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Subscription.CredentialChanged(childComplexity, args["operationId"].(string)), true
+	case "Subscription.distributionChannelChanged":
+		if e.ComplexityRoot.Subscription.DistributionChannelChanged == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Subscription.DistributionChannelChanged(childComplexity), true
 	case "Subscription.fileBrowserChanged":
 		if e.ComplexityRoot.Subscription.FileBrowserChanged == nil {
 			break
@@ -18166,6 +18199,22 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 }
 
+# A channel instance's lifecycle changed (registered, deregistered, dead,
+# blocked, unblocked, deleted): what a strategy naming it shows of it.
+type DistributionChannelEvent {
+  instance: ID!
+  # "registered" | "deregistered" | "dead" | "blocked"; "" once deleted.
+  status: String!
+}
+
+extend type Subscription {
+  # Channel instances' lifecycle changes, for the strategies that name them
+  # (not their heartbeats). Any member: the Modules page's moduleChanged is
+  # for admins.
+  distributionChannelChanged: DistributionChannelEvent!
+    @hasPermission(permission: "operation:member")
+}
+
 extend type Mutation {
   # Gives a group a distribution strategy of some of its files. Needs at
   # least operator; agent API keys are rejected.
@@ -21241,8 +21290,20 @@ type OperationFileConnection {
 # moved (UPDATED), or deleted (DELETED), with its group. A group's (no
 # fileId): renamed (UPDATED), or deleted, or gone with its last file
 # (DELETED).
+# What an operation file event says changed in its group.
+enum OperationFileChange {
+  # Its files, or the group itself.
+  FILES
+  # Its distribution strategies.
+  STRATEGIES
+  # A fetch of a strategy's file was decided: a record, and the strategy's
+  # downloads.
+  RECORDS
+}
+
 type OperationFileEvent {
   action: EventAction!
+  change: OperationFileChange!
   operationId: ID!
   groupId: ID!
   fileId: ID
@@ -38604,6 +38665,64 @@ func (ec *executionContext) _DistributionChannel_summary(ctx context.Context, fi
 func (ec *executionContext) fieldContext_DistributionChannel_summary(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DistributionChannel",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionChannelEvent_instance(ctx context.Context, field graphql.CollectedField, obj *model.DistributionChannelEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionChannelEvent_instance,
+		func(ctx context.Context) (any, error) {
+			return obj.Instance, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionChannelEvent_instance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionChannelEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionChannelEvent_status(ctx context.Context, field graphql.CollectedField, obj *model.DistributionChannelEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionChannelEvent_status,
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionChannelEvent_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionChannelEvent",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
@@ -79152,6 +79271,35 @@ func (ec *executionContext) fieldContext_OperationFileEvent_action(_ context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _OperationFileEvent_change(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFileEvent_change,
+		func(ctx context.Context) (any, error) {
+			return obj.Change, nil
+		},
+		nil,
+		ec.marshalNOperationFileChange2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFileChange,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFileEvent_change(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFileEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type OperationFileChange does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _OperationFileEvent_operationId(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileEvent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -96679,6 +96827,59 @@ func (ec *executionContext) fieldContext_Subscription_myCredentialChanged(ctx co
 	return fc, nil
 }
 
+func (ec *executionContext) _Subscription_distributionChannelChanged(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
+	return graphql.ResolveFieldStream(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Subscription_distributionChannelChanged,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Subscription().DistributionChannelChanged(ctx)
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.DistributionChannelEvent
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.DistributionChannelEvent
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNDistributionChannelEvent2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionChannelEvent,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Subscription_distributionChannelChanged(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Subscription",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "instance":
+				return ec.fieldContext_DistributionChannelEvent_instance(ctx, field)
+			case "status":
+				return ec.fieldContext_DistributionChannelEvent_status(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionChannelEvent", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Subscription_fileBrowserChanged(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
 	return graphql.ResolveFieldStream(
 		ctx,
@@ -97490,6 +97691,8 @@ func (ec *executionContext) fieldContext_Subscription_operationFileChanged(ctx c
 			switch field.Name {
 			case "action":
 				return ec.fieldContext_OperationFileEvent_action(ctx, field)
+			case "change":
+				return ec.fieldContext_OperationFileEvent_change(ctx, field)
 			case "operationId":
 				return ec.fieldContext_OperationFileEvent_operationId(ctx, field)
 			case "groupId":
@@ -114085,6 +114288,50 @@ func (ec *executionContext) _DistributionChannel(ctx context.Context, sel ast.Se
 	return out
 }
 
+var distributionChannelEventImplementors = []string{"DistributionChannelEvent"}
+
+func (ec *executionContext) _DistributionChannelEvent(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionChannelEvent) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionChannelEventImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionChannelEvent")
+		case "instance":
+			out.Values[i] = ec._DistributionChannelEvent_instance(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._DistributionChannelEvent_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var distributionRecordImplementors = []string{"DistributionRecord"}
 
 func (ec *executionContext) _DistributionRecord(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionRecord) graphql.Marshaler {
@@ -123504,6 +123751,11 @@ func (ec *executionContext) _OperationFileEvent(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "change":
+			out.Values[i] = ec._OperationFileEvent_change(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "operationId":
 			out.Values[i] = ec._OperationFileEvent_operationId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -128842,6 +129094,8 @@ func (ec *executionContext) _Subscription(ctx context.Context, sel ast.Selection
 		return ec._Subscription_credentialChanged(ctx, fields[0])
 	case "myCredentialChanged":
 		return ec._Subscription_myCredentialChanged(ctx, fields[0])
+	case "distributionChannelChanged":
+		return ec._Subscription_distributionChannelChanged(ctx, fields[0])
 	case "fileBrowserChanged":
 		return ec._Subscription_fileBrowserChanged(ctx, fields[0])
 	case "hashChanged":
@@ -134497,6 +134751,20 @@ func (ec *executionContext) marshalNDistributionChannel2ᚖgithubᚗcomᚋlogosc
 	return ec._DistributionChannel(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNDistributionChannelEvent2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionChannelEvent(ctx context.Context, sel ast.SelectionSet, v model.DistributionChannelEvent) graphql.Marshaler {
+	return ec._DistributionChannelEvent(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDistributionChannelEvent2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionChannelEvent(ctx context.Context, sel ast.SelectionSet, v *model.DistributionChannelEvent) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionChannelEvent(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNDistributionOutcome2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionOutcome(ctx context.Context, v any) (model.DistributionOutcome, error) {
 	var res model.DistributionOutcome
 	err := res.UnmarshalGQL(v)
@@ -136746,6 +137014,16 @@ func (ec *executionContext) marshalNOperationFile2ᚖgithubᚗcomᚋlogoscoreᚋ
 		return graphql.Null
 	}
 	return ec._OperationFile(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNOperationFileChange2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFileChange(ctx context.Context, v any) (model.OperationFileChange, error) {
+	var res model.OperationFileChange
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNOperationFileChange2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFileChange(ctx context.Context, sel ast.SelectionSet, v model.OperationFileChange) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) marshalNOperationFileConnection2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFileConnection(ctx context.Context, sel ast.SelectionSet, v model.OperationFileConnection) graphql.Marshaler {
