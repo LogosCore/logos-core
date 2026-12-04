@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { FieldDef } from "@/components/modules/management/field-values"
-import { downloadsProblem, strategyCopyItems, strategyStateAt, strategySummary } from "./strategy-state"
+import { downloadsProblem, strategyCopyItems, strategyParamPairs, strategyStateAt } from "./strategy-state"
 
 const now = Date.parse("2026-11-26T12:00:00Z")
 const past = "2026-11-26T11:59:00Z"
@@ -30,27 +30,6 @@ describe("strategy state", () => {
 const field = (key: string, type: string, order: number, label = ""): FieldDef =>
   ({ key, type, order, label, required: false, advanced: false, platforms: [] }) as unknown as FieldDef
 
-describe("strategy summary", () => {
-  const fields = [field("save_as", "string", 2, "Saved as"), field("path", "string", 1, "Path"), field("token", "secret", 0), field("size", "bytes", 3)]
-
-  it("shows the summary's params that are set, in its order", () => {
-    expect(strategySummary({ path: "/x", save_as: "a.exe" }, fields, ["save_as", "path"])).toEqual([
-      { key: "save_as", label: "Saved as", text: "a.exe" },
-      { key: "path", label: "Path", text: "/x" },
-    ])
-    expect(strategySummary({ save_as: "a.exe" }, fields, ["path"])).toEqual([])
-    expect(strategySummary({ path: "/x" }, fields, ["gone"])).toEqual([])
-  })
-
-  it("without one, the first two set in field order, no secret, values formatted", () => {
-    expect(strategySummary({ token: "t", size: 2048, save_as: "a.exe" }, fields, [])).toEqual([
-      { key: "save_as", label: "Saved as", text: "a.exe" },
-      { key: "size", label: "size", text: "2 KiB" },
-    ])
-    expect(strategySummary(null, fields, [])).toEqual([])
-  })
-})
-
 describe("strategy copy items", () => {
   it("every param with a value, in the fields' order: its own, else the channel's default, copied raw", () => {
     const withDefault = (f: FieldDef, d: unknown) => ({ ...f, default: d }) as FieldDef
@@ -71,5 +50,28 @@ describe("strategy copy items", () => {
     ])
     // The menu shows a secret masked; it copies it whole.
     expect(items[0].preview).not.toContain("s3cret")
+  })
+})
+
+describe("strategy param pairs", () => {
+  it("every param the channel gets as key=value, a secret masked, a value with a space quoted", () => {
+    const withDefault = (f: FieldDef, d: unknown) => ({ ...f, default: d }) as FieldDef
+    const fields = [
+      field("save_as", "string", 2, "Saved as"),
+      field("path", "string", 1, "Path"),
+      field("token", "secret", 0),
+      withDefault(field("content_type", "string", 3), "image/png"),
+      field("size", "bytes", 4),
+    ]
+    const pairs = strategyParamPairs({ path: "/my files/x", token: "s3cret", save_as: "a.exe", size: 2048 }, fields)
+    expect(pairs.map((p) => p.path)).toEqual(["token", "path", "save_as", "content_type", "size"])
+    expect(pairs[0].text).not.toContain("s3cret")
+    expect(pairs.slice(1)).toEqual([
+      { path: "path", text: '"/my files/x"' },
+      { path: "save_as", text: "a.exe" },
+      { path: "content_type", text: "image/png" },
+      { path: "size", text: '"2 KiB"' },
+    ])
+    expect(strategyParamPairs(null, [])).toEqual([])
   })
 })

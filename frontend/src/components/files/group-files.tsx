@@ -2,29 +2,24 @@ import { useState } from "react"
 import { useSearchParams } from "react-router"
 import { CopyIcon, DownloadIcon, EyeIcon, FolderInputIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
-import { ContextMenuRow } from "@/components/ui/context-menu-row"
-import { VirtualizedDataTable } from "@/components/ui/virtualized-data-table"
-import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
 import type { OperationFileFieldsFragment } from "@/graphql/gql/graphql"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
-import { formatBytes } from "@/lib/format-bytes"
-import { cn } from "@/lib/utils"
 import { FileViewDialog } from "@/components/file-preview/file-view-dialog"
 import { DistributionStrategies } from "./distribution-strategies"
 import { downloadOperationFile } from "./download"
+import { FileGrid } from "./file-grid"
 import { FileView } from "./file-view"
 
 type FileRow = OperationFileFieldsFragment
 
-const LIST_COLS = "grid-cols-[minmax(0,1fr)_64px_32px]"
-
 /**
- * A group's files beside the one picked: the list (newest first, a plain
- * list: no header, no search) on the left, the picked file's distribution
- * strategies on the right. The file picked is in the URL (?file=<id>), so a
- * link shows it; with none, or one the list has not (yet), the newest. A
- * row's Show opens the file itself (its preview, what it is, its bytes) in
- * the frame a session's file browser opens a file in.
+ * A group's files beside the one picked: the files as a folder's tiles
+ * (file-grid.tsx: newest first, no search) on the left, the picked file's
+ * distribution strategies on the right. The file picked is in the URL
+ * (?file=<id>), so a link shows it; with none, or one the list has not
+ * (yet), the newest. A tile's Show (or a double click) opens the file itself
+ * (its preview, what it is, its bytes) in the frame a session's file browser
+ * opens a file in.
  */
 export function GroupFiles({
   files,
@@ -71,75 +66,51 @@ export function GroupFiles({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card md:flex-row">
-      <div className="flex h-56 flex-none flex-col border-b md:h-auto md:w-80 md:border-r md:border-b-0 lg:w-96">
+      <div className="flex h-56 flex-none flex-col border-b md:h-auto md:w-80 md:border-r md:border-b-0 lg:w-[26rem] xl:w-[32rem]">
         {error ? (
           <div className="p-3 text-sm text-destructive">{error.message}</div>
         ) : (
-          <VirtualizedDataTable
-            bare
-            items={files}
+          <FileGrid
+            files={files}
             isLoading={isLoading}
             isFetchingNextPage={isFetchingNextPage}
             hasNextPage={hasNextPage}
             fetchNextPage={fetchNextPage}
-            gridCols={LIST_COLS}
-            entityNoun="files"
-            endNote={false}
-            emptyState={<p className="text-sm">No files.</p>}
-            renderRow={(f) => (
-              <ContextMenuRow
-                gridCols={LIST_COLS}
-                className={cn(shown?.id === f.id && "bg-accent")}
-                onOpen={() => pick(f.id)}
-                menuLabel="File actions"
-                menuButtonSize="icon-xs"
-                menu={
+            pickedId={shown?.id ?? null}
+            onPick={(f) => pick(f.id)}
+            onShow={(f) => setShowingId(f.id)}
+            menu={(f) => (
+              <>
+                <ContextMenuItem onClick={() => setShowingId(f.id)}>
+                  <EyeIcon className="size-4" />
+                  Show
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => downloadOperationFile(f)}>
+                  <DownloadIcon className="size-4" />
+                  Download
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => void copyToClipboard(f.sha256, "SHA-256")}>
+                  <CopyIcon className="size-4" />
+                  Copy SHA-256
+                </ContextMenuItem>
+                {canWrite && (
                   <>
-                    <ContextMenuItem onClick={() => setShowingId(f.id)}>
-                      <EyeIcon className="size-4" />
-                      Show
+                    <ContextMenuItem onClick={() => onRenameFile(f)}>
+                      <PencilIcon className="size-4" />
+                      Rename…
                     </ContextMenuItem>
-                    <ContextMenuItem onClick={() => downloadOperationFile(f)}>
-                      <DownloadIcon className="size-4" />
-                      Download
+                    <ContextMenuItem onClick={() => onMoveFile(f)}>
+                      <FolderInputIcon className="size-4" />
+                      Move to group…
                     </ContextMenuItem>
-                    <ContextMenuItem onClick={() => void copyToClipboard(f.sha256, "SHA-256")}>
-                      <CopyIcon className="size-4" />
-                      Copy SHA-256
+                    <ContextMenuSeparator />
+                    <ContextMenuItem variant="destructive" onClick={() => onDeleteFile(f)}>
+                      <Trash2Icon className="size-4" />
+                      Delete…
                     </ContextMenuItem>
-                    {canWrite && (
-                      <>
-                        <ContextMenuItem onClick={() => onRenameFile(f)}>
-                          <PencilIcon className="size-4" />
-                          Rename…
-                        </ContextMenuItem>
-                        <ContextMenuItem onClick={() => onMoveFile(f)}>
-                          <FolderInputIcon className="size-4" />
-                          Move to group…
-                        </ContextMenuItem>
-                        <ContextMenuSeparator />
-                        <ContextMenuItem variant="destructive" onClick={() => onDeleteFile(f)}>
-                          <Trash2Icon className="size-4" />
-                          Delete…
-                        </ContextMenuItem>
-                      </>
-                    )}
-                  </>
-                }
-              >
-                {(menuButton) => (
-                  <>
-                    <div className="flex min-w-0 items-baseline gap-2" title={f.name}>
-                      <FileTypeIcon contentType={f.contentType} filename={f.name} className="size-4 shrink-0 self-center text-muted-foreground" />
-                      <span className="truncate text-sm">{f.name}</span>
-                    </div>
-                    <div className="text-right text-xs text-muted-foreground tabular-nums" title={`${f.size.toLocaleString("en-US")} bytes`}>
-                      {formatBytes(f.size)}
-                    </div>
-                    <div>{menuButton}</div>
                   </>
                 )}
-              </ContextMenuRow>
+              </>
             )}
           />
         )}

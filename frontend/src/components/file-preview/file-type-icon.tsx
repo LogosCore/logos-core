@@ -16,14 +16,17 @@ export function FileTypeIcon({
   contentType,
   filename,
   size,
+  strokeWidth,
   className,
 }: {
   contentType: string
   filename: string
   size?: number
+  /** Thinner for a large icon (a file manager's tile). */
+  strokeWidth?: number
   className?: string
 }): ReactElement {
-  return createElement(fileTypeIcon(contentType, filename), { size, className })
+  return createElement(fileTypeIcon(contentType, filename), { size, strokeWidth, className })
 }
 
 function fileTypeIcon(contentType: string, filename: string): LucideIcon {
@@ -35,6 +38,10 @@ function fileTypeIcon(contentType: string, filename: string): LucideIcon {
   // for, one still decoding or that failed to, or one whose bytes have gone
   // missing.
   if (type.startsWith("image/")) return ImageIcon
+  // Before text/*: a CSV is a table.
+  if (type.includes("spreadsheet") || type === "text/csv" || type === "application/vnd.ms-excel") {
+    return FileSpreadsheetIcon
+  }
   if (
     type === "text/html" ||
     type === "application/xhtml+xml" ||
@@ -51,9 +58,6 @@ function fileTypeIcon(contentType: string, filename: string): LucideIcon {
     type.includes("wordprocessingml")
   ) {
     return FileTextIcon
-  }
-  if (type.includes("spreadsheet") || type === "text/csv" || type === "application/vnd.ms-excel") {
-    return FileSpreadsheetIcon
   }
   if (
     type === "application/zip" ||

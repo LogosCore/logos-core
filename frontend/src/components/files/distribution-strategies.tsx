@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { CopyIcon, PencilIcon, PlusIcon, PowerIcon, PowerOffIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -20,6 +20,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
+import { AttrsText } from "@/components/structured/attrs-text"
+import { pairsText } from "@/components/structured/attrs"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -52,12 +54,16 @@ import {
 import { useNow } from "@/hooks/use-now"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { cn } from "@/lib/utils"
-import { downloadsProblem, STRATEGY_STATE_LABEL, strategyCopyItems, strategyStateAt, strategySummary } from "./strategy-state"
+import { downloadsProblem, STRATEGY_STATE_LABEL, strategyCopyItems, strategyParamPairs, strategyStateAt } from "./strategy-state"
 
 type Strategy = DistributionStrategyFieldsFragment
 type Channel = DistributionChannelFieldsFragment
 
-const COLS = "grid-cols-[96px_minmax(0,1.6fr)_96px_minmax(0,1fr)_minmax(0,1.2fr)_48px_32px]"
+// State, channel, downloads, end at their widths, the params all the rest
+// (at least 14rem: the table scrolls sideways below that), ⋯. On and off
+// is the menu's.
+const COLS = "grid-cols-[84px_minmax(0,8rem)_80px_9.5rem_minmax(14rem,1fr)_24px]"
+const NO_HIGHLIGHTS: readonly string[] = []
 
 const DOT: Record<DistributionStrategyState, string> = {
   ACTIVE: "bg-emerald-500",
@@ -180,6 +186,18 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
   const [editing, setEditing] = useState<Strategy | "new" | null>(null)
   const [deleting, setDeleting] = useState<Strategy | null>(null)
 
+  // Downloads or the end set in place (the row's cells): the rest as it is.
+  const setDownloads = (d: Strategy, availableDownloads: number) =>
+    update.mutateAsync({
+      id: d.id,
+      input: { channel: d.channel, params: d.params, availableDownloads, active: d.active, activeUntil: d.activeUntil ?? null },
+    })
+  const setActiveUntil = (d: Strategy, activeUntil: string | null) =>
+    update.mutateAsync({
+      id: d.id,
+      input: { channel: d.channel, params: d.params, availableDownloads: d.availableDownloads, active: d.active, activeUntil },
+    })
+
   const switchTo = (d: Strategy, active: boolean) =>
     update.mutate(
       {
@@ -211,23 +229,23 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <div className="min-w-[46rem]">
+            <div className="min-w-[38rem]">
               <div className={`grid ${COLS} gap-3 border-b bg-muted/50 px-4 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase`}>
                 <div>State</div>
                 <div>Channel</div>
                 <div className="text-right">Downloads</div>
                 <div>Active until</div>
-                <div>Created</div>
-                <div>On</div>
+                <div>Details</div>
                 <div />
               </div>
               {strategies.map((d) => {
-                const summary = d.distributor ? strategySummary(d.params as Record<string, unknown>, d.distributor.fields, d.distributor.summary) : []
+                const pairs = d.distributor ? strategyParamPairs(d.params as Record<string, unknown>, d.distributor.fields) : []
+                const details = pairsText(pairs)
                 return (
                   <ContextMenuRow
                     key={d.id}
                     gridCols={COLS}
-                    className="last:border-b-0"
+                    className="items-start last:border-b-0"
                     // A double click changes it, as Edit does.
                     onDoubleClick={canWrite ? () => setEditing(d) : undefined}
                     menuLabel="Strategy actions"
@@ -248,10 +266,27 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
                         <StateLabel state={strategyStateAt(d, now)} />
                         <div className="min-w-0">
                           {d.channel ? <ChannelName instance={d.channel} channel={d.distributor} /> : <span className="text-muted-foreground">No channel</span>}
-                          {summary.length > 0 && (
-                            <div className="truncate font-mono text-xs text-muted-foreground" title={summary.map((s) => `${s.label}: ${s.text}`).join("\n")}>
-                              {summary.map((s) => s.text).join(" · ")}
-                            </div>
+                        </div>
+                        <DownloadsCell
+                          downloads={d.availableDownloads}
+                          // One that names no channel is changed in its dialog first.
+                          editable={canWrite && d.channel !== ""}
+                          onApply={(n) => setDownloads(d, n)}
+                        />
+                        <ActiveUntilCell
+                          activeUntil={d.activeUntil ?? null}
+                          editable={canWrite && d.channel !== ""}
+                          onApply={(at) => setActiveUntil(d, at)}
+                        />
+                        {/* The channel's params, as a distribution's details read: wrapped,
+                            up to three lines (long values anywhere); the Copy menu has each. */}
+                        <div className="min-w-0">
+                          {pairs.length > 0 ? (
+                            <span className="line-clamp-3 font-mono text-xs wrap-anywhere" title={details}>
+                              <AttrsText pairs={pairs} highlights={NO_HIGHLIGHTS} preview={details} />
+                            </span>
+                          ) : (
+                            d.problems.length === 0 && <span className="text-muted-foreground">—</span>
                           )}
                           {d.problems.map((p) => (
                             <div key={p.key ?? ""} className="text-xs text-amber-700 dark:text-amber-400">
@@ -260,23 +295,6 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
                             </div>
                           ))}
                         </div>
-                        <div className="text-right tabular-nums" title="Downloads it has left">
-                          {d.availableDownloads.toLocaleString("en-US")}
-                        </div>
-                        <div className="truncate tabular-nums">
-                          {d.activeUntil ? <FormattedDateTimeText date={d.activeUntil} /> : <span className="text-muted-foreground">No end</span>}
-                        </div>
-                        <div className="truncate text-muted-foreground">
-                          <FormattedDateTimeText date={d.createdAt} />
-                          {d.createdBy.name && <span> by {d.createdBy.name}</span>}
-                        </div>
-                        <Switch
-                          checked={d.active}
-                          // One that names no channel is changed in its dialog first.
-                          disabled={!canWrite || update.isPending || d.channel === ""}
-                          onCheckedChange={(on) => switchTo(d, on)}
-                          aria-label={d.active ? "Turn the strategy off" : "Turn the strategy on"}
-                        />
                         <div className="flex justify-end">{menuButton}</div>
                       </>
                     )}
@@ -300,6 +318,251 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
       </div>
       <StrategyDialog fileId={file.id} editing={editing} onClose={() => setEditing(null)} />
       <DeleteStrategyDialog strategy={deleting} onClose={() => setDeleting(null)} />
+    </div>
+  )
+}
+
+/**
+ * A strategy's downloads left, set in place: a click turns the number into
+ * a field, and Enter or leaving it applies what it says (Esc, or the same
+ * number, changes nothing). A number core would refuse stays in the field,
+ * said why; leaving it then puts the number back.
+ */
+function DownloadsCell({ downloads, editable, onApply }: { downloads: number; editable: boolean; onApply: (n: number) => Promise<unknown> }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  // Enter applies and closes the field; the blur its closing may fire then
+  // must not apply again.
+  const done = useRef(false)
+
+  if (!editable) {
+    return (
+      <div className="text-right tabular-nums" title="Downloads it has left">
+        {downloads.toLocaleString("en-US")}
+      </div>
+    )
+  }
+
+  if (draft === null) {
+    return (
+      <button
+        type="button"
+        className="-mx-1.5 -my-0.5 cursor-text justify-self-end rounded px-1.5 py-0.5 text-right tabular-nums hover:bg-muted hover:ring-1 hover:ring-border"
+        title="Downloads it has left: click to change"
+        onClick={() => {
+          done.current = false
+          setDraft(String(downloads))
+        }}
+      >
+        {downloads.toLocaleString("en-US")}
+      </button>
+    )
+  }
+
+  const wrong = downloadsProblem(draft)
+  async function apply(leaving: boolean) {
+    if (done.current || draft === null) return
+    if (wrong) {
+      // Leaving a wrong number puts the old one back; Enter keeps it to fix.
+      if (leaving) {
+        done.current = true
+        setDraft(null)
+      } else toast.error(wrong)
+      return
+    }
+    done.current = true
+    const n = Number(draft.trim())
+    if (n === downloads) {
+      setDraft(null)
+      return
+    }
+    setSaving(true)
+    try {
+      await onApply(n)
+      setDraft(null)
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not change the downloads"))
+      done.current = false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Input
+      type="number"
+      inputMode="numeric"
+      min={0}
+      step={1}
+      autoFocus
+      value={draft}
+      disabled={saving}
+      aria-label="Downloads it has left"
+      aria-invalid={wrong !== null}
+      title={wrong ?? "Enter to apply, Esc to cancel"}
+      className="-my-1 h-7 px-1.5 text-right tabular-nums"
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => void apply(true)}
+      onKeyDown={(e) => {
+        // Its keys are the field's, not the row's.
+        e.stopPropagation()
+        if (e.key === "Enter") {
+          e.preventDefault()
+          void apply(false)
+        } else if (e.key === "Escape") {
+          e.preventDefault()
+          done.current = true
+          setDraft(null)
+        }
+      }}
+    />
+  )
+}
+
+/**
+ * A strategy's end, set in place as its downloads are: a click turns it into
+ * the app's date and time field (typed, or picked from its calendar), and
+ * Enter, or a click or Tab out of the field and its calendar, applies it;
+ * emptied, the strategy has no end. Esc, or the same time, changes nothing;
+ * a text that is no time stays, said why, until left, which puts the end
+ * back.
+ */
+function ActiveUntilCell({
+  activeUntil,
+  editable,
+  onApply,
+}: {
+  activeUntil: string | null
+  editable: boolean
+  onApply: (at: string | null) => Promise<unknown>
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = (
+    <span className="truncate tabular-nums">
+      {activeUntil ? <FormattedDateTimeText date={activeUntil} /> : <span className="text-muted-foreground">No end</span>}
+    </span>
+  )
+
+  if (!editable) return <div className="flex min-w-0">{shown}</div>
+  if (draft === null) {
+    return (
+      <button
+        type="button"
+        className="-mx-1.5 -my-0.5 flex min-w-0 cursor-text justify-self-start rounded px-1.5 py-0.5 text-left hover:bg-muted hover:ring-1 hover:ring-border"
+        title="When it ends: click to change"
+        onClick={() => setDraft(activeUntil ? rfc3339ToLocalInput(activeUntil) : "")}
+      >
+        {shown}
+      </button>
+    )
+  }
+  return <ActiveUntilField initial={draft} activeUntil={activeUntil} onApply={onApply} onClose={() => setDraft(null)} />
+}
+
+// Inside the field or its calendar (a portal): not "outside".
+const inEndField = (el: EventTarget | null) =>
+  el instanceof Element && (el.closest("[data-inline-end]") !== null || el.closest("[data-slot=popover-content]") !== null)
+
+function ActiveUntilField({
+  initial,
+  activeUntil,
+  onApply,
+  onClose,
+}: {
+  initial: string
+  activeUntil: string | null
+  onApply: (at: string | null) => Promise<unknown>
+  onClose: () => void
+}) {
+  const [draft, setDraft] = useState(initial)
+  const [saving, setSaving] = useState(false)
+  // Applied or given up: a later blur or click must not apply again.
+  const done = useRef(false)
+  const text = draft.trim()
+  const at = text === "" ? null : localInputToRFC3339(text)
+  const wrong = text !== "" && at === null ? "Not a date and time: yyyy.mm.dd hh:mm" : null
+
+  async function apply(leaving: boolean) {
+    if (done.current) return
+    if (wrong) {
+      // Leaving a wrong text puts the end back; Enter keeps it to fix.
+      if (leaving) {
+        done.current = true
+        onClose()
+      } else toast.error(wrong)
+      return
+    }
+    done.current = true
+    // The same time (to the second: the field keeps no more) changes nothing.
+    const same =
+      at === null ? activeUntil === null : activeUntil !== null && Math.floor(Date.parse(activeUntil) / 1000) === Math.floor(Date.parse(at) / 1000)
+    if (same) {
+      onClose()
+      return
+    }
+    setSaving(true)
+    try {
+      await onApply(at)
+      onClose()
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not change the end"))
+      done.current = false
+      setSaving(false)
+    }
+  }
+  const applyRef = useRef(apply)
+  useEffect(() => {
+    applyRef.current = apply
+  })
+
+  // A press outside the field and its calendar applies (the calendar, open,
+  // would otherwise take that press to close and hand the focus back).
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if (!inEndField(e.target)) void applyRef.current(true)
+    }
+    document.addEventListener("pointerdown", down, true)
+    return () => document.removeEventListener("pointerdown", down, true)
+  }, [])
+
+  // The field's text focused and picked as it opens.
+  const focusOnce = useCallback((el: HTMLDivElement | null) => {
+    const input = el?.querySelector("input")
+    input?.focus()
+    input?.select()
+  }, [])
+
+  return (
+    // Wider than its column while it is a field (the calendar's button
+    // beside it), over the details.
+    <div
+      ref={focusOnce}
+      data-inline-end
+      className="relative z-10 -my-1 w-60 rounded-lg bg-card"
+      title={wrong ?? "Enter to apply, Esc to cancel; empty: no end"}
+      // Tab out: once the focus has moved, and not into the calendar.
+      onBlur={() =>
+        setTimeout(() => {
+          if (!inEndField(document.activeElement)) void applyRef.current(true)
+        }, 0)
+      }
+      onKeyDown={(e) => {
+        // Its keys are the field's, not the row's; the calendar's keys
+        // (its Esc closes it alone) are the calendar's.
+        e.stopPropagation()
+        if (e.target instanceof Element && e.target.closest("[data-slot=popover-content]")) return
+        if (e.key === "Enter") {
+          e.preventDefault()
+          void apply(false)
+        } else if (e.key === "Escape") {
+          e.preventDefault()
+          done.current = true
+          onClose()
+        }
+      }}
+    >
+      <DateTimePicker value={draft} onChange={setDraft} placeholder="No end" disabled={saving} invalid={wrong !== null} aria-label="When it ends" />
     </div>
   )
 }

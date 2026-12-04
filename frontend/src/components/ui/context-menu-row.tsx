@@ -5,31 +5,11 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/component
 import { dataTableRowClass } from "@/components/ui/virtualized-data-table"
 import { cn } from "@/lib/utils"
 
-/**
- * A data-table row with a menu. A click (or Enter) calls onOpen, when there is
- * one, and a double click onDoubleClick (not on a button or link of the row's:
- * theirs); right-clicking anywhere on the row opens the menu at the pointer, and
- * the ⋯ button, given to children to place (usually in the last column), opens
- * the same menu under itself. menu is the ContextMenuItems. A table whose
- * columns change at run time passes its grid in style instead of gridCols.
- */
-export function ContextMenuRow({
-  gridCols,
-  style,
-  className,
-  onOpen,
-  onDoubleClick,
-  menu,
-  menuLabel,
-  menuButtonSize = "icon-sm",
-  children,
-}: {
-  gridCols: string
+interface ContextMenuTargetProps {
   /** The ⋯ button's size: icon-xs keeps a one-line row one line; line, a
    *  low row's (py-0.5), as high as a line of its text (20px). */
   menuButtonSize?: "line" | "icon-xs" | "icon-sm"
   style?: CSSProperties
-  /** More classes for the row, e.g. a selected one's. */
   className?: string
   /** A click, or Enter; shiftKey says whether shift was down (a range). */
   onOpen?: (e: { shiftKey: boolean }) => void
@@ -39,7 +19,35 @@ export function ContextMenuRow({
   /** The ⋯ button's accessible name, e.g. "Module actions". */
   menuLabel: string
   children: (menuButton: ReactNode) => ReactNode
-}) {
+}
+
+/**
+ * A data-table row with a menu (ContextMenuTarget laid out as the table's
+ * row). A table whose columns change at run time passes its grid in style
+ * instead of gridCols; className is more classes for the row, e.g. a
+ * selected one's.
+ */
+export function ContextMenuRow({ gridCols, className, ...props }: ContextMenuTargetProps & { gridCols: string }) {
+  return <ContextMenuTarget className={dataTableRowClass(gridCols, className)} {...props} />
+}
+
+/**
+ * Something with a menu (a row, a tile). A click (or Enter) calls onOpen,
+ * when there is one, and a double click onDoubleClick (not on a button or
+ * link of its: theirs); right-clicking anywhere on it opens the menu at the
+ * pointer, and the ⋯ button, given to children to place, opens the same menu
+ * under itself. menu is the ContextMenuItems. className is all its classes.
+ */
+export function ContextMenuTarget({
+  style,
+  className,
+  onOpen,
+  onDoubleClick,
+  menu,
+  menuLabel,
+  menuButtonSize = "icon-sm",
+  children,
+}: ContextMenuTargetProps) {
   const [open, setOpen] = useState(false)
   // The ⋯ button the menu last opened from, kept while it closes; null when
   // it opened at the pointer.
@@ -80,7 +88,7 @@ export function ContextMenuRow({
       <ContextMenuTrigger
         render={
           <div
-            className={dataTableRowClass(gridCols, cn(onOpen && "cursor-pointer", className))}
+            className={cn(onOpen && "cursor-pointer", className)}
             style={style}
             role={onOpen ? "link" : undefined}
             tabIndex={onOpen ? 0 : undefined}
