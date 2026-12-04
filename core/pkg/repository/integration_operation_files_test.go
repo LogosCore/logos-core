@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -498,7 +499,9 @@ func TestIntegrationDistributionStrategies(t *testing.T) {
 	}
 
 	until := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Millisecond)
+	rules := []models.DistributionRule{{Path: "headers.user-agent", Op: models.RuleContains, Value: "Firefox"}, {Path: "headers.referer", Op: models.RuleMissing}}
 	set := StrategySet{Files: []models.StrategyFile{{FileID: b, Grants: 3}, {FileID: c}}, Rolling: models.RollingSequential, PerFile: 4,
+		Rules: rules, RulesMatch: models.RulesMatchAny,
 		Channel: "dist-1", Params: models.JSONMap{"path": "/x", "n": 2}, AvailableDownloads: 7, Active: true, ActiveUntil: &until}
 	updated, ok, err := repo.Update(ctx, mine[1], 0, set)
 	if err != nil || !ok || updated.AvailableDownloads != 7 || !updated.Active || updated.ActiveUntil == nil || !updated.ActiveUntil.Equal(until) ||
@@ -509,6 +512,9 @@ func TestIntegrationDistributionStrategies(t *testing.T) {
 		updated.Rolling != models.RollingSequential || updated.PerFile != 4 {
 		t.Fatalf("its files and rolling: %+v", updated)
 	}
+	if !slices.Equal(updated.Rules, rules) || updated.RulesMatch != models.RulesMatchAny {
+		t.Fatalf("its rules: %+v %s", updated.Rules, updated.RulesMatch)
+	}
 	// A number's JSON form round-trips: float64, as the protocol reads it.
 	if n, ok := updated.Params["n"].(float64); !ok || n != 2 {
 		t.Fatalf("a number param: %#v", updated.Params["n"])
@@ -517,7 +523,8 @@ func TestIntegrationDistributionStrategies(t *testing.T) {
 		t.Fatalf("an update of a revision gone: %v %v", ok, err)
 	}
 	if again, ok, err := repo.Update(ctx, mine[1], 1, StrategySet{Channel: "dist-1", Files: files(b)}); err != nil || !ok || again.ActiveUntil != nil ||
-		again.Active || again.AvailableDownloads != 0 || len(again.Params) != 0 || again.PerFile != 0 || again.Revision != 2 {
+		again.Active || again.AvailableDownloads != 0 || len(again.Params) != 0 || again.PerFile != 0 || again.Revision != 2 ||
+		len(again.Rules) != 0 || again.RulesMatch != "" {
 		t.Fatalf("its end taken off: %+v %v %v", again, ok, err)
 	}
 	if got, err := repo.FindByID(ctx, mine[1]); err != nil || got.ActiveUntil != nil {

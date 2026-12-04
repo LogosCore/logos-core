@@ -41,6 +41,7 @@ import { ParamFields } from "@/components/modules/management/param-fields"
 import type {
   DistributionChannelFieldsFragment,
   DistributionRolling,
+  DistributionRulesMatch,
   DistributionStrategyFieldsFragment,
   DistributionStrategyInput,
   DistributionStrategyState,
@@ -61,6 +62,11 @@ import {
   filesSummary,
   nextFileIndex,
   perFileProblem,
+  ruleKey,
+  ruleProblem,
+  rulesText,
+  ruleTakesValue,
+  type RuleDraft,
   ROLLING_DETAIL,
   ROLLING_LABEL,
   ROLLINGS,
@@ -70,6 +76,7 @@ import {
   strategyStateAt,
 } from "./strategy-state"
 import { StrategyFilesField, type StrategyFileDraft } from "./strategy-files-field"
+import { StrategyRulesField } from "./strategy-rules-field"
 
 type Strategy = DistributionStrategyFieldsFragment
 type Channel = DistributionChannelFieldsFragment
@@ -190,6 +197,8 @@ function inputOf(d: Strategy, patch: Partial<DistributionStrategyInput>): Distri
     fileIds: d.files.filter((f) => f.file).map((f) => f.fileId),
     rolling: d.rolling,
     perFile: d.perFile ?? null,
+    rules: d.rules.map(({ path, op, value }) => ({ path, op, value })),
+    rulesMatch: d.rulesMatch,
     channel: d.channel,
     params: d.params,
     availableDownloads: d.availableDownloads,
@@ -353,7 +362,13 @@ export function DistributionStrategies({
                               <AttrsText pairs={pairs} highlights={NO_HIGHLIGHTS} preview={details} />
                             </span>
                           ) : (
-                            d.problems.length === 0 && <span className="text-muted-foreground">—</span>
+                            d.problems.length === 0 && d.rules.length === 0 && <span className="text-muted-foreground">—</span>
+                          )}
+                          {/* Who gets it: its rules, as they read. */}
+                          {d.rules.length > 0 && (
+                            <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground wrap-anywhere" title={rulesText(d.rules, d.rulesMatch)}>
+                              {rulesText(d.rules, d.rulesMatch)}
+                            </div>
                           )}
                           {d.problems.map((p) => (
                             <div key={`${p.key ?? ""}:${p.message}`} className="text-xs text-amber-700 dark:text-amber-400">
@@ -720,6 +735,8 @@ function StrategyForm({
   const [files, setFiles] = useState<StrategyFileDraft[]>(() => filesDraft(strategy, pickedFile))
   const [rolling, setRolling] = useState<DistributionRolling>(strategy?.rolling ?? "IN_TURN")
   const [perFile, setPerFile] = useState(strategy?.perFile ? String(strategy.perFile) : "1")
+  const [rules, setRules] = useState<RuleDraft[]>(() => (strategy?.rules ?? []).map((r) => ({ key: ruleKey(), path: r.path, op: r.op, value: r.value })))
+  const [rulesMatch, setRulesMatch] = useState<DistributionRulesMatch>(strategy?.rulesMatch ?? "ALL")
   const [channel, setChannel] = useState(strategy ? strategy.channel : channels.length === 1 ? channels[0].instance : "")
   const picked = channels.find((c) => c.instance === channel) ?? null
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => draftsFor(picked, strategy))
@@ -731,12 +748,13 @@ function StrategyForm({
   const downloadsWrong = downloadsProblem(downloads)
   const filesWrong = files.length === 0 ? "Add one file at least" : null
   const perFileWrong = rolling === "SEQUENTIAL" ? perFileProblem(perFile) : null
+  const rulesWrong = rules.map(ruleProblem).find((p) => p !== null) ?? null
   const untilValue = until.trim() === "" ? null : localInputToRFC3339(until.trim())
   const untilWrong = until.trim() !== "" && untilValue === null ? "Not a date and time" : null
   // The strategy's instance, no longer one that distributes: listed so it shows, not picked again.
   const gone = strategy && strategy.channel !== "" && !channels.some((c) => c.instance === strategy.channel) ? strategy.channel : null
   const channelWrong = picked ? null : "Pick the channel instance that distributes the files"
-  const wrong = channelWrong ?? filesWrong ?? perFileWrong ?? downloadsWrong ?? untilWrong
+  const wrong = channelWrong ?? filesWrong ?? perFileWrong ?? rulesWrong ?? downloadsWrong ?? untilWrong
 
   const pick = (instance: string) => {
     setChannel(instance)
@@ -754,6 +772,8 @@ function StrategyForm({
       fileIds: files.map((f) => f.id),
       rolling,
       perFile: rolling === "SEQUENTIAL" ? Number(perFile.trim()) : null,
+      rules: rules.map((r) => ({ path: r.path.trim(), op: r.op, value: ruleTakesValue(r.op) ? r.value : "" })),
+      rulesMatch,
       channel: picked.instance,
       params: values,
       availableDownloads: Number(downloads.trim()),
@@ -820,6 +840,14 @@ function StrategyForm({
             </div>
           )}
         </div>
+        <StrategyRulesField
+          groupId={groupId}
+          rules={rules}
+          match={rulesMatch}
+          onChange={setRules}
+          onMatchChange={setRulesMatch}
+          disabled={pending}
+        />
         <div className="flex flex-col gap-2">
           <Label htmlFor="strategy-channel">Channel</Label>
           {channels.length === 0 && !gone ? (

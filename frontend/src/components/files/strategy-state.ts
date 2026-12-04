@@ -1,6 +1,6 @@
 import { compareFields, formatValue, type FieldDef } from "@/components/modules/management/field-values"
 import type { AttrPair } from "@/components/structured/attrs"
-import type { DistributionRolling, DistributionStrategyState } from "@/graphql/gql/graphql"
+import type { DistributionRolling, DistributionRuleOp, DistributionRulesMatch, DistributionStrategyState } from "@/graphql/gql/graphql"
 
 // What a distribution strategy comes to at a time, as core says it
 // (models.DistributionStrategy.StateAt): off before all, then ended (at its
@@ -164,4 +164,142 @@ export function strategyParamPairs(params: Record<string, unknown> | null | unde
     path: it.key,
     text: /[\s"=]/.test(it.preview) ? JSON.stringify(it.preview) : it.preview,
   }))
+}
+
+// A strategy's rules: what a fetch's recipient must be for core to grant it
+// (core's models/distribution_rules.go). Each looks at "address" or a path
+// into the details, as the records write them.
+
+/** The rule operators, in the order the form offers them. */
+export const RULE_OPS: readonly DistributionRuleOp[] = [
+  "CONTAINS",
+  "NOT_CONTAINS",
+  "EQUALS",
+  "NOT_EQUALS",
+  "STARTS_WITH",
+  "NOT_STARTS_WITH",
+  "ENDS_WITH",
+  "NOT_ENDS_WITH",
+  "MATCHES",
+  "NOT_MATCHES",
+  "PRESENT",
+  "MISSING",
+  "IN_NETWORK",
+  "NOT_IN_NETWORK",
+]
+
+/** How a rule reads, by its op, as core writes it (DistributionRule.String). */
+export const RULE_OP_LABEL: Record<DistributionRuleOp, string> = {
+  EQUALS: "is",
+  NOT_EQUALS: "is not",
+  CONTAINS: "contains",
+  NOT_CONTAINS: "does not contain",
+  STARTS_WITH: "starts with",
+  NOT_STARTS_WITH: "does not start with",
+  ENDS_WITH: "ends with",
+  NOT_ENDS_WITH: "does not end with",
+  MATCHES: "matches",
+  NOT_MATCHES: "does not match",
+  PRESENT: "is present",
+  MISSING: "is missing",
+  IN_NETWORK: "is in",
+  NOT_IN_NETWORK: "is not in",
+}
+
+/** What the value field asks for, by op. */
+export function rulePlaceholder(op: DistributionRuleOp): string {
+  switch (op) {
+    case "MATCHES":
+    case "NOT_MATCHES":
+      return "Firefox/1[0-9]{2}"
+    case "IN_NETWORK":
+    case "NOT_IN_NETWORK":
+      return "10.0.0.0/8, 2001:db8::/32"
+  }
+  return "Firefox"
+}
+
+export interface RuleOf {
+  path: string
+  op: DistributionRuleOp
+  value: string
+}
+
+/** A rule as the form keeps it: key tells rows apart while they are edited. */
+export interface RuleDraft extends RuleOf {
+  key: string
+}
+
+let lastRuleKey = 0
+/** A new rule row's key. */
+export function ruleKey(): string {
+  lastRuleKey += 1
+  return `rule-${lastRuleKey}`
+}
+
+/** Whether op compares with a value: all but present and missing. */
+export function ruleTakesValue(op: DistributionRuleOp): boolean {
+  return op !== "PRESENT" && op !== "MISSING"
+}
+
+/** A rule as it reads: `headers.user-agent contains "Firefox"`. */
+export function ruleText(r: RuleOf): string {
+  const words = RULE_OP_LABEL[r.op] ?? r.op.toLowerCase()
+  return ruleTakesValue(r.op) ? `${r.path} ${words} ${JSON.stringify(r.value)}` : `${r.path} ${words}`
+}
+
+/** A strategy's rules on one line, by how they combine; "" for none. */
+export function rulesText(rules: readonly RuleOf[], match: DistributionRulesMatch): string {
+  if (rules.length === 0) return ""
+  const texts = rules.map(ruleText)
+  if (rules.length === 1) return `Only if ${texts[0]}`
+  return match === "ANY" ? `Only if any: ${texts.join(" · ")}` : `Only if ${texts.join(" · ")}`
+}
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/
+
+/** Whether s is a network as core takes it: an IPv4 or IPv6 address, with a prefix length or not. */
+function isNetwork(s: string): boolean {
+  const [addr, bits, ...rest] = s.split("/")
+  if (rest.length > 0) return false
+  const v4 = IPV4.test(addr)
+  const v6 = !v4 && addr.includes(":") && /^[0-9a-fA-F:.]+$/.test(addr)
+  if (!v4 && !v6) return false
+  if (bits === undefined) return true
+  return /^\d{1,3}$/.test(bits) && Number(bits) <= (v4 ? 32 : 128)
+}
+
+/**
+ * What core would refuse in a rule, or null (core checks it again: an RE2
+ * regexp is stricter than the browser's, an IPv6 address than this).
+ */
+export function ruleProblem(r: RuleOf): string | null {
+  const path = r.path.trim()
+  if (path === "") return "A field: address, or a path such as headers.user-agent"
+  if (path.startsWith(".") || path.endsWith(".") || path.includes("..")) return "A path's keys are joined by single dots"
+  switch (r.op) {
+    case "CONTAINS":
+    case "NOT_CONTAINS":
+    case "STARTS_WITH":
+    case "NOT_STARTS_WITH":
+    case "ENDS_WITH":
+    case "NOT_ENDS_WITH":
+      return r.value === "" ? "A value to look for" : null
+    case "MATCHES":
+    case "NOT_MATCHES":
+      try {
+        new RegExp(r.value)
+        return null
+      } catch {
+        return "Not a regular expression"
+      }
+    case "IN_NETWORK":
+    case "NOT_IN_NETWORK": {
+      const nets = r.value.split(/[\s,]+/).filter((s) => s !== "")
+      if (nets.length === 0) return "A network at least: 10.0.0.0/8, 2001:db8::/32, 203.0.113.7"
+      const bad = nets.find((n) => !isNetwork(n))
+      return bad ? `"${bad}" is no address or network` : null
+    }
+  }
+  return null
 }

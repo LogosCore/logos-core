@@ -6,6 +6,9 @@ import {
   moveItem,
   nextFileIndex,
   perFileProblem,
+  ruleProblem,
+  rulesText,
+  ruleText,
   strategyCopyItems,
   strategyParamPairs,
   strategyStateAt,
@@ -127,5 +130,34 @@ describe("strategy files", () => {
     expect(perFileProblem("0")).toBe("A whole number, 1 or more")
     expect(perFileProblem("x")).toBe("A whole number, 1 or more")
     expect(perFileProblem("2147483648")).toBe("At most 2147483647")
+  })
+})
+
+describe("strategy rules", () => {
+  it("read as core writes them", () => {
+    expect(ruleText({ path: "headers.user-agent", op: "CONTAINS", value: "Firefox" })).toBe('headers.user-agent contains "Firefox"')
+    expect(ruleText({ path: "headers.referer", op: "MISSING", value: "" })).toBe("headers.referer is missing")
+    const two = [
+      { path: "headers.user-agent", op: "CONTAINS" as const, value: "Firefox" },
+      { path: "address", op: "NOT_IN_NETWORK" as const, value: "10.0.0.0/8" },
+    ]
+    expect(rulesText([], "ALL")).toBe("")
+    expect(rulesText(two.slice(0, 1), "ANY")).toBe('Only if headers.user-agent contains "Firefox"')
+    expect(rulesText(two, "ALL")).toBe('Only if headers.user-agent contains "Firefox" · address is not in "10.0.0.0/8"')
+    expect(rulesText(two, "ANY")).toBe('Only if any: headers.user-agent contains "Firefox" · address is not in "10.0.0.0/8"')
+  })
+
+  it("say what core would refuse", () => {
+    expect(ruleProblem({ path: "headers.user-agent", op: "CONTAINS", value: "x" })).toBeNull()
+    expect(ruleProblem({ path: " ", op: "EQUALS", value: "x" })).toMatch(/^A field/)
+    expect(ruleProblem({ path: "headers..ua", op: "EQUALS", value: "x" })).toMatch(/single dots/)
+    expect(ruleProblem({ path: "method", op: "EQUALS", value: "" })).toBeNull()
+    expect(ruleProblem({ path: "method", op: "NOT_ENDS_WITH", value: "" })).toBe("A value to look for")
+    expect(ruleProblem({ path: "method", op: "PRESENT", value: "" })).toBeNull()
+    expect(ruleProblem({ path: "ua", op: "MATCHES", value: "(a" })).toBe("Not a regular expression")
+    expect(ruleProblem({ path: "address", op: "IN_NETWORK", value: "10.0.0.0/8, 2001:db8::/32 203.0.113.7" })).toBeNull()
+    expect(ruleProblem({ path: "address", op: "IN_NETWORK", value: " , " })).toMatch(/^A network at least/)
+    expect(ruleProblem({ path: "address", op: "NOT_IN_NETWORK", value: "10.0.0.0/33" })).toBe('"10.0.0.0/33" is no address or network')
+    expect(ruleProblem({ path: "address", op: "IN_NETWORK", value: "10.0.0.256" })).toBe('"10.0.0.256" is no address or network')
   })
 })

@@ -532,6 +532,7 @@ type ComplexityRoot struct {
 		ID            func(childComplexity int) int
 		Outcome       func(childComplexity int) int
 		Reason        func(childComplexity int) int
+		ReasonDetail  func(childComplexity int) int
 		StrategyID    func(childComplexity int) int
 	}
 
@@ -563,6 +564,12 @@ type ComplexityRoot struct {
 		Records  func(childComplexity int) int
 	}
 
+	DistributionRule struct {
+		Op    func(childComplexity int) int
+		Path  func(childComplexity int) int
+		Value func(childComplexity int) int
+	}
+
 	DistributionStrategy struct {
 		Active             func(childComplexity int) int
 		ActiveUntil        func(childComplexity int) int
@@ -580,6 +587,8 @@ type ComplexityRoot struct {
 		PerFile            func(childComplexity int) int
 		Problems           func(childComplexity int) int
 		Rolling            func(childComplexity int) int
+		Rules              func(childComplexity int) int
+		RulesMatch         func(childComplexity int) int
 		State              func(childComplexity int) int
 		UpdatedAt          func(childComplexity int) int
 	}
@@ -5175,6 +5184,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionRecord.Reason(childComplexity), true
+	case "DistributionRecord.reasonDetail":
+		if e.ComplexityRoot.DistributionRecord.ReasonDetail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.ReasonDetail(childComplexity), true
 	case "DistributionRecord.strategyId":
 		if e.ComplexityRoot.DistributionRecord.StrategyID == nil {
 			break
@@ -5264,6 +5279,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionRecordFileFacet.Records(childComplexity), true
+
+	case "DistributionRule.op":
+		if e.ComplexityRoot.DistributionRule.Op == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRule.Op(childComplexity), true
+	case "DistributionRule.path":
+		if e.ComplexityRoot.DistributionRule.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRule.Path(childComplexity), true
+	case "DistributionRule.value":
+		if e.ComplexityRoot.DistributionRule.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRule.Value(childComplexity), true
 
 	case "DistributionStrategy.active":
 		if e.ComplexityRoot.DistributionStrategy.Active == nil {
@@ -5361,6 +5395,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionStrategy.Rolling(childComplexity), true
+	case "DistributionStrategy.rules":
+		if e.ComplexityRoot.DistributionStrategy.Rules == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.Rules(childComplexity), true
+	case "DistributionStrategy.rulesMatch":
+		if e.ComplexityRoot.DistributionStrategy.RulesMatch == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.RulesMatch(childComplexity), true
 	case "DistributionStrategy.state":
 		if e.ComplexityRoot.DistributionStrategy.State == nil {
 			break
@@ -15991,6 +16037,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputCreateWikiDocumentInput,
 		ec.unmarshalInputCredentialKeyInput,
 		ec.unmarshalInputCredentialPropertyInput,
+		ec.unmarshalInputDistributionRuleInput,
 		ec.unmarshalInputDistributionStrategyInput,
 		ec.unmarshalInputIconUsageInput,
 		ec.unmarshalInputImportLocalPreferencesInput,
@@ -17841,6 +17888,51 @@ enum DistributionRolling {
   SEQUENTIAL
 }
 
+# What a rule asks of its field; each "NOT_" op holds when its positive one
+# does not (a missing field too). Text ops ignore case; MATCHES is an RE2
+# regexp; IN_NETWORK takes CIDRs or addresses, by commas or spaces.
+enum DistributionRuleOp {
+  EQUALS
+  NOT_EQUALS
+  CONTAINS
+  NOT_CONTAINS
+  STARTS_WITH
+  NOT_STARTS_WITH
+  ENDS_WITH
+  NOT_ENDS_WITH
+  MATCHES
+  NOT_MATCHES
+  PRESENT
+  MISSING
+  IN_NETWORK
+  NOT_IN_NETWORK
+}
+
+# How a strategy's rules combine.
+enum DistributionRulesMatch {
+  # Every rule must hold.
+  ALL
+  # One at least must hold.
+  ANY
+}
+
+# A rule of a strategy: what one field of a fetch's recipient must be. path
+# is "address" (the recipient's IP address) or a path into its details,
+# nested keys joined by "." as the records write them (headers.user-agent),
+# case aside; a field of several values holds when one does.
+type DistributionRule {
+  path: String!
+  op: DistributionRuleOp!
+  # What the op compares the field with; "" for PRESENT and MISSING.
+  value: String!
+}
+
+input DistributionRuleInput {
+  path: String!
+  op: DistributionRuleOp!
+  value: String = ""
+}
+
 # A file of a strategy.
 type DistributionStrategyFile {
   fileId: ID!
@@ -17863,6 +17955,10 @@ type DistributionStrategy {
   perFile: Int
   # The downloads it granted, of all its files.
   granted: Int!
+  # What a fetch's recipient must be for core to grant it, at most 32,
+  # combined by rulesMatch; none: anyone. The channel never sees them.
+  rules: [DistributionRule!]!
+  rulesMatch: DistributionRulesMatch!
   # The channel instance that distributes the files by it, e.g. "http-1".
   channel: String!
   # That instance, as the registry has it; null when it is not there (any
@@ -17925,6 +18021,9 @@ input DistributionStrategyInput {
   # For SEQUENTIAL, the downloads each file gets before the next: 1 or more.
   # The others ignore it.
   perFile: Int
+  # Its rules; null or none: anyone.
+  rules: [DistributionRuleInput!]
+  rulesMatch: DistributionRulesMatch = ALL
   # The channel instance that distributes the files by it: one that
   # declares distribution (distributionChannels).
   channel: String!
@@ -17958,6 +18057,9 @@ type DistributionRecord {
   outcome: DistributionOutcome!
   # Why it was refused; null for a grant.
   reason: DistributionRefusal
+  # For a refusal by RULES, the rule that did not hold ("headers.user-agent
+  # contains \"Firefox\"") or that none did; null otherwise.
+  reasonDetail: String
   # What a grant left the strategy; null for a refusal.
   downloadsLeft: Int
   # Who the file was for, as the channel said: their IP address ("" when it
@@ -17983,6 +18085,9 @@ enum DistributionRefusal {
   EXPIRED
   # No downloads left.
   USED_UP
+  # The recipient does not meet the strategy's rules (reasonDetail says
+  # which).
+  RULES
   # The strategy names another instance.
   OTHER_CHANNEL
   # None of its files is there: deleted, being deleted, moved out of its
@@ -38741,6 +38846,35 @@ func (ec *executionContext) fieldContext_DistributionRecord_reason(_ context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _DistributionRecord_reasonDetail(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_reasonDetail,
+		func(ctx context.Context) (any, error) {
+			return obj.ReasonDetail, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_reasonDetail(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _DistributionRecord_downloadsLeft(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39087,6 +39221,8 @@ func (ec *executionContext) fieldContext_DistributionRecordEdge_node(_ context.C
 				return ec.fieldContext_DistributionRecord_outcome(ctx, field)
 			case "reason":
 				return ec.fieldContext_DistributionRecord_reason(ctx, field)
+			case "reasonDetail":
+				return ec.fieldContext_DistributionRecord_reasonDetail(ctx, field)
 			case "downloadsLeft":
 				return ec.fieldContext_DistributionRecord_downloadsLeft(ctx, field)
 			case "address":
@@ -39287,6 +39423,93 @@ func (ec *executionContext) fieldContext_DistributionRecordFileFacet_records(_ c
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRule_path(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRule) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRule_path,
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRule_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRule",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRule_op(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRule) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRule_op,
+		func(ctx context.Context) (any, error) {
+			return obj.Op, nil
+		},
+		nil,
+		ec.marshalNDistributionRuleOp2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleOp,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRule_op(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRule",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DistributionRuleOp does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRule_value(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRule) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRule_value,
+		func(ctx context.Context) (any, error) {
+			return obj.Value, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRule_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRule",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -39498,6 +39721,72 @@ func (ec *executionContext) fieldContext_DistributionStrategy_granted(_ context.
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_rules(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_rules,
+		func(ctx context.Context) (any, error) {
+			return obj.Rules, nil
+		},
+		nil,
+		ec.marshalNDistributionRule2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_rules(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "path":
+				return ec.fieldContext_DistributionRule_path(ctx, field)
+			case "op":
+				return ec.fieldContext_DistributionRule_op(ctx, field)
+			case "value":
+				return ec.fieldContext_DistributionRule_value(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionRule", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_rulesMatch(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_rulesMatch,
+		func(ctx context.Context) (any, error) {
+			return obj.RulesMatch, nil
+		},
+		nil,
+		ec.marshalNDistributionRulesMatch2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRulesMatch,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_rulesMatch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DistributionRulesMatch does not have child fields")
 		},
 	}
 	return fc, nil
@@ -68301,6 +68590,10 @@ func (ec *executionContext) fieldContext_Mutation_createDistributionStrategy(ctx
 				return ec.fieldContext_DistributionStrategy_perFile(ctx, field)
 			case "granted":
 				return ec.fieldContext_DistributionStrategy_granted(ctx, field)
+			case "rules":
+				return ec.fieldContext_DistributionStrategy_rules(ctx, field)
+			case "rulesMatch":
+				return ec.fieldContext_DistributionStrategy_rulesMatch(ctx, field)
 			case "channel":
 				return ec.fieldContext_DistributionStrategy_channel(ctx, field)
 			case "distributor":
@@ -68398,6 +68691,10 @@ func (ec *executionContext) fieldContext_Mutation_updateDistributionStrategy(ctx
 				return ec.fieldContext_DistributionStrategy_perFile(ctx, field)
 			case "granted":
 				return ec.fieldContext_DistributionStrategy_granted(ctx, field)
+			case "rules":
+				return ec.fieldContext_DistributionStrategy_rules(ctx, field)
+			case "rulesMatch":
+				return ec.fieldContext_DistributionStrategy_rulesMatch(ctx, field)
 			case "channel":
 				return ec.fieldContext_DistributionStrategy_channel(ctx, field)
 			case "distributor":
@@ -83191,6 +83488,10 @@ func (ec *executionContext) fieldContext_Query_distributionStrategies(ctx contex
 				return ec.fieldContext_DistributionStrategy_perFile(ctx, field)
 			case "granted":
 				return ec.fieldContext_DistributionStrategy_granted(ctx, field)
+			case "rules":
+				return ec.fieldContext_DistributionStrategy_rules(ctx, field)
+			case "rulesMatch":
+				return ec.fieldContext_DistributionStrategy_rulesMatch(ctx, field)
 			case "channel":
 				return ec.fieldContext_DistributionStrategy_channel(ctx, field)
 			case "distributor":
@@ -107742,6 +108043,54 @@ func (ec *executionContext) unmarshalInputCredentialPropertyInput(ctx context.Co
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputDistributionRuleInput(ctx context.Context, obj any) (model.DistributionRuleInput, error) {
+	var it model.DistributionRuleInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	if _, present := asMap["value"]; !present {
+		asMap["value"] = ""
+	}
+
+	fieldsInOrder := [...]string{"path", "op", "value"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "path":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("path"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Path = data
+		case "op":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("op"))
+			data, err := ec.unmarshalNDistributionRuleOp2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleOp(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Op = data
+		case "value":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("value"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Value = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputDistributionStrategyInput(ctx context.Context, obj any) (model.DistributionStrategyInput, error) {
 	var it model.DistributionStrategyInput
 	if obj == nil {
@@ -107756,8 +108105,11 @@ func (ec *executionContext) unmarshalInputDistributionStrategyInput(ctx context.
 	if _, present := asMap["rolling"]; !present {
 		asMap["rolling"] = "IN_TURN"
 	}
+	if _, present := asMap["rulesMatch"]; !present {
+		asMap["rulesMatch"] = "ALL"
+	}
 
-	fieldsInOrder := [...]string{"fileIds", "rolling", "perFile", "channel", "params", "availableDownloads", "active", "activeUntil"}
+	fieldsInOrder := [...]string{"fileIds", "rolling", "perFile", "rules", "rulesMatch", "channel", "params", "availableDownloads", "active", "activeUntil"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -107785,6 +108137,20 @@ func (ec *executionContext) unmarshalInputDistributionStrategyInput(ctx context.
 				return it, err
 			}
 			it.PerFile = data
+		case "rules":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("rules"))
+			data, err := ec.unmarshalODistributionRuleInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Rules = data
+		case "rulesMatch":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("rulesMatch"))
+			data, err := ec.unmarshalODistributionRulesMatch2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRulesMatch(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RulesMatch = data
 		case "channel":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("channel"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -113764,6 +114130,8 @@ func (ec *executionContext) _DistributionRecord(ctx context.Context, sel ast.Sel
 			}
 		case "reason":
 			out.Values[i] = ec._DistributionRecord_reason(ctx, field, obj)
+		case "reasonDetail":
+			out.Values[i] = ec._DistributionRecord_reasonDetail(ctx, field, obj)
 		case "downloadsLeft":
 			out.Values[i] = ec._DistributionRecord_downloadsLeft(ctx, field, obj)
 		case "address":
@@ -114039,6 +114407,55 @@ func (ec *executionContext) _DistributionRecordFileFacet(ctx context.Context, se
 	return out
 }
 
+var distributionRuleImplementors = []string{"DistributionRule"}
+
+func (ec *executionContext) _DistributionRule(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionRule) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionRuleImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionRule")
+		case "path":
+			out.Values[i] = ec._DistributionRule_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "op":
+			out.Values[i] = ec._DistributionRule_op(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "value":
+			out.Values[i] = ec._DistributionRule_value(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var distributionStrategyImplementors = []string{"DistributionStrategy"}
 
 func (ec *executionContext) _DistributionStrategy(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionStrategy) graphql.Marshaler {
@@ -114079,6 +114496,16 @@ func (ec *executionContext) _DistributionStrategy(ctx context.Context, sel ast.S
 			out.Values[i] = ec._DistributionStrategy_perFile(ctx, field, obj)
 		case "granted":
 			out.Values[i] = ec._DistributionStrategy_granted(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rules":
+			out.Values[i] = ec._DistributionStrategy_rules(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rulesMatch":
+			out.Values[i] = ec._DistributionStrategy_rulesMatch(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -134206,6 +134633,57 @@ func (ec *executionContext) marshalNDistributionRolling2githubᚗcomᚋlogoscore
 	return v
 }
 
+func (ec *executionContext) marshalNDistributionRule2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DistributionRule) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDistributionRule2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRule(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDistributionRule2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRule(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRule) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionRule(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDistributionRuleInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleInput(ctx context.Context, v any) (*model.DistributionRuleInput, error) {
+	res, err := ec.unmarshalInputDistributionRuleInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNDistributionRuleOp2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleOp(ctx context.Context, v any) (model.DistributionRuleOp, error) {
+	var res model.DistributionRuleOp
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDistributionRuleOp2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleOp(ctx context.Context, sel ast.SelectionSet, v model.DistributionRuleOp) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNDistributionRulesMatch2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRulesMatch(ctx context.Context, v any) (model.DistributionRulesMatch, error) {
+	var res model.DistributionRulesMatch
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDistributionRulesMatch2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRulesMatch(ctx context.Context, sel ast.SelectionSet, v model.DistributionRulesMatch) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNDistributionStrategy2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategy(ctx context.Context, sel ast.SelectionSet, v model.DistributionStrategy) graphql.Marshaler {
 	return ec._DistributionStrategy(ctx, sel, &v)
 }
@@ -138551,6 +139029,40 @@ func (ec *executionContext) unmarshalODistributionRefusal2ᚖgithubᚗcomᚋlogo
 }
 
 func (ec *executionContext) marshalODistributionRefusal2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRefusal(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRefusal) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalODistributionRuleInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleInputᚄ(ctx context.Context, v any) ([]*model.DistributionRuleInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.DistributionRuleInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNDistributionRuleInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRuleInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalODistributionRulesMatch2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRulesMatch(ctx context.Context, v any) (*model.DistributionRulesMatch, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.DistributionRulesMatch)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalODistributionRulesMatch2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRulesMatch(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRulesMatch) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

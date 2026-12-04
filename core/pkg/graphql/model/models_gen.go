@@ -550,6 +550,7 @@ type DistributionRecord struct {
 	ChannelKind   string               `json:"channelKind"`
 	Outcome       DistributionOutcome  `json:"outcome"`
 	Reason        *DistributionRefusal `json:"reason,omitempty"`
+	ReasonDetail  *string              `json:"reasonDetail,omitempty"`
 	DownloadsLeft *int                 `json:"downloadsLeft,omitempty"`
 	Address       string               `json:"address"`
 	Details       any                  `json:"details"`
@@ -584,6 +585,18 @@ type DistributionRecordFileFacet struct {
 	Records  int    `json:"records"`
 }
 
+type DistributionRule struct {
+	Path  string             `json:"path"`
+	Op    DistributionRuleOp `json:"op"`
+	Value string             `json:"value"`
+}
+
+type DistributionRuleInput struct {
+	Path  string             `json:"path"`
+	Op    DistributionRuleOp `json:"op"`
+	Value *string            `json:"value,omitempty"`
+}
+
 type DistributionStrategy struct {
 	ID                 string                         `json:"id"`
 	GroupID            string                         `json:"groupId"`
@@ -592,6 +605,8 @@ type DistributionStrategy struct {
 	Rolling            DistributionRolling            `json:"rolling"`
 	PerFile            *int                           `json:"perFile,omitempty"`
 	Granted            int                            `json:"granted"`
+	Rules              []*DistributionRule            `json:"rules"`
+	RulesMatch         DistributionRulesMatch         `json:"rulesMatch"`
 	Channel            string                         `json:"channel"`
 	Distributor        *DistributionChannel           `json:"distributor,omitempty"`
 	Params             any                            `json:"params"`
@@ -612,14 +627,16 @@ type DistributionStrategyFile struct {
 }
 
 type DistributionStrategyInput struct {
-	FileIds            []string            `json:"fileIds"`
-	Rolling            DistributionRolling `json:"rolling"`
-	PerFile            *int                `json:"perFile,omitempty"`
-	Channel            string              `json:"channel"`
-	Params             any                 `json:"params,omitempty"`
-	AvailableDownloads int                 `json:"availableDownloads"`
-	Active             bool                `json:"active"`
-	ActiveUntil        *string             `json:"activeUntil,omitempty"`
+	FileIds            []string                 `json:"fileIds"`
+	Rolling            DistributionRolling      `json:"rolling"`
+	PerFile            *int                     `json:"perFile,omitempty"`
+	Rules              []*DistributionRuleInput `json:"rules,omitempty"`
+	RulesMatch         *DistributionRulesMatch  `json:"rulesMatch,omitempty"`
+	Channel            string                   `json:"channel"`
+	Params             any                      `json:"params,omitempty"`
+	AvailableDownloads int                      `json:"availableDownloads"`
+	Active             bool                     `json:"active"`
+	ActiveUntil        *string                  `json:"activeUntil,omitempty"`
 }
 
 type DistributionStrategyProblem struct {
@@ -2793,6 +2810,7 @@ const (
 	DistributionRefusalInactive             DistributionRefusal = "INACTIVE"
 	DistributionRefusalExpired              DistributionRefusal = "EXPIRED"
 	DistributionRefusalUsedUp               DistributionRefusal = "USED_UP"
+	DistributionRefusalRules                DistributionRefusal = "RULES"
 	DistributionRefusalOtherChannel         DistributionRefusal = "OTHER_CHANNEL"
 	DistributionRefusalNoFiles              DistributionRefusal = "NO_FILES"
 	DistributionRefusalChannelNotRegistered DistributionRefusal = "CHANNEL_NOT_REGISTERED"
@@ -2803,6 +2821,7 @@ var AllDistributionRefusal = []DistributionRefusal{
 	DistributionRefusalInactive,
 	DistributionRefusalExpired,
 	DistributionRefusalUsedUp,
+	DistributionRefusalRules,
 	DistributionRefusalOtherChannel,
 	DistributionRefusalNoFiles,
 	DistributionRefusalChannelNotRegistered,
@@ -2811,7 +2830,7 @@ var AllDistributionRefusal = []DistributionRefusal{
 
 func (e DistributionRefusal) IsValid() bool {
 	switch e {
-	case DistributionRefusalInactive, DistributionRefusalExpired, DistributionRefusalUsedUp, DistributionRefusalOtherChannel, DistributionRefusalNoFiles, DistributionRefusalChannelNotRegistered, DistributionRefusalNoDistribution:
+	case DistributionRefusalInactive, DistributionRefusalExpired, DistributionRefusalUsedUp, DistributionRefusalRules, DistributionRefusalOtherChannel, DistributionRefusalNoFiles, DistributionRefusalChannelNotRegistered, DistributionRefusalNoDistribution:
 		return true
 	}
 	return false
@@ -2906,6 +2925,140 @@ func (e *DistributionRolling) UnmarshalJSON(b []byte) error {
 }
 
 func (e DistributionRolling) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type DistributionRuleOp string
+
+const (
+	DistributionRuleOpEquals        DistributionRuleOp = "EQUALS"
+	DistributionRuleOpNotEquals     DistributionRuleOp = "NOT_EQUALS"
+	DistributionRuleOpContains      DistributionRuleOp = "CONTAINS"
+	DistributionRuleOpNotContains   DistributionRuleOp = "NOT_CONTAINS"
+	DistributionRuleOpStartsWith    DistributionRuleOp = "STARTS_WITH"
+	DistributionRuleOpNotStartsWith DistributionRuleOp = "NOT_STARTS_WITH"
+	DistributionRuleOpEndsWith      DistributionRuleOp = "ENDS_WITH"
+	DistributionRuleOpNotEndsWith   DistributionRuleOp = "NOT_ENDS_WITH"
+	DistributionRuleOpMatches       DistributionRuleOp = "MATCHES"
+	DistributionRuleOpNotMatches    DistributionRuleOp = "NOT_MATCHES"
+	DistributionRuleOpPresent       DistributionRuleOp = "PRESENT"
+	DistributionRuleOpMissing       DistributionRuleOp = "MISSING"
+	DistributionRuleOpInNetwork     DistributionRuleOp = "IN_NETWORK"
+	DistributionRuleOpNotInNetwork  DistributionRuleOp = "NOT_IN_NETWORK"
+)
+
+var AllDistributionRuleOp = []DistributionRuleOp{
+	DistributionRuleOpEquals,
+	DistributionRuleOpNotEquals,
+	DistributionRuleOpContains,
+	DistributionRuleOpNotContains,
+	DistributionRuleOpStartsWith,
+	DistributionRuleOpNotStartsWith,
+	DistributionRuleOpEndsWith,
+	DistributionRuleOpNotEndsWith,
+	DistributionRuleOpMatches,
+	DistributionRuleOpNotMatches,
+	DistributionRuleOpPresent,
+	DistributionRuleOpMissing,
+	DistributionRuleOpInNetwork,
+	DistributionRuleOpNotInNetwork,
+}
+
+func (e DistributionRuleOp) IsValid() bool {
+	switch e {
+	case DistributionRuleOpEquals, DistributionRuleOpNotEquals, DistributionRuleOpContains, DistributionRuleOpNotContains, DistributionRuleOpStartsWith, DistributionRuleOpNotStartsWith, DistributionRuleOpEndsWith, DistributionRuleOpNotEndsWith, DistributionRuleOpMatches, DistributionRuleOpNotMatches, DistributionRuleOpPresent, DistributionRuleOpMissing, DistributionRuleOpInNetwork, DistributionRuleOpNotInNetwork:
+		return true
+	}
+	return false
+}
+
+func (e DistributionRuleOp) String() string {
+	return string(e)
+}
+
+func (e *DistributionRuleOp) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DistributionRuleOp(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DistributionRuleOp", str)
+	}
+	return nil
+}
+
+func (e DistributionRuleOp) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DistributionRuleOp) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DistributionRuleOp) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type DistributionRulesMatch string
+
+const (
+	DistributionRulesMatchAll DistributionRulesMatch = "ALL"
+	DistributionRulesMatchAny DistributionRulesMatch = "ANY"
+)
+
+var AllDistributionRulesMatch = []DistributionRulesMatch{
+	DistributionRulesMatchAll,
+	DistributionRulesMatchAny,
+}
+
+func (e DistributionRulesMatch) IsValid() bool {
+	switch e {
+	case DistributionRulesMatchAll, DistributionRulesMatchAny:
+		return true
+	}
+	return false
+}
+
+func (e DistributionRulesMatch) String() string {
+	return string(e)
+}
+
+func (e *DistributionRulesMatch) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DistributionRulesMatch(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DistributionRulesMatch", str)
+	}
+	return nil
+}
+
+func (e DistributionRulesMatch) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DistributionRulesMatch) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DistributionRulesMatch) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

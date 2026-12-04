@@ -288,6 +288,7 @@ function RecordHead({ r }: { r: DistributionRecordFieldsFragment }) {
         <FormattedDateTimeText date={r.createdAt} className="text-xs text-muted-foreground tabular-nums" />
       </div>
       <p className="text-sm font-medium break-words">{r.fileName || <span className="font-normal text-muted-foreground">No file given</span>}</p>
+      {r.reasonDetail && <p className="font-mono text-xs break-words text-destructive">Not met: {r.reasonDetail}</p>}
       <p className="text-xs break-words text-muted-foreground">
         {r.channel}
         {r.channelKind && ` (${r.channelKind})`} · {r.address ? <span className="font-mono">{r.address}</span> : "no address"} · strategy{" "}
@@ -299,6 +300,6 @@ function RecordHead({ r }: { r: DistributionRecordFieldsFragment }) {
 
 /** The record as JSON, its details exactly as the channel sent them. */
 function recordJSON(r: DistributionRecordFieldsFragment): string {
-  const { createdAt, outcome, reason, downloadsLeft, fileName, fileId, strategyId, channel, channelKind, address, details } = r
-  return JSON.stringify({ createdAt, outcome, reason, downloadsLeft, fileName, fileId, strategyId, channel, channelKind, address, details }, null, 2)
+  const { createdAt, outcome, reason, reasonDetail, downloadsLeft, fileName, fileId, strategyId, channel, channelKind, address, details } = r
+  return JSON.stringify({ createdAt, outcome, reason, reasonDetail, downloadsLeft, fileName, fileId, strategyId, channel, channelKind, address, details }, null, 2)
 }

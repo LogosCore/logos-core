@@ -68,6 +68,8 @@ type StrategySet struct {
 	Files              []models.StrategyFile
 	Rolling            models.DistributionRolling
 	PerFile            int64
+	Rules              []models.DistributionRule
+	RulesMatch         models.DistributionRulesMatch
 	Channel            string
 	Params             models.JSONMap
 	AvailableDownloads int64
@@ -136,7 +138,8 @@ func (r *distributionStrategyRepository) Update(ctx context.Context, strategyID 
 	var d models.DistributionStrategy
 	err := r.coll.Find(ctx, bson.M{"strategy_id": strategyID, "revision": revision}).Apply(qmgo.Change{
 		Update: bson.M{
-			"$set": bson.M{"files": files, "rolling": set.Rolling, "per_file": set.PerFile, "channel": set.Channel, "params": params,
+			"$set": bson.M{"files": files, "rolling": set.Rolling, "per_file": set.PerFile, "rules": set.Rules, "rules_match": set.RulesMatch,
+				"channel": set.Channel, "params": params,
 				"available_downloads": set.AvailableDownloads, "active": set.Active, "active_until": set.ActiveUntil, "updateAt": time.Now().UTC()},
 			"$inc": bson.M{"revision": 1},
 		},

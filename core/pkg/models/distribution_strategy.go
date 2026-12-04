@@ -34,6 +34,11 @@ type DistributionStrategy struct {
 	PerFile int64 `bson:"per_file,omitempty" json:"per_file,omitempty"`
 	// Granted is how many downloads it granted, of all its files.
 	Granted int64 `bson:"granted" json:"granted"`
+	// Rules are what a fetch's recipient must be for core to grant it
+	// (distribution_rules.go), combined by RulesMatch ("" is ALL); none:
+	// anyone.
+	Rules      []DistributionRule     `bson:"rules,omitempty" json:"rules,omitempty"`
+	RulesMatch DistributionRulesMatch `bson:"rules_match,omitempty" json:"rules_match,omitempty"`
 	// Revision moves with every write of it: a grant (the file it picks is
 	// picked from the strategy as it was read) and a change of its files
 	// hold only while it has not moved.

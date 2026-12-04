@@ -435,6 +435,10 @@ func toDistributionRecordModel(rec *models.DistributionRecord) *model.Distributi
 		why := model.DistributionRefusal(rec.Reason)
 		m.Reason = &why
 	}
+	if rec.ReasonDetail != "" {
+		detail := rec.ReasonDetail
+		m.ReasonDetail = &detail
+	}
 	if rec.DownloadsLeft != nil {
 		left := int(*rec.DownloadsLeft)
 		m.DownloadsLeft = &left
@@ -548,6 +552,16 @@ func strategyInput(ctx context.Context, input model.DistributionStrategyInput) (
 	if input.PerFile != nil {
 		in.PerFile = int64(*input.PerFile)
 	}
+	for _, r := range input.Rules {
+		value := ""
+		if r.Value != nil {
+			value = *r.Value
+		}
+		in.Rules = append(in.Rules, models.DistributionRule{Path: strings.TrimSpace(r.Path), Op: models.DistributionRuleOp(r.Op), Value: value})
+	}
+	if input.RulesMatch != nil {
+		in.RulesMatch = models.DistributionRulesMatch(*input.RulesMatch)
+	}
 	switch p := input.Params.(type) {
 	case nil:
 	case map[string]any:
@@ -588,6 +602,14 @@ func toDistributionStrategyModel(d *models.DistributionStrategy, now time.Time, 
 	if d.Rolling == models.RollingSequential {
 		perFile := int(d.PerFile)
 		m.PerFile = &perFile
+	}
+	m.Rules = make([]*model.DistributionRule, len(d.Rules))
+	for i, r := range d.Rules {
+		m.Rules[i] = &model.DistributionRule{Path: r.Path, Op: model.DistributionRuleOp(r.Op), Value: r.Value}
+	}
+	m.RulesMatch = model.DistributionRulesMatchAll
+	if d.RulesMatch == models.RulesMatchAny {
+		m.RulesMatch = model.DistributionRulesMatchAny
 	}
 	there := 0
 	for i, f := range d.Files {

@@ -9,19 +9,21 @@ export const REFUSAL_TEXT: Record<DistributionRefusal, string> = {
   INACTIVE: "turned off",
   EXPIRED: "ended",
   USED_UP: "used up",
+  RULES: "rules not met",
   OTHER_CHANNEL: "another channel's",
   NO_FILES: "no files",
   CHANNEL_NOT_REGISTERED: "channel not registered",
   NO_DISTRIBUTION: "channel does not distribute",
 }
 
-type Outcome = Pick<DistributionRecordFieldsFragment, "outcome" | "reason" | "downloadsLeft">
+type Outcome = Pick<DistributionRecordFieldsFragment, "outcome" | "reason" | "downloadsLeft"> & { reasonDetail?: string | null }
 
 /** What each refusal means, for the outcome's tooltip. */
 export const REFUSAL_DETAIL: Record<DistributionRefusal, string> = {
   INACTIVE: "The strategy was turned off.",
   EXPIRED: "The strategy was past its end.",
   USED_UP: "The strategy had no downloads left, or its sequence gave each file its share.",
+  RULES: "Who asked did not meet the strategy's rules.",
   OTHER_CHANNEL: "The strategy names another channel instance.",
   NO_FILES: "None of the strategy's files was there: deleted, or moved out of the group.",
   CHANNEL_NOT_REGISTERED: "The asking channel instance was not registered.",
@@ -35,6 +37,7 @@ export function outcomeDetail(r: Outcome): string {
     const n = r.downloadsLeft
     return `A download taken off the strategy: ${n.toLocaleString("en-US")} ${n === 1 ? "download" : "downloads"} left after it.`
   }
+  if (r.reason === "RULES" && r.reasonDetail) return `Not met: ${r.reasonDetail}.`
   return r.reason ? REFUSAL_DETAIL[r.reason] : "Core refused it."
 }
 

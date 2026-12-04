@@ -45,6 +45,51 @@ enum DistributionRolling {
   SEQUENTIAL
 }
 
+# What a rule asks of its field; each "NOT_" op holds when its positive one
+# does not (a missing field too). Text ops ignore case; MATCHES is an RE2
+# regexp; IN_NETWORK takes CIDRs or addresses, by commas or spaces.
+enum DistributionRuleOp {
+  EQUALS
+  NOT_EQUALS
+  CONTAINS
+  NOT_CONTAINS
+  STARTS_WITH
+  NOT_STARTS_WITH
+  ENDS_WITH
+  NOT_ENDS_WITH
+  MATCHES
+  NOT_MATCHES
+  PRESENT
+  MISSING
+  IN_NETWORK
+  NOT_IN_NETWORK
+}
+
+# How a strategy's rules combine.
+enum DistributionRulesMatch {
+  # Every rule must hold.
+  ALL
+  # One at least must hold.
+  ANY
+}
+
+# A rule of a strategy: what one field of a fetch's recipient must be. path
+# is "address" (the recipient's IP address) or a path into its details,
+# nested keys joined by "." as the records write them (headers.user-agent),
+# case aside; a field of several values holds when one does.
+type DistributionRule {
+  path: String!
+  op: DistributionRuleOp!
+  # What the op compares the field with; "" for PRESENT and MISSING.
+  value: String!
+}
+
+input DistributionRuleInput {
+  path: String!
+  op: DistributionRuleOp!
+  value: String = ""
+}
+
 # A file of a strategy.
 type DistributionStrategyFile {
   fileId: ID!
@@ -67,6 +112,10 @@ type DistributionStrategy {
   perFile: Int
   # The downloads it granted, of all its files.
   granted: Int!
+  # What a fetch's recipient must be for core to grant it, at most 32,
+  # combined by rulesMatch; none: anyone. The channel never sees them.
+  rules: [DistributionRule!]!
+  rulesMatch: DistributionRulesMatch!
   # The channel instance that distributes the files by it, e.g. "http-1".
   channel: String!
   # That instance, as the registry has it; null when it is not there (any
@@ -129,6 +178,9 @@ input DistributionStrategyInput {
   # For SEQUENTIAL, the downloads each file gets before the next: 1 or more.
   # The others ignore it.
   perFile: Int
+  # Its rules; null or none: anyone.
+  rules: [DistributionRuleInput!]
+  rulesMatch: DistributionRulesMatch = ALL
   # The channel instance that distributes the files by it: one that
   # declares distribution (distributionChannels).
   channel: String!
@@ -162,6 +214,9 @@ type DistributionRecord {
   outcome: DistributionOutcome!
   # Why it was refused; null for a grant.
   reason: DistributionRefusal
+  # For a refusal by RULES, the rule that did not hold ("headers.user-agent
+  # contains \"Firefox\"") or that none did; null otherwise.
+  reasonDetail: String
   # What a grant left the strategy; null for a refusal.
   downloadsLeft: Int
   # Who the file was for, as the channel said: their IP address ("" when it
@@ -187,6 +242,9 @@ enum DistributionRefusal {
   EXPIRED
   # No downloads left.
   USED_UP
+  # The recipient does not meet the strategy's rules (reasonDetail says
+  # which).
+  RULES
   # The strategy names another instance.
   OTHER_CHANNEL
   # None of its files is there: deleted, being deleted, moved out of its

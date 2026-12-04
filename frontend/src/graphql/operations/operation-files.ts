@@ -177,6 +177,12 @@ export const DistributionStrategyFields = graphql(`
     rolling
     perFile
     granted
+    rules {
+      path
+      op
+      value
+    }
+    rulesMatch
     channel
     distributor {
       ...DistributionChannelFields
@@ -243,6 +249,7 @@ export const DistributionRecordFields = graphql(`
     channelKind
     outcome
     reason
+    reasonDetail
     downloadsLeft
     address
     details

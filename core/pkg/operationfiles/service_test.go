@@ -534,7 +534,7 @@ func (m *memStrategies) Update(_ context.Context, id uuid.UUID, revision int64, 
 		if d.StrategyID != id || d.Revision != revision {
 			continue
 		}
-		d.Files, d.Rolling, d.PerFile = slices.Clone(set.Files), set.Rolling, set.PerFile
+		d.Files, d.Rolling, d.PerFile, d.Rules, d.RulesMatch = slices.Clone(set.Files), set.Rolling, set.PerFile, set.Rules, set.RulesMatch
 		d.Channel, d.Params, d.AvailableDownloads, d.Active, d.ActiveUntil = set.Channel, set.Params, set.AvailableDownloads, set.Active, set.ActiveUntil
 		d.Revision++
 		out := clone(*d)
@@ -2028,6 +2028,76 @@ func TestFetch(t *testing.T) {
 	r.store.deleteErr = errors.New("the store is down")
 	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound || len(r.records.all()) != 0 {
 		t.Errorf("a fetch after its group went: %s, %d records", c, len(r.records.all()))
+	}
+}
+
+// A strategy's rules decide each fetch by its recipient: one that does not
+// meet them is refused (not_found, no download taken), recorded with the
+// rule that did not hold; one that does is granted. Rules refused when
+// saved, and kept by a change.
+func TestFetchRules(t *testing.T) {
+	r := newRig(1 << 20)
+	f := r.put(t, uuid.New(), "tools", "setup.exe", "MZ")
+	in := via(5, true, f)
+	in.Rules = []models.DistributionRule{
+		{Path: "headers.user-agent", Op: models.RuleContains, Value: "Firefox"},
+		{Path: "address", Op: models.RuleNotInNetwork, Value: "10.0.0.0/8"},
+	}
+	d, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, in)
+	if err != nil || len(d.Rules) != 2 || d.RulesMatch != models.RulesMatchAll {
+		t.Fatalf("made: %+v %v", d, err)
+	}
+	firefox := func(addr string) *protocol.DistributionRecipient {
+		return &protocol.DistributionRecipient{Address: addr, Details: map[string]any{"headers": map[string]any{"user-agent": "Mozilla/5.0 Firefox/133.0"}}}
+	}
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, firefox("203.0.113.7")); err != nil {
+		t.Fatalf("one that meets them: %v", err)
+	}
+	var refused *FetchRefusal
+	for name, to := range map[string]*protocol.DistributionRecipient{
+		"curl":        {Address: "203.0.113.7", Details: map[string]any{"headers": map[string]any{"user-agent": "curl/8"}}},
+		"from inside": firefox("10.1.2.3"),
+		"no one said": nil,
+	} {
+		_, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, to)
+		if !errors.As(err, &refused) || refused.Code != protocol.CodeNotFound {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got := r.strategies.get(d.StrategyID); got.AvailableDownloads != 4 {
+		t.Fatalf("a refusal took a download: %d left", got.AvailableDownloads)
+	}
+	var reasons []string
+	for _, rec := range r.records.all() {
+		reasons = append(reasons, string(rec.Reason)+":"+rec.ReasonDetail)
+	}
+	slices.Sort(reasons)
+	want := []string{":", `RULES:address is not in "10.0.0.0/8"`, `RULES:headers.user-agent contains "Firefox"`, `RULES:headers.user-agent contains "Firefox"`}
+	if !slices.Equal(reasons, want) {
+		t.Fatalf("records %q, want %q", reasons, want)
+	}
+
+	// Any: one is enough.
+	anyOf := in
+	anyOf.RulesMatch = models.RulesMatchAny
+	updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, anyOf)
+	if err != nil || updated.RulesMatch != models.RulesMatchAny || len(updated.Rules) != 2 {
+		t.Fatalf("changed: %+v %v", updated, err)
+	}
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, firefox("10.1.2.3")); err != nil {
+		t.Fatalf("one rule of any held: %v", err)
+	}
+	// None: anyone, and no match kept.
+	none := via(5, true, f)
+	if updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, none); err != nil || updated.Rules != nil || updated.RulesMatch != "" {
+		t.Fatalf("rules taken off: %+v %v", updated, err)
+	}
+
+	var bad *StrategyError
+	broken := via(5, true, f)
+	broken.Rules = []models.DistributionRule{{Path: "headers.user-agent", Op: models.RuleMatches, Value: "(Firefox"}}
+	if _, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, broken); !errors.As(err, &bad) || !strings.HasPrefix(bad.Reason, "rule 1: not a regular expression") {
+		t.Fatalf("a broken regexp: %v", err)
 	}
 }
 

@@ -90,6 +90,10 @@ type StrategyInput struct {
 	// PerFile is, for a sequential one, how many downloads each file gets
 	// before the next: 1 or more. The others ignore it.
 	PerFile int64
+	// Rules are what a fetch's recipient must be for core to grant it,
+	// combined by RulesMatch ("" is all); none: anyone.
+	Rules      []models.DistributionRule
+	RulesMatch models.DistributionRulesMatch
 	// Channel is the channel instance that distributes the files by it: one
 	// that declares distribution.
 	Channel string
@@ -136,7 +140,23 @@ func (in StrategyInput) check() error {
 	if in.rolling() == models.RollingSequential && in.PerFile < 1 {
 		return &StrategyError{Reason: "a sequential strategy gives each file 1 download or more"}
 	}
+	if why := models.CheckDistributionRules(in.Rules, in.RulesMatch); why != "" {
+		return &StrategyError{Reason: why}
+	}
 	return nil
+}
+
+// rules are in's rules as a strategy keeps them: none as nil, its match
+// "" for none and ALL when unset.
+func (in StrategyInput) rules() ([]models.DistributionRule, models.DistributionRulesMatch) {
+	if len(in.Rules) == 0 {
+		return nil, ""
+	}
+	match := in.RulesMatch
+	if match == "" {
+		match = models.RulesMatchAll
+	}
+	return in.Rules, match
 }
 
 // rolling is in's rolling: in turn when unset.
@@ -384,8 +404,9 @@ func (s *Service) CreateStrategy(ctx context.Context, groupID uuid.UUID, by mode
 	if n >= MaxStrategiesPerGroup {
 		return nil, &StrategyError{Reason: fmt.Sprintf("a group has at most %d distribution strategies", MaxStrategiesPerGroup)}
 	}
+	rules, match := in.rules()
 	d := &models.DistributionStrategy{StrategyID: uuid.New(), OperationID: g.OperationID, GroupID: g.GroupID,
-		Files: strategyFiles(in.Files, nil), Rolling: in.rolling(), PerFile: in.perFile(), Channel: in.Channel,
+		Files: strategyFiles(in.Files, nil), Rolling: in.rolling(), PerFile: in.perFile(), Rules: rules, RulesMatch: match, Channel: in.Channel,
 		Params: params, AvailableDownloads: in.AvailableDownloads, Active: in.Active, ActiveUntil: in.until(), CreatedBy: by}
 	if err := s.strategies.Insert(ctx, d); err != nil {
 		return nil, fmt.Errorf("keep the distribution strategy: %w", err)
@@ -405,6 +426,7 @@ func (s *Service) UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in S
 	if err != nil {
 		return nil, err
 	}
+	rules, match := in.rules()
 	for range maxWriteTries {
 		d, err := s.Strategy(ctx, strategyID)
 		if err != nil {
@@ -414,7 +436,7 @@ func (s *Service) UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in S
 			return nil, err
 		}
 		updated, ok, err := s.strategies.Update(ctx, strategyID, d.Revision, repository.StrategySet{Files: strategyFiles(in.Files, d.Files),
-			Rolling: in.rolling(), PerFile: in.perFile(), Channel: in.Channel, Params: params, AvailableDownloads: in.AvailableDownloads,
+			Rolling: in.rolling(), PerFile: in.perFile(), Rules: rules, RulesMatch: match, Channel: in.Channel, Params: params, AvailableDownloads: in.AvailableDownloads,
 			Active: in.Active, ActiveUntil: in.until()})
 		if err != nil {
 			return nil, err
@@ -533,7 +555,8 @@ func (s *Service) WithRecords(records repository.IDistributionRecordRepository) 
 // Fetch decides channel instance's fetch of a strategy's file for to (who
 // it is for; nil, the channel did not say): granted when the strategy names
 // the instance, a registered channel that declares distribution, it is
-// active and has a file there, giving the file its rolling picks and taking
+// active, to meets its rules and it has a file there, giving the file its
+// rolling picks and taking
 // one download off in one write that holds only while it still is (and has
 // not moved since the file was picked); else a *FetchRefusal. A strategy
 // that is not the instance's, or not active (off, ended, used up), or with
@@ -555,11 +578,21 @@ func (s *Service) Fetch(ctx context.Context, instance string, strategyID uuid.UU
 	// What is recorded of the fetch: none for a strategy core does not have.
 	// kind is the asking instance's module name, once it is known.
 	kind := ""
-	refuse := func(refusal *FetchRefusal, why models.DistributionRefusal) (*Grant, error) {
+	refuseFor := func(refusal *FetchRefusal, why models.DistributionRefusal, detail string) (*Grant, error) {
 		if d != nil {
-			s.record(ctx, instance, kind, d, nil, to, models.DistributionRefused, why, nil)
+			s.record(ctx, instance, kind, d, nil, to, models.DistributionRefused, why, detail, nil)
 		}
 		return nil, refusal
+	}
+	refuse := func(refusal *FetchRefusal, why models.DistributionRefusal) (*Grant, error) {
+		return refuseFor(refusal, why, "")
+	}
+	// What the strategy's rules look at: the recipient's address and details.
+	var fields map[string][]string
+	if to != nil {
+		fields = models.RecipientFields(to.Address, to.Details)
+	} else {
+		fields = models.RecipientFields("", nil)
 	}
 	mod, err := s.registry.FindByInstance(ctx, instance)
 	if err == nil {
@@ -589,6 +622,9 @@ func (s *Service) Fetch(ctx context.Context, instance string, strategyID uuid.UU
 		}
 		if why := models.RefusalFor(d.StateAt(now)); why != "" {
 			return refuse(notFound, why)
+		}
+		if ok, failed := models.RulesHold(d.Rules, d.RulesMatch, fields); !ok {
+			return refuseFor(notFound, models.RefusedRules, failed)
 		}
 		files, live, err := s.liveFiles(ctx, d)
 		if err != nil {
@@ -634,7 +670,7 @@ func (s *Service) grant(ctx context.Context, instance, kind string, taken *model
 	s.logger.Info("operation file distributed", zap.String("strategy_id", taken.StrategyID.String()), zap.String("file_id", f.FileID.String()),
 		zap.String("channel", instance), zap.Int64("downloads_left", taken.AvailableDownloads))
 	left := taken.AvailableDownloads
-	s.record(ctx, instance, kind, taken, f, to, models.DistributionGranted, "", &left)
+	s.record(ctx, instance, kind, taken, f, to, models.DistributionGranted, "", "", &left)
 	// A download that leaves some changes nothing the instance serves; the
 	// one that uses it up (its last, or a sequence's last share) stops it.
 	if taken.StateAt(now) != models.DistributionStrategyActive {
@@ -675,7 +711,7 @@ func (s *Service) CountRecords(ctx context.Context, groupID uuid.UUID, f reposit
 // logged, the decision stands. The group is told it changed: its page lists
 // the records.
 func (s *Service) record(ctx context.Context, instance, kind string, d *models.DistributionStrategy, f *models.OperationFile,
-	to *protocol.DistributionRecipient, outcome models.DistributionOutcome, why models.DistributionRefusal, left *int64) {
+	to *protocol.DistributionRecipient, outcome models.DistributionOutcome, why models.DistributionRefusal, detail string, left *int64) {
 	ctx = context.WithoutCancel(ctx)
 	// A group gone (deleted, or with its last file): no page lists its
 	// records any more.
@@ -687,7 +723,7 @@ func (s *Service) record(ctx context.Context, instance, kind string, d *models.D
 	}
 	if s.records != nil {
 		rec := &models.DistributionRecord{RecordID: uuid.New(), OperationID: d.OperationID, GroupID: d.GroupID,
-			StrategyID: d.StrategyID, Channel: instance, ChannelKind: kind, Outcome: outcome, Reason: why, DownloadsLeft: left}
+			StrategyID: d.StrategyID, Channel: instance, ChannelKind: kind, Outcome: outcome, Reason: why, ReasonDetail: detail, DownloadsLeft: left}
 		if f != nil {
 			rec.FileID, rec.FileName = f.FileID, f.Name
 		}

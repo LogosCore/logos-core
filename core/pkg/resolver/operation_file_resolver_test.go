@@ -83,7 +83,7 @@ func (f *fakeOperationFiles) CreateStrategy(ctx context.Context, group uuid.UUID
 	f.writes++
 	f.by = by
 	d := models.DistributionStrategy{StrategyID: uuid.New(), GroupID: group, OperationID: got.OperationID, Channel: in.Channel,
-		Rolling: in.Rolling, PerFile: in.PerFile, Params: models.JSONMap(in.Params), AvailableDownloads: in.AvailableDownloads, Active: in.Active,
+		Rolling: in.Rolling, PerFile: in.PerFile, Rules: in.Rules, RulesMatch: in.RulesMatch, Params: models.JSONMap(in.Params), AvailableDownloads: in.AvailableDownloads, Active: in.Active,
 		ActiveUntil: in.ActiveUntil, CreatedBy: by}
 	for _, id := range in.Files {
 		d.Files = append(d.Files, models.StrategyFile{FileID: id})
@@ -491,6 +491,11 @@ func TestDistributionStrategies(t *testing.T) {
 	input := model.DistributionStrategyInput{FileIds: []string{file.FileID.String(), gone.String()}, Rolling: model.DistributionRollingSequential,
 		PerFile: &two, Channel: " dist-1 ", Params: map[string]any{"path": "/x"}, AvailableDownloads: 3, Active: true, ActiveUntil: &until}
 	gid := group.GroupID.String()
+	ff := "Firefox"
+	anyOf := model.DistributionRulesMatchAny
+	input.Rules = []*model.DistributionRuleInput{{Path: " headers.user-agent ", Op: model.DistributionRuleOpContains, Value: &ff},
+		{Path: "headers.referer", Op: model.DistributionRuleOpMissing}}
+	input.RulesMatch = &anyOf
 
 	made, err := r.CreateDistributionStrategy(as(operator, "alice"), gid, input)
 	if err != nil || made.AvailableDownloads != 3 || !made.Active || made.ActiveUntil == nil || *made.ActiveUntil != "2026-12-01T16:30:00Z" ||
@@ -501,6 +506,10 @@ func TestDistributionStrategies(t *testing.T) {
 		made.Files[1].FileID != gone.String() || made.Files[1].File != nil || made.Rolling != model.DistributionRollingSequential ||
 		made.PerFile == nil || *made.PerFile != 2 {
 		t.Fatalf("made's files and rolling: %+v", made)
+	}
+	if len(made.Rules) != 2 || *made.Rules[0] != (model.DistributionRule{Path: "headers.user-agent", Op: model.DistributionRuleOpContains, Value: "Firefox"}) ||
+		*made.Rules[1] != (model.DistributionRule{Path: "headers.referer", Op: model.DistributionRuleOpMissing}) || made.RulesMatch != model.DistributionRulesMatchAny {
+		t.Fatalf("made's rules: %+v %s", made.Rules, made.RulesMatch)
 	}
 	if made.Channel != "dist-1" || made.Distributor == nil || made.Distributor.Instance != "dist-1" ||
 		made.Distributor.ModuleName != "example" || len(made.Distributor.Fields) != 1 || made.Distributor.Fields[0].Key != "path" ||

@@ -37,6 +37,9 @@ type DistributionRecord struct {
 	Outcome DistributionOutcome `bson:"outcome" json:"outcome"`
 	// Reason is why a refused fetch was refused; empty for a grant.
 	Reason DistributionRefusal `bson:"reason,omitempty" json:"reason,omitempty"`
+	// ReasonDetail says more of a refusal by RefusedRules: the rule that did
+	// not hold, or that none did.
+	ReasonDetail string `bson:"reason_detail,omitempty" json:"reason_detail,omitempty"`
 	// DownloadsLeft is what a grant left the strategy.
 	DownloadsLeft *int64 `bson:"downloads_left,omitempty" json:"downloads_left,omitempty"`
 	// SearchText is what the group page's search matches each word against
@@ -44,13 +47,14 @@ type DistributionRecord struct {
 	SearchText string `bson:"search_text" json:"-"`
 }
 
-// DistributionSearchText is r's search text: its outcome, reason, file,
+// DistributionSearchText is r's search text: its outcome, reason (and the
+// rule a refusal by rules names), file,
 // channel and address, then its details as path=value pairs (AttrPairsText,
 // as the web app writes a log line's attrs), lowercased: the group page's
 // search matches each word of a query in it, as the Logs tab's filter does
 // in a line.
 func DistributionSearchText(r *DistributionRecord) string {
-	parts := []string{string(r.Outcome), string(r.Reason), r.FileName, r.Channel, r.ChannelKind, r.Address, AttrPairsText(r.Details)}
+	parts := []string{string(r.Outcome), string(r.Reason), r.ReasonDetail, r.FileName, r.Channel, r.ChannelKind, r.Address, AttrPairsText(r.Details)}
 	return strings.ToLower(strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " "))
 }
 
@@ -73,6 +77,8 @@ const (
 	RefusedExpired DistributionRefusal = "EXPIRED"
 	// RefusedUsedUp: it has no downloads left.
 	RefusedUsedUp DistributionRefusal = "USED_UP"
+	// RefusedRules: its recipient does not meet the strategy's rules.
+	RefusedRules DistributionRefusal = "RULES"
 	// RefusedOtherChannel: it names another instance.
 	RefusedOtherChannel DistributionRefusal = "OTHER_CHANNEL"
 	// RefusedNoFiles: none of its files is there (deleted, being deleted,
