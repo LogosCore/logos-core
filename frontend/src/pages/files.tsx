@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { Link, Outlet, useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
-import { ArrowLeftIcon, FilesIcon, PencilIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { ArrowLeftIcon, PencilIcon, Trash2Icon, TruckIcon, UploadIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -42,10 +42,10 @@ function onDropped(dropped: Dropped, take: (files: File[]) => void) {
 }
 
 /**
- * The Files section of the scoped operation (/files, /files/<group>): the
- * files its operators keep, in groups, one level. Its pages share the
- * uploads, so they go on from the list to a group's page and back
- * (FilesSectionProvider).
+ * The Distributions section of the scoped operation (/distributions,
+ * /distributions/<group>): the files its operators keep, in groups, one
+ * level, and how they hand them out. Its pages share the uploads, so they
+ * go on from the list to a group's page and back (FilesSectionProvider).
  */
 export function FilesLayout() {
   const scopedOperation = useScopedOperation()
@@ -59,7 +59,7 @@ export function FilesLayout() {
 }
 
 /**
- * The operation's groups (/files): a group holds files, and is made by an
+ * The operation's groups (/distributions): a group holds files, and is made by an
  * upload, which names it. Uploaded from the operators' computers (Upload, or
  * dropped anywhere on the page, folders too), kept as they came until
  * someone deletes them, their group or the operation. A group opens on a
@@ -70,7 +70,7 @@ export function FilesLayout() {
 export function FilesPage() {
   const { operationId, operationName, canWrite, uploads, pick } = useFilesSection()
   const navigate = useNavigate()
-  usePageMetadata({ title: `Files · ${operationName}`, icon: { kind: "lucide", component: FilesIcon } })
+  usePageMetadata({ title: `Distributions · ${operationName}`, icon: { kind: "lucide", component: TruckIcon } })
 
   // The server searches (the operationFileGroups query): groups by their
   // names and their files'.
@@ -117,14 +117,14 @@ export function FilesPage() {
           hasNextPage={hasNextPage}
           fetchNextPage={fetchNextPage}
           canWrite={canWrite}
-          onOpen={(g) => navigate(`/files/${g.id}`)}
+          onOpen={(g) => navigate(`/distributions/${g.id}`)}
           onUpload={(g) => pick((files) => uploads.add(files, into(g), maxSize))}
           onRename={setRenamingGroup}
           onDelete={setDeletingGroup}
           emptyState={
             trimmed === "" ? (
               <>
-                <FilesIcon className="size-8 opacity-50" />
+                <TruckIcon className="size-8 opacity-50" />
                 <p className="text-sm">No files in this operation yet.</p>
                 <p className="max-w-md text-center text-xs">
                   {canWrite
@@ -174,8 +174,8 @@ function GroupPage({ groupId }: { groupId: string }) {
   // Another operation's (its link opened while another is scoped): not here.
   const group = fetched && fetched.operationId === operationId ? fetched : null
   usePageMetadata({
-    title: group ? `${group.name} · Files · ${operationName}` : `Files · ${operationName}`,
-    icon: { kind: "lucide", component: FilesIcon },
+    title: group ? `${group.name} · Distributions · ${operationName}` : `Distributions · ${operationName}`,
+    icon: { kind: "lucide", component: TruckIcon },
   })
 
   const groupSplit = useFilesLayout((s) => s.groupSplit)
@@ -194,9 +194,9 @@ function GroupPage({ groupId }: { groupId: string }) {
     if (group) onDropped(dropped, (files) => uploads.add(files, into(group), maxSize))
   })
   const back = (
-    <Link to="/files" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+    <Link to="/distributions" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
       <ArrowLeftIcon className="size-4" />
-      Files
+      Distributions
     </Link>
   )
 
@@ -210,10 +210,10 @@ function GroupPage({ groupId }: { groupId: string }) {
           <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{groupQuery.error.message}</div>
         ) : (
           <div className="flex flex-col items-center gap-2 py-16 text-center text-muted-foreground">
-            <FilesIcon className="size-8 opacity-50" />
+            <TruckIcon className="size-8 opacity-50" />
             <p className="text-sm">{fetched ? `This group is not in ${operationName}.` : "This group is gone: deleted, or its last file deleted or moved."}</p>
-            <Link to="/files" className="text-sm text-foreground underline-offset-4 hover:underline">
-              Back to the operation's files
+            <Link to="/distributions" className="text-sm text-foreground underline-offset-4 hover:underline">
+              Back to Distributions
             </Link>
           </div>
         )}
@@ -294,21 +294,21 @@ function GroupPage({ groupId }: { groupId: string }) {
       )}
 
       <RenameGroupDialog group={renamingGroup} onClose={() => setRenamingGroup(null)} />
-      <DeleteGroupDialog group={deletingGroup} onClose={() => setDeletingGroup(null)} onDeleted={() => navigate("/files", { replace: true })} />
+      <DeleteGroupDialog group={deletingGroup} onClose={() => setDeletingGroup(null)} onDeleted={() => navigate("/distributions", { replace: true })} />
       <RenameFileDialog file={renamingFile} onClose={() => setRenamingFile(null)} />
       <MoveFileDialog
         target={movingFile}
         operationId={operationId}
         onClose={() => setMovingFile(null)}
         onMoved={(to, groupGone) => {
-          if (groupGone) navigate(`/files/${to.id}`, { replace: true })
+          if (groupGone) navigate(`/distributions/${to.id}`, { replace: true })
         }}
       />
       <DeleteFileDialog
         target={deletingFile}
         onClose={() => setDeletingFile(null)}
         onDeleted={(groupGone) => {
-          if (groupGone) navigate("/files", { replace: true })
+          if (groupGone) navigate("/distributions", { replace: true })
         }}
       />
     </div>

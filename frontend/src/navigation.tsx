@@ -3,7 +3,6 @@ import {
   BookOpenIcon,
   EthernetPortIcon,
   FileCode2Icon,
-  FilesIcon,
   HammerIcon,
   HardDriveIcon,
   KanbanSquareIcon,
@@ -14,6 +13,7 @@ import {
   GemIcon,
   SwordsIcon,
   UsersIcon,
+  TruckIcon,
 } from "lucide-react";
 import { type Permission, Permissions } from "@/constants/permissions";
 
@@ -87,12 +87,12 @@ export const navigationOperationItems: NavigationItem[] = [
     permission: null,
     icon: HammerIcon,
   },
-  // The files operators keep in the operation.
+  // The files operators keep in the operation, and how they hand them out.
   {
-    title: "Files",
-    url: "/files",
+    title: "Distributions",
+    url: "/distributions",
     permission: null,
-    icon: FilesIcon,
+    icon: TruckIcon,
   },
   {
     title: "Ports",
