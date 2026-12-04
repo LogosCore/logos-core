@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { CopyIcon, PencilIcon, PlusIcon, PowerIcon, PowerOffIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -40,7 +40,9 @@ import {
 import { ParamFields } from "@/components/modules/management/param-fields"
 import type {
   DistributionChannelFieldsFragment,
+  DistributionRolling,
   DistributionStrategyFieldsFragment,
+  DistributionStrategyInput,
   DistributionStrategyState,
   OperationFileFieldsFragment,
 } from "@/graphql/gql/graphql"
@@ -54,15 +56,28 @@ import {
 import { useNow } from "@/hooks/use-now"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { cn } from "@/lib/utils"
-import { downloadsProblem, STRATEGY_STATE_LABEL, strategyCopyItems, strategyParamPairs, strategyStateAt } from "./strategy-state"
+import {
+  downloadsProblem,
+  filesSummary,
+  nextFileIndex,
+  perFileProblem,
+  ROLLING_DETAIL,
+  ROLLING_LABEL,
+  ROLLINGS,
+  STRATEGY_STATE_LABEL,
+  strategyCopyItems,
+  strategyParamPairs,
+  strategyStateAt,
+} from "./strategy-state"
+import { StrategyFilesField, type StrategyFileDraft } from "./strategy-files-field"
 
 type Strategy = DistributionStrategyFieldsFragment
 type Channel = DistributionChannelFieldsFragment
 
-// State, channel, downloads, end at their widths, the params all the rest
-// (at least 14rem: the table scrolls sideways below that), ⋯. On and off
-// is the menu's.
-const COLS = "grid-cols-[84px_minmax(0,8rem)_80px_9.5rem_minmax(14rem,1fr)_24px]"
+// State, channel at their widths, the files and the params sharing the
+// rest (the table scrolls sideways below their least), downloads and end at
+// theirs, ⋯. On and off is the menu's.
+const COLS = "grid-cols-[84px_minmax(0,7rem)_minmax(10rem,1fr)_72px_9.5rem_minmax(12rem,1.2fr)_24px]"
 const NO_HIGHLIGHTS: readonly string[] = []
 
 const DOT: Record<DistributionStrategyState, string> = {
@@ -169,48 +184,97 @@ function StrategyMenu({
   )
 }
 
+/** The input that sets d as it is, but patch: its files those there. */
+function inputOf(d: Strategy, patch: Partial<DistributionStrategyInput>): DistributionStrategyInput {
+  return {
+    fileIds: d.files.filter((f) => f.file).map((f) => f.fileId),
+    rolling: d.rolling,
+    perFile: d.perFile ?? null,
+    channel: d.channel,
+    params: d.params,
+    availableDownloads: d.availableDownloads,
+    active: d.active,
+    activeUntil: d.activeUntil ?? null,
+    ...patch,
+  }
+}
+
 /**
- * A file's distribution strategies (the file view's Distribution tab): the
- * ways channel instances hand it out, each naming its instance, with that
- * channel's params, the downloads it has left, on or off, and until when,
- * and what that comes to now (live: one shows as ended the moment its end
- * passes). Core tells the instance about every change, and gives it the file
- * while the strategy is active, a download taken off each time. Operators
- * add, switch, change and delete them.
+ * A strategy's files: how many and how they roll, then their names in its
+ * order (the picked tile's in bold, one not there struck out), wrapped up
+ * to two lines; the tooltip lists each with the downloads it got, and the
+ * one the next download gets.
  */
-export function DistributionStrategies({ file, canWrite }: { file: OperationFileFieldsFragment; canWrite: boolean }) {
-  const { data, isLoading, error } = useDistributionStrategies(file.id)
+function FilesCell({ strategy: d, pickedFileId }: { strategy: Strategy; pickedFileId: string | null }) {
+  const next = nextFileIndex(d)
+  const title = [
+    `${filesSummary(d)}${d.files.length > 1 ? `: ${ROLLING_DETAIL[d.rolling]}` : ""}`,
+    ...d.files.map(
+      (f, i) =>
+        `${i + 1}. ${f.file?.name ?? "(not there)"} · ${f.grants.toLocaleString("en-US")} ${f.grants === 1 ? "download" : "downloads"}${i === next ? " · next" : ""}`,
+    ),
+  ].join("\n")
+  return (
+    <div className="min-w-0 text-xs" title={title}>
+      <div className="truncate text-muted-foreground">{filesSummary(d)}</div>
+      <div className="line-clamp-2 wrap-anywhere">
+        {d.files.map((f, i) => (
+          <Fragment key={f.fileId}>
+            {i > 0 && ", "}
+            <span className={cn(f.fileId === pickedFileId && "font-semibold", !f.file && "text-muted-foreground line-through")}>
+              {f.file?.name ?? "not there"}
+            </span>
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A group's distribution strategies (the group page's right pane): the ways
+ * channel instances hand out some of its files, each holding its files, how
+ * core picks the file of each download (its rolling), naming its instance,
+ * with that channel's params, the downloads it has left (of all its files),
+ * on or off, and until when, and what that comes to now (live: one shows as
+ * ended the moment its end passes). The strategies holding the picked tile's
+ * file stand out. Core tells the instance about every change, and gives it a
+ * file while the strategy is active, a download taken off each time; the
+ * channel never knows how many files are behind one. Operators add, switch,
+ * change and delete them.
+ */
+export function DistributionStrategies({
+  groupId,
+  pickedFile,
+  canWrite,
+}: {
+  groupId: string
+  /** The picked tile's file: its strategies stand out, and a new one starts with it. */
+  pickedFile: OperationFileFieldsFragment | null
+  canWrite: boolean
+}) {
+  const { data, isLoading, error } = useDistributionStrategies(groupId)
   const strategies = data?.distributionStrategies ?? []
   const now = useNow(1000)
   const update = useUpdateDistributionStrategy()
   const [editing, setEditing] = useState<Strategy | "new" | null>(null)
   const [deleting, setDeleting] = useState<Strategy | null>(null)
+  const pickedId = pickedFile?.id ?? null
 
   // Downloads or the end set in place (the row's cells): the rest as it is.
-  const setDownloads = (d: Strategy, availableDownloads: number) =>
-    update.mutateAsync({
-      id: d.id,
-      input: { channel: d.channel, params: d.params, availableDownloads, active: d.active, activeUntil: d.activeUntil ?? null },
-    })
-  const setActiveUntil = (d: Strategy, activeUntil: string | null) =>
-    update.mutateAsync({
-      id: d.id,
-      input: { channel: d.channel, params: d.params, availableDownloads: d.availableDownloads, active: d.active, activeUntil },
-    })
+  const setDownloads = (d: Strategy, availableDownloads: number) => update.mutateAsync({ id: d.id, input: inputOf(d, { availableDownloads }) })
+  const setActiveUntil = (d: Strategy, activeUntil: string | null) => update.mutateAsync({ id: d.id, input: inputOf(d, { activeUntil }) })
 
   const switchTo = (d: Strategy, active: boolean) =>
     update.mutate(
-      {
-        id: d.id,
-        input: { channel: d.channel, params: d.params, availableDownloads: d.availableDownloads, active, activeUntil: d.activeUntil ?? null },
-      },
+      { id: d.id, input: inputOf(d, { active }) },
       { onError: (err) => toast.error(errorMessage(err, "Could not switch the strategy")) },
     )
 
   return (
     <div className="flex min-h-0 flex-1 items-start overflow-auto">
       {/* The pane is the table: its header at the pane's top, its rows to its
-          edges, no heading (the pane is the file's strategies); adding one
+          edges, no heading (the pane is the group's strategies); adding one
           is its last row. */}
       <div className="flex w-full flex-col">
         {error ? (
@@ -229,10 +293,11 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <div className="min-w-[38rem]">
+            <div className="min-w-[46rem]">
               <div className={`grid ${COLS} gap-3 border-b bg-muted/50 px-4 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase`}>
                 <div>State</div>
                 <div>Channel</div>
+                <div>Files</div>
                 <div className="text-right">Downloads</div>
                 <div>Active until</div>
                 <div>Details</div>
@@ -241,11 +306,12 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
               {strategies.map((d) => {
                 const pairs = d.distributor ? strategyParamPairs(d.params as Record<string, unknown>, d.distributor.fields) : []
                 const details = pairsText(pairs)
+                const holdsPicked = pickedId !== null && d.files.some((f) => f.fileId === pickedId)
                 return (
                   <ContextMenuRow
                     key={d.id}
                     gridCols={COLS}
-                    className="items-start last:border-b-0"
+                    className={cn("items-start last:border-b-0", holdsPicked && "bg-primary/5")}
                     // A double click changes it, as Edit does.
                     onDoubleClick={canWrite ? () => setEditing(d) : undefined}
                     menuLabel="Strategy actions"
@@ -267,6 +333,7 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
                         <div className="min-w-0">
                           {d.channel ? <ChannelName instance={d.channel} channel={d.distributor} /> : <span className="text-muted-foreground">No channel</span>}
                         </div>
+                        <FilesCell strategy={d} pickedFileId={pickedId} />
                         <DownloadsCell
                           downloads={d.availableDownloads}
                           // One that names no channel is changed in its dialog first.
@@ -289,7 +356,7 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
                             d.problems.length === 0 && <span className="text-muted-foreground">—</span>
                           )}
                           {d.problems.map((p) => (
-                            <div key={p.key ?? ""} className="text-xs text-amber-700 dark:text-amber-400">
+                            <div key={`${p.key ?? ""}:${p.message}`} className="text-xs text-amber-700 dark:text-amber-400">
                               {p.key ? `${p.key}: ` : ""}
                               {p.message}
                             </div>
@@ -316,7 +383,7 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
           </div>
         )}
       </div>
-      <StrategyDialog fileId={file.id} editing={editing} onClose={() => setEditing(null)} />
+      <StrategyDialog groupId={groupId} pickedFile={pickedFile} editing={editing} onClose={() => setEditing(null)} />
       <DeleteStrategyDialog strategy={deleting} onClose={() => setDeleting(null)} />
     </div>
   )
@@ -568,22 +635,58 @@ function ActiveUntilField({
 }
 
 /** Adds a strategy (editing "new"), or changes one. */
-function StrategyDialog({ fileId, editing, onClose }: { fileId: string; editing: Strategy | "new" | null; onClose: () => void }) {
+function StrategyDialog({
+  groupId,
+  pickedFile,
+  editing,
+  onClose,
+}: {
+  groupId: string
+  pickedFile: OperationFileFieldsFragment | null
+  editing: Strategy | "new" | null
+  onClose: () => void
+}) {
   return (
     <Dialog open={editing !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        {editing !== null && <StrategyFormLoader key={editing === "new" ? "new" : editing.id} fileId={fileId} strategy={editing === "new" ? null : editing} onClose={onClose} />}
+      {/* Its height bound by the window: the form's body scrolls inside it,
+          its title and buttons stay (as the credential and command forms). */}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-xl">
+        {editing !== null && (
+          <StrategyFormLoader
+            key={editing === "new" ? "new" : editing.id}
+            groupId={groupId}
+            pickedFile={pickedFile}
+            strategy={editing === "new" ? null : editing}
+            onClose={onClose}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
 }
 
 /** The form, once the channel instances to pick from are there. */
-function StrategyFormLoader({ fileId, strategy, onClose }: { fileId: string; strategy: Strategy | null; onClose: () => void }) {
+function StrategyFormLoader({
+  groupId,
+  pickedFile,
+  strategy,
+  onClose,
+}: {
+  groupId: string
+  pickedFile: OperationFileFieldsFragment | null
+  strategy: Strategy | null
+  onClose: () => void
+}) {
   const { data, isLoading, error } = useDistributionChannels()
   if (isLoading) return <Skeleton className="h-64 w-full" />
   if (error) return <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
-  return <StrategyForm fileId={fileId} strategy={strategy} channels={data?.distributionChannels ?? []} onClose={onClose} />
+  return <StrategyForm groupId={groupId} pickedFile={pickedFile} strategy={strategy} channels={data?.distributionChannels ?? []} onClose={onClose} />
+}
+
+/** A strategy's files that are there, as the form keeps them; a new one's, the picked tile's file. */
+function filesDraft(strategy: Strategy | null, pickedFile: OperationFileFieldsFragment | null): StrategyFileDraft[] {
+  if (!strategy) return pickedFile ? [{ id: pickedFile.id, name: pickedFile.name, size: pickedFile.size, contentType: pickedFile.contentType }] : []
+  return strategy.files.flatMap((f) => (f.file ? [{ id: f.file.id, name: f.file.name, size: f.file.size, contentType: f.file.contentType }] : []))
 }
 
 /** The drafts of a channel's params: a strategy's values when it is its channel, else the channel's defaults. */
@@ -597,12 +700,14 @@ function draftsFor(channel: Channel | null, strategy: Strategy | null): Record<s
 }
 
 function StrategyForm({
-  fileId,
+  groupId,
+  pickedFile,
   strategy,
   channels,
   onClose,
 }: {
-  fileId: string
+  groupId: string
+  pickedFile: OperationFileFieldsFragment | null
   strategy: Strategy | null
   channels: readonly Channel[]
   onClose: () => void
@@ -610,7 +715,11 @@ function StrategyForm({
   const create = useCreateDistributionStrategy()
   const update = useUpdateDistributionStrategy()
   const pending = create.isPending || update.isPending
-  // A new one: the only channel when there is one, one download, on, no end.
+  // A new one: the picked tile's file, in turn, the only channel when there
+  // is one, one download, on, no end.
+  const [files, setFiles] = useState<StrategyFileDraft[]>(() => filesDraft(strategy, pickedFile))
+  const [rolling, setRolling] = useState<DistributionRolling>(strategy?.rolling ?? "IN_TURN")
+  const [perFile, setPerFile] = useState(strategy?.perFile ? String(strategy.perFile) : "1")
   const [channel, setChannel] = useState(strategy ? strategy.channel : channels.length === 1 ? channels[0].instance : "")
   const picked = channels.find((c) => c.instance === channel) ?? null
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => draftsFor(picked, strategy))
@@ -620,11 +729,14 @@ function StrategyForm({
   const [until, setUntil] = useState(strategy?.activeUntil ? rfc3339ToLocalInput(strategy.activeUntil) : "")
   const [error, setError] = useState<string | null>(null)
   const downloadsWrong = downloadsProblem(downloads)
+  const filesWrong = files.length === 0 ? "Add one file at least" : null
+  const perFileWrong = rolling === "SEQUENTIAL" ? perFileProblem(perFile) : null
   const untilValue = until.trim() === "" ? null : localInputToRFC3339(until.trim())
   const untilWrong = until.trim() !== "" && untilValue === null ? "Not a date and time" : null
   // The strategy's instance, no longer one that distributes: listed so it shows, not picked again.
   const gone = strategy && strategy.channel !== "" && !channels.some((c) => c.instance === strategy.channel) ? strategy.channel : null
-  const channelWrong = picked ? null : "Pick the channel instance that distributes the file"
+  const channelWrong = picked ? null : "Pick the channel instance that distributes the files"
+  const wrong = channelWrong ?? filesWrong ?? perFileWrong ?? downloadsWrong ?? untilWrong
 
   const pick = (instance: string) => {
     setChannel(instance)
@@ -633,15 +745,24 @@ function StrategyForm({
   }
 
   async function submit() {
-    if (!picked || downloadsWrong || untilWrong || pending) return
+    if (!picked || wrong || pending) return
     const { values, errors } = evaluateParams(picked.fields, drafts)
     setParamErrors(errors)
     if (Object.keys(errors).length > 0) return
     setError(null)
-    const input = { channel: picked.instance, params: values, availableDownloads: Number(downloads.trim()), active, activeUntil: untilValue }
+    const input: DistributionStrategyInput = {
+      fileIds: files.map((f) => f.id),
+      rolling,
+      perFile: rolling === "SEQUENTIAL" ? Number(perFile.trim()) : null,
+      channel: picked.instance,
+      params: values,
+      availableDownloads: Number(downloads.trim()),
+      active,
+      activeUntil: untilValue,
+    }
     try {
       if (strategy) await update.mutateAsync({ id: strategy.id, input })
-      else await create.mutateAsync({ fileId, input })
+      else await create.mutateAsync({ groupId, input })
       onClose()
     } catch (err) {
       setParamErrors(graphqlErrorProblems(err) ?? {})
@@ -651,7 +772,7 @@ function StrategyForm({
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex min-h-0 flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
@@ -659,93 +780,130 @@ function StrategyForm({
     >
       <DialogHeader>
         <DialogTitle>{strategy ? "Change the distribution strategy" : "Add a distribution strategy"}</DialogTitle>
-        <DialogDescription>
-          The channel instance that hands the file out, with its params, how many downloads it has left, whether it is on, and until when.
-        </DialogDescription>
+        <DialogDescription>The group's files it hands out and how each download gets one, the channel that serves them, and its limits.</DialogDescription>
       </DialogHeader>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="strategy-channel">Channel</Label>
-        {channels.length === 0 && !gone ? (
-          <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-            No channel distributes files yet: a channel instance declares it when it registers.
-          </p>
-        ) : (
-          <Select value={channel} onValueChange={(v) => pick(String(v ?? ""))} disabled={pending}>
-            <SelectTrigger id="strategy-channel" className="w-full" aria-invalid={channel !== "" && !picked}>
-              <SelectValue>
-                {(v) =>
-                  v ? (
-                    <ChannelName instance={String(v)} channel={channels.find((c) => c.instance === v)} />
-                  ) : (
-                    <span className="text-muted-foreground">Pick a channel instance</span>
-                  )
-                }
-              </SelectValue>
+      {/* The body scrolls between the pinned title and buttons; the inset
+          and padding keep the fields' focus rings from being clipped. */}
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
+        <StrategyFilesField groupId={groupId} value={files} onChange={setFiles} disabled={pending} error={files.length === 0 ? filesWrong : null} />
+        {/* Shown with one file too: its choice holds once more come. */}
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="strategy-rolling">Rolling</Label>
+          <Select value={rolling} onValueChange={(v) => setRolling((v as DistributionRolling | null) ?? "IN_TURN")} disabled={pending}>
+            <SelectTrigger id="strategy-rolling" className="w-full">
+              <SelectValue>{(v) => ROLLING_LABEL[v as DistributionRolling]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {channels.map((c) => (
-                <SelectItem key={c.instance} value={c.instance}>
-                  <ChannelName instance={c.instance} channel={c} />
-                  <span className="ml-auto pl-3 text-xs text-muted-foreground">{c.moduleName}</span>
+              {ROLLINGS.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {ROLLING_LABEL[r]}
                 </SelectItem>
               ))}
-              {gone && (
-                <SelectItem value={gone} disabled>
-                  {gone} <span className="text-xs text-muted-foreground">gone</span>
-                </SelectItem>
-              )}
             </SelectContent>
           </Select>
+          <p className="text-xs text-muted-foreground">{ROLLING_DETAIL[rolling]}</p>
+          {rolling === "SEQUENTIAL" && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="strategy-per-file">Downloads per file</Label>
+              <Input
+                id="strategy-per-file"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                value={perFile}
+                disabled={pending}
+                aria-invalid={perFileWrong !== null}
+                onChange={(e) => setPerFile(e.target.value)}
+              />
+              {perFileWrong && <p className="text-xs text-destructive">{perFileWrong}</p>}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="strategy-channel">Channel</Label>
+          {channels.length === 0 && !gone ? (
+            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+              No channel distributes files yet: a channel instance declares it when it registers.
+            </p>
+          ) : (
+            <Select value={channel} onValueChange={(v) => pick(String(v ?? ""))} disabled={pending}>
+              <SelectTrigger id="strategy-channel" className="w-full" aria-invalid={channel !== "" && !picked}>
+                <SelectValue>
+                  {(v) =>
+                    v ? (
+                      <ChannelName instance={String(v)} channel={channels.find((c) => c.instance === v)} />
+                    ) : (
+                      <span className="text-muted-foreground">Pick a channel instance</span>
+                    )
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {channels.map((c) => (
+                  <SelectItem key={c.instance} value={c.instance}>
+                    <ChannelName instance={c.instance} channel={c} />
+                    <span className="ml-auto pl-3 text-xs text-muted-foreground">{c.moduleName}</span>
+                  </SelectItem>
+                ))}
+                {gone && (
+                  <SelectItem value={gone} disabled>
+                    {gone} <span className="text-xs text-muted-foreground">gone</span>
+                  </SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+          )}
+          {gone && channel === gone && <p className="text-xs text-amber-700 dark:text-amber-400">{gone} no longer distributes files: pick another.</p>}
+        </div>
+        {picked && picked.fields.length > 0 && (
+          <ParamFields
+            params={picked.fields}
+            drafts={drafts}
+            onChange={(key, d) => {
+              setDrafts((prev) => ({ ...prev, [key]: d }))
+              setParamErrors((prev) => {
+                const next = { ...prev }
+                delete next[key]
+                return next
+              })
+            }}
+            errors={paramErrors}
+            idPrefix="strategy-param"
+            disabled={pending}
+          />
         )}
-        {gone && channel === gone && <p className="text-xs text-amber-700 dark:text-amber-400">{gone} no longer distributes files: pick another.</p>}
-      </div>
-      {picked && picked.fields.length > 0 && (
-        <ParamFields
-          params={picked.fields}
-          drafts={drafts}
-          onChange={(key, d) => {
-            setDrafts((prev) => ({ ...prev, [key]: d }))
-            setParamErrors((prev) => {
-              const next = { ...prev }
-              delete next[key]
-              return next
-            })
-          }}
-          errors={paramErrors}
-          idPrefix="strategy-param"
-          disabled={pending}
-        />
-      )}
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="strategy-downloads">Available downloads</Label>
-        <Input
-          id="strategy-downloads"
-          type="number"
-          inputMode="numeric"
-          min={0}
-          step={1}
-          value={downloads}
-          disabled={pending}
-          aria-invalid={downloadsWrong !== null}
-          onChange={(e) => setDownloads(e.target.value)}
-        />
-        {downloadsWrong && <p className="text-xs text-destructive">{downloadsWrong}</p>}
-      </div>
-      <div className="flex items-center gap-3">
-        <Switch id="strategy-active" checked={active} disabled={pending} onCheckedChange={setActive} />
-        <Label htmlFor="strategy-active">Active</Label>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="strategy-until">Active until</Label>
-        <DateTimePicker id="strategy-until" value={until} onChange={setUntil} placeholder="No end" disabled={pending} invalid={untilWrong !== null} />
-        <p className={cn("text-xs", untilWrong ? "text-destructive" : "text-muted-foreground")}>{untilWrong ?? "Empty: it does not end."}</p>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="strategy-downloads">Available downloads</Label>
+          <Input
+            id="strategy-downloads"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            step={1}
+            value={downloads}
+            disabled={pending}
+            aria-invalid={downloadsWrong !== null}
+            onChange={(e) => setDownloads(e.target.value)}
+          />
+          {downloadsWrong && <p className="text-xs text-destructive">{downloadsWrong}</p>}
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch id="strategy-active" checked={active} disabled={pending} onCheckedChange={setActive} />
+          <Label htmlFor="strategy-active">Active</Label>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="strategy-until">Active until</Label>
+          <DateTimePicker id="strategy-until" value={until} onChange={setUntil} placeholder="No end" disabled={pending} invalid={untilWrong !== null} />
+          <p className={cn("text-xs", untilWrong ? "text-destructive" : "text-muted-foreground")}>{untilWrong ?? "Empty: it does not end."}</p>
+        </div>
       </div>
       {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
           Cancel
         </Button>
-        <Button type="submit" disabled={channelWrong !== null || downloadsWrong !== null || untilWrong !== null || pending}>
+        <Button type="submit" disabled={wrong !== null || pending}>
           {pending ? "Saving…" : strategy ? "Save" : "Add"}
         </Button>
       </DialogFooter>
@@ -753,7 +911,7 @@ function StrategyForm({
   )
 }
 
-/** Asks before deleting a strategy: the file stays. */
+/** Asks before deleting a strategy: its files stay. */
 function DeleteStrategyDialog({ strategy, onClose }: { strategy: Strategy | null; onClose: () => void }) {
   const del = useDeleteDistributionStrategy()
   const [error, setError] = useState<string | null>(null)
@@ -784,7 +942,7 @@ function DeleteStrategyDialog({ strategy, onClose }: { strategy: Strategy | null
         <DialogHeader>
           <DialogTitle>Delete the distribution strategy?</DialogTitle>
           <DialogDescription>
-            {strategy?.channel ? `${strategy.channel} stops handing the file out by it; ` : ""}its downloads, switch and end go. The file stays.
+            {strategy?.channel ? `${strategy.channel} stops handing out by it; ` : ""}its downloads, switch and end go. Its files stay.
           </DialogDescription>
         </DialogHeader>
         {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}

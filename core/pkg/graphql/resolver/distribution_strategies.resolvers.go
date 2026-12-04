@@ -12,8 +12,8 @@ import (
 )
 
 // CreateDistributionStrategy is the resolver for the createDistributionStrategy field.
-func (r *mutationResolver) CreateDistributionStrategy(ctx context.Context, fileID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
-	return r.OperationFileResolver.CreateDistributionStrategy(ctx, fileID, input)
+func (r *mutationResolver) CreateDistributionStrategy(ctx context.Context, groupID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
+	return r.OperationFileResolver.CreateDistributionStrategy(ctx, groupID, input)
 }
 
 // UpdateDistributionStrategy is the resolver for the updateDistributionStrategy field.
@@ -37,8 +37,8 @@ func (r *queryResolver) DistributionRecordFacets(ctx context.Context, groupID st
 }
 
 // DistributionStrategies is the resolver for the distributionStrategies field.
-func (r *queryResolver) DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error) {
-	return r.OperationFileResolver.DistributionStrategies(ctx, fileID)
+func (r *queryResolver) DistributionStrategies(ctx context.Context, groupID string) ([]*model.DistributionStrategy, error) {
+	return r.OperationFileResolver.DistributionStrategies(ctx, groupID)
 }
 
 // DistributionChannels is the resolver for the distributionChannels field.

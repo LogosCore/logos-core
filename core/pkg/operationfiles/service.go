@@ -13,10 +13,11 @@
 // from the lists from then on; the bytes and the records go after, and the
 // sweep finishes what a failure left (Start).
 //
-// A file has distribution strategies (models.DistributionStrategy, in
-// strategies.go): the ways the channel instances they name hand it out,
-// which go with it. Core tells each instance about every change to the
-// strategies naming it (a file renamed or deleted too), and grants its
+// A group has distribution strategies (models.DistributionStrategy, in
+// strategies.go): the ways the channel instances they name hand out some of
+// its files, core picking the file of each fetch; they go with the group,
+// and a file leaves them when it is deleted or moved out. Core tells each
+// instance about every change to the strategies naming it, and grants its
 // fetches, a download taken off for each (docs: contracts/file-distribution).
 package operationfiles
 
@@ -28,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"strings"
 	"sync"
 	"time"
@@ -85,6 +87,8 @@ type Service struct {
 	cfg        Config
 	logger     *zap.Logger
 	now        func() time.Time
+	// rnd is a number in [0, n): the file a random strategy gives.
+	rnd func(n int) int
 
 	// The distribution (WithDistribution): the instances strategies name,
 	// what tells them, and the links of granted fetches.
@@ -105,7 +109,7 @@ func NewService(files repository.IOperationFileRepository, groups repository.IOp
 		cfg.SweepEvery = 10 * time.Minute
 	}
 	return &Service{files: files, groups: groups, strategies: strategies, store: store, bus: bus, cfg: cfg, logger: logger,
-		now: func() time.Time { return time.Now().UTC() }, kick: make(chan struct{}, 1), stop: make(chan struct{})}
+		now: func() time.Time { return time.Now().UTC() }, rnd: rand.IntN, kick: make(chan struct{}, 1), stop: make(chan struct{})}
 }
 
 // MaxSize is the largest file an upload takes.
@@ -429,6 +433,8 @@ func (s *Service) Move(ctx context.Context, fileID, groupID uuid.UUID) (*models.
 	}
 	from := f.GroupID
 	f.GroupID = groupID
+	// It leaves the strategies of the group it left.
+	s.dropFile(context.WithoutCancel(ctx), fileID)
 	// Its distribution records go with it, before the group it left may go.
 	if s.records != nil {
 		if err := s.records.MoveFile(context.WithoutCancel(ctx), fileID, groupID); err != nil {
@@ -458,7 +464,7 @@ func (s *Service) leave(ctx context.Context, operationID, groupID uuid.UUID, siz
 		return
 	}
 	if gone {
-		s.dropRecords(ctx, groupID)
+		s.dropGroup(ctx, groupID)
 		s.logger.Info("operation file group gone with its last file", zap.String("group_id", groupID.String()))
 		s.changed(operationID, groupID, uuid.Nil, true)
 	}
@@ -479,8 +485,8 @@ func (s *Service) Delete(ctx context.Context, fileID uuid.UUID) error {
 	// Marked: what follows finishes though the caller goes.
 	ctx = context.WithoutCancel(ctx)
 	s.leave(ctx, f.OperationID, f.GroupID, f.Size)
-	// Its strategies are no longer distributed, before they go.
-	s.tellFile(ctx, f.FileID)
+	// It leaves the strategies that held it.
+	s.dropFile(ctx, f.FileID)
 	s.changed(f.OperationID, f.GroupID, f.FileID, true)
 	s.logger.Info("operation file deleted", zap.String("file_id", fileID.String()), zap.String("operation_id", f.OperationID.String()),
 		zap.String("name", f.Name))
@@ -528,14 +534,16 @@ func (s *Service) markGroup(ctx context.Context, g *models.OperationFileGroup) {
 	}
 }
 
-// purge removes a deleted file's bytes, then its distribution strategies,
-// then its record: what fails is tried again while the record is there.
+// purge removes a deleted file's bytes, then takes it out of the
+// distribution strategies that held it (again: a group's delete marks its
+// files alone), then its record: what fails is tried again while the record
+// is there.
 func (s *Service) purge(ctx context.Context, f *models.OperationFile) error {
 	if err := s.store.Delete(ctx, objectKey(f.OperationID, f.FileID)); err != nil {
 		return fmt.Errorf("delete the file's bytes: %w", err)
 	}
-	if err := s.strategies.DeleteByFileID(ctx, f.FileID); err != nil {
-		return fmt.Errorf("delete the file's distribution strategies: %w", err)
+	if err := s.strategies.RemoveFile(ctx, f.FileID); err != nil {
+		return fmt.Errorf("take the file out of its distribution strategies: %w", err)
 	}
 	if _, err := s.files.Delete(ctx, f.FileID); err != nil {
 		return fmt.Errorf("delete the file's record: %w", err)
@@ -679,7 +687,7 @@ func (s *Service) finishGroup(ctx context.Context, groupID uuid.UUID) (landing b
 		s.logger.Warn("operation files: sweep: remove a deleted group", zap.String("group_id", groupID.String()), zap.Error(err))
 		return false
 	}
-	s.dropRecords(ctx, groupID)
+	s.dropGroup(ctx, groupID)
 	s.logger.Info("operation file group's delete finished", zap.String("group_id", groupID.String()), zap.String("name", g.Name))
 	return false
 }
@@ -709,7 +717,7 @@ func (s *Service) Repair(ctx context.Context) {
 			if err := s.groups.Delete(ctx, g.GroupID); err != nil {
 				s.logger.Warn("operation files: repair: remove an empty group", zap.String("group_id", g.GroupID.String()), zap.Error(err))
 			} else {
-				s.dropRecords(ctx, g.GroupID)
+				s.dropGroup(ctx, g.GroupID)
 				emptied++
 			}
 			continue
@@ -748,27 +756,63 @@ func (s *Service) Repair(ctx context.Context) {
 		}
 		grouped++
 	}
-	// Strategies of a file gone: a strategy made as its file was deleted.
-	strategied, err := s.strategies.FileIDs(ctx)
-	if err != nil {
-		s.logger.Error("operation files: repair: the distribution strategies", zap.Error(err))
-		return
+	orphaned := s.repairStrategies(ctx)
+	if recounted+emptied+grouped+orphaned > 0 {
+		s.logger.Info("operation files repaired", zap.Int("groups_recounted", recounted), zap.Int("empty_groups_removed", emptied),
+			zap.Int("files_given_groups", grouped), zap.Int("strategies_repaired", orphaned))
 	}
-	orphaned := 0
-	for _, id := range strategied {
+}
+
+// repairStrategies removes the distribution strategies of a group gone (or
+// of none: kept before strategies had groups), and takes the files gone
+// out of those that held them: what a core stopped between two writes left.
+// It says how many it put right.
+func (s *Service) repairStrategies(ctx context.Context) int {
+	n, err := s.strategies.DeleteGroupless(ctx)
+	if err != nil {
+		s.logger.Warn("operation files: repair: remove the strategies of no group", zap.Error(err))
+	}
+	repaired := int(n)
+	groupIDs, err := s.strategies.GroupIDs(ctx)
+	if err != nil {
+		s.logger.Error("operation files: repair: the distribution strategies' groups", zap.Error(err))
+		return repaired
+	}
+	for _, id := range groupIDs {
+		if _, err := s.groups.FindByGroupID(ctx, id); !repository.IsNotFound(err) {
+			continue
+		}
+		if err := s.strategies.DeleteByGroupID(ctx, id); err != nil {
+			s.logger.Warn("operation files: repair: remove a gone group's strategies", zap.String("group_id", id.String()), zap.Error(err))
+			continue
+		}
+		repaired++
+	}
+	fileIDs, err := s.strategies.FileIDs(ctx)
+	if err != nil {
+		s.logger.Error("operation files: repair: the distribution strategies' files", zap.Error(err))
+		return repaired
+	}
+	for _, id := range fileIDs {
 		if _, err := s.files.FindByFileID(ctx, id); !repository.IsNotFound(err) {
 			continue
 		}
-		if err := s.strategies.DeleteByFileID(ctx, id); err != nil {
-			s.logger.Warn("operation files: repair: remove a gone file's strategies", zap.String("file_id", id.String()), zap.Error(err))
+		if err := s.strategies.RemoveFile(ctx, id); err != nil {
+			s.logger.Warn("operation files: repair: take a gone file out of its strategies", zap.String("file_id", id.String()), zap.Error(err))
 			continue
 		}
-		orphaned++
+		repaired++
 	}
-	if recounted+emptied+grouped+orphaned > 0 {
-		s.logger.Info("operation files repaired", zap.Int("groups_recounted", recounted), zap.Int("empty_groups_removed", emptied),
-			zap.Int("files_given_groups", grouped), zap.Int("gone_files_strategies_removed", orphaned))
+	return repaired
+}
+
+// dropGroup removes the distribution strategies and records of a group
+// that is gone. Its strategies served nothing since its files were marked.
+func (s *Service) dropGroup(ctx context.Context, groupID uuid.UUID) {
+	if err := s.strategies.DeleteByGroupID(ctx, groupID); err != nil {
+		s.logger.Warn("operation files: remove a gone group's distribution strategies", zap.String("group_id", groupID.String()), zap.Error(err))
 	}
+	s.dropRecords(ctx, groupID)
 }
 
 // dropRecords removes the distribution records of a group that is gone.

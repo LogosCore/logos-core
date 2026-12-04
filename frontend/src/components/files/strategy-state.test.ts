@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest"
 import type { FieldDef } from "@/components/modules/management/field-values"
-import { downloadsProblem, strategyCopyItems, strategyParamPairs, strategyStateAt } from "./strategy-state"
+import {
+  downloadsProblem,
+  filesSummary,
+  moveItem,
+  nextFileIndex,
+  perFileProblem,
+  strategyCopyItems,
+  strategyParamPairs,
+  strategyStateAt,
+} from "./strategy-state"
 
 const now = Date.parse("2026-11-26T12:00:00Z")
 const past = "2026-11-26T11:59:00Z"
@@ -15,6 +24,14 @@ describe("strategy state", () => {
     expect(strategyStateAt({ active: true, availableDownloads: 3, activeUntil: "2026-11-26T12:00:00Z" }, now)).toBe("EXPIRED")
     expect(strategyStateAt({ active: true, availableDownloads: 0, activeUntil: past }, now)).toBe("EXPIRED")
     expect(strategyStateAt({ active: true, availableDownloads: 0, activeUntil: null }, now)).toBe("USED_UP")
+  })
+
+  it("is used up once a sequence gave each file its share; never one with no files", () => {
+    const seq = { active: true, availableDownloads: 9, rolling: "SEQUENTIAL" as const, perFile: 2 }
+    expect(strategyStateAt({ ...seq, files: [{ grants: 2 }, { grants: 1 }] }, now)).toBe("ACTIVE")
+    expect(strategyStateAt({ ...seq, files: [{ grants: 2 }, { grants: 2 }] }, now)).toBe("USED_UP")
+    expect(strategyStateAt({ ...seq, rolling: "IN_TURN", files: [{ grants: 2 }, { grants: 2 }] }, now)).toBe("ACTIVE")
+    expect(strategyStateAt({ ...seq, files: [] }, now)).toBe("ACTIVE")
   })
 
   it("takes a whole number of downloads, 0 or more", () => {
@@ -73,5 +90,42 @@ describe("strategy param pairs", () => {
       { path: "size", text: '"2 KiB"' },
     ])
     expect(strategyParamPairs(null, [])).toEqual([])
+  })
+})
+
+describe("strategy files", () => {
+  const there = { id: "x" }
+  const files = (...grants: (number | null)[]) => grants.map((g) => (g === null ? { grants: 0, file: null } : { grants: g, file: there }))
+
+  it("names the file the next download gets, as core picks it among those there", () => {
+    expect(nextFileIndex({ rolling: "IN_TURN", granted: 4, files: files(2, 1, 1) })).toBe(1)
+    expect(nextFileIndex({ rolling: "IN_TURN", granted: 3, files: files(0, null, 0) })).toBe(2)
+    expect(nextFileIndex({ rolling: "LEAST_DOWNLOADED", granted: 0, files: files(3, 1, 1) })).toBe(1)
+    expect(nextFileIndex({ rolling: "LEAST_DOWNLOADED", granted: 0, files: files(3, null, 2) })).toBe(2)
+    expect(nextFileIndex({ rolling: "SEQUENTIAL", perFile: 2, granted: 0, files: files(2, 1, 0) })).toBe(1)
+    expect(nextFileIndex({ rolling: "SEQUENTIAL", perFile: 1, granted: 0, files: files(1, 1) })).toBeNull()
+    expect(nextFileIndex({ rolling: "RANDOM", granted: 0, files: files(0, 0) })).toBeNull()
+    expect(nextFileIndex({ rolling: "IN_TURN", granted: 0, files: files(null) })).toBeNull()
+  })
+
+  it("says how many files and how they roll", () => {
+    expect(filesSummary({ rolling: "IN_TURN", files: [] })).toBe("No files")
+    expect(filesSummary({ rolling: "RANDOM", files: [1] })).toBe("1 file")
+    expect(filesSummary({ rolling: "LEAST_DOWNLOADED", files: [1, 2, 3] })).toBe("3 files · least downloaded")
+    expect(filesSummary({ rolling: "SEQUENTIAL", perFile: 1000, files: [1, 2] })).toBe("2 files · sequential, 1,000 each")
+  })
+
+  it("moves one file within the order", () => {
+    expect(moveItem(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"])
+    expect(moveItem(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"])
+    expect(moveItem(["a", "b", "c"], 1, 9)).toEqual(["a", "c", "b"])
+    expect(moveItem(["a", "b"], 5, 0)).toEqual(["a", "b"])
+  })
+
+  it("takes a whole number of downloads per file, 1 or more", () => {
+    expect(perFileProblem(" 3 ")).toBeNull()
+    expect(perFileProblem("0")).toBe("A whole number, 1 or more")
+    expect(perFileProblem("x")).toBe("A whole number, 1 or more")
+    expect(perFileProblem("2147483648")).toBe("At most 2147483647")
   })
 })

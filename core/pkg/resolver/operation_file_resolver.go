@@ -23,10 +23,10 @@ import (
 // keep in an operation, in groups, the Files page. Their bytes go up and down
 // over REST (controller.OperationFileController); the logic is
 // operationfiles.Service. This resolver authorizes by operation role
-// (viewers read, operators write) and maps the results. A file's
+// (viewers read, operators write) and maps the results. A group's
 // distribution strategies (distribution_strategies.graphql) are here too:
-// they go with their file, each naming the channel instance that distributes
-// it (Distributors: the registry).
+// they go with their group, each holding some of its files and naming the
+// channel instance that distributes them (Distributors: the registry).
 
 // OperationFiles is the files surface the resolver needs. Satisfied by
 // *operationfiles.Service.
@@ -45,9 +45,10 @@ type OperationFiles interface {
 	Move(ctx context.Context, fileID, groupID uuid.UUID) (*models.OperationFile, error)
 	Delete(ctx context.Context, fileID uuid.UUID) error
 	DeleteGroup(ctx context.Context, groupID uuid.UUID) error
-	Strategies(ctx context.Context, fileID uuid.UUID) ([]models.DistributionStrategy, error)
+	Strategies(ctx context.Context, groupID uuid.UUID) ([]models.DistributionStrategy, error)
+	StrategyFiles(ctx context.Context, list []models.DistributionStrategy) (map[uuid.UUID]*models.OperationFile, error)
 	Strategy(ctx context.Context, strategyID uuid.UUID) (*models.DistributionStrategy, error)
-	CreateStrategy(ctx context.Context, fileID uuid.UUID, by models.ModuleActor, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
+	CreateStrategy(ctx context.Context, groupID uuid.UUID, by models.ModuleActor, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
 	UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
 	DeleteStrategy(ctx context.Context, strategyID uuid.UUID) error
 	ListRecords(ctx context.Context, groupID uuid.UUID, f repository.DistributionRecordFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.DistributionRecord, error)
@@ -65,8 +66,8 @@ type IOperationFileResolver interface {
 	RenameOperationFile(ctx context.Context, id string, name string) (*model.OperationFile, error)
 	MoveOperationFile(ctx context.Context, id string, groupID string) (*model.OperationFile, error)
 	DeleteOperationFile(ctx context.Context, id string) (bool, error)
-	DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error)
-	CreateDistributionStrategy(ctx context.Context, fileID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
+	DistributionStrategies(ctx context.Context, groupID string) ([]*model.DistributionStrategy, error)
+	CreateDistributionStrategy(ctx context.Context, groupID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
 	UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
 	DeleteDistributionStrategy(ctx context.Context, id string) (bool, error)
 	DistributionChannels(ctx context.Context) ([]*model.DistributionChannel, error)
@@ -317,26 +318,26 @@ func (r *operationFileResolver) DeleteOperationFile(ctx context.Context, id stri
 	return true, nil
 }
 
-func (r *operationFileResolver) DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error) {
-	fid, err := uuid.Parse(fileID)
-	if err != nil {
-		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid file ID")
-	}
-	f, err := r.files.Get(ctx, fid)
-	if errors.Is(err, operationfiles.ErrNotFound) {
-		return nil, moduleGQLError(ctx, errCodeNotFound, "the file is gone")
-	}
+func (r *operationFileResolver) DistributionStrategies(ctx context.Context, groupID string) ([]*model.DistributionStrategy, error) {
+	g, err := r.group(ctx, groupID, models.OperationRoleViewer, false)
 	if err != nil {
 		return nil, err
 	}
-	if err := r.authorize(ctx, f.OperationID, models.OperationRoleViewer, false); err != nil {
-		return nil, err
-	}
-	list, err := r.files.Strategies(ctx, f.FileID)
+	list, err := r.files.Strategies(ctx, g.GroupID)
 	if err != nil {
 		return nil, r.writeErr(ctx, err)
 	}
-	// Each instance read once: a file's strategies name a few.
+	return r.strategyModels(ctx, list)
+}
+
+// strategyModels maps strategies, with their files that are there and the
+// registry's record of each instance they name (each read once: a group's
+// strategies name a few).
+func (r *operationFileResolver) strategyModels(ctx context.Context, list []models.DistributionStrategy) ([]*model.DistributionStrategy, error) {
+	files, err := r.files.StrategyFiles(ctx, list)
+	if err != nil {
+		return nil, fmt.Errorf("the strategies' files: %w", err)
+	}
 	mods := map[string]*models.Module{}
 	for _, d := range list {
 		if _, seen := mods[d.Channel]; !seen {
@@ -346,9 +347,18 @@ func (r *operationFileResolver) DistributionStrategies(ctx context.Context, file
 	now := time.Now()
 	out := make([]*model.DistributionStrategy, len(list))
 	for i := range list {
-		out[i] = toDistributionStrategyModel(&list[i], now, mods[list[i].Channel])
+		out[i] = toDistributionStrategyModel(&list[i], now, mods[list[i].Channel], files)
 	}
 	return out, nil
+}
+
+// strategyModel maps one strategy, as strategyModels does.
+func (r *operationFileResolver) strategyModel(ctx context.Context, d *models.DistributionStrategy) (*model.DistributionStrategy, error) {
+	out, err := r.strategyModels(ctx, []models.DistributionStrategy{*d})
+	if err != nil {
+		return nil, err
+	}
+	return out[0], nil
 }
 
 func (r *operationFileResolver) DistributionRecords(ctx context.Context, groupID string, outcome *model.DistributionOutcome, fileIDs []string, channels []string, search *string, first *int, after *string, last *int, before *string) (*model.DistributionRecordConnection, error) {
@@ -410,9 +420,13 @@ func (r *operationFileResolver) DistributionRecordFacets(ctx context.Context, gr
 
 func toDistributionRecordModel(rec *models.DistributionRecord) *model.DistributionRecord {
 	m := &model.DistributionRecord{
-		ID: rec.RecordID.String(), FileID: rec.FileID.String(), FileName: rec.FileName, StrategyID: rec.StrategyID.String(),
+		ID: rec.RecordID.String(), FileName: rec.FileName, StrategyID: rec.StrategyID.String(),
 		Channel: rec.Channel, ChannelKind: rec.ChannelKind, Outcome: model.DistributionOutcome(rec.Outcome), Address: rec.Address,
 		Details: map[string]any{}, CreatedAt: rec.CreateAt.UTC().Format(time.RFC3339),
+	}
+	if rec.FileID != uuid.Nil {
+		id := rec.FileID.String()
+		m.FileID = &id
 	}
 	if rec.Details != nil {
 		m.Details = map[string]any(rec.Details)
@@ -459,8 +473,8 @@ func (r *operationFileResolver) DistributionChannels(ctx context.Context) ([]*mo
 	return out, nil
 }
 
-func (r *operationFileResolver) CreateDistributionStrategy(ctx context.Context, fileID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
-	f, err := r.file(ctx, fileID)
+func (r *operationFileResolver) CreateDistributionStrategy(ctx context.Context, groupID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
+	g, err := r.group(ctx, groupID, models.OperationRoleOperator, true)
 	if err != nil {
 		return nil, err
 	}
@@ -468,11 +482,11 @@ func (r *operationFileResolver) CreateDistributionStrategy(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.files.CreateStrategy(ctx, f.FileID, managementActor(gqlctx.AuthFromContext(ctx)), in)
+	d, err := r.files.CreateStrategy(ctx, g.GroupID, managementActor(gqlctx.AuthFromContext(ctx)), in)
 	if err != nil {
 		return nil, r.writeErr(ctx, err)
 	}
-	return toDistributionStrategyModel(d, time.Now(), r.distributor(ctx, d.Channel)), nil
+	return r.strategyModel(ctx, d)
 }
 
 func (r *operationFileResolver) UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
@@ -488,7 +502,7 @@ func (r *operationFileResolver) UpdateDistributionStrategy(ctx context.Context, 
 	if err != nil {
 		return nil, r.writeErr(ctx, err)
 	}
-	return toDistributionStrategyModel(updated, time.Now(), r.distributor(ctx, updated.Channel)), nil
+	return r.strategyModel(ctx, updated)
 }
 
 func (r *operationFileResolver) DeleteDistributionStrategy(ctx context.Context, id string) (bool, error) {
@@ -503,7 +517,7 @@ func (r *operationFileResolver) DeleteDistributionStrategy(ctx context.Context, 
 }
 
 // strategy is a strategy to write to, its operator's: NOT_FOUND when it, or
-// its file, is gone.
+// its group, is gone.
 func (r *operationFileResolver) strategy(ctx context.Context, id string) (*models.DistributionStrategy, error) {
 	sid, err := uuid.Parse(id)
 	if err != nil {
@@ -523,7 +537,17 @@ func (r *operationFileResolver) strategy(ctx context.Context, id string) (*model
 // an object (or none), its end an RFC 3339 time, or none (null or "").
 func strategyInput(ctx context.Context, input model.DistributionStrategyInput) (operationfiles.StrategyInput, error) {
 	in := operationfiles.StrategyInput{Channel: strings.TrimSpace(input.Channel), AvailableDownloads: int64(input.AvailableDownloads),
-		Active: input.Active}
+		Active: input.Active, Rolling: models.DistributionRolling(input.Rolling)}
+	for _, id := range input.FileIds {
+		fileID, err := uuid.Parse(id)
+		if err != nil {
+			return in, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("invalid file ID %q", id))
+		}
+		in.Files = append(in.Files, fileID)
+	}
+	if input.PerFile != nil {
+		in.PerFile = int64(*input.PerFile)
+	}
 	switch p := input.Params.(type) {
 	case nil:
 	case map[string]any:
@@ -542,14 +566,16 @@ func strategyInput(ctx context.Context, input model.DistributionStrategyInput) (
 }
 
 // toDistributionStrategyModel maps a strategy, with the registry's record of
-// the instance it names (mod; nil when there is none).
-func toDistributionStrategyModel(d *models.DistributionStrategy, now time.Time, mod *models.Module) *model.DistributionStrategy {
+// the instance it names (mod; nil when there is none) and its files that are
+// there (files, by id: those of other strategies too).
+func toDistributionStrategyModel(d *models.DistributionStrategy, now time.Time, mod *models.Module, files map[uuid.UUID]*models.OperationFile) *model.DistributionStrategy {
 	params := map[string]any{}
 	for k, v := range d.Params {
 		params[k] = v
 	}
 	m := &model.DistributionStrategy{
-		ID: d.StrategyID.String(), FileID: d.FileID.String(), OperationID: d.OperationID.String(), Channel: d.Channel,
+		ID: d.StrategyID.String(), GroupID: d.GroupID.String(), OperationID: d.OperationID.String(), Channel: d.Channel,
+		Files: make([]*model.DistributionStrategyFile, len(d.Files)), Rolling: model.DistributionRolling(d.Rolling), Granted: int(d.Granted),
 		Distributor: toDistributionChannelModel(mod), Params: params,
 		AvailableDownloads: int(d.AvailableDownloads), Active: d.Active, State: model.DistributionStrategyState(d.StateAt(now)),
 		CreatedBy: toActorModel(d.CreatedBy), CreatedAt: d.CreateAt.UTC().Format(time.RFC3339), UpdatedAt: d.UpdateAt.UTC().Format(time.RFC3339),
@@ -559,7 +585,19 @@ func toDistributionStrategyModel(d *models.DistributionStrategy, now time.Time, 
 		until := d.ActiveUntil.UTC().Format(time.RFC3339)
 		m.ActiveUntil = &until
 	}
-	for _, p := range operationfiles.StrategyProblems(d, mod) {
+	if d.Rolling == models.RollingSequential {
+		perFile := int(d.PerFile)
+		m.PerFile = &perFile
+	}
+	there := 0
+	for i, f := range d.Files {
+		m.Files[i] = &model.DistributionStrategyFile{FileID: f.FileID.String(), Grants: int(f.Grants)}
+		if file := files[f.FileID]; file != nil {
+			m.Files[i].File = toOperationFileModel(file)
+			there++
+		}
+	}
+	for _, p := range operationfiles.StrategyProblems(d, mod, there) {
 		problem := &model.DistributionStrategyProblem{Message: p.Message}
 		if p.Key != "" {
 			key := p.Key

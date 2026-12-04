@@ -438,9 +438,20 @@ func sortIDs(ids []uuid.UUID) {
 	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 }
 
-// A file's distribution strategies: oldest first, counted, changed (an end
-// set, then taken off again), deleted one at a time, by file and by
-// operation, and the files that have any.
+// files are a strategy's files, none granted.
+func files(ids ...uuid.UUID) []models.StrategyFile {
+	out := make([]models.StrategyFile, len(ids))
+	for i, id := range ids {
+		out[i] = models.StrategyFile{FileID: id}
+	}
+	return out
+}
+
+// A group's distribution strategies: oldest first, counted, the ones that
+// hold a file; changed while their revision holds (an end set, then taken
+// off again), a file taken out of every one that holds it; deleted one at a
+// time, by group and by operation; those of no group (kept before strategies
+// had groups) removed; the groups and files that have any.
 func TestIntegrationDistributionStrategies(t *testing.T) {
 	db := integrationDB(t)
 	ctx := testCtx(t)
@@ -449,57 +460,84 @@ func TestIntegrationDistributionStrategies(t *testing.T) {
 		t.Fatalf("strategy indexes: %v", err)
 	}
 	op, other := uuid.New(), uuid.New()
-	file, second, elsewhere := uuid.New(), uuid.New(), uuid.New()
+	group, second, elsewhere := uuid.New(), uuid.New(), uuid.New()
+	a, b, c, d := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	clock := newSeedClock(time.Second)
 	var mine []uuid.UUID
 	for i := 0; i < 3; i++ {
-		d := &models.DistributionStrategy{DefaultField: createdAt(clock.next()), StrategyID: uuid.New(), FileID: file, OperationID: op,
+		s := &models.DistributionStrategy{DefaultField: createdAt(clock.next()), StrategyID: uuid.New(), GroupID: group, OperationID: op,
+			Files: files(a, b)[:1+i%2], Rolling: models.RollingInTurn,
 			AvailableDownloads: int64(i + 1), Active: i%2 == 0, CreatedBy: models.ModuleActor{Type: "user", ID: "u-1", Name: "alice"}}
-		if err := repo.Insert(ctx, d); err != nil {
+		if err := repo.Insert(ctx, s); err != nil {
 			t.Fatal(err)
 		}
-		mine = append(mine, d.StrategyID)
+		mine = append(mine, s.StrategyID)
 	}
-	for _, d := range []*models.DistributionStrategy{
-		{StrategyID: uuid.New(), FileID: second, OperationID: op, AvailableDownloads: 1},
-		{StrategyID: uuid.New(), FileID: elsewhere, OperationID: other, AvailableDownloads: 1},
+	for _, s := range []*models.DistributionStrategy{
+		{StrategyID: uuid.New(), GroupID: second, OperationID: op, Files: files(c), AvailableDownloads: 1},
+		{StrategyID: uuid.New(), GroupID: elsewhere, OperationID: other, Files: files(d), AvailableDownloads: 1},
 	} {
-		if err := repo.Insert(ctx, d); err != nil {
+		if err := repo.Insert(ctx, s); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := repo.Insert(ctx, &models.DistributionStrategy{StrategyID: mine[0], FileID: file}); !mongo.IsDuplicateKeyError(err) {
+	if err := repo.Insert(ctx, &models.DistributionStrategy{StrategyID: mine[0], GroupID: group}); !mongo.IsDuplicateKeyError(err) {
 		t.Fatalf("a second record of one strategy: %v", err)
 	}
 
-	list, err := repo.ListByFile(ctx, file)
-	if err != nil || len(list) != 3 || list[0].StrategyID != mine[0] || list[2].StrategyID != mine[2] || list[0].AvailableDownloads != 1 || !list[0].Active {
-		t.Fatalf("a file's, oldest first: %v %v", list, err)
+	list, err := repo.ListByGroup(ctx, group)
+	if err != nil || len(list) != 3 || list[0].StrategyID != mine[0] || list[2].StrategyID != mine[2] || list[0].AvailableDownloads != 1 || !list[0].Active ||
+		len(list[1].Files) != 2 || list[1].Files[1].FileID != b || list[0].Rolling != models.RollingInTurn {
+		t.Fatalf("a group's, oldest first: %+v %v", list, err)
 	}
-	if n, err := repo.CountByFile(ctx, file); err != nil || n != 3 {
+	if n, err := repo.CountByGroup(ctx, group); err != nil || n != 3 {
 		t.Fatalf("count: %d %v", n, err)
+	}
+	if holding, err := repo.ListByFile(ctx, b); err != nil || len(holding) != 1 || holding[0].StrategyID != mine[1] {
+		t.Fatalf("those holding b: %+v %v", holding, err)
 	}
 
 	until := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Millisecond)
-	updated, err := repo.Update(ctx, mine[1], StrategySet{Channel: "dist-1", Params: models.JSONMap{"path": "/x", "n": 2},
-		AvailableDownloads: 7, Active: true, ActiveUntil: &until})
-	if err != nil || updated.AvailableDownloads != 7 || !updated.Active || updated.ActiveUntil == nil || !updated.ActiveUntil.Equal(until) ||
-		!updated.UpdateAt.After(updated.CreateAt) || updated.Channel != "dist-1" || updated.Params["path"] != "/x" {
-		t.Fatalf("update: %+v %v", updated, err)
+	set := StrategySet{Files: []models.StrategyFile{{FileID: b, Grants: 3}, {FileID: c}}, Rolling: models.RollingSequential, PerFile: 4,
+		Channel: "dist-1", Params: models.JSONMap{"path": "/x", "n": 2}, AvailableDownloads: 7, Active: true, ActiveUntil: &until}
+	updated, ok, err := repo.Update(ctx, mine[1], 0, set)
+	if err != nil || !ok || updated.AvailableDownloads != 7 || !updated.Active || updated.ActiveUntil == nil || !updated.ActiveUntil.Equal(until) ||
+		!updated.UpdateAt.After(updated.CreateAt) || updated.Channel != "dist-1" || updated.Params["path"] != "/x" || updated.Revision != 1 {
+		t.Fatalf("update: %+v %v %v", updated, ok, err)
+	}
+	if len(updated.Files) != 2 || updated.Files[0] != (models.StrategyFile{FileID: b, Grants: 3}) || updated.Files[1].FileID != c ||
+		updated.Rolling != models.RollingSequential || updated.PerFile != 4 {
+		t.Fatalf("its files and rolling: %+v", updated)
 	}
 	// A number's JSON form round-trips: float64, as the protocol reads it.
 	if n, ok := updated.Params["n"].(float64); !ok || n != 2 {
 		t.Fatalf("a number param: %#v", updated.Params["n"])
 	}
-	if again, err := repo.Update(ctx, mine[1], StrategySet{Channel: "dist-1"}); err != nil || again.ActiveUntil != nil || again.Active ||
-		again.AvailableDownloads != 0 || len(again.Params) != 0 {
-		t.Fatalf("its end taken off: %+v %v", again, err)
+	if _, ok, err := repo.Update(ctx, mine[1], 0, set); ok || err != nil {
+		t.Fatalf("an update of a revision gone: %v %v", ok, err)
+	}
+	if again, ok, err := repo.Update(ctx, mine[1], 1, StrategySet{Channel: "dist-1", Files: files(b)}); err != nil || !ok || again.ActiveUntil != nil ||
+		again.Active || again.AvailableDownloads != 0 || len(again.Params) != 0 || again.PerFile != 0 || again.Revision != 2 {
+		t.Fatalf("its end taken off: %+v %v %v", again, ok, err)
 	}
 	if got, err := repo.FindByID(ctx, mine[1]); err != nil || got.ActiveUntil != nil {
 		t.Fatalf("read back: %+v %v", got, err)
 	}
-	if _, err := repo.Update(ctx, uuid.New(), StrategySet{AvailableDownloads: 1, Active: true}); !IsNotFound(err) {
-		t.Fatalf("update one that is not there: %v", err)
+	if _, ok, err := repo.Update(ctx, uuid.New(), 0, StrategySet{AvailableDownloads: 1, Active: true}); ok || err != nil {
+		t.Fatalf("update one that is not there: %v %v", ok, err)
+	}
+
+	// a out of every one that holds it: theirs move, the others stay.
+	if err := repo.RemoveFile(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []uuid.UUID{mine[0], mine[2]} {
+		if got, _ := repo.FindByID(ctx, id); len(got.Files) != 0 || got.Revision != 1 {
+			t.Fatalf("a removed from %v: %+v", id, got)
+		}
+	}
+	if got, _ := repo.FindByID(ctx, mine[1]); len(got.Files) != 1 || got.Files[0].FileID != b || got.Revision != 2 {
+		t.Fatalf("one without a: %+v", got)
 	}
 
 	if ok, err := repo.Delete(ctx, mine[0]); !ok || err != nil {
@@ -510,28 +548,48 @@ func TestIntegrationDistributionStrategies(t *testing.T) {
 	}
 	ids, err := repo.FileIDs(ctx)
 	sortIDs(ids)
-	want := []uuid.UUID{file, second, elsewhere}
+	want := []uuid.UUID{b, c, d}
 	sortIDs(want)
 	if err != nil || len(ids) != 3 || ids[0] != want[0] || ids[1] != want[1] || ids[2] != want[2] {
-		t.Fatalf("files with strategies: %v %v", ids, err)
+		t.Fatalf("files in strategies: %v %v", ids, err)
 	}
-	if err := repo.DeleteByFileID(ctx, file); err != nil {
+	ids, err = repo.GroupIDs(ctx)
+	sortIDs(ids)
+	want = []uuid.UUID{group, second, elsewhere}
+	sortIDs(want)
+	if err != nil || len(ids) != 3 || ids[0] != want[0] || ids[1] != want[1] || ids[2] != want[2] {
+		t.Fatalf("groups with strategies: %v %v", ids, err)
+	}
+	if err := repo.DeleteByGroupID(ctx, group); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := repo.CountByFile(ctx, file); n != 0 {
-		t.Fatalf("%d left of the file's", n)
+	if n, _ := repo.CountByGroup(ctx, group); n != 0 {
+		t.Fatalf("%d left of the group's", n)
 	}
 	if err := repo.DeleteByOperationID(ctx, op); err != nil {
 		t.Fatal(err)
 	}
-	if ids, _ := repo.FileIDs(ctx); len(ids) != 1 || ids[0] != elsewhere {
+	if ids, _ := repo.GroupIDs(ctx); len(ids) != 1 || ids[0] != elsewhere {
 		t.Fatalf("after the operation's delete: %v", ids)
+	}
+
+	// One kept before strategies had groups: of one file, no group_id.
+	if _, err := db.Collection(distributionStrategyCollection).InsertOne(ctx, bson.M{"strategy_id": uuid.New(), "file_id": uuid.New()}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := repo.DeleteGroupless(ctx); n != 1 || err != nil {
+		t.Fatalf("the groupless removed: %d %v", n, err)
+	}
+	if n, _ := repo.CountByGroup(ctx, elsewhere); n != 1 {
+		t.Fatal("a grouped one removed with the groupless")
 	}
 }
 
-// A strategy's downloads, taken one at a time by the instance it names: only
-// while it is on, before its end (none kept, none set since, or later) and
-// with one left. The strategies naming an instance, and some by id.
+// A strategy's downloads, taken one at a time by the instance it names for
+// a file of it: only while it is on, before its end (none kept, none set
+// since, or later), with one left and its revision the one read; each take
+// counts the file's grant and moves the revision. The strategies naming an
+// instance, and some by id.
 func TestIntegrationDistributionStrategyTakes(t *testing.T) {
 	db := integrationDB(t)
 	ctx := testCtx(t)
@@ -542,8 +600,8 @@ func TestIntegrationDistributionStrategyTakes(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	past, future := now.Add(-time.Hour), now.Add(time.Hour)
 	mk := func(channel string, downloads int64, active bool, until *time.Time) uuid.UUID {
-		d := &models.DistributionStrategy{StrategyID: uuid.New(), FileID: uuid.New(), OperationID: uuid.New(), Channel: channel,
-			AvailableDownloads: downloads, Active: active, ActiveUntil: until}
+		d := &models.DistributionStrategy{StrategyID: uuid.New(), GroupID: uuid.New(), OperationID: uuid.New(), Channel: channel,
+			Files: files(uuid.New(), uuid.New(), uuid.New()), AvailableDownloads: downloads, Active: active, ActiveUntil: until}
 		if err := repo.Insert(ctx, d); err != nil {
 			t.Fatal(err)
 		}
@@ -557,64 +615,73 @@ func TestIntegrationDistributionStrategyTakes(t *testing.T) {
 	elsewhere := mk("dist-2", 5, true, nil)
 	// One whose end was set to none since: null, not absent.
 	endless := mk("dist-1", 1, true, &future)
-	if _, err := repo.Update(ctx, endless, StrategySet{Channel: "dist-1", AvailableDownloads: 1, Active: true}); err != nil {
-		t.Fatal(err)
+	if _, ok, err := repo.Update(ctx, endless, 0, StrategySet{Channel: "dist-1", Files: files(uuid.New()), AvailableDownloads: 1, Active: true}); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 
-	take := func(id uuid.UUID, channel string) (*models.DistributionStrategy, bool) {
+	// take takes a download of the strategy as it is now, for its file.
+	take := func(id uuid.UUID, channel string, file int) (*models.DistributionStrategy, bool) {
 		t.Helper()
-		d, ok, err := repo.TakeDownload(ctx, id, channel, now)
+		var revision int64
+		if d, err := repo.FindByID(ctx, id); err == nil {
+			revision = d.Revision
+		}
+		d, ok, err := repo.TakeDownload(ctx, id, channel, now, revision, file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return d, ok
 	}
-	if d, ok := take(noEnd, "dist-1"); !ok || d.AvailableDownloads != 1 || d.UpdateAt.Before(now) {
+	if d, ok := take(noEnd, "dist-1", 2); !ok || d.AvailableDownloads != 1 || d.UpdateAt.Before(now) || d.Granted != 1 || d.Revision != 1 ||
+		d.Files[2].Grants != 1 || d.Files[0].Grants != 0 {
 		t.Fatalf("a take: %+v %v", d, ok)
 	}
-	if d, ok := take(noEnd, "dist-1"); !ok || d.AvailableDownloads != 0 {
+	if d, ok := take(noEnd, "dist-1", 0); !ok || d.AvailableDownloads != 0 || d.Granted != 2 || d.Files[0].Grants != 1 {
 		t.Fatalf("the last one: %+v %v", d, ok)
 	}
-	if _, ok := take(noEnd, "dist-1"); ok {
+	if _, ok := take(noEnd, "dist-1", 0); ok {
 		t.Fatal("a take past the last")
 	}
-	if _, ok := take(later, "dist-1"); !ok {
+	if _, ok := take(later, "dist-1", 0); !ok {
 		t.Fatal("one before its end refused")
 	}
-	if _, ok := take(endless, "dist-1"); !ok {
+	if _, ok := take(endless, "dist-1", 0); !ok {
 		t.Fatal("one whose end was taken off refused")
 	}
 	for name, id := range map[string]uuid.UUID{"ended": ended, "off": off, "none left": none} {
-		if _, ok := take(id, "dist-1"); ok {
+		if _, ok := take(id, "dist-1", 0); ok {
 			t.Errorf("%s: taken", name)
 		}
 	}
-	if _, ok := take(elsewhere, "dist-1"); ok {
+	if _, ok := take(elsewhere, "dist-1", 0); ok {
 		t.Error("another instance's: taken")
 	}
-	if _, ok := take(uuid.New(), "dist-1"); ok {
+	if _, ok := take(uuid.New(), "dist-1", 0); ok {
 		t.Error("one that is not there: taken")
 	}
-	if got, _ := repo.FindByID(ctx, ended); got.AvailableDownloads != 5 {
+	if _, ok, err := repo.TakeDownload(ctx, elsewhere, "dist-2", now, 7, 0); ok || err != nil {
+		t.Errorf("a revision not the one kept: %v %v", ok, err)
+	}
+	if got, _ := repo.FindByID(ctx, ended); got.AvailableDownloads != 5 || got.Revision != 0 {
 		t.Errorf("a refused take changed it: %+v", got)
 	}
 
-	// Two at once never take the last twice.
-	race := mk("dist-1", 1, true, nil)
+	// Takes of one revision at once: one holds, the others pick again.
+	race := mk("dist-1", 5, true, nil)
 	var wg sync.WaitGroup
 	var taken atomic.Int32
 	for range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, ok, err := repo.TakeDownload(ctx, race, "dist-1", now); err == nil && ok {
+			if _, ok, err := repo.TakeDownload(ctx, race, "dist-1", now, 0, 1); err == nil && ok {
 				taken.Add(1)
 			}
 		}()
 	}
 	wg.Wait()
-	if taken.Load() != 1 {
-		t.Fatalf("the last download taken %d times", taken.Load())
+	if got, _ := repo.FindByID(ctx, race); taken.Load() != 1 || got.AvailableDownloads != 4 || got.Files[1].Grants != 1 {
+		t.Fatalf("one revision taken %d times: %+v", taken.Load(), got)
 	}
 
 	list, err := repo.ListByChannel(ctx, "dist-1")

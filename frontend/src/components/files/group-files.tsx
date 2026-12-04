@@ -13,15 +13,17 @@ import { FileView } from "./file-view"
 type FileRow = OperationFileFieldsFragment
 
 /**
- * A group's files beside the one picked: the files as a folder's tiles
- * (file-grid.tsx: newest first, no search) on the left, the picked file's
- * distribution strategies on the right. The file picked is in the URL
+ * A group's files beside its distribution strategies: the files as a
+ * folder's tiles (file-grid.tsx: newest first, no search) on the left, the
+ * group's strategies on the right, those holding the picked file standing
+ * out (a new one starts with it). The file picked is in the URL
  * (?file=<id>), so a link shows it; with none, or one the list has not
  * (yet), the newest. A tile's Show (or a double click) opens the file itself
  * (its preview, what it is, its bytes) in the frame a session's file browser
  * opens a file in.
  */
 export function GroupFiles({
+  groupId,
   files,
   isLoading,
   isFetchingNextPage,
@@ -33,6 +35,7 @@ export function GroupFiles({
   onMoveFile,
   onDeleteFile,
 }: {
+  groupId: string
   files: FileRow[]
   isLoading: boolean
   isFetchingNextPage: boolean
@@ -117,11 +120,7 @@ export function GroupFiles({
       </div>
       {/* Dim on the dark theme, as the file browser's file view (work-pad). */}
       <div className="work-pad flex min-h-0 min-w-0 flex-1 flex-col">
-        {shown ? (
-          <DistributionStrategies key={shown.id} file={shown} canWrite={canWrite} />
-        ) : (
-          !isLoading && <p className="m-auto p-4 text-sm text-muted-foreground">No files.</p>
-        )}
+        <DistributionStrategies groupId={groupId} pickedFile={shown} canWrite={canWrite} />
       </div>
       <FileViewDialog open={showing !== null} title={showing?.name ?? ""} onClose={() => setShowingId(null)}>
         {(close) => showing && <FileView key={showing.id} file={showing} end={close} />}

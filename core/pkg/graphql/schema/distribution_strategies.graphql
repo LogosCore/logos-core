@@ -1,15 +1,19 @@
 # =============================================================================
-# Distribution strategies — the ways a file kept in an operation may be handed
+# Distribution strategies — the ways files kept in an operation may be handed
 # out
 # =============================================================================
 #
-# A file of an operation's Files page has none or any number of them, at most
-# 100: the channel instance that distributes the file by it (one that
-# declares distribution at its registration), that channel's params for it,
-# how many downloads it has left, whether it is on, and until when. They go
-# with their file (its delete, its group's, its operation's). Core tells the
-# instance about every change to the strategies naming it, and grants its
-# fetches of their files, one download taken off for each (docs:
+# A group of an operation's Files page has none or any number of them, at
+# most 100: the group's files it hands out (one or more, in its order, at
+# most 1000), how core picks the file of each fetch (its rolling), the
+# channel instance that distributes them by it (one that declares
+# distribution at its registration), that channel's params for it, how many
+# downloads it has left (of all its files), whether it is on, and until
+# when. The channel knows the strategy alone, never its files. They go with
+# their group (its delete, its operation's); a file deleted or moved out of
+# the group leaves them, and one left with none stays, serving nothing. Core
+# tells the instance about every change to the strategies naming it, and
+# grants its fetches, one download taken off for each (docs:
 # contracts/file-distribution).
 #
 # Viewers of an operation read them; operators and admins make, change and
@@ -23,16 +27,47 @@ enum DistributionStrategyState {
   INACTIVE
   # Past its end (activeUntil).
   EXPIRED
-  # No downloads left.
+  # No downloads left, or a sequential one gave each file its share.
   USED_UP
+}
+
+# How a strategy picks the file of each fetch it grants.
+enum DistributionRolling {
+  # Its files in their order, each fetch the next, the first again after
+  # the last.
+  IN_TURN
+  # Any of its files, each as likely.
+  RANDOM
+  # The file it granted least, the first of those in its order.
+  LEAST_DOWNLOADED
+  # Its files in their order, each perFile downloads before the next; used
+  # up after the last.
+  SEQUENTIAL
+}
+
+# A file of a strategy.
+type DistributionStrategyFile {
+  fileId: ID!
+  # The file; null when it is not there (deleted, being deleted, moved out
+  # of the group) and the strategy has not let it go yet.
+  file: OperationFile
+  # The downloads the strategy granted of it.
+  grants: Int!
 }
 
 type DistributionStrategy {
   id: ID!
-  fileId: ID!
+  groupId: ID!
   operationId: ID!
-  # The channel instance that distributes the file by it, e.g. "http-1";
-  # empty on one kept before strategies named one.
+  # The files it hands out, in its order.
+  files: [DistributionStrategyFile!]!
+  rolling: DistributionRolling!
+  # For SEQUENTIAL, the downloads each file gets before the next; null for
+  # the others.
+  perFile: Int
+  # The downloads it granted, of all its files.
+  granted: Int!
+  # The channel instance that distributes the files by it, e.g. "http-1".
   channel: String!
   # That instance, as the registry has it; null when it is not there (any
   # more).
@@ -40,11 +75,11 @@ type DistributionStrategy {
   # The channel's params, by key, as set. A param not set takes the
   # default the channel declared.
   params: JSON!
-  # What keeps it from being distributed as it is: no channel, one gone or
-  # that no longer distributes, params that no longer fit what it declares.
-  # Empty when nothing does.
+  # What keeps it from being distributed as it is: none of its files there,
+  # no channel, one gone or that no longer distributes, params that no
+  # longer fit what it declares. Empty when nothing does.
   problems: [DistributionStrategyProblem!]!
-  # How many downloads it has left.
+  # How many downloads it has left, of all its files.
   availableDownloads: Int!
   # On or off, as an operator set it.
   active: Boolean!
@@ -86,8 +121,16 @@ type DistributionChannel {
 }
 
 input DistributionStrategyInput {
-  # The channel instance that distributes the file by it: one that declares
-  # distribution (distributionChannels).
+  # The group's files it hands out, in its order: one at least, each once.
+  # A file kept keeps the downloads granted of it.
+  fileIds: [ID!]!
+  # How core picks the file of each fetch.
+  rolling: DistributionRolling! = IN_TURN
+  # For SEQUENTIAL, the downloads each file gets before the next: 1 or more.
+  # The others ignore it.
+  perFile: Int
+  # The channel instance that distributes the files by it: one that
+  # declares distribution (distributionChannels).
   channel: String!
   # Its params, by key. null, "" and [] leave a param unset (its default
   # applies).
@@ -101,13 +144,15 @@ input DistributionStrategyInput {
 }
 
 # A fetch of a strategy's file core decided (docs: contracts/file-distribution,
-# What core records): granted, a download taken off, or refused, and why.
-# Kept with the file's group, it follows the file to another group and goes
-# with the group or the operation.
+# What core records): granted, a download taken off, of the file the
+# strategy's rolling picked, or refused, and why. Kept with the strategy's
+# group, it follows the file to another group and goes with the group or the
+# operation.
 type DistributionRecord {
   id: ID!
-  fileId: ID!
-  # The file's name when it was fetched.
+  # The file given; null for a refusal (none was picked).
+  fileId: ID
+  # The file's name when it was given; "" for a refusal.
   fileName: String!
   strategyId: ID!
   # The channel instance that asked, and its module's name ("http"; "" when
@@ -144,8 +189,9 @@ enum DistributionRefusal {
   USED_UP
   # The strategy names another instance.
   OTHER_CHANNEL
-  # Its file is deleted, or being deleted.
-  FILE_GONE
+  # None of its files is there: deleted, being deleted, moved out of its
+  # group.
+  NO_FILES
   # The asking instance is not registered.
   CHANNEL_NOT_REGISTERED
   # The asking instance declares no distribution.
@@ -209,8 +255,8 @@ extend type Query {
   distributionRecordFacets(groupId: ID!): DistributionRecordFacets!
     @hasPermission(permission: "operation:member")
 
-  # A file's distribution strategies, oldest first. Needs at least viewer.
-  distributionStrategies(fileId: ID!): [DistributionStrategy!]!
+  # A group's distribution strategies, oldest first. Needs at least viewer.
+  distributionStrategies(groupId: ID!): [DistributionStrategy!]!
     @hasPermission(permission: "operation:member")
 
   # The channel instances a strategy may name, by instance: those that
@@ -220,13 +266,13 @@ extend type Query {
 }
 
 extend type Mutation {
-  # Gives a file a distribution strategy. Needs at least operator; agent API
-  # keys are rejected.
-  createDistributionStrategy(fileId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
+  # Gives a group a distribution strategy of some of its files. Needs at
+  # least operator; agent API keys are rejected.
+  createDistributionStrategy(groupId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
-  # Sets a strategy's channel, params, downloads, on or off, and end. Needs
-  # at least operator; agent API keys are rejected.
+  # Sets a strategy's files, rolling, channel, params, downloads, on or off,
+  # and end. Needs at least operator; agent API keys are rejected.
   updateDistributionStrategy(id: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 

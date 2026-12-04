@@ -10,7 +10,7 @@ export const REFUSAL_TEXT: Record<DistributionRefusal, string> = {
   EXPIRED: "ended",
   USED_UP: "used up",
   OTHER_CHANNEL: "another channel's",
-  FILE_GONE: "file deleted",
+  NO_FILES: "no files",
   CHANNEL_NOT_REGISTERED: "channel not registered",
   NO_DISTRIBUTION: "channel does not distribute",
 }
@@ -21,9 +21,9 @@ type Outcome = Pick<DistributionRecordFieldsFragment, "outcome" | "reason" | "do
 export const REFUSAL_DETAIL: Record<DistributionRefusal, string> = {
   INACTIVE: "The strategy was turned off.",
   EXPIRED: "The strategy was past its end.",
-  USED_UP: "The strategy had no downloads left.",
+  USED_UP: "The strategy had no downloads left, or its sequence gave each file its share.",
   OTHER_CHANNEL: "The strategy names another channel instance.",
-  FILE_GONE: "The file was deleted, or being deleted.",
+  NO_FILES: "None of the strategy's files was there: deleted, or moved out of the group.",
   CHANNEL_NOT_REGISTERED: "The asking channel instance was not registered.",
   NO_DISTRIBUTION: "The asking channel instance declares no distribution.",
 }

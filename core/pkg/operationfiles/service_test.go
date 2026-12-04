@@ -459,6 +459,9 @@ type memStrategies struct {
 	repository.IDistributionStrategyRepository
 	mu   sync.Mutex
 	list []models.DistributionStrategy
+	// beforeWrite, when set, runs (once, under the lock) before the next
+	// Update or TakeDownload: another write landing between a read and it.
+	beforeWrite func()
 }
 
 func (m *memStrategies) Insert(_ context.Context, d *models.DistributionStrategy) error {
@@ -476,10 +479,28 @@ func (m *memStrategies) FindByID(_ context.Context, id uuid.UUID) (*models.Distr
 	defer m.mu.Unlock()
 	for _, d := range m.list {
 		if d.StrategyID == id {
+			d = clone(d)
 			return &d, nil
 		}
 	}
 	return nil, repository.ErrNotFound
+}
+
+func (m *memStrategies) ListByGroup(_ context.Context, group uuid.UUID) ([]models.DistributionStrategy, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.DistributionStrategy{}
+	for _, d := range m.list {
+		if d.GroupID == group {
+			out = append(out, clone(d))
+		}
+	}
+	return out, nil
+}
+
+func (m *memStrategies) CountByGroup(ctx context.Context, group uuid.UUID) (int64, error) {
+	l, _ := m.ListByGroup(ctx, group)
+	return int64(len(l)), nil
 }
 
 func (m *memStrategies) ListByFile(_ context.Context, file uuid.UUID) ([]models.DistributionStrategy, error) {
@@ -487,50 +508,80 @@ func (m *memStrategies) ListByFile(_ context.Context, file uuid.UUID) ([]models.
 	defer m.mu.Unlock()
 	out := []models.DistributionStrategy{}
 	for _, d := range m.list {
-		if d.FileID == file {
-			out = append(out, d)
+		if slices.Contains(d.FileIDs(), file) {
+			out = append(out, clone(d))
 		}
 	}
 	return out, nil
 }
 
-func (m *memStrategies) CountByFile(ctx context.Context, file uuid.UUID) (int64, error) {
-	l, _ := m.ListByFile(ctx, file)
-	return int64(len(l)), nil
+// clone is d with its own files: what a read returns.
+func clone(d models.DistributionStrategy) models.DistributionStrategy {
+	d.Files = slices.Clone(d.Files)
+	return d
 }
 
-func (m *memStrategies) Update(_ context.Context, id uuid.UUID, set repository.StrategySet) (*models.DistributionStrategy, error) {
+// Update holds the real one's revision: it moves with every write.
+func (m *memStrategies) Update(_ context.Context, id uuid.UUID, revision int64, set repository.StrategySet) (*models.DistributionStrategy, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for i := range m.list {
-		if m.list[i].StrategyID == id {
-			d := &m.list[i]
-			d.Channel, d.Params, d.AvailableDownloads, d.Active, d.ActiveUntil = set.Channel, set.Params, set.AvailableDownloads, set.Active, set.ActiveUntil
-			out := *d
-			return &out, nil
-		}
+	if m.beforeWrite != nil {
+		m.beforeWrite()
+		m.beforeWrite = nil
 	}
-	return nil, repository.ErrNotFound
+	for i := range m.list {
+		d := &m.list[i]
+		if d.StrategyID != id || d.Revision != revision {
+			continue
+		}
+		d.Files, d.Rolling, d.PerFile = slices.Clone(set.Files), set.Rolling, set.PerFile
+		d.Channel, d.Params, d.AvailableDownloads, d.Active, d.ActiveUntil = set.Channel, set.Params, set.AvailableDownloads, set.Active, set.ActiveUntil
+		d.Revision++
+		out := clone(*d)
+		return &out, true, nil
+	}
+	return nil, false, nil
 }
 
 // TakeDownload holds the real one's conditions: its channel's, on, before
-// its end, a download left.
-func (m *memStrategies) TakeDownload(_ context.Context, id uuid.UUID, channel string, now time.Time) (*models.DistributionStrategy, bool, error) {
+// its end, a download left, its revision the one read.
+func (m *memStrategies) TakeDownload(_ context.Context, id uuid.UUID, channel string, now time.Time, revision int64, file int) (*models.DistributionStrategy, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.beforeWrite != nil {
+		m.beforeWrite()
+		m.beforeWrite = nil
+	}
 	for i := range m.list {
 		d := &m.list[i]
 		if d.StrategyID != id {
 			continue
 		}
-		if d.Channel != channel || !d.Active || d.AvailableDownloads <= 0 || (d.ActiveUntil != nil && !now.Before(*d.ActiveUntil)) {
+		if d.Channel != channel || !d.Active || d.AvailableDownloads <= 0 || (d.ActiveUntil != nil && !now.Before(*d.ActiveUntil)) ||
+			d.Revision != revision {
 			return nil, false, nil
 		}
 		d.AvailableDownloads--
-		out := *d
+		d.Granted++
+		d.Files[file].Grants++
+		d.Revision++
+		out := clone(*d)
 		return &out, true, nil
 	}
 	return nil, false, nil
+}
+
+func (m *memStrategies) RemoveFile(_ context.Context, file uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.list {
+		d := &m.list[i]
+		if slices.Contains(d.FileIDs(), file) {
+			d.Files = slices.DeleteFunc(slices.Clone(d.Files), func(f models.StrategyFile) bool { return f.FileID == file })
+			d.Revision++
+		}
+	}
+	return nil
 }
 
 func (m *memStrategies) ListByChannel(_ context.Context, channel string) ([]models.DistributionStrategy, error) {
@@ -583,8 +634,8 @@ func (m *memStrategies) removeWhere(gone func(models.DistributionStrategy) bool)
 	m.list = kept
 }
 
-func (m *memStrategies) DeleteByFileID(_ context.Context, file uuid.UUID) error {
-	m.removeWhere(func(d models.DistributionStrategy) bool { return d.FileID == file })
+func (m *memStrategies) DeleteByGroupID(_ context.Context, group uuid.UUID) error {
+	m.removeWhere(func(d models.DistributionStrategy) bool { return d.GroupID == group })
 	return nil
 }
 
@@ -593,18 +644,54 @@ func (m *memStrategies) DeleteByOperationID(_ context.Context, op uuid.UUID) err
 	return nil
 }
 
-func (m *memStrategies) FileIDs(_ context.Context) ([]uuid.UUID, error) {
+func (m *memStrategies) DeleteGroupless(_ context.Context) (int64, error) {
+	n := m.len()
+	m.removeWhere(func(d models.DistributionStrategy) bool { return d.GroupID == uuid.Nil })
+	return int64(n - m.len()), nil
+}
+
+func (m *memStrategies) GroupIDs(_ context.Context) ([]uuid.UUID, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	seen := map[uuid.UUID]bool{}
 	var ids []uuid.UUID
 	for _, d := range m.list {
-		if !seen[d.FileID] {
-			seen[d.FileID] = true
-			ids = append(ids, d.FileID)
+		if !slices.Contains(ids, d.GroupID) {
+			ids = append(ids, d.GroupID)
 		}
 	}
 	return ids, nil
+}
+
+func (m *memStrategies) FileIDs(_ context.Context) ([]uuid.UUID, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var ids []uuid.UUID
+	for _, d := range m.list {
+		for _, id := range d.FileIDs() {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids, nil
+}
+
+// fileIDs are a strategy's files as kept now.
+func (m *memStrategies) fileIDs(id uuid.UUID) []uuid.UUID {
+	d := m.get(id)
+	return d.FileIDs()
+}
+
+// get is a strategy as kept now.
+func (m *memStrategies) get(id uuid.UUID) models.DistributionStrategy {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, d := range m.list {
+		if d.StrategyID == id {
+			return clone(d)
+		}
+	}
+	return models.DistributionStrategy{}
 }
 
 func (m *memStrategies) len() int {
@@ -803,9 +890,13 @@ func newRig(maxSize int64) *rig {
 	return r
 }
 
-// via is a strategy's input naming dist-1, with a path.
-func via(downloads int64, active bool) StrategyInput {
-	return StrategyInput{Channel: "dist-1", Params: map[string]any{"path": "/x"}, AvailableDownloads: downloads, Active: active}
+// via is a strategy's input of files naming dist-1, with a path.
+func via(downloads int64, active bool, files ...*models.OperationFile) StrategyInput {
+	in := StrategyInput{Channel: "dist-1", Params: map[string]any{"path": "/x"}, AvailableDownloads: downloads, Active: active}
+	for _, f := range files {
+		in.Files = append(in.Files, f.FileID)
+	}
+	return in
 }
 
 var alice = models.ModuleActor{Type: "user", ID: "u-1", Name: "alice"}
@@ -1342,95 +1433,133 @@ func TestStartSweepsWhenKicked(t *testing.T) {
 	}
 }
 
-// A file's distribution strategies: made, listed oldest first, changed and
-// deleted, each change heard by the file's group and told to the instance
-// it names; input refused, a file gone, a strategy gone, and one past the
-// most a file has.
+// A group's distribution strategies: made of some of its files, listed
+// oldest first, changed (a file kept keeps its grants) and deleted, each
+// change heard by the group and told to the instance it names; input
+// refused, a group gone, a strategy gone, and one past the most a group has.
 func TestStrategies(t *testing.T) {
 	r := newRig(1 << 20)
 	op := uuid.New()
 	f := r.put(t, op, "tools", "implant.exe", "MZ")
-	until := time.Date(2026, 12, 1, 18, 30, 0, 123456789, time.FixedZone("EET", 2*3600))
+	g := r.putInto(t, op, f.GroupID, "loader.exe", "MZ2")
+	other := r.put(t, op, "other", "notes.txt", "n")
+	until := time.Now().Add(24 * time.Hour).In(time.FixedZone("EET", 2*3600))
 
-	in := via(3, true)
+	in := via(3, true, f, g)
 	in.ActiveUntil = &until
 	in.Params = map[string]any{"path": "/x", "save_as": "", "other": nil}
-	first, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, in)
+	first, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.FileID != f.FileID || first.OperationID != op || first.AvailableDownloads != 3 || !first.Active || first.CreatedBy != alice ||
+	if first.GroupID != f.GroupID || first.OperationID != op || first.AvailableDownloads != 3 || !first.Active || first.CreatedBy != alice ||
 		first.ActiveUntil == nil || !first.ActiveUntil.Equal(until.Truncate(time.Millisecond)) || first.ActiveUntil.Location() != time.UTC {
 		t.Fatalf("made: %+v", first)
+	}
+	if !reflect.DeepEqual(first.Files, []models.StrategyFile{{FileID: f.FileID}, {FileID: g.FileID}}) || first.Rolling != models.RollingInTurn || first.PerFile != 0 {
+		t.Fatalf("made's files and rolling: %+v", first)
 	}
 	// What is left unset is not kept.
 	if first.Channel != "dist-1" || !reflect.DeepEqual(map[string]any(first.Params), map[string]any{"path": "/x"}) {
 		t.Fatalf("made's channel and params: %+v", first)
 	}
-	if e := r.bus.last(); e.FileID != f.FileID.String() || e.GroupID != f.GroupID.String() || e.Deleted {
+	if e := r.bus.last(); e.FileID != "" || e.GroupID != f.GroupID.String() || e.Deleted {
 		t.Fatalf("event: %+v", e)
 	}
 	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {first.StrategyID}}) {
 		t.Fatalf("told: %v", c)
 	}
-	second, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(0, false))
+	second, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(0, false, f))
 	if err != nil || second.ActiveUntil != nil || second.Active {
 		t.Fatalf("no end, off: %+v %v", second, err)
 	}
-	list, err := r.svc.Strategies(context.Background(), f.FileID)
+	list, err := r.svc.Strategies(context.Background(), f.GroupID)
 	if err != nil || len(list) != 2 || list[0].StrategyID != first.StrategyID {
 		t.Fatalf("listed: %v %v", list, err)
 	}
+	if list, err := r.svc.Strategies(context.Background(), other.GroupID); err != nil || len(list) != 0 {
+		t.Fatalf("another group's: %v %v", list, err)
+	}
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", first.StrategyID, nil); err != nil {
+		t.Fatal(err)
+	}
 	r.told.take()
 
-	// Moved to another instance: both are told.
-	moved := via(10, false)
-	moved.Channel = "dist-2"
+	// Moved to another instance, its files reordered and its rolling
+	// changed: both are told; the file kept keeps what it was granted.
+	moved := via(10, false, g, f)
+	moved.Channel, moved.Rolling, moved.PerFile = "dist-2", models.RollingSequential, 2
 	updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, moved)
 	if err != nil || updated.AvailableDownloads != 10 || updated.Active || updated.ActiveUntil != nil || updated.Channel != "dist-2" {
 		t.Fatalf("changed: %+v %v", updated, err)
 	}
+	if !reflect.DeepEqual(updated.Files, []models.StrategyFile{{FileID: g.FileID}, {FileID: f.FileID, Grants: 1}}) ||
+		updated.Rolling != models.RollingSequential || updated.PerFile != 2 || updated.Granted != 1 {
+		t.Fatalf("changed files and rolling: %+v", updated)
+	}
 	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {first.StrategyID}, "dist-2": {first.StrategyID}}) {
 		t.Fatalf("told of the move: %v", c)
 	}
+	// Another rolling: no share kept.
+	back := via(10, false, g, f)
+	back.PerFile = 5
+	if updated, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, back); err != nil || updated.PerFile != 0 || updated.Rolling != models.RollingInTurn {
+		t.Fatalf("in turn again: %+v %v", updated, err)
+	}
+	r.told.take()
 
 	var bad *StrategyError
 	refused := func(name string, in StrategyInput, want string) {
 		t.Helper()
-		if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, in); !errors.As(err, &bad) || !strings.Contains(bad.Reason, want) {
+		if _, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, in); !errors.As(err, &bad) || !strings.Contains(bad.Reason, want) {
 			t.Errorf("%s: %v", name, err)
 		}
 		if _, err := r.svc.UpdateStrategy(context.Background(), first.StrategyID, in); !errors.As(err, &bad) || !strings.Contains(bad.Reason, want) {
 			t.Errorf("%s, changed to: %v", name, err)
 		}
 	}
-	refused("fewer than none", via(-1, true), "0 or more")
-	refused("no channel", StrategyInput{Params: map[string]any{"path": "/x"}}, "names the channel instance")
-	gone := via(1, true)
+	withFile := func(in StrategyInput) StrategyInput {
+		in.Files = []uuid.UUID{f.FileID}
+		return in
+	}
+	refused("fewer than none", via(-1, true, f), "0 or more")
+	refused("no files", via(1, true), "one file at least")
+	refused("a file twice", via(1, true, f, g, f), "comes twice")
+	refused("a file of another group", via(1, true, f, other), "not one of the group's")
+	refused("a file not there", StrategyInput{Channel: "dist-1", Params: map[string]any{"path": "/x"}, Files: []uuid.UUID{f.FileID, uuid.New()}},
+		"not one of the group's")
+	norolling := via(1, true, f)
+	norolling.Rolling = "SOMETIMES"
+	refused("a rolling not known", norolling, `no rolling "SOMETIMES"`)
+	noshare := via(1, true, f)
+	noshare.Rolling = models.RollingSequential
+	refused("a sequence of no share", noshare, "1 download or more")
+	refused("no channel", withFile(StrategyInput{Params: map[string]any{"path": "/x"}}), "names the channel instance")
+	gone := via(1, true, f)
 	gone.Channel = "dist-9"
 	refused("an instance not there", gone, `no channel instance "dist-9"`)
 	r.registry.set(models.Module{Type: protocol.ServiceChannel, Instance: "plain-1", Status: models.ModuleStatusRegistered})
-	plain := via(1, true)
+	plain := via(1, true, f)
 	plain.Channel = "plain-1"
 	refused("a channel that does not distribute", plain, "plain-1 does not distribute")
 	r.registry.set(models.Module{Type: protocol.ServiceFactory, Instance: "factory-1", Distribution: &models.ModuleDistributionSchema{}})
-	factory := via(1, true)
+	factory := via(1, true, f)
 	factory.Channel = "factory-1"
 	refused("a factory", factory, "does not distribute")
-	refused("no path", StrategyInput{Channel: "dist-1", Params: map[string]any{"path": ""}}, "path: value is required")
-	refused("a param it does not declare", StrategyInput{Channel: "dist-1", Params: map[string]any{"path": "/x", "speed": 3}}, "speed: not a param")
-	if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, StrategyInput{Channel: "dist-1", Params: map[string]any{"path": 3}}); !errors.As(err, &bad) || bad.Problems["path"] == "" {
+	refused("no path", withFile(StrategyInput{Channel: "dist-1", Params: map[string]any{"path": ""}}), "path: value is required")
+	refused("a param it does not declare", withFile(StrategyInput{Channel: "dist-1", Params: map[string]any{"path": "/x", "speed": 3}}), "speed: not a param")
+	if _, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, withFile(StrategyInput{Channel: "dist-1", Params: map[string]any{"path": 3}})); !errors.As(err, &bad) || bad.Problems["path"] == "" {
 		t.Errorf("a path that is no string: %v, problems %v", err, bad)
 	}
 	if c, all := r.told.take(); len(c) != 0 || all != 0 {
 		t.Fatalf("refused input told: %v %d", c, all)
 	}
 
-	if _, err := r.svc.UpdateStrategy(context.Background(), uuid.New(), via(1, true)); !errors.Is(err, ErrStrategyGone) {
+	if _, err := r.svc.UpdateStrategy(context.Background(), uuid.New(), via(1, true, f)); !errors.Is(err, ErrStrategyGone) {
 		t.Fatalf("a strategy gone: %v", err)
 	}
-	if _, err := r.svc.CreateStrategy(context.Background(), uuid.New(), alice, via(1, true)); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("for a file gone: %v", err)
+	if _, err := r.svc.CreateStrategy(context.Background(), uuid.New(), alice, via(1, true, f)); !errors.Is(err, ErrGroupGone) {
+		t.Fatalf("for a group gone: %v", err)
 	}
 
 	if err := r.svc.DeleteStrategy(context.Background(), second.StrategyID); err != nil {
@@ -1442,17 +1571,43 @@ func TestStrategies(t *testing.T) {
 	if err := r.svc.DeleteStrategy(context.Background(), second.StrategyID); !errors.Is(err, ErrStrategyGone) {
 		t.Fatalf("deleted again: %v", err)
 	}
-	if list, _ := r.svc.Strategies(context.Background(), f.FileID); len(list) != 1 {
+	if list, _ := r.svc.Strategies(context.Background(), f.GroupID); len(list) != 1 {
 		t.Fatalf("after the delete: %v", list)
 	}
 
-	for i := r.strategies.len(); i < MaxStrategiesPerFile; i++ {
-		if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(1, true)); err != nil {
+	for i := r.strategies.len(); i < MaxStrategiesPerGroup; i++ {
+		if _, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(1, true, f)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(1, true)); !errors.As(err, &bad) {
+	if _, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(1, true, f)); !errors.As(err, &bad) {
 		t.Fatalf("one past the most: %v", err)
+	}
+	// Another group has its own.
+	if _, err := r.svc.CreateStrategy(context.Background(), other.GroupID, alice, via(1, true, other)); err != nil {
+		t.Fatalf("another group's first: %v", err)
+	}
+}
+
+// A change of a strategy that a grant moved under it is tried again on the
+// strategy as it is then: the grants that landed are kept.
+func TestUpdateStrategyRetries(t *testing.T) {
+	r := newRig(1 << 20)
+	f := r.put(t, uuid.New(), "tools", "a.exe", "a")
+	d, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(5, true, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.strategies.beforeWrite = func() {
+		// A grant lands between the read and the write.
+		s := &r.strategies.list[0]
+		s.Files[0].Grants++
+		s.Granted++
+		s.Revision++
+	}
+	updated, err := r.svc.UpdateStrategy(context.Background(), d.StrategyID, via(9, true, f))
+	if err != nil || updated.AvailableDownloads != 9 || updated.Files[0].Grants != 1 || updated.Granted != 1 {
+		t.Fatalf("changed: %+v %v", updated, err)
 	}
 }
 
@@ -1460,46 +1615,61 @@ func TestStrategies(t *testing.T) {
 func TestStrategyProblems(t *testing.T) {
 	mod := distributor("dist-1")
 	d := &models.DistributionStrategy{Channel: "dist-1", Params: models.JSONMap{"path": "/x"}}
-	if p := StrategyProblems(d, &mod); len(p) != 0 {
+	if p := StrategyProblems(d, &mod, 1); len(p) != 0 {
 		t.Fatalf("a strategy that fits: %v", p)
 	}
 	for name, c := range map[string]struct {
-		d    *models.DistributionStrategy
-		mod  *models.Module
-		want StrategyProblem
+		d     *models.DistributionStrategy
+		mod   *models.Module
+		files int
+		want  []StrategyProblem
 	}{
-		"no channel":       {&models.DistributionStrategy{}, &mod, StrategyProblem{Message: "it names no channel instance: pick the one that distributes the file"}},
-		"an instance gone": {d, nil, StrategyProblem{Message: "the channel instance dist-1 is gone"}},
-		"no distribution":  {d, &models.Module{Type: protocol.ServiceChannel, Instance: "dist-1"}, StrategyProblem{Message: "dist-1 does not distribute files (any more)"}},
-		"a param it no longer declares": {&models.DistributionStrategy{Channel: "dist-1", Params: models.JSONMap{"path": "/x", "old": 1}}, &mod,
-			StrategyProblem{Key: "old", Message: "not a param of this channel's distribution"}},
+		"no files":         {d, &mod, 0, []StrategyProblem{{Message: "it has no files: add some of the group's"}}},
+		"no channel":       {&models.DistributionStrategy{}, &mod, 1, []StrategyProblem{{Message: "it names no channel instance: pick the one that distributes the files"}}},
+		"an instance gone": {d, nil, 2, []StrategyProblem{{Message: "the channel instance dist-1 is gone"}}},
+		"no distribution":  {d, &models.Module{Type: protocol.ServiceChannel, Instance: "dist-1"}, 1, []StrategyProblem{{Message: "dist-1 does not distribute files (any more)"}}},
+		"a param it no longer declares": {&models.DistributionStrategy{Channel: "dist-1", Params: models.JSONMap{"path": "/x", "old": 1}}, &mod, 1,
+			[]StrategyProblem{{Key: "old", Message: "not a param of this channel's distribution"}}},
+		"no files, an instance gone": {d, nil, 0, []StrategyProblem{{Message: "it has no files: add some of the group's"}, {Message: "the channel instance dist-1 is gone"}}},
 	} {
-		if p := StrategyProblems(c.d, c.mod); len(p) != 1 || p[0] != c.want {
+		if p := StrategyProblems(c.d, c.mod, c.files); !reflect.DeepEqual(p, c.want) {
 			t.Errorf("%s: %v", name, p)
 		}
 	}
 }
 
-// A file's strategies go with it: its delete, its group's, its operation's,
-// told to their channels. A strategy of a file deleted is gone at once; a
-// repair removes those a file gone left. A rename is not told: a channel
-// knows a strategy by its id and params, and a grant carries the name.
-func TestStrategiesGoWithTheirFile(t *testing.T) {
+// sortedIDs is ids in order: what instances were told, as a set.
+func sortedIDs(told map[string][]uuid.UUID) map[string][]uuid.UUID {
+	for k, ids := range told {
+		told[k] = slices.SortedFunc(slices.Values(ids), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	}
+	return told
+}
+
+// A group's strategies let a file go when it is deleted or moved out, told
+// to their channels (one left with no file there stays, serving nothing),
+// and go with the group and the operation; a repair removes those a group
+// gone (or none) left, and takes a file gone out. A rename is not told: a
+// channel knows a strategy by its id and params, and a grant carries the
+// name.
+func TestStrategiesLetTheirFilesGo(t *testing.T) {
 	r := newRig(1 << 20)
 	op := uuid.New()
-	a := r.put(t, op, "pair", "a.txt", "a")
+	a := r.put(t, op, "set", "a.txt", "a")
 	b := r.putInto(t, op, a.GroupID, "b.txt", "b")
-	other := r.put(t, uuid.New(), "elsewhere", "c.txt", "c")
-	on := func(f *models.OperationFile) *models.DistributionStrategy {
-		d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(1, true))
+	c := r.putInto(t, op, a.GroupID, "c.txt", "c")
+	other := r.put(t, uuid.New(), "elsewhere", "o.txt", "o")
+	on := func(f *models.OperationFile, files ...*models.OperationFile) *models.DistributionStrategy {
+		d, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(5, true, files...))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return d
 	}
-	ofA := on(a)
-	on(b)
-	on(other)
+	both := on(a, a, b)
+	onlyA := on(a, a)
+	on(c, c)
+	on(other, other)
 	r.told.take()
 
 	if _, err := r.svc.Rename(context.Background(), b.FileID, "b2.txt"); err != nil {
@@ -1511,13 +1681,36 @@ func TestStrategiesGoWithTheirFile(t *testing.T) {
 	if err := r.svc.Delete(context.Background(), a.FileID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.svc.Strategy(context.Background(), ofA.StrategyID); !errors.Is(err, ErrStrategyGone) || r.strategies.len() != 2 {
-		t.Fatalf("a deleted file's strategy: %v, %d left", err, r.strategies.len())
+	if got := r.strategies.fileIDs(both.StrategyID); !reflect.DeepEqual(got, []uuid.UUID{b.FileID}) {
+		t.Fatalf("a deleted file stayed: %v", got)
 	}
-	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {ofA.StrategyID}}) {
+	if left, err := r.svc.Strategy(context.Background(), onlyA.StrategyID); err != nil || len(left.Files) != 0 {
+		t.Fatalf("one left with no files: %+v %v", left, err)
+	}
+	if c, _ := r.told.take(); !reflect.DeepEqual(sortedIDs(c), sortedIDs(map[string][]uuid.UUID{"dist-1": {both.StrategyID, onlyA.StrategyID}})) {
 		t.Fatalf("told of a file's delete: %v", c)
 	}
-	if err := r.svc.DeleteGroup(context.Background(), b.GroupID); err != nil {
+	var refused *FetchRefusal
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", onlyA.StrategyID, nil); !errors.As(err, &refused) || refused.Code != protocol.CodeNotFound {
+		t.Fatalf("a fetch of one with no files: %v", err)
+	}
+	if last := r.records.all()[len(r.records.all())-1]; last.Reason != models.RefusedNoFiles || last.FileID != uuid.Nil || last.FileName != "" {
+		t.Fatalf("recorded as %+v", last)
+	}
+
+	// b moves out: it leaves both.
+	there := r.put(t, op, "there", "t.txt", "t")
+	if _, err := r.svc.Move(context.Background(), b.FileID, there.GroupID); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.strategies.get(both.StrategyID).Files; len(got) != 0 {
+		t.Fatalf("a file moved out stayed: %v", got)
+	}
+	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {both.StrategyID}}) {
+		t.Fatalf("told of a file's move: %v", c)
+	}
+
+	if err := r.svc.DeleteGroup(context.Background(), a.GroupID); err != nil {
 		t.Fatal(err)
 	}
 	r.svc.Sweep(context.Background())
@@ -1537,12 +1730,123 @@ func TestStrategiesGoWithTheirFile(t *testing.T) {
 		t.Fatalf("an operation's delete asked for %d syncs of every instance", all)
 	}
 
-	kept := r.put(t, op, "kept", "k.txt", "k")
-	on(kept)
-	_ = r.strategies.Insert(context.Background(), &models.DistributionStrategy{StrategyID: uuid.New(), FileID: uuid.New(), OperationID: op})
+	// What a core stopped between two writes left.
+	k := r.put(t, op, "kept", "k.txt", "k")
+	k2 := r.putInto(t, op, k.GroupID, "k2.txt", "k2")
+	kept := on(k, k, k2)
+	_ = r.strategies.Insert(context.Background(), &models.DistributionStrategy{StrategyID: uuid.New(), GroupID: uuid.New(), OperationID: op})
+	_ = r.strategies.Insert(context.Background(), &models.DistributionStrategy{StrategyID: uuid.New(), OperationID: op})
+	if _, err := r.files.Delete(context.Background(), k2.FileID); err != nil {
+		t.Fatal(err)
+	}
 	r.svc.Repair(context.Background())
 	if r.strategies.len() != 1 {
-		t.Fatalf("a gone file's strategy stayed, or a kept one went: %d", r.strategies.len())
+		t.Fatalf("a gone group's strategy, or one of none, stayed (or a kept one went): %d", r.strategies.len())
+	}
+	if got := r.strategies.fileIDs(kept.StrategyID); !reflect.DeepEqual(got, []uuid.UUID{k.FileID}) {
+		t.Fatalf("a gone file stayed: %v", got)
+	}
+}
+
+// Each rolling picks the file of each grant: in turn, random, the least
+// downloaded, and a sequence of shares, used up (and told) after the last.
+// A grant that another write moved the strategy under is picked again.
+func TestRolling(t *testing.T) {
+	r := newRig(1 << 20)
+	op := uuid.New()
+	a := r.put(t, op, "set", "a.bin", "a")
+	b := r.putInto(t, op, a.GroupID, "b.bin", "b")
+	c := r.putInto(t, op, a.GroupID, "c.bin", "c")
+	make := func(rolling models.DistributionRolling, perFile int64, files ...*models.OperationFile) uuid.UUID {
+		t.Helper()
+		in := via(100, true, files...)
+		in.Rolling, in.PerFile = rolling, perFile
+		d, err := r.svc.CreateStrategy(context.Background(), a.GroupID, alice, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.StrategyID
+	}
+	given := func(id uuid.UUID, n int) string {
+		t.Helper()
+		var names []string
+		for range n {
+			g, err := r.svc.Fetch(context.Background(), "dist-1", id, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			names = append(names, strings.TrimSuffix(g.File.Name, ".bin"))
+		}
+		return strings.Join(names, " ")
+	}
+
+	inTurn := make(models.RollingInTurn, 0, a, b, c)
+	if got := given(inTurn, 7); got != "a b c a b c a" {
+		t.Errorf("in turn: %s", got)
+	}
+	random := make(models.RollingRandom, 0, a, b, c)
+	r.svc.rnd = func(n int) int { return n - 1 }
+	if got := given(random, 2); got != "c c" {
+		t.Errorf("random: %s", got)
+	}
+	least := make(models.RollingLeastDownloaded, 0, a, b)
+	if got := given(least, 3); got != "a b a" {
+		t.Errorf("least downloaded: %s", got)
+	}
+	// A file added has granted none: it comes first, then the least.
+	add := via(100, true, a, b, c)
+	add.Rolling = models.RollingLeastDownloaded
+	if _, err := r.svc.UpdateStrategy(context.Background(), least, add); err != nil {
+		t.Fatal(err)
+	}
+	if got := given(least, 3); got != "c b c" {
+		t.Errorf("least downloaded, a file added: %s", got)
+	}
+
+	seq := make(models.RollingSequential, 2, a, b)
+	r.told.take()
+	if got := given(seq, 3); got != "a a b" {
+		t.Errorf("sequential: %s", got)
+	}
+	if c, _ := r.told.take(); len(c) != 0 {
+		t.Fatalf("a share left, told %v", c)
+	}
+	if got := given(seq, 1); got != "b" {
+		t.Errorf("sequential, the last share: %s", got)
+	}
+	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {seq}}) {
+		t.Fatalf("the last share told %v", c)
+	}
+	var refused *FetchRefusal
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", seq, nil); !errors.As(err, &refused) || refused.Code != protocol.CodeNotFound {
+		t.Fatalf("a sequence done: %v", err)
+	}
+	all := r.records.all()
+	if last := all[len(all)-1]; last.Reason != models.RefusedUsedUp {
+		t.Fatalf("a sequence done recorded as %+v", last)
+	}
+	if d := r.strategies.get(seq); d.StateAt(time.Now()) != models.DistributionStrategyUsedUp || d.AvailableDownloads != 96 {
+		t.Fatalf("a sequence done: %+v", d)
+	}
+
+	// Another grant lands between the read and the take: the take is
+	// picked again, from the strategy as it is.
+	raced := make(models.RollingInTurn, 0, a, b, c)
+	r.strategies.beforeWrite = func() {
+		for i := range r.strategies.list {
+			if s := &r.strategies.list[i]; s.StrategyID == raced {
+				s.Files[0].Grants++
+				s.Granted++
+				s.AvailableDownloads--
+				s.Revision++
+			}
+		}
+	}
+	if got := given(raced, 1); got != "b" {
+		t.Errorf("a grant raced: %s", got)
+	}
+	if d := r.strategies.get(raced); d.Granted != 2 || d.AvailableDownloads != 98 || d.Files[1].Grants != 1 {
+		t.Fatalf("after the race: %+v", d)
 	}
 }
 
@@ -1555,7 +1859,7 @@ func TestFetch(t *testing.T) {
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	r.svc.now = func() time.Time { return now }
 	f := r.put(t, uuid.New(), "tools", "setup.exe", "MZ-bytes")
-	d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(2, true))
+	d, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(2, true, f))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1639,17 +1943,17 @@ func TestFetch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	set(via(5, false))
+	set(via(5, false, f))
 	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound {
 		t.Errorf("off: %s", c)
 	}
-	ended := via(5, true)
+	ended := via(5, true, f)
 	ended.ActiveUntil = &now
 	set(ended)
 	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound {
 		t.Errorf("at its end: %s", c)
 	}
-	set(via(5, true))
+	set(via(5, true, f))
 
 	// Each decision recorded, with the reason the channel is not told; none
 	// for a strategy core does not have.
@@ -1665,7 +1969,12 @@ func TestFetch(t *testing.T) {
 		if rec.DownloadsLeft != nil {
 			left = *rec.DownloadsLeft
 		}
-		if rec.GroupID != f.GroupID || rec.FileID != f.FileID || rec.FileName != "setup.exe" || rec.StrategyID != d.StrategyID ||
+		// A grant names the file given; a refusal none.
+		file, name := uuid.Nil, ""
+		if rec.Outcome == models.DistributionGranted {
+			file, name = f.FileID, "setup.exe"
+		}
+		if rec.GroupID != f.GroupID || rec.FileID != file || rec.FileName != name || rec.StrategyID != d.StrategyID ||
 			rec.OperationID != f.OperationID || !rec.CreateAt.Equal(now) {
 			t.Errorf("a record of another: %+v", rec)
 		}
@@ -1694,8 +2003,8 @@ func TestFetch(t *testing.T) {
 		t.Fatalf("no recipient recorded as %q %v", rest.Address, rest.Details)
 	}
 
-	// A file being deleted (marked; its bytes, strategies and record not
-	// gone yet, as the store fails), its group kept by another file.
+	// Its file deleted (marked; its bytes and record not gone yet, as the
+	// store fails), its group kept by another file: it has none there.
 	readme := r.putInto(t, f.OperationID, f.GroupID, "readme.txt", "r")
 	r.store.deleteErr = errors.New("the store is down")
 	if err := r.svc.Delete(context.Background(), f.FileID); err != nil {
@@ -1705,7 +2014,7 @@ func TestFetch(t *testing.T) {
 		t.Errorf("its file deleted: %s", c)
 	}
 	all := r.records.all()
-	if last := all[len(all)-1]; len(all) != len(want)+1 || last.Reason != models.RefusedFileGone || last.GroupID != f.GroupID {
+	if last := all[len(all)-1]; len(all) != len(want)+1 || last.Reason != models.RefusedNoFiles || last.GroupID != f.GroupID {
 		t.Fatalf("a deleted file's fetch recorded as %+v (%d records)", last, len(all))
 	}
 	// Its group gone (with its last file): nothing more is recorded.
@@ -1732,7 +2041,7 @@ func TestDistributionRecordsFollow(t *testing.T) {
 	other := r.put(t, op, "two", "c.txt", "c")
 	fetch := func(f *models.OperationFile) {
 		t.Helper()
-		d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(5, true))
+		d, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(5, true, f))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1784,7 +2093,7 @@ func TestDistributionRecordsFollow(t *testing.T) {
 func TestHandleFetch(t *testing.T) {
 	r := newRig(1 << 20)
 	f := r.put(t, uuid.New(), "tools", "setup.exe", "MZ-bytes")
-	d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(1, true))
+	d, err := r.svc.CreateStrategy(context.Background(), f.GroupID, alice, via(1, true, f))
 	if err != nil {
 		t.Fatal(err)
 	}

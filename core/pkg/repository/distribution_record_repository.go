@@ -150,6 +150,8 @@ func (r *distributionRecordRepository) Facets(ctx context.Context, groupID uuid.
 		bson.M{"$sort": bson.D{{Key: "createAt", Value: -1}, {Key: "_id", Value: -1}}},
 		bson.M{"$facet": bson.M{
 			"files": bson.A{
+				// A refusal names no file (uuid.Nil): nothing to filter by.
+				bson.M{"$match": bson.M{"file_id": bson.M{"$ne": uuid.Nil}}},
 				bson.M{"$group": bson.M{"_id": "$file_id", "file_name": bson.M{"$first": "$file_name"}, "records": bson.M{"$sum": 1}}},
 				bson.M{"$sort": bson.D{{Key: "records", Value: -1}, {Key: "file_name", Value: 1}, {Key: "_id", Value: 1}}},
 			},

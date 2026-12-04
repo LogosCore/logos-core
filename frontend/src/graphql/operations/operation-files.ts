@@ -135,9 +135,10 @@ export const OperationFileChangedSubscription = graphql(`
   }
 `)
 
-// A file's distribution strategies: the ways channel instances hand it out
-// (docs: contracts/file-distribution), each naming its instance and holding
-// that channel's params.
+// A group's distribution strategies: the ways channel instances hand out
+// some of its files (docs: contracts/file-distribution), each holding its
+// files, how core picks the file of each fetch, its instance and that
+// channel's params.
 
 export const DistributionChannelFields = graphql(`
   fragment DistributionChannelFields on DistributionChannel {
@@ -164,8 +165,18 @@ export const DistributionChannelsQuery = graphql(`
 export const DistributionStrategyFields = graphql(`
   fragment DistributionStrategyFields on DistributionStrategy {
     id
-    fileId
+    groupId
     operationId
+    files {
+      fileId
+      grants
+      file {
+        ...OperationFileFields
+      }
+    }
+    rolling
+    perFile
+    granted
     channel
     distributor {
       ...DistributionChannelFields
@@ -190,16 +201,16 @@ export const DistributionStrategyFields = graphql(`
 `)
 
 export const DistributionStrategiesQuery = graphql(`
-  query DistributionStrategies($fileId: ID!) {
-    distributionStrategies(fileId: $fileId) {
+  query DistributionStrategies($groupId: ID!) {
+    distributionStrategies(groupId: $groupId) {
       ...DistributionStrategyFields
     }
   }
 `)
 
 export const CreateDistributionStrategyMutation = graphql(`
-  mutation CreateDistributionStrategy($fileId: ID!, $input: DistributionStrategyInput!) {
-    createDistributionStrategy(fileId: $fileId, input: $input) {
+  mutation CreateDistributionStrategy($groupId: ID!, $input: DistributionStrategyInput!) {
+    createDistributionStrategy(groupId: $groupId, input: $input) {
       ...DistributionStrategyFields
     }
   }

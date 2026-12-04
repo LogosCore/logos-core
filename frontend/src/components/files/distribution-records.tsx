@@ -198,9 +198,14 @@ export function DistributionRecords({ groupId }: { groupId: string }) {
                     <OutcomeIcon r={r} />
                     <TimeAgo at={r.createdAt} hoverOf={r.id} className="truncate text-muted-foreground tabular-nums" />
                   </span>
-                  <span className="truncate" title={r.fileName}>
-                    {r.fileName}
-                  </span>
+                  {/* A refusal names no file: none was picked. */}
+                  {r.fileName ? (
+                    <span className="truncate" title={r.fileName}>
+                      {r.fileName}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                   {r.address ? (
                     <span className="truncate font-mono text-xs" title={r.address}>
                       {r.address}
@@ -282,7 +287,7 @@ function RecordHead({ r }: { r: DistributionRecordFieldsFragment }) {
         </span>
         <FormattedDateTimeText date={r.createdAt} className="text-xs text-muted-foreground tabular-nums" />
       </div>
-      <p className="text-sm font-medium break-words">{r.fileName}</p>
+      <p className="text-sm font-medium break-words">{r.fileName || <span className="font-normal text-muted-foreground">No file given</span>}</p>
       <p className="text-xs break-words text-muted-foreground">
         {r.channel}
         {r.channelKind && ` (${r.channelKind})`} · {r.address ? <span className="font-mono">{r.address}</span> : "no address"} · strategy{" "}

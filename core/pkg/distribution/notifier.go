@@ -476,16 +476,17 @@ type strategy struct {
 }
 
 // serving are the strategies of list that serve through instance now: they
-// name it, are active, and their file is there. Each is as the instance
-// gets it (params over its schema's defaults), by id.
+// name it, are active, and their rolling has a file there to give (one not
+// deleted, of the strategy's group). Each is as the instance gets it (params
+// over its schema's defaults), by id: never its files.
 func (n *Notifier) serving(ctx context.Context, instance string, schema protocol.DistributionSchema, list []models.DistributionStrategy) ([]strategy, error) {
 	now := n.now()
 	active := make([]models.DistributionStrategy, 0, len(list))
-	fileIDs := make([]uuid.UUID, 0, len(list))
+	fileIDs := []uuid.UUID{}
 	for _, d := range list {
 		if d.Channel == instance && d.StateAt(now) == models.DistributionStrategyActive {
 			active = append(active, d)
-			fileIDs = append(fileIDs, d.FileID)
+			fileIDs = append(fileIDs, d.FileIDs()...)
 		}
 	}
 	if len(active) == 0 {
@@ -495,15 +496,24 @@ func (n *Notifier) serving(ctx context.Context, instance string, schema protocol
 	if err != nil {
 		return nil, fmt.Errorf("the strategies' files: %w", err)
 	}
-	live := make(map[uuid.UUID]bool, len(files))
+	// Each live file's group: a file moved out of a strategy's group is
+	// none of its own, until the strategy lets it go.
+	liveIn := make(map[uuid.UUID]uuid.UUID, len(files))
 	for _, f := range files {
 		if f.DeletedAt == nil {
-			live[f.FileID] = true
+			liveIn[f.FileID] = f.GroupID
 		}
 	}
 	out := make([]strategy, 0, len(active))
 	for _, d := range active {
-		if !live[d.FileID] {
+		live := make([]int, 0, len(d.Files))
+		for i, f := range d.Files {
+			if g, ok := liveIn[f.FileID]; ok && g == d.GroupID {
+				live = append(live, i)
+			}
+		}
+		// Whether it has a file to give; which one is the fetch's.
+		if _, ok := d.Pick(live, func(int) int { return 0 }); !ok {
 			continue
 		}
 		params := protocol.ResolveDistributionParams(schema, d.Params)

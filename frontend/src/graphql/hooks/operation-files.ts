@@ -34,7 +34,7 @@ export const operationFileKeys = {
   group: (id: string) => [...operationFileKeys.all, "group", id] as const,
   fileLists: () => [...operationFileKeys.all, "files"] as const,
   fileList: (params: OperationFileListParams) => [...operationFileKeys.fileLists(), params] as const,
-  strategies: (fileId: string) => [...operationFileKeys.all, "strategies", fileId] as const,
+  strategies: (groupId: string) => [...operationFileKeys.all, "strategies", groupId] as const,
   channels: () => [...operationFileKeys.all, "distribution-channels"] as const,
   records: (params: DistributionRecordListParams) => [...operationFileKeys.all, "distribution-records", params] as const,
   recordFacets: (groupId: string) => [...operationFileKeys.all, "distribution-record-facets", groupId] as const,
@@ -184,19 +184,19 @@ export function useDistributionChannels() {
   })
 }
 
-/** A file's distribution strategies, oldest first. */
-export function useDistributionStrategies(fileId: string) {
+/** A group's distribution strategies, oldest first. */
+export function useDistributionStrategies(groupId: string) {
   return useQuery({
-    queryKey: operationFileKeys.strategies(fileId),
-    queryFn: () => graphqlClient(DistributionStrategiesDocument, { fileId }),
-    enabled: fileId !== "",
+    queryKey: operationFileKeys.strategies(groupId),
+    queryFn: () => graphqlClient(DistributionStrategiesDocument, { groupId }),
+    enabled: groupId !== "",
   })
 }
 
 export function useCreateDistributionStrategy() {
   const invalidate = useInvalidateOperationFiles()
   return useMutation({
-    mutationFn: (vars: { fileId: string; input: DistributionStrategyInput }) => graphqlClient(CreateDistributionStrategyDocument, vars),
+    mutationFn: (vars: { groupId: string; input: DistributionStrategyInput }) => graphqlClient(CreateDistributionStrategyDocument, vars),
     onSuccess: invalidate,
   })
 }

@@ -230,11 +230,14 @@ type rig struct {
 	files      *fakeFiles
 	rpc        *fakeRPC
 	file       models.OperationFile
+	// op and group are the rig's files' operation and group.
+	op, group uuid.UUID
 }
 
 func newRig(t *testing.T) *rig {
 	r := &rig{registry: &fakeRegistry{mods: map[string]models.Module{}}, strategies: &fakeStrategies{list: map[uuid.UUID]models.DistributionStrategy{}},
-		files: &fakeFiles{files: map[uuid.UUID]models.OperationFile{}}, rpc: &fakeRPC{seen: make(chan struct{}, 100)}}
+		files: &fakeFiles{files: map[uuid.UUID]models.OperationFile{}}, rpc: &fakeRPC{seen: make(chan struct{}, 100)},
+		op: uuid.New(), group: uuid.New()}
 	r.file = r.newFile()
 	r.registry.set(distributor("dist-1"))
 	r.n = New(r.registry, r.strategies, r.files, r.rpc, Config{RetryMin: 20 * time.Millisecond}, zap.NewNop())
@@ -244,15 +247,24 @@ func newRig(t *testing.T) *rig {
 
 // newFile is a file kept, there.
 func (r *rig) newFile() models.OperationFile {
-	f := models.OperationFile{FileID: uuid.New(), OperationID: uuid.New(), Name: "setup.exe", Size: 2,
+	f := models.OperationFile{FileID: uuid.New(), OperationID: r.op, GroupID: r.group, Name: "setup.exe", Size: 2,
 		SHA256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", ContentType: "application/x-msdownload"}
 	r.files.put(f)
 	return f
 }
 
+// of are a strategy's files.
+func of(ids ...uuid.UUID) []models.StrategyFile {
+	out := make([]models.StrategyFile, len(ids))
+	for i, id := range ids {
+		out[i] = models.StrategyFile{FileID: id}
+	}
+	return out
+}
+
 // strategy is an active one naming channel, of the rig's file, at /x.
 func (r *rig) strategy(channel string, downloads int64) models.DistributionStrategy {
-	d := models.DistributionStrategy{StrategyID: uuid.New(), FileID: r.file.FileID, OperationID: r.file.OperationID, Channel: channel,
+	d := models.DistributionStrategy{StrategyID: uuid.New(), GroupID: r.group, OperationID: r.op, Files: of(r.file.FileID), Channel: channel,
 		Params: models.JSONMap{"path": "/x"}, Active: true, AvailableDownloads: downloads}
 	r.strategies.set(d)
 	return d
@@ -296,13 +308,31 @@ func TestStartSyncsTheActive(t *testing.T) {
 	ended.ActiveUntil = &past
 	r.strategies.set(ended)
 	gone := r.strategy("dist-1", 1)
-	gone.FileID = uuid.New() // its file's record gone
+	gone.Files = of(uuid.New()) // its file's record gone
 	r.strategies.set(gone)
 	marked := r.newFile()
 	onMarked := r.strategy("dist-1", 1)
-	onMarked.FileID = marked.FileID
+	onMarked.Files = of(marked.FileID)
 	r.strategies.set(onMarked)
 	r.files.markDeleted(marked.FileID)
+	// One of its files marked, another there: it serves.
+	some := r.strategy("dist-1", 1)
+	some.Files = of(marked.FileID, r.file.FileID)
+	r.strategies.set(some)
+	// Its file moved to another group.
+	away := r.newFile()
+	away.GroupID = uuid.New()
+	r.files.put(away)
+	moved := r.strategy("dist-1", 1)
+	moved.Files = of(away.FileID)
+	r.strategies.set(moved)
+	none := r.strategy("dist-1", 1)
+	none.Files = nil
+	r.strategies.set(none)
+	// A sequence each file had its share of.
+	done := r.strategy("dist-1", 5)
+	done.Rolling, done.PerFile, done.Files = models.RollingSequential, 1, []models.StrategyFile{{FileID: r.file.FileID, Grants: 1}}
+	r.strategies.set(done)
 	down := distributor("dist-3")
 	down.Status = models.ModuleStatusDead
 	r.registry.set(down)
@@ -314,7 +344,16 @@ func TestStartSyncsTheActive(t *testing.T) {
 	if c.typ != protocol.TypeDistributionSync || c.queue != "logos.channel.rpc.dist-1" {
 		t.Fatalf("the call: %+v", c)
 	}
-	want := `{"strategies":[{"strategy_id":"` + mine.StrategyID.String() + `","params":{"path":"/x","save_as":"file.bin"}}]}`
+	served := []string{mine.StrategyID.String(), some.StrategyID.String()}
+	slices.Sort(served)
+	want := `{"strategies":[`
+	for i, id := range served {
+		if i > 0 {
+			want += ","
+		}
+		want += `{"strategy_id":"` + id + `","params":{"path":"/x","save_as":"file.bin"}}`
+	}
+	want += `]}`
 	if c.raw != want {
 		t.Fatalf("synced %s\nwant %s", c.raw, want)
 	}
@@ -400,7 +439,7 @@ func TestUpdatesCarryWhatChanged(t *testing.T) {
 	}
 	own := r.newFile()
 	d := r.strategy("dist-1", 1)
-	d.FileID = own.FileID
+	d.Files = of(own.FileID)
 	r.change(d)
 	update("d made")
 	r.files.markDeleted(own.FileID)

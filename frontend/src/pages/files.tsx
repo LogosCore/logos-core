@@ -259,7 +259,7 @@ function GroupPage({ groupId }: { groupId: string }) {
         )}
       </header>
       <UploadPanel items={uploads.items} onCancel={uploads.cancel} onRetry={uploads.retry} />
-      {/* The files (the picked one's strategies beside them) above, every
+      {/* The files (the group's strategies beside them) above, every
           fetch of their strategies below, a divider between them the user
           drags: kept in this browser (stores/files-layout.ts). */}
       <SplitPane
@@ -271,6 +271,7 @@ function GroupPage({ groupId }: { groupId: string }) {
         onChange={setGroupSplit}
         first={
           <GroupFiles
+            groupId={group.id}
             files={files}
             isLoading={filesQuery.isLoading}
             isFetchingNextPage={filesQuery.isFetchingNextPage}

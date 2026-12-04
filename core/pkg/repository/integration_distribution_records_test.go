@@ -48,7 +48,9 @@ func TestIntegrationDistributionRecords(t *testing.T) {
 			// Renamed since: its newest record's name names it.
 			r.FileID, r.FileName = setup, "Setup-v2.exe"
 		case 2:
+			// A refusal names no file.
 			r.Outcome, r.Reason = models.DistributionRefused, models.RefusedUsedUp
+			r.FileID, r.FileName = uuid.Nil, ""
 			r.Address = "203.0.113.7"
 		case 4:
 			r.FileID, r.FileName = moved, "Agent.ZIP"
@@ -60,7 +62,7 @@ func TestIntegrationDistributionRecords(t *testing.T) {
 	// Two at one instant: the _id breaks the tie, and neither is lost.
 	at := clock.next()
 	for i := 0; i < 2; i++ {
-		r := &models.DistributionRecord{DefaultField: createdAt(at), OperationID: op, GroupID: group, FileID: uuid.New(), FileName: "twin.bin",
+		r := &models.DistributionRecord{DefaultField: createdAt(at), OperationID: op, GroupID: group,
 			Channel: "tcp-1", Outcome: models.DistributionRefused, Reason: models.RefusedInactive}
 		insert(r)
 	}
@@ -138,7 +140,8 @@ func TestIntegrationDistributionRecords(t *testing.T) {
 	for _, f := range facets.Files {
 		files = append(files, fmt.Sprintf("%s:%d", f.FileName, f.Records))
 	}
-	if want := []string{"Setup-v2.exe:2", "Agent.ZIP:1", "setup.exe:1", "setup.exe:1", "setup.exe:1", "setup.exe:1", "twin.bin:1", "twin.bin:1"}; !slices.Equal(files, want) ||
+	// The refusals, of no file, none.
+	if want := []string{"Setup-v2.exe:2", "Agent.ZIP:1", "setup.exe:1", "setup.exe:1", "setup.exe:1"}; !slices.Equal(files, want) ||
 		facets.Files[0].FileID != setup || facets.Files[1].FileID != moved {
 		t.Fatalf("file facets %v, want %v", files, want)
 	}

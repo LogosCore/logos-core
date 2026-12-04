@@ -10,9 +10,11 @@ import (
 
 // DistributionRecord is one fetch of a distribution strategy's file that core
 // decided (docs: contracts/file-distribution, What core records): granted, a
-// download taken off, or refused, and why. It is kept with the file's group,
-// follows the file to another group, and goes with the group or the
-// operation; a file deleted leaves its records (FileName is its name then).
+// download taken off, of the file the strategy's rolling picked, or refused,
+// and why. It is kept with the strategy's group, follows the file to
+// another group, and goes with the group or the operation; a file deleted
+// leaves its records (FileName is its name then). A refusal decided before
+// a file was picked names none (FileID uuid.Nil, FileName "").
 type DistributionRecord struct {
 	field.DefaultField `bson:",inline"`
 
@@ -73,8 +75,9 @@ const (
 	RefusedUsedUp DistributionRefusal = "USED_UP"
 	// RefusedOtherChannel: it names another instance.
 	RefusedOtherChannel DistributionRefusal = "OTHER_CHANNEL"
-	// RefusedFileGone: its file is deleted, or being deleted.
-	RefusedFileGone DistributionRefusal = "FILE_GONE"
+	// RefusedNoFiles: none of its files is there (deleted, being deleted,
+	// moved out of its group).
+	RefusedNoFiles DistributionRefusal = "NO_FILES"
 	// RefusedChannelNotRegistered: the asking instance is not registered.
 	RefusedChannelNotRegistered DistributionRefusal = "CHANNEL_NOT_REGISTERED"
 	// RefusedNoDistribution: the asking instance declares no distribution.

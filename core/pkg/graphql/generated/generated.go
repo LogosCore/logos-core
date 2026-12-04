@@ -571,13 +571,23 @@ type ComplexityRoot struct {
 		CreatedAt          func(childComplexity int) int
 		CreatedBy          func(childComplexity int) int
 		Distributor        func(childComplexity int) int
-		FileID             func(childComplexity int) int
+		Files              func(childComplexity int) int
+		Granted            func(childComplexity int) int
+		GroupID            func(childComplexity int) int
 		ID                 func(childComplexity int) int
 		OperationID        func(childComplexity int) int
 		Params             func(childComplexity int) int
+		PerFile            func(childComplexity int) int
 		Problems           func(childComplexity int) int
+		Rolling            func(childComplexity int) int
 		State              func(childComplexity int) int
 		UpdatedAt          func(childComplexity int) int
+	}
+
+	DistributionStrategyFile struct {
+		File   func(childComplexity int) int
+		FileID func(childComplexity int) int
+		Grants func(childComplexity int) int
 	}
 
 	DistributionStrategyProblem struct {
@@ -1629,7 +1639,7 @@ type ComplexityRoot struct {
 		CreateChannelEndpoint          func(childComplexity int, operationID string, moduleName string, input model.ChannelEndpointInput) int
 		CreateCredential               func(childComplexity int, operationID string, input model.CreateCredentialInput) int
 		CreateCustomTimelineEvent      func(childComplexity int, operationID string, input model.CreateCustomTimelineEventInput) int
-		CreateDistributionStrategy     func(childComplexity int, fileID string, input model.DistributionStrategyInput) int
+		CreateDistributionStrategy     func(childComplexity int, groupID string, input model.DistributionStrategyInput) int
 		CreateHash                     func(childComplexity int, operationID string, input model.CreateHashInput) int
 		CreateHost                     func(childComplexity int, operationID string, input model.CreateHostInput) int
 		CreateMinionSessionFolder      func(childComplexity int, operationID string, input model.MinionSessionFolderInput) int
@@ -1924,7 +1934,7 @@ type ComplexityRoot struct {
 		DistributionChannels               func(childComplexity int) int
 		DistributionRecordFacets           func(childComplexity int, groupID string) int
 		DistributionRecords                func(childComplexity int, groupID string, outcome *model.DistributionOutcome, fileIds []string, channels []string, search *string, first *int, after *string, last *int, before *string) int
-		DistributionStrategies             func(childComplexity int, fileID string) int
+		DistributionStrategies             func(childComplexity int, groupID string) int
 		FactoryKinds                       func(childComplexity int) int
 		FileBrowser                        func(childComplexity int, sessionID string) int
 		FileBrowserEntries                 func(childComplexity int, sessionID string, path *string, after *string, first *int, search *string, sort *string, desc *bool, showDeleted *bool, foldersOnly *bool) int
@@ -2820,7 +2830,7 @@ type MutationResolver interface {
 	AddCredentialComment(ctx context.Context, credentialID string, text string) (*models.Credential, error)
 	UpdateCredentialComment(ctx context.Context, credentialID string, commentID string, text string) (*models.Credential, error)
 	DeleteCredentialComment(ctx context.Context, credentialID string, commentID string) (*models.Credential, error)
-	CreateDistributionStrategy(ctx context.Context, fileID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
+	CreateDistributionStrategy(ctx context.Context, groupID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
 	UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
 	DeleteDistributionStrategy(ctx context.Context, id string) (bool, error)
 	PublishOperatorFocus(ctx context.Context, input model.OperatorFocusInput) (bool, error)
@@ -2957,7 +2967,7 @@ type QueryResolver interface {
 	MyCredentialTags(ctx context.Context, operationIds []string) ([]string, error)
 	DistributionRecords(ctx context.Context, groupID string, outcome *model.DistributionOutcome, fileIds []string, channels []string, search *string, first *int, after *string, last *int, before *string) (*model.DistributionRecordConnection, error)
 	DistributionRecordFacets(ctx context.Context, groupID string) (*model.DistributionRecordFacets, error)
-	DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error)
+	DistributionStrategies(ctx context.Context, groupID string) ([]*model.DistributionStrategy, error)
 	DistributionChannels(ctx context.Context) ([]*model.DistributionChannel, error)
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
 	FileBrowserEntries(ctx context.Context, sessionID string, path *string, after *string, first *int, search *string, sort *string, desc *bool, showDeleted *bool, foldersOnly *bool) (*model.FsEntryPage, error)
@@ -5297,12 +5307,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionStrategy.Distributor(childComplexity), true
-	case "DistributionStrategy.fileId":
-		if e.ComplexityRoot.DistributionStrategy.FileID == nil {
+	case "DistributionStrategy.files":
+		if e.ComplexityRoot.DistributionStrategy.Files == nil {
 			break
 		}
 
-		return e.ComplexityRoot.DistributionStrategy.FileID(childComplexity), true
+		return e.ComplexityRoot.DistributionStrategy.Files(childComplexity), true
+	case "DistributionStrategy.granted":
+		if e.ComplexityRoot.DistributionStrategy.Granted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.Granted(childComplexity), true
+	case "DistributionStrategy.groupId":
+		if e.ComplexityRoot.DistributionStrategy.GroupID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.GroupID(childComplexity), true
 	case "DistributionStrategy.id":
 		if e.ComplexityRoot.DistributionStrategy.ID == nil {
 			break
@@ -5321,12 +5343,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionStrategy.Params(childComplexity), true
+	case "DistributionStrategy.perFile":
+		if e.ComplexityRoot.DistributionStrategy.PerFile == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.PerFile(childComplexity), true
 	case "DistributionStrategy.problems":
 		if e.ComplexityRoot.DistributionStrategy.Problems == nil {
 			break
 		}
 
 		return e.ComplexityRoot.DistributionStrategy.Problems(childComplexity), true
+	case "DistributionStrategy.rolling":
+		if e.ComplexityRoot.DistributionStrategy.Rolling == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategy.Rolling(childComplexity), true
 	case "DistributionStrategy.state":
 		if e.ComplexityRoot.DistributionStrategy.State == nil {
 			break
@@ -5339,6 +5373,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionStrategy.UpdatedAt(childComplexity), true
+
+	case "DistributionStrategyFile.file":
+		if e.ComplexityRoot.DistributionStrategyFile.File == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategyFile.File(childComplexity), true
+	case "DistributionStrategyFile.fileId":
+		if e.ComplexityRoot.DistributionStrategyFile.FileID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategyFile.FileID(childComplexity), true
+	case "DistributionStrategyFile.grants":
+		if e.ComplexityRoot.DistributionStrategyFile.Grants == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionStrategyFile.Grants(childComplexity), true
 
 	case "DistributionStrategyProblem.key":
 		if e.ComplexityRoot.DistributionStrategyProblem.Key == nil {
@@ -10179,7 +10232,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateDistributionStrategy(childComplexity, args["fileId"].(string), args["input"].(model.DistributionStrategyInput)), true
+		return e.ComplexityRoot.Mutation.CreateDistributionStrategy(childComplexity, args["groupId"].(string), args["input"].(model.DistributionStrategyInput)), true
 	case "Mutation.createHash":
 		if e.ComplexityRoot.Mutation.CreateHash == nil {
 			break
@@ -12197,7 +12250,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.DistributionStrategies(childComplexity, args["fileId"].(string)), true
+		return e.ComplexityRoot.Query.DistributionStrategies(childComplexity, args["groupId"].(string)), true
 	case "Query.factoryKinds":
 		if e.ComplexityRoot.Query.FactoryKinds == nil {
 			break
@@ -17742,17 +17795,21 @@ extend type MinionSession {
 }
 `, BuiltIn: false},
 	{Name: "../schema/distribution_strategies.graphql", Input: `# =============================================================================
-# Distribution strategies — the ways a file kept in an operation may be handed
+# Distribution strategies — the ways files kept in an operation may be handed
 # out
 # =============================================================================
 #
-# A file of an operation's Files page has none or any number of them, at most
-# 100: the channel instance that distributes the file by it (one that
-# declares distribution at its registration), that channel's params for it,
-# how many downloads it has left, whether it is on, and until when. They go
-# with their file (its delete, its group's, its operation's). Core tells the
-# instance about every change to the strategies naming it, and grants its
-# fetches of their files, one download taken off for each (docs:
+# A group of an operation's Files page has none or any number of them, at
+# most 100: the group's files it hands out (one or more, in its order, at
+# most 1000), how core picks the file of each fetch (its rolling), the
+# channel instance that distributes them by it (one that declares
+# distribution at its registration), that channel's params for it, how many
+# downloads it has left (of all its files), whether it is on, and until
+# when. The channel knows the strategy alone, never its files. They go with
+# their group (its delete, its operation's); a file deleted or moved out of
+# the group leaves them, and one left with none stays, serving nothing. Core
+# tells the instance about every change to the strategies naming it, and
+# grants its fetches, one download taken off for each (docs:
 # contracts/file-distribution).
 #
 # Viewers of an operation read them; operators and admins make, change and
@@ -17766,16 +17823,47 @@ enum DistributionStrategyState {
   INACTIVE
   # Past its end (activeUntil).
   EXPIRED
-  # No downloads left.
+  # No downloads left, or a sequential one gave each file its share.
   USED_UP
+}
+
+# How a strategy picks the file of each fetch it grants.
+enum DistributionRolling {
+  # Its files in their order, each fetch the next, the first again after
+  # the last.
+  IN_TURN
+  # Any of its files, each as likely.
+  RANDOM
+  # The file it granted least, the first of those in its order.
+  LEAST_DOWNLOADED
+  # Its files in their order, each perFile downloads before the next; used
+  # up after the last.
+  SEQUENTIAL
+}
+
+# A file of a strategy.
+type DistributionStrategyFile {
+  fileId: ID!
+  # The file; null when it is not there (deleted, being deleted, moved out
+  # of the group) and the strategy has not let it go yet.
+  file: OperationFile
+  # The downloads the strategy granted of it.
+  grants: Int!
 }
 
 type DistributionStrategy {
   id: ID!
-  fileId: ID!
+  groupId: ID!
   operationId: ID!
-  # The channel instance that distributes the file by it, e.g. "http-1";
-  # empty on one kept before strategies named one.
+  # The files it hands out, in its order.
+  files: [DistributionStrategyFile!]!
+  rolling: DistributionRolling!
+  # For SEQUENTIAL, the downloads each file gets before the next; null for
+  # the others.
+  perFile: Int
+  # The downloads it granted, of all its files.
+  granted: Int!
+  # The channel instance that distributes the files by it, e.g. "http-1".
   channel: String!
   # That instance, as the registry has it; null when it is not there (any
   # more).
@@ -17783,11 +17871,11 @@ type DistributionStrategy {
   # The channel's params, by key, as set. A param not set takes the
   # default the channel declared.
   params: JSON!
-  # What keeps it from being distributed as it is: no channel, one gone or
-  # that no longer distributes, params that no longer fit what it declares.
-  # Empty when nothing does.
+  # What keeps it from being distributed as it is: none of its files there,
+  # no channel, one gone or that no longer distributes, params that no
+  # longer fit what it declares. Empty when nothing does.
   problems: [DistributionStrategyProblem!]!
-  # How many downloads it has left.
+  # How many downloads it has left, of all its files.
   availableDownloads: Int!
   # On or off, as an operator set it.
   active: Boolean!
@@ -17829,8 +17917,16 @@ type DistributionChannel {
 }
 
 input DistributionStrategyInput {
-  # The channel instance that distributes the file by it: one that declares
-  # distribution (distributionChannels).
+  # The group's files it hands out, in its order: one at least, each once.
+  # A file kept keeps the downloads granted of it.
+  fileIds: [ID!]!
+  # How core picks the file of each fetch.
+  rolling: DistributionRolling! = IN_TURN
+  # For SEQUENTIAL, the downloads each file gets before the next: 1 or more.
+  # The others ignore it.
+  perFile: Int
+  # The channel instance that distributes the files by it: one that
+  # declares distribution (distributionChannels).
   channel: String!
   # Its params, by key. null, "" and [] leave a param unset (its default
   # applies).
@@ -17844,13 +17940,15 @@ input DistributionStrategyInput {
 }
 
 # A fetch of a strategy's file core decided (docs: contracts/file-distribution,
-# What core records): granted, a download taken off, or refused, and why.
-# Kept with the file's group, it follows the file to another group and goes
-# with the group or the operation.
+# What core records): granted, a download taken off, of the file the
+# strategy's rolling picked, or refused, and why. Kept with the strategy's
+# group, it follows the file to another group and goes with the group or the
+# operation.
 type DistributionRecord {
   id: ID!
-  fileId: ID!
-  # The file's name when it was fetched.
+  # The file given; null for a refusal (none was picked).
+  fileId: ID
+  # The file's name when it was given; "" for a refusal.
   fileName: String!
   strategyId: ID!
   # The channel instance that asked, and its module's name ("http"; "" when
@@ -17887,8 +17985,9 @@ enum DistributionRefusal {
   USED_UP
   # The strategy names another instance.
   OTHER_CHANNEL
-  # Its file is deleted, or being deleted.
-  FILE_GONE
+  # None of its files is there: deleted, being deleted, moved out of its
+  # group.
+  NO_FILES
   # The asking instance is not registered.
   CHANNEL_NOT_REGISTERED
   # The asking instance declares no distribution.
@@ -17952,8 +18051,8 @@ extend type Query {
   distributionRecordFacets(groupId: ID!): DistributionRecordFacets!
     @hasPermission(permission: "operation:member")
 
-  # A file's distribution strategies, oldest first. Needs at least viewer.
-  distributionStrategies(fileId: ID!): [DistributionStrategy!]!
+  # A group's distribution strategies, oldest first. Needs at least viewer.
+  distributionStrategies(groupId: ID!): [DistributionStrategy!]!
     @hasPermission(permission: "operation:member")
 
   # The channel instances a strategy may name, by instance: those that
@@ -17963,13 +18062,13 @@ extend type Query {
 }
 
 extend type Mutation {
-  # Gives a file a distribution strategy. Needs at least operator; agent API
-  # keys are rejected.
-  createDistributionStrategy(fileId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
+  # Gives a group a distribution strategy of some of its files. Needs at
+  # least operator; agent API keys are rejected.
+  createDistributionStrategy(groupId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
-  # Sets a strategy's channel, params, downloads, on or off, and end. Needs
-  # at least operator; agent API keys are rejected.
+  # Sets a strategy's files, rolling, channel, params, downloads, on or off,
+  # and end. Needs at least operator; agent API keys are rejected.
   updateDistributionStrategy(id: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
@@ -23789,11 +23888,11 @@ func (ec *executionContext) field_Mutation_createCustomTimelineEvent_args(ctx co
 func (ec *executionContext) field_Mutation_createDistributionStrategy_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "fileId", ec.unmarshalNID2string)
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "groupId", ec.unmarshalNID2string)
 	if err != nil {
 		return nil, err
 	}
-	args["fileId"] = arg0
+	args["groupId"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNDistributionStrategyInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyInput)
 	if err != nil {
 		return nil, err
@@ -25696,11 +25795,11 @@ func (ec *executionContext) field_Query_distributionRecords_args(ctx context.Con
 func (ec *executionContext) field_Query_distributionStrategies_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "fileId", ec.unmarshalNID2string)
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "groupId", ec.unmarshalNID2string)
 	if err != nil {
 		return nil, err
 	}
-	args["fileId"] = arg0
+	args["groupId"] = arg0
 	return args, nil
 }
 
@@ -38449,9 +38548,9 @@ func (ec *executionContext) _DistributionRecord_fileId(ctx context.Context, fiel
 			return obj.FileID, nil
 		},
 		nil,
-		ec.marshalNID2string,
+		ec.marshalOID2ᚖstring,
 		true,
-		true,
+		false,
 	)
 }
 
@@ -39222,14 +39321,14 @@ func (ec *executionContext) fieldContext_DistributionStrategy_id(_ context.Conte
 	return fc, nil
 }
 
-func (ec *executionContext) _DistributionStrategy_fileId(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+func (ec *executionContext) _DistributionStrategy_groupId(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_DistributionStrategy_fileId,
+		ec.fieldContext_DistributionStrategy_groupId,
 		func(ctx context.Context) (any, error) {
-			return obj.FileID, nil
+			return obj.GroupID, nil
 		},
 		nil,
 		ec.marshalNID2string,
@@ -39238,7 +39337,7 @@ func (ec *executionContext) _DistributionStrategy_fileId(ctx context.Context, fi
 	)
 }
 
-func (ec *executionContext) fieldContext_DistributionStrategy_fileId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_DistributionStrategy_groupId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "DistributionStrategy",
 		Field:      field,
@@ -39275,6 +39374,130 @@ func (ec *executionContext) fieldContext_DistributionStrategy_operationId(_ cont
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_files(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_files,
+		func(ctx context.Context) (any, error) {
+			return obj.Files, nil
+		},
+		nil,
+		ec.marshalNDistributionStrategyFile2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyFileᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_files(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "fileId":
+				return ec.fieldContext_DistributionStrategyFile_fileId(ctx, field)
+			case "file":
+				return ec.fieldContext_DistributionStrategyFile_file(ctx, field)
+			case "grants":
+				return ec.fieldContext_DistributionStrategyFile_grants(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionStrategyFile", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_rolling(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_rolling,
+		func(ctx context.Context) (any, error) {
+			return obj.Rolling, nil
+		},
+		nil,
+		ec.marshalNDistributionRolling2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRolling,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_rolling(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DistributionRolling does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_perFile(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_perFile,
+		func(ctx context.Context) (any, error) {
+			return obj.PerFile, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_perFile(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategy_granted(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategy_granted,
+		func(ctx context.Context) (any, error) {
+			return obj.Granted, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategy_granted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
 		},
 	}
 	return fc, nil
@@ -39624,6 +39847,113 @@ func (ec *executionContext) fieldContext_DistributionStrategy_updatedAt(_ contex
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategyFile_fileId(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategyFile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategyFile_fileId,
+		func(ctx context.Context) (any, error) {
+			return obj.FileID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategyFile_fileId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategyFile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategyFile_file(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategyFile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategyFile_file,
+		func(ctx context.Context) (any, error) {
+			return obj.File, nil
+		},
+		nil,
+		ec.marshalOOperationFile2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFile,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategyFile_file(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategyFile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_OperationFile_id(ctx, field)
+			case "operationId":
+				return ec.fieldContext_OperationFile_operationId(ctx, field)
+			case "groupId":
+				return ec.fieldContext_OperationFile_groupId(ctx, field)
+			case "name":
+				return ec.fieldContext_OperationFile_name(ctx, field)
+			case "size":
+				return ec.fieldContext_OperationFile_size(ctx, field)
+			case "sha256":
+				return ec.fieldContext_OperationFile_sha256(ctx, field)
+			case "contentType":
+				return ec.fieldContext_OperationFile_contentType(ctx, field)
+			case "uploadedBy":
+				return ec.fieldContext_OperationFile_uploadedBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_OperationFile_createdAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFile", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionStrategyFile_grants(ctx context.Context, field graphql.CollectedField, obj *model.DistributionStrategyFile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionStrategyFile_grants,
+		func(ctx context.Context) (any, error) {
+			return obj.Grants, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionStrategyFile_grants(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionStrategyFile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
 		},
 	}
 	return fc, nil
@@ -67922,7 +68252,7 @@ func (ec *executionContext) _Mutation_createDistributionStrategy(ctx context.Con
 		ec.fieldContext_Mutation_createDistributionStrategy,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateDistributionStrategy(ctx, fc.Args["fileId"].(string), fc.Args["input"].(model.DistributionStrategyInput))
+			return ec.Resolvers.Mutation().CreateDistributionStrategy(ctx, fc.Args["groupId"].(string), fc.Args["input"].(model.DistributionStrategyInput))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -67959,10 +68289,18 @@ func (ec *executionContext) fieldContext_Mutation_createDistributionStrategy(ctx
 			switch field.Name {
 			case "id":
 				return ec.fieldContext_DistributionStrategy_id(ctx, field)
-			case "fileId":
-				return ec.fieldContext_DistributionStrategy_fileId(ctx, field)
+			case "groupId":
+				return ec.fieldContext_DistributionStrategy_groupId(ctx, field)
 			case "operationId":
 				return ec.fieldContext_DistributionStrategy_operationId(ctx, field)
+			case "files":
+				return ec.fieldContext_DistributionStrategy_files(ctx, field)
+			case "rolling":
+				return ec.fieldContext_DistributionStrategy_rolling(ctx, field)
+			case "perFile":
+				return ec.fieldContext_DistributionStrategy_perFile(ctx, field)
+			case "granted":
+				return ec.fieldContext_DistributionStrategy_granted(ctx, field)
 			case "channel":
 				return ec.fieldContext_DistributionStrategy_channel(ctx, field)
 			case "distributor":
@@ -68048,10 +68386,18 @@ func (ec *executionContext) fieldContext_Mutation_updateDistributionStrategy(ctx
 			switch field.Name {
 			case "id":
 				return ec.fieldContext_DistributionStrategy_id(ctx, field)
-			case "fileId":
-				return ec.fieldContext_DistributionStrategy_fileId(ctx, field)
+			case "groupId":
+				return ec.fieldContext_DistributionStrategy_groupId(ctx, field)
 			case "operationId":
 				return ec.fieldContext_DistributionStrategy_operationId(ctx, field)
+			case "files":
+				return ec.fieldContext_DistributionStrategy_files(ctx, field)
+			case "rolling":
+				return ec.fieldContext_DistributionStrategy_rolling(ctx, field)
+			case "perFile":
+				return ec.fieldContext_DistributionStrategy_perFile(ctx, field)
+			case "granted":
+				return ec.fieldContext_DistributionStrategy_granted(ctx, field)
 			case "channel":
 				return ec.fieldContext_DistributionStrategy_channel(ctx, field)
 			case "distributor":
@@ -82796,7 +83142,7 @@ func (ec *executionContext) _Query_distributionStrategies(ctx context.Context, f
 		ec.fieldContext_Query_distributionStrategies,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().DistributionStrategies(ctx, fc.Args["fileId"].(string))
+			return ec.Resolvers.Query().DistributionStrategies(ctx, fc.Args["groupId"].(string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -82833,10 +83179,18 @@ func (ec *executionContext) fieldContext_Query_distributionStrategies(ctx contex
 			switch field.Name {
 			case "id":
 				return ec.fieldContext_DistributionStrategy_id(ctx, field)
-			case "fileId":
-				return ec.fieldContext_DistributionStrategy_fileId(ctx, field)
+			case "groupId":
+				return ec.fieldContext_DistributionStrategy_groupId(ctx, field)
 			case "operationId":
 				return ec.fieldContext_DistributionStrategy_operationId(ctx, field)
+			case "files":
+				return ec.fieldContext_DistributionStrategy_files(ctx, field)
+			case "rolling":
+				return ec.fieldContext_DistributionStrategy_rolling(ctx, field)
+			case "perFile":
+				return ec.fieldContext_DistributionStrategy_perFile(ctx, field)
+			case "granted":
+				return ec.fieldContext_DistributionStrategy_granted(ctx, field)
 			case "channel":
 				return ec.fieldContext_DistributionStrategy_channel(ctx, field)
 			case "distributor":
@@ -107399,13 +107753,38 @@ func (ec *executionContext) unmarshalInputDistributionStrategyInput(ctx context.
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"channel", "params", "availableDownloads", "active", "activeUntil"}
+	if _, present := asMap["rolling"]; !present {
+		asMap["rolling"] = "IN_TURN"
+	}
+
+	fieldsInOrder := [...]string{"fileIds", "rolling", "perFile", "channel", "params", "availableDownloads", "active", "activeUntil"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
+		case "fileIds":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fileIds"))
+			data, err := ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FileIds = data
+		case "rolling":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("rolling"))
+			data, err := ec.unmarshalNDistributionRolling2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRolling(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Rolling = data
+		case "perFile":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("perFile"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PerFile = data
 		case "channel":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("channel"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -113358,9 +113737,6 @@ func (ec *executionContext) _DistributionRecord(ctx context.Context, sel ast.Sel
 			}
 		case "fileId":
 			out.Values[i] = ec._DistributionRecord_fileId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
 		case "fileName":
 			out.Values[i] = ec._DistributionRecord_fileName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -113679,13 +114055,30 @@ func (ec *executionContext) _DistributionStrategy(ctx context.Context, sel ast.S
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "fileId":
-			out.Values[i] = ec._DistributionStrategy_fileId(ctx, field, obj)
+		case "groupId":
+			out.Values[i] = ec._DistributionStrategy_groupId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "operationId":
 			out.Values[i] = ec._DistributionStrategy_operationId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "files":
+			out.Values[i] = ec._DistributionStrategy_files(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rolling":
+			out.Values[i] = ec._DistributionStrategy_rolling(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "perFile":
+			out.Values[i] = ec._DistributionStrategy_perFile(ctx, field, obj)
+		case "granted":
+			out.Values[i] = ec._DistributionStrategy_granted(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -113735,6 +114128,52 @@ func (ec *executionContext) _DistributionStrategy(ctx context.Context, sel ast.S
 			}
 		case "updatedAt":
 			out.Values[i] = ec._DistributionStrategy_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var distributionStrategyFileImplementors = []string{"DistributionStrategyFile"}
+
+func (ec *executionContext) _DistributionStrategyFile(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionStrategyFile) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionStrategyFileImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionStrategyFile")
+		case "fileId":
+			out.Values[i] = ec._DistributionStrategyFile_fileId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "file":
+			out.Values[i] = ec._DistributionStrategyFile_file(ctx, field, obj)
+		case "grants":
+			out.Values[i] = ec._DistributionStrategyFile_grants(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -133757,6 +134196,16 @@ func (ec *executionContext) marshalNDistributionRecordFileFacet2ᚖgithubᚗcom�
 	return ec._DistributionRecordFileFacet(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNDistributionRolling2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRolling(ctx context.Context, v any) (model.DistributionRolling, error) {
+	var res model.DistributionRolling
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDistributionRolling2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRolling(ctx context.Context, sel ast.SelectionSet, v model.DistributionRolling) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNDistributionStrategy2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategy(ctx context.Context, sel ast.SelectionSet, v model.DistributionStrategy) graphql.Marshaler {
 	return ec._DistributionStrategy(ctx, sel, &v)
 }
@@ -133785,6 +134234,32 @@ func (ec *executionContext) marshalNDistributionStrategy2ᚖgithubᚗcomᚋlogos
 		return graphql.Null
 	}
 	return ec._DistributionStrategy(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDistributionStrategyFile2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyFileᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DistributionStrategyFile) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDistributionStrategyFile2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyFile(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDistributionStrategyFile2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyFile(ctx context.Context, sel ast.SelectionSet, v *model.DistributionStrategyFile) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionStrategyFile(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNDistributionStrategyInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategyInput(ctx context.Context, v any) (model.DistributionStrategyInput, error) {

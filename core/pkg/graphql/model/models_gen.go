@@ -543,7 +543,7 @@ type DistributionChannel struct {
 
 type DistributionRecord struct {
 	ID            string               `json:"id"`
-	FileID        string               `json:"fileId"`
+	FileID        *string              `json:"fileId,omitempty"`
 	FileName      string               `json:"fileName"`
 	StrategyID    string               `json:"strategyId"`
 	Channel       string               `json:"channel"`
@@ -586,8 +586,12 @@ type DistributionRecordFileFacet struct {
 
 type DistributionStrategy struct {
 	ID                 string                         `json:"id"`
-	FileID             string                         `json:"fileId"`
+	GroupID            string                         `json:"groupId"`
 	OperationID        string                         `json:"operationId"`
+	Files              []*DistributionStrategyFile    `json:"files"`
+	Rolling            DistributionRolling            `json:"rolling"`
+	PerFile            *int                           `json:"perFile,omitempty"`
+	Granted            int                            `json:"granted"`
 	Channel            string                         `json:"channel"`
 	Distributor        *DistributionChannel           `json:"distributor,omitempty"`
 	Params             any                            `json:"params"`
@@ -601,12 +605,21 @@ type DistributionStrategy struct {
 	UpdatedAt          string                         `json:"updatedAt"`
 }
 
+type DistributionStrategyFile struct {
+	FileID string         `json:"fileId"`
+	File   *OperationFile `json:"file,omitempty"`
+	Grants int            `json:"grants"`
+}
+
 type DistributionStrategyInput struct {
-	Channel            string  `json:"channel"`
-	Params             any     `json:"params,omitempty"`
-	AvailableDownloads int     `json:"availableDownloads"`
-	Active             bool    `json:"active"`
-	ActiveUntil        *string `json:"activeUntil,omitempty"`
+	FileIds            []string            `json:"fileIds"`
+	Rolling            DistributionRolling `json:"rolling"`
+	PerFile            *int                `json:"perFile,omitempty"`
+	Channel            string              `json:"channel"`
+	Params             any                 `json:"params,omitempty"`
+	AvailableDownloads int                 `json:"availableDownloads"`
+	Active             bool                `json:"active"`
+	ActiveUntil        *string             `json:"activeUntil,omitempty"`
 }
 
 type DistributionStrategyProblem struct {
@@ -2781,7 +2794,7 @@ const (
 	DistributionRefusalExpired              DistributionRefusal = "EXPIRED"
 	DistributionRefusalUsedUp               DistributionRefusal = "USED_UP"
 	DistributionRefusalOtherChannel         DistributionRefusal = "OTHER_CHANNEL"
-	DistributionRefusalFileGone             DistributionRefusal = "FILE_GONE"
+	DistributionRefusalNoFiles              DistributionRefusal = "NO_FILES"
 	DistributionRefusalChannelNotRegistered DistributionRefusal = "CHANNEL_NOT_REGISTERED"
 	DistributionRefusalNoDistribution       DistributionRefusal = "NO_DISTRIBUTION"
 )
@@ -2791,14 +2804,14 @@ var AllDistributionRefusal = []DistributionRefusal{
 	DistributionRefusalExpired,
 	DistributionRefusalUsedUp,
 	DistributionRefusalOtherChannel,
-	DistributionRefusalFileGone,
+	DistributionRefusalNoFiles,
 	DistributionRefusalChannelNotRegistered,
 	DistributionRefusalNoDistribution,
 }
 
 func (e DistributionRefusal) IsValid() bool {
 	switch e {
-	case DistributionRefusalInactive, DistributionRefusalExpired, DistributionRefusalUsedUp, DistributionRefusalOtherChannel, DistributionRefusalFileGone, DistributionRefusalChannelNotRegistered, DistributionRefusalNoDistribution:
+	case DistributionRefusalInactive, DistributionRefusalExpired, DistributionRefusalUsedUp, DistributionRefusalOtherChannel, DistributionRefusalNoFiles, DistributionRefusalChannelNotRegistered, DistributionRefusalNoDistribution:
 		return true
 	}
 	return false
@@ -2834,6 +2847,65 @@ func (e *DistributionRefusal) UnmarshalJSON(b []byte) error {
 }
 
 func (e DistributionRefusal) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type DistributionRolling string
+
+const (
+	DistributionRollingInTurn          DistributionRolling = "IN_TURN"
+	DistributionRollingRandom          DistributionRolling = "RANDOM"
+	DistributionRollingLeastDownloaded DistributionRolling = "LEAST_DOWNLOADED"
+	DistributionRollingSequential      DistributionRolling = "SEQUENTIAL"
+)
+
+var AllDistributionRolling = []DistributionRolling{
+	DistributionRollingInTurn,
+	DistributionRollingRandom,
+	DistributionRollingLeastDownloaded,
+	DistributionRollingSequential,
+}
+
+func (e DistributionRolling) IsValid() bool {
+	switch e {
+	case DistributionRollingInTurn, DistributionRollingRandom, DistributionRollingLeastDownloaded, DistributionRollingSequential:
+		return true
+	}
+	return false
+}
+
+func (e DistributionRolling) String() string {
+	return string(e)
+}
+
+func (e *DistributionRolling) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DistributionRolling(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DistributionRolling", str)
+	}
+	return nil
+}
+
+func (e DistributionRolling) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DistributionRolling) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DistributionRolling) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
