@@ -5,6 +5,9 @@ import {
   CreateDistributionStrategyDocument,
   DeleteDistributionStrategyDocument,
   DistributionChannelsDocument,
+  DistributionRecordFacetsDocument,
+  DistributionRecordsDocument,
+  type DistributionOutcome,
   DistributionStrategiesDocument,
   UpdateDistributionStrategyDocument,
   type DistributionStrategyInput,
@@ -33,6 +36,48 @@ export const operationFileKeys = {
   fileList: (params: OperationFileListParams) => [...operationFileKeys.fileLists(), params] as const,
   strategies: (fileId: string) => [...operationFileKeys.all, "strategies", fileId] as const,
   channels: () => [...operationFileKeys.all, "distribution-channels"] as const,
+  records: (params: DistributionRecordListParams) => [...operationFileKeys.all, "distribution-records", params] as const,
+  recordFacets: (groupId: string) => [...operationFileKeys.all, "distribution-record-facets", groupId] as const,
+}
+
+/** What a group's distribution records show: the server filters and searches. */
+export interface DistributionRecordListParams {
+  groupId: string
+  outcome: DistributionOutcome | null
+  /** Records of one of these files, or of any when null. */
+  fileIds: string[] | null
+  /** Records of one of these channel instances, or of any when null. */
+  channels: string[] | null
+  search: string | null
+}
+
+/**
+ * A group's distribution records (every fetch of its files' strategies,
+ * granted or refused), newest first, a page at a time. Under the files'
+ * key: a fetch tells the operation's files changed, which refetches them.
+ */
+export function useInfiniteDistributionRecords(params: DistributionRecordListParams) {
+  return useInfiniteQuery({
+    queryKey: operationFileKeys.records(params),
+    queryFn: ({ pageParam }) => graphqlClient(DistributionRecordsDocument, { ...params, first: 50, after: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) =>
+      last.distributionRecords.pageInfo.hasNextPage ? (last.distributionRecords.pageInfo.endCursor ?? undefined) : undefined,
+    enabled: params.groupId !== "",
+  })
+}
+
+/**
+ * The files and channel instances a group's distribution records name, with
+ * how many each, for its filters. Under the files' key too: refetched with
+ * the records.
+ */
+export function useDistributionRecordFacets(groupId: string) {
+  return useQuery({
+    queryKey: operationFileKeys.recordFacets(groupId),
+    queryFn: () => graphqlClient(DistributionRecordFacetsDocument, { groupId }),
+    enabled: groupId !== "",
+  })
 }
 
 /** What the groups list shows: the server searches. */

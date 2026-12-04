@@ -3,6 +3,7 @@
 // across stream restarts, and gone when the tab closes.
 
 import type { ModuleLogLevel, ModuleLogStreamState } from "@/graphql/gql/graphql"
+import { attrPairs, isRecord, pairsText, wordsMatcher, type AttrPair } from "@/components/structured/attrs"
 
 /** Lines kept while following the tail. */
 export const MAX_LINES = 5000
@@ -26,14 +27,6 @@ export interface LogLine {
   pairs: AttrPair[]
   attrsText: string
   searchText: string
-}
-
-/** One attr of a record, flattened: a nested object's by its dotted path. */
-export interface AttrPair {
-  /** "headers.accept": the detail pane's path too. */
-  path: string
-  /** Its value as the one-line preview writes it: quoted when it holds a space, a quote or "=". */
-  text: string
 }
 
 export interface LogEventLike {
@@ -123,42 +116,6 @@ export function clearLines(buf: LogBuffer): LogBuffer {
   return { ...buf, lines: [], dropped: 0, lost: 0 }
 }
 
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-}
-
-/**
- * Flattens attrs to pairs in the record's own key order, nested objects as
- * dotted paths; values with spaces are quoted. For the list and the filter
- * only — the detail pane shows the structure.
- */
-export function attrPairs(attrs: Record<string, unknown> | null): AttrPair[] {
-  if (!attrs) return []
-  const pairs: AttrPair[] = []
-  const walk = (obj: Record<string, unknown>, prefix: string) => {
-    for (const [k, v] of Object.entries(obj)) {
-      if (isRecord(v)) {
-        walk(v, `${prefix}${k}.`)
-        continue
-      }
-      const s = typeof v === "string" ? v : JSON.stringify(v)
-      pairs.push({ path: `${prefix}${k}`, text: /[\s"=]/.test(s) ? JSON.stringify(s) : s })
-    }
-  }
-  walk(attrs, "")
-  return pairs
-}
-
-/** Pairs on one line as `key=value`, a space between. */
-export function pairsText(pairs: readonly AttrPair[]): string {
-  return pairs.map((p) => `${p.path}=${p.text}`).join(" ")
-}
-
-/** Renders attrs on one line as `key=value` pairs (attrPairs). */
-export function formatAttrs(attrs: Record<string, unknown> | null): string {
-  return pairsText(attrPairs(attrs))
-}
-
 /** HH:MM:SS.mmm in local time. */
 export function formatTime(ms: number): string {
   const d = new Date(ms)
@@ -171,9 +128,8 @@ export function formatTime(ms: number): string {
  * (case-insensitive); the query is split once, not per line.
  */
 export function lineMatcher(query: string): (line: LogLine) => boolean {
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-  if (terms.length === 0) return () => true
-  return (line) => terms.every((t) => line.searchText.includes(t))
+  const matches = wordsMatcher(query)
+  return (line) => matches(line.searchText)
 }
 
 /** Index of the first line with id > id (lines are sorted by id). */

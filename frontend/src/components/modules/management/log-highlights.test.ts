@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { HIGHLIGHT_TONES, highlightsKey, MAX_HIGHLIGHTS, splitHighlighted, toggleHighlight } from "./log-highlights"
+import { HIGHLIGHT_TONES, MAX_HIGHLIGHTS, moveHighlight, splitHighlighted, toggleHighlight } from "@/components/structured/highlights"
+import { highlightsKey } from "./log-highlights"
 
 const pairs = [
   { path: "stage", text: "unpack" },
@@ -48,5 +49,17 @@ describe("splitHighlighted", () => {
 describe("highlightsKey", () => {
   it("is the module's kind: modules of a kind log the same fields", () => {
     expect(highlightsKey({ type: "channel", name: "http" })).toBe("channel:http")
+  })
+})
+
+describe("moveHighlight", () => {
+  it("puts one at another place, the others keeping their order", () => {
+    expect(moveHighlight(["a", "b", "c"], 0, 2)).toEqual(["b", "c", "a"])
+    expect(moveHighlight(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"])
+    expect(moveHighlight(["a", "b", "c"], 1, 1)).toEqual(["a", "b", "c"])
+  })
+  it("changes nothing for a place out of range", () => {
+    expect(moveHighlight(["a", "b"], -1, 0)).toEqual(["a", "b"])
+    expect(moveHighlight(["a", "b"], 0, 5)).toEqual(["a", "b"])
   })
 })

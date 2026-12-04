@@ -91,6 +91,8 @@ type Service struct {
 	registry Registry
 	notifier Notifier
 	links    Signer
+	// records keeps every fetch decided (WithRecords); nil, none is kept.
+	records repository.IDistributionRecordRepository
 
 	kick chan struct{}
 	stop chan struct{}
@@ -427,6 +429,12 @@ func (s *Service) Move(ctx context.Context, fileID, groupID uuid.UUID) (*models.
 	}
 	from := f.GroupID
 	f.GroupID = groupID
+	// Its distribution records go with it, before the group it left may go.
+	if s.records != nil {
+		if err := s.records.MoveFile(context.WithoutCancel(ctx), fileID, groupID); err != nil {
+			s.logger.Warn("operation files: move a file's distribution records", zap.String("file_id", fileID.String()), zap.Error(err))
+		}
+	}
 	s.leave(context.WithoutCancel(ctx), f.OperationID, from, f.Size)
 	s.logger.Info("operation file moved", zap.String("file_id", fileID.String()), zap.String("from", from.String()), zap.String("to", groupID.String()))
 	s.changed(f.OperationID, groupID, f.FileID, false)
@@ -450,6 +458,7 @@ func (s *Service) leave(ctx context.Context, operationID, groupID uuid.UUID, siz
 		return
 	}
 	if gone {
+		s.dropRecords(ctx, groupID)
 		s.logger.Info("operation file group gone with its last file", zap.String("group_id", groupID.String()))
 		s.changed(operationID, groupID, uuid.Nil, true)
 	}
@@ -539,6 +548,11 @@ func (s *Service) purge(ctx context.Context, f *models.OperationFile) error {
 func (s *Service) DeleteByOperation(ctx context.Context, operationID uuid.UUID) error {
 	if err := s.strategies.DeleteByOperationID(ctx, operationID); err != nil {
 		return err
+	}
+	if s.records != nil {
+		if err := s.records.DeleteByOperationID(ctx, operationID); err != nil {
+			return err
+		}
 	}
 	ids, err := s.files.FileIDsByOperation(ctx, operationID)
 	if err != nil {
@@ -665,6 +679,7 @@ func (s *Service) finishGroup(ctx context.Context, groupID uuid.UUID) (landing b
 		s.logger.Warn("operation files: sweep: remove a deleted group", zap.String("group_id", groupID.String()), zap.Error(err))
 		return false
 	}
+	s.dropRecords(ctx, groupID)
 	s.logger.Info("operation file group's delete finished", zap.String("group_id", groupID.String()), zap.String("name", g.Name))
 	return false
 }
@@ -694,6 +709,7 @@ func (s *Service) Repair(ctx context.Context) {
 			if err := s.groups.Delete(ctx, g.GroupID); err != nil {
 				s.logger.Warn("operation files: repair: remove an empty group", zap.String("group_id", g.GroupID.String()), zap.Error(err))
 			} else {
+				s.dropRecords(ctx, g.GroupID)
 				emptied++
 			}
 			continue
@@ -752,6 +768,16 @@ func (s *Service) Repair(ctx context.Context) {
 	if recounted+emptied+grouped+orphaned > 0 {
 		s.logger.Info("operation files repaired", zap.Int("groups_recounted", recounted), zap.Int("empty_groups_removed", emptied),
 			zap.Int("files_given_groups", grouped), zap.Int("gone_files_strategies_removed", orphaned))
+	}
+}
+
+// dropRecords removes the distribution records of a group that is gone.
+func (s *Service) dropRecords(ctx context.Context, groupID uuid.UUID) {
+	if s.records == nil {
+		return
+	}
+	if err := s.records.DeleteByGroupID(ctx, groupID); err != nil {
+		s.logger.Warn("operation files: remove a gone group's distribution records", zap.String("group_id", groupID.String()), zap.Error(err))
 	}
 }
 

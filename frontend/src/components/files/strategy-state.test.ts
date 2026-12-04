@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { FieldDef } from "@/components/modules/management/field-values"
-import { downloadsProblem, strategyStateAt, strategySummary } from "./strategy-state"
+import { downloadsProblem, strategyCopyItems, strategyStateAt, strategySummary } from "./strategy-state"
 
 const now = Date.parse("2026-11-26T12:00:00Z")
 const past = "2026-11-26T11:59:00Z"
@@ -48,5 +48,28 @@ describe("strategy summary", () => {
       { key: "size", label: "size", text: "2 KiB" },
     ])
     expect(strategySummary(null, fields, [])).toEqual([])
+  })
+})
+
+describe("strategy copy items", () => {
+  it("every param with a value, in the fields' order: its own, else the channel's default, copied raw", () => {
+    const withDefault = (f: FieldDef, d: unknown) => ({ ...f, default: d }) as FieldDef
+    const fields = [
+      field("save_as", "string", 2, "Saved as"),
+      field("path", "string", 1, "Path"),
+      field("token", "secret", 0),
+      withDefault(field("content_type", "string", 3, "Content type"), "application/octet-stream"),
+      field("tags", "string_list", 4),
+      field("unset", "string", 5),
+    ]
+    const items = strategyCopyItems({ path: "/x y", token: "s3cret", tags: ["a", "b"], save_as: "" }, fields)
+    expect(items.map((i) => [i.key, i.label, i.text, i.isDefault])).toEqual([
+      ["token", "token", "s3cret", false],
+      ["path", "Path", "/x y", false],
+      ["content_type", "Content type", "application/octet-stream", true],
+      ["tags", "tags", '["a","b"]', false],
+    ])
+    // The menu shows a secret masked; it copies it whole.
+    expect(items[0].preview).not.toContain("s3cret")
   })
 })

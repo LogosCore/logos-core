@@ -50,6 +50,9 @@ type OperationFiles interface {
 	CreateStrategy(ctx context.Context, fileID uuid.UUID, by models.ModuleActor, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
 	UpdateStrategy(ctx context.Context, strategyID uuid.UUID, in operationfiles.StrategyInput) (*models.DistributionStrategy, error)
 	DeleteStrategy(ctx context.Context, strategyID uuid.UUID) error
+	ListRecords(ctx context.Context, groupID uuid.UUID, f repository.DistributionRecordFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.DistributionRecord, error)
+	CountRecords(ctx context.Context, groupID uuid.UUID, f repository.DistributionRecordFilter) (int64, error)
+	RecordFacets(ctx context.Context, groupID uuid.UUID) (repository.DistributionRecordFacets, error)
 }
 
 // IOperationFileResolver is the business logic behind operation_files.graphql.
@@ -67,6 +70,8 @@ type IOperationFileResolver interface {
 	UpdateDistributionStrategy(ctx context.Context, id string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error)
 	DeleteDistributionStrategy(ctx context.Context, id string) (bool, error)
 	DistributionChannels(ctx context.Context) ([]*model.DistributionChannel, error)
+	DistributionRecords(ctx context.Context, groupID string, outcome *model.DistributionOutcome, fileIDs []string, channels []string, search *string, first *int, after *string, last *int, before *string) (*model.DistributionRecordConnection, error)
+	DistributionRecordFacets(ctx context.Context, groupID string) (*model.DistributionRecordFacets, error)
 }
 
 // Distributors is the module registry, as strategies read it: the channel
@@ -344,6 +349,83 @@ func (r *operationFileResolver) DistributionStrategies(ctx context.Context, file
 		out[i] = toDistributionStrategyModel(&list[i], now, mods[list[i].Channel])
 	}
 	return out, nil
+}
+
+func (r *operationFileResolver) DistributionRecords(ctx context.Context, groupID string, outcome *model.DistributionOutcome, fileIDs []string, channels []string, search *string, first *int, after *string, last *int, before *string) (*model.DistributionRecordConnection, error) {
+	g, err := r.group(ctx, groupID, models.OperationRoleViewer, false)
+	if err != nil {
+		return nil, err
+	}
+	args, err := pagination.ParseArgs(first, after, last, before)
+	if err != nil {
+		return nil, fmt.Errorf("invalid pagination args: %w", err)
+	}
+	filter := repository.DistributionRecordFilter{Search: strings.TrimSpace(deref(search)), Channels: channels}
+	if outcome != nil {
+		filter.Outcome = models.DistributionOutcome(*outcome)
+	}
+	for _, id := range fileIDs {
+		fileID, err := uuid.Parse(id)
+		if err != nil {
+			return nil, fmt.Errorf("invalid file id %q", id)
+		}
+		filter.FileIDs = append(filter.FileIDs, fileID)
+	}
+	total, err := r.files.CountRecords(ctx, g.GroupID, filter)
+	if err != nil {
+		return nil, fmt.Errorf("count distribution records: %w", err)
+	}
+	records, err := r.files.ListRecords(ctx, g.GroupID, filter, args.Cursor, args.Limit+1, args.Forward)
+	if err != nil {
+		return nil, fmt.Errorf("list distribution records: %w", err)
+	}
+	edges, pageInfo := pagination.BuildEdges(records, args, repository.DistributionRecordCursor,
+		func(rec *models.DistributionRecord, cursor string) *model.DistributionRecordEdge {
+			return &model.DistributionRecordEdge{Node: toDistributionRecordModel(rec), Cursor: cursor}
+		})
+	return &model.DistributionRecordConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total)}, nil
+}
+
+func (r *operationFileResolver) DistributionRecordFacets(ctx context.Context, groupID string) (*model.DistributionRecordFacets, error) {
+	g, err := r.group(ctx, groupID, models.OperationRoleViewer, false)
+	if err != nil {
+		return nil, err
+	}
+	facets, err := r.files.RecordFacets(ctx, g.GroupID)
+	if err != nil {
+		return nil, fmt.Errorf("distribution record facets: %w", err)
+	}
+	out := &model.DistributionRecordFacets{
+		Files:    make([]*model.DistributionRecordFileFacet, len(facets.Files)),
+		Channels: make([]*model.DistributionRecordChannelFacet, len(facets.Channels)),
+	}
+	for i, f := range facets.Files {
+		out.Files[i] = &model.DistributionRecordFileFacet{FileID: f.FileID.String(), FileName: f.FileName, Records: int(f.Records)}
+	}
+	for i, c := range facets.Channels {
+		out.Channels[i] = &model.DistributionRecordChannelFacet{Channel: c.Channel, ChannelKind: c.ChannelKind, Records: int(c.Records)}
+	}
+	return out, nil
+}
+
+func toDistributionRecordModel(rec *models.DistributionRecord) *model.DistributionRecord {
+	m := &model.DistributionRecord{
+		ID: rec.RecordID.String(), FileID: rec.FileID.String(), FileName: rec.FileName, StrategyID: rec.StrategyID.String(),
+		Channel: rec.Channel, ChannelKind: rec.ChannelKind, Outcome: model.DistributionOutcome(rec.Outcome), Address: rec.Address,
+		Details: map[string]any{}, CreatedAt: rec.CreateAt.UTC().Format(time.RFC3339),
+	}
+	if rec.Details != nil {
+		m.Details = map[string]any(rec.Details)
+	}
+	if rec.Reason != "" {
+		why := model.DistributionRefusal(rec.Reason)
+		m.Reason = &why
+	}
+	if rec.DownloadsLeft != nil {
+		left := int(*rec.DownloadsLeft)
+		m.DownloadsLeft = &left
+	}
+	return m
 }
 
 // distributor is the registry's record of a strategy's channel instance;

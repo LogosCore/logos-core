@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -739,17 +740,66 @@ type rig struct {
 	bus        *busLog
 	registry   *memRegistry
 	told       *told
+	records    *memRecords
+}
+
+// memRecords keeps distribution records in memory, in the order kept.
+type memRecords struct {
+	repository.IDistributionRecordRepository
+	mu   sync.Mutex
+	list []models.DistributionRecord
+}
+
+func (m *memRecords) Insert(_ context.Context, r *models.DistributionRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.list = append(m.list, *r)
+	return nil
+}
+
+func (m *memRecords) MoveFile(_ context.Context, fileID, groupID uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.list {
+		if m.list[i].FileID == fileID {
+			m.list[i].GroupID = groupID
+		}
+	}
+	return nil
+}
+
+func (m *memRecords) remove(keep func(models.DistributionRecord) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.list = slices.DeleteFunc(m.list, func(r models.DistributionRecord) bool { return !keep(r) })
+}
+
+func (m *memRecords) DeleteByGroupID(_ context.Context, groupID uuid.UUID) error {
+	m.remove(func(r models.DistributionRecord) bool { return r.GroupID != groupID })
+	return nil
+}
+
+func (m *memRecords) DeleteByOperationID(_ context.Context, operationID uuid.UUID) error {
+	m.remove(func(r models.DistributionRecord) bool { return r.OperationID != operationID })
+	return nil
+}
+
+// all is what is kept, in order.
+func (m *memRecords) all() []models.DistributionRecord {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.list)
 }
 
 // newRig is a service whose strategies may name dist-1 and dist-2, two
 // registered distributors.
 func newRig(maxSize int64) *rig {
 	r := &rig{store: newMemStore(), files: newMemFiles(), groups: newMemGroups(), strategies: &memStrategies{}, bus: &busLog{},
-		registry: &memRegistry{mods: map[string]models.Module{}}, told: &told{changed: map[string][]uuid.UUID{}}}
+		registry: &memRegistry{mods: map[string]models.Module{}}, told: &told{changed: map[string][]uuid.UUID{}}, records: &memRecords{}}
 	r.registry.set(distributor("dist-1"))
 	r.registry.set(distributor("dist-2"))
 	r.svc = NewService(r.files, r.groups, r.strategies, r.store, r.bus, Config{MaxSize: maxSize}, zap.NewNop()).
-		WithDistribution(r.registry, r.told, signer{})
+		WithDistribution(r.registry, r.told, signer{}).WithRecords(r.records)
 	return r
 }
 
@@ -1512,7 +1562,8 @@ func TestFetch(t *testing.T) {
 	r.told.take()
 	before := r.bus.len()
 
-	g, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID)
+	to := &protocol.DistributionRecipient{Address: "203.0.113.7", Details: map[string]any{"method": "GET", "headers": map[string]any{"user-agent": "curl/8"}}}
+	g, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1543,14 +1594,14 @@ func TestFetch(t *testing.T) {
 
 	code := func(instance string, id uuid.UUID) string {
 		t.Helper()
-		_, err := r.svc.Fetch(context.Background(), instance, id)
+		_, err := r.svc.Fetch(context.Background(), instance, id, nil)
 		var refused *FetchRefusal
 		if !errors.As(err, &refused) {
 			t.Fatalf("not refused: %v", err)
 		}
 		return refused.Code
 	}
-	if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID); err != nil {
+	if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ := r.told.take(); !reflect.DeepEqual(c, map[string][]uuid.UUID{"dist-1": {d.StrategyID}}) {
@@ -1599,11 +1650,132 @@ func TestFetch(t *testing.T) {
 		t.Errorf("at its end: %s", c)
 	}
 	set(via(5, true))
+
+	// Each decision recorded, with the reason the channel is not told; none
+	// for a strategy core does not have.
+	type seen struct {
+		channel string
+		outcome models.DistributionOutcome
+		why     models.DistributionRefusal
+		left    int64
+	}
+	var got []seen
+	for _, rec := range r.records.all() {
+		left := int64(-1)
+		if rec.DownloadsLeft != nil {
+			left = *rec.DownloadsLeft
+		}
+		if rec.GroupID != f.GroupID || rec.FileID != f.FileID || rec.FileName != "setup.exe" || rec.StrategyID != d.StrategyID ||
+			rec.OperationID != f.OperationID || !rec.CreateAt.Equal(now) {
+			t.Errorf("a record of another: %+v", rec)
+		}
+		got = append(got, seen{rec.Channel, rec.Outcome, rec.Reason, left})
+	}
+	want := []seen{
+		{"dist-1", models.DistributionGranted, "", 1},
+		{"dist-1", models.DistributionGranted, "", 0},
+		{"dist-1", models.DistributionRefused, models.RefusedUsedUp, -1},
+		{"dist-2", models.DistributionRefused, models.RefusedOtherChannel, -1},
+		{"dist-9", models.DistributionRefused, models.RefusedChannelNotRegistered, -1},
+		{"dist-1", models.DistributionRefused, models.RefusedChannelNotRegistered, -1},
+		{"dist-1", models.DistributionRefused, models.RefusedNoDistribution, -1},
+		{"dist-1", models.DistributionRefused, models.RefusedInactive, -1},
+		{"dist-1", models.DistributionRefused, models.RefusedExpired, -1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("records:\n got %v\nwant %v", got, want)
+	}
+	first := r.records.all()[0]
+	if first.Address != "203.0.113.7" || first.ChannelKind != "example" ||
+		!reflect.DeepEqual(first.Details, models.JSONMap{"method": "GET", "headers": map[string]any{"user-agent": "curl/8"}}) {
+		t.Fatalf("the recipient recorded: %q %q %v", first.Address, first.ChannelKind, first.Details)
+	}
+	if rest := r.records.all()[1]; rest.Address != "" || rest.Details != nil {
+		t.Fatalf("no recipient recorded as %q %v", rest.Address, rest.Details)
+	}
+
+	// A file being deleted (marked; its bytes, strategies and record not
+	// gone yet, as the store fails), its group kept by another file.
+	readme := r.putInto(t, f.OperationID, f.GroupID, "readme.txt", "r")
+	r.store.deleteErr = errors.New("the store is down")
 	if err := r.svc.Delete(context.Background(), f.FileID); err != nil {
 		t.Fatal(err)
 	}
 	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound {
 		t.Errorf("its file deleted: %s", c)
+	}
+	all := r.records.all()
+	if last := all[len(all)-1]; len(all) != len(want)+1 || last.Reason != models.RefusedFileGone || last.GroupID != f.GroupID {
+		t.Fatalf("a deleted file's fetch recorded as %+v (%d records)", last, len(all))
+	}
+	// Its group gone (with its last file): nothing more is recorded.
+	r.store.deleteErr = nil
+	if err := r.svc.Delete(context.Background(), readme.FileID); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.records.all()); n != 0 {
+		t.Fatalf("%d records outlived their group", n)
+	}
+	r.store.deleteErr = errors.New("the store is down")
+	if c := code("dist-1", d.StrategyID); c != protocol.CodeNotFound || len(r.records.all()) != 0 {
+		t.Errorf("a fetch after its group went: %s, %d records", c, len(r.records.all()))
+	}
+}
+
+// A file's distribution records follow it to another group, and go with
+// the group or the operation.
+func TestDistributionRecordsFollow(t *testing.T) {
+	r := newRig(1 << 20)
+	op := uuid.New()
+	a := r.put(t, op, "one", "a.txt", "a")
+	b := r.putInto(t, op, a.GroupID, "b.txt", "b")
+	other := r.put(t, op, "two", "c.txt", "c")
+	fetch := func(f *models.OperationFile) {
+		t.Helper()
+		d, err := r.svc.CreateStrategy(context.Background(), f.FileID, alice, via(5, true))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.svc.Fetch(context.Background(), "dist-1", d.StrategyID, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fetch(a)
+	fetch(b)
+	fetch(other)
+	in := func(group uuid.UUID) (names []string) {
+		for _, rec := range r.records.all() {
+			if rec.GroupID == group {
+				names = append(names, rec.FileName)
+			}
+		}
+		return names
+	}
+	if _, err := r.svc.Move(context.Background(), b.FileID, other.GroupID); err != nil {
+		t.Fatal(err)
+	}
+	if got := in(other.GroupID); !reflect.DeepEqual(got, []string{"b.txt", "c.txt"}) {
+		t.Fatalf("after the move, group two holds %v", got)
+	}
+	// Renamed since: a record keeps the name the file had.
+	if _, err := r.svc.Rename(context.Background(), a.FileID, "a2.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if got := in(a.GroupID); !reflect.DeepEqual(got, []string{"a.txt"}) {
+		t.Fatalf("group one holds %v", got)
+	}
+	if err := r.svc.DeleteGroup(context.Background(), a.GroupID); err != nil {
+		t.Fatal(err)
+	}
+	r.svc.Sweep(context.Background())
+	if got := in(a.GroupID); got != nil {
+		t.Fatalf("a deleted group's records stayed: %v", got)
+	}
+	if err := r.svc.DeleteByOperation(context.Background(), op); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.records.all()); n != 0 {
+		t.Fatalf("%d records outlived their operation", n)
 	}
 }
 

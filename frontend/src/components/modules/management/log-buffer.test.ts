@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { attrPairs, formatAttrs } from "@/components/structured/attrs"
 import {
   applyEvent,
-  attrPairs,
   clearLines,
   emptyBuffer,
   endedStatus,
   findLine,
-  formatAttrs,
   HARD_MAX_LINES,
   lineMatcher,
   lineText,

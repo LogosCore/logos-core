@@ -105,6 +105,7 @@ type Repositories struct {
 	OperationFile        repository.IOperationFileRepository
 	OperationFileGroup   repository.IOperationFileGroupRepository
 	DistributionStrategy repository.IDistributionStrategyRepository
+	DistributionRecord   repository.IDistributionRecordRepository
 	Recording            repository.IRecordingRepository
 	FsEntry              repository.IFsEntryRepository
 	MinionFeedback       repository.IMinionFeedbackRepository
@@ -370,7 +371,7 @@ func NewApp() (*App, error) {
 	// composite tasks' key (their paths are their own).
 	distributionSvc := distribution.New(repos.ModuleRegistry, repos.DistributionStrategy, repos.OperationFile, rpcClient,
 		distribution.Config{}, l.Named("distribution"))
-	operationFiles.WithDistribution(repos.ModuleRegistry, distributionSvc, compositeLinks)
+	operationFiles.WithDistribution(repos.ModuleRegistry, distributionSvc, compositeLinks).WithRecords(repos.DistributionRecord)
 	moduleService.SetDistribution(distributionSvc)
 	rpcServer.RegisterHandler(protocol.TypeDistributionFetch, operationFiles.HandleFetch)
 	// Factory commands' tasks (docs: Factory Commands): offered to their

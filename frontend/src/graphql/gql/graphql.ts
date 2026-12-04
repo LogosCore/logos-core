@@ -696,6 +696,62 @@ export type DistributionChannel = {
   summary: Array<Scalars['String']['output']>;
 };
 
+export type DistributionOutcome =
+  | 'GRANTED'
+  | 'REFUSED';
+
+export type DistributionRecord = {
+  address: Scalars['String']['output'];
+  channel: Scalars['String']['output'];
+  channelKind: Scalars['String']['output'];
+  createdAt: Scalars['String']['output'];
+  details: Scalars['JSON']['output'];
+  downloadsLeft?: Maybe<Scalars['Int']['output']>;
+  fileId: Scalars['ID']['output'];
+  fileName: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  outcome: DistributionOutcome;
+  reason?: Maybe<DistributionRefusal>;
+  strategyId: Scalars['ID']['output'];
+};
+
+export type DistributionRecordChannelFacet = {
+  channel: Scalars['String']['output'];
+  channelKind: Scalars['String']['output'];
+  records: Scalars['Int']['output'];
+};
+
+export type DistributionRecordConnection = {
+  edges: Array<DistributionRecordEdge>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type DistributionRecordEdge = {
+  cursor: Scalars['String']['output'];
+  node: DistributionRecord;
+};
+
+export type DistributionRecordFacets = {
+  channels: Array<DistributionRecordChannelFacet>;
+  files: Array<DistributionRecordFileFacet>;
+};
+
+export type DistributionRecordFileFacet = {
+  fileId: Scalars['ID']['output'];
+  fileName: Scalars['String']['output'];
+  records: Scalars['Int']['output'];
+};
+
+export type DistributionRefusal =
+  | 'CHANNEL_NOT_REGISTERED'
+  | 'EXPIRED'
+  | 'FILE_GONE'
+  | 'INACTIVE'
+  | 'NO_DISTRIBUTION'
+  | 'OTHER_CHANNEL'
+  | 'USED_UP';
+
 export type DistributionStrategy = {
   active: Scalars['Boolean']['output'];
   activeUntil?: Maybe<Scalars['String']['output']>;
@@ -3030,6 +3086,8 @@ export type Query = {
   credentialTypes: Array<CredentialTypeSpec>;
   credentials: CredentialConnection;
   distributionChannels: Array<DistributionChannel>;
+  distributionRecordFacets: DistributionRecordFacets;
+  distributionRecords: DistributionRecordConnection;
   distributionStrategies: Array<DistributionStrategy>;
   factoryKinds: Array<FactoryKind>;
   fileBrowser: FsMachine;
@@ -3207,6 +3265,24 @@ export type QueryCredentialsArgs = {
   type?: InputMaybe<CredentialType>;
   types?: InputMaybe<Array<CredentialType>>;
   validity?: InputMaybe<Array<CredentialValidity>>;
+};
+
+
+export type QueryDistributionRecordFacetsArgs = {
+  groupId: Scalars['ID']['input'];
+};
+
+
+export type QueryDistributionRecordsArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  before?: InputMaybe<Scalars['String']['input']>;
+  channels?: InputMaybe<Array<Scalars['String']['input']>>;
+  fileIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  groupId: Scalars['ID']['input'];
+  last?: InputMaybe<Scalars['Int']['input']>;
+  outcome?: InputMaybe<DistributionOutcome>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -6164,6 +6240,28 @@ export type DeleteDistributionStrategyMutationVariables = Exact<{
 
 export type DeleteDistributionStrategyMutation = { deleteDistributionStrategy: boolean };
 
+export type DistributionRecordFieldsFragment = { id: string, fileId: string, fileName: string, strategyId: string, channel: string, channelKind: string, outcome: DistributionOutcome, reason?: DistributionRefusal | null, downloadsLeft?: number | null, address: string, details: unknown, createdAt: string };
+
+export type DistributionRecordsQueryVariables = Exact<{
+  groupId: Scalars['ID']['input'];
+  outcome?: InputMaybe<DistributionOutcome>;
+  fileIds?: InputMaybe<Array<Scalars['ID']['input']> | Scalars['ID']['input']>;
+  channels?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type DistributionRecordsQuery = { distributionRecords: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, fileId: string, fileName: string, strategyId: string, channel: string, channelKind: string, outcome: DistributionOutcome, reason?: DistributionRefusal | null, downloadsLeft?: number | null, address: string, details: unknown, createdAt: string } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+
+export type DistributionRecordFacetsQueryVariables = Exact<{
+  groupId: Scalars['ID']['input'];
+}>;
+
+
+export type DistributionRecordFacetsQuery = { distributionRecordFacets: { files: Array<{ fileId: string, fileName: string, records: number }>, channels: Array<{ channel: string, channelKind: string, records: number }> } };
+
 export type OperationalPortFieldsFragment = { id: string, operationId: string, operationName: string, port: number, front: string, to?: string | null, path?: string | null, program?: string | null, address?: string | null, sessionId: string, sessionNumber: number, taskId: string, openedBy: string, openedByName?: string | null, openedAt: string, listening: boolean, open: number, streams: number, stopsAt?: string | null };
 
 export type OperationalPortsQueryVariables = Exact<{
@@ -8515,6 +8613,22 @@ fragment DistributionChannelFields on DistributionChannel {
   }
   summary
 }`, {"fragmentName":"DistributionStrategyFields"}) as unknown as TypedDocumentString<DistributionStrategyFieldsFragment, unknown>;
+export const DistributionRecordFieldsFragmentDoc = new TypedDocumentString(`
+    fragment DistributionRecordFields on DistributionRecord {
+  id
+  fileId
+  fileName
+  strategyId
+  channel
+  channelKind
+  outcome
+  reason
+  downloadsLeft
+  address
+  details
+  createdAt
+}
+    `, {"fragmentName":"DistributionRecordFields"}) as unknown as TypedDocumentString<DistributionRecordFieldsFragment, unknown>;
 export const OperationalPortFieldsFragmentDoc = new TypedDocumentString(`
     fragment OperationalPortFields on OperationalPort {
   id
@@ -16268,6 +16382,60 @@ export const DeleteDistributionStrategyDocument = new TypedDocumentString(`
   deleteDistributionStrategy(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteDistributionStrategyMutation, DeleteDistributionStrategyMutationVariables>;
+export const DistributionRecordsDocument = new TypedDocumentString(`
+    query DistributionRecords($groupId: ID!, $outcome: DistributionOutcome, $fileIds: [ID!], $channels: [String!], $search: String, $first: Int, $after: String) {
+  distributionRecords(
+    groupId: $groupId
+    outcome: $outcome
+    fileIds: $fileIds
+    channels: $channels
+    search: $search
+    first: $first
+    after: $after
+  ) {
+    edges {
+      node {
+        ...DistributionRecordFields
+      }
+      cursor
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    totalCount
+  }
+}
+    fragment DistributionRecordFields on DistributionRecord {
+  id
+  fileId
+  fileName
+  strategyId
+  channel
+  channelKind
+  outcome
+  reason
+  downloadsLeft
+  address
+  details
+  createdAt
+}`) as unknown as TypedDocumentString<DistributionRecordsQuery, DistributionRecordsQueryVariables>;
+export const DistributionRecordFacetsDocument = new TypedDocumentString(`
+    query DistributionRecordFacets($groupId: ID!) {
+  distributionRecordFacets(groupId: $groupId) {
+    files {
+      fileId
+      fileName
+      records
+    }
+    channels {
+      channel
+      channelKind
+      records
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<DistributionRecordFacetsQuery, DistributionRecordFacetsQueryVariables>;
 export const OperationalPortsDocument = new TypedDocumentString(`
     query OperationalPorts($operationId: ID, $search: String, $first: Int, $after: String) {
   operationalPorts(

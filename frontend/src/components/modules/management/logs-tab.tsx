@@ -1,16 +1,6 @@
 import { memo, useCallback, useMemo, useRef, useState, useLayoutEffect } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import {
-  ArrowDownToLineIcon,
-  DownloadIcon,
-  EraserIcon,
-  HighlighterIcon,
-  PauseIcon,
-  PlayIcon,
-  ScrollTextIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react"
+import { ArrowDownToLineIcon, DownloadIcon, EraserIcon, PauseIcon, PlayIcon, ScrollTextIcon, TriangleAlertIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -30,14 +20,17 @@ import {
   formatTime,
   lineMatcher,
   lineText,
-  pairsText,
   upperBound,
   type LogBuffer,
   type LogLine,
 } from "./log-buffer"
 import { LogDetailPane } from "./log-detail-pane"
-import { HIGHLIGHT_TONES, highlightsKey, splitHighlighted } from "./log-highlights"
-import { useLogHighlights } from "@/stores/log-highlights"
+import { highlightsKey } from "./log-highlights"
+import { AttrsText } from "@/components/structured/attrs-text"
+import { HighlightChips } from "@/components/structured/highlight-chips"
+import { RecordDrawer } from "@/components/structured/record-drawer"
+import { useLastShown } from "@/hooks/use-last-shown"
+import { useFieldHighlights } from "@/stores/field-highlights"
 
 const LEVELS: { value: ModuleLogLevel; label: string }[] = [
   { value: "DEBUG", label: "Debug" },
@@ -70,15 +63,15 @@ export function LogsTab({ module, canRead }: LogsTabProps) {
   // Last line id shown while paused; null when live.
   const [pausedAt, setPausedAt] = useState<number | null>(null)
   const [follow, setFollow] = useState(true)
-  // The line shown in the detail pane; it closes once the line leaves the
-  // buffer (cleared, capped out, level changed).
+  // The line shown in the details drawer; it closes once the line leaves
+  // the buffer (cleared, capped out, level changed).
   const [selectedId, setSelectedId] = useState<number | null>(null)
   // A rejection is tied to the registration it happened in: a module that
   // registers again is worth another try.
   const [rejected, setRejected] = useState<{ message: string; registeredAt: string } | null>(null)
   // Fields shown up front in every line, picked in the detail pane: the
   // module kind's, kept in this browser.
-  const { highlights, toggle: toggleHighlight } = useLogHighlights(highlightsKey(module))
+  const { highlights, toggle: toggleHighlight, move: moveHighlight } = useFieldHighlights(highlightsKey(module))
 
   const registered = module.status === "registered"
   const error = rejected && rejected.registeredAt === module.registeredAt ? rejected.message : null
@@ -103,6 +96,8 @@ export function LogsTab({ module, canRead }: LogsTabProps) {
   const lastId = buf.lines.at(-1)?.id ?? 0
   const pending = pausedAt === null ? 0 : Math.max(0, lastId - pausedAt)
   const selected = selectedId === null ? undefined : findLine(buf.lines, selectedId)
+  // What the drawer shows: the line picked, and the last one while it closes.
+  const drawn = useLastShown(selected)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const virtualizer = useVirtualizer({
@@ -124,29 +119,30 @@ export function LogsTab({ module, canRead }: LogsTabProps) {
     }
   }, [follow, newestShownId, shown.length, virtualizer])
 
-  const toggleLine = useCallback((id: number) => {
-    setSelectedId((cur) => (cur === id ? null : id))
+  // The list keeps the focus to come back to when the drawer closes.
+  const openLine = useCallback((id: number) => {
     scrollRef.current?.focus({ preventScroll: true })
+    setSelectedId(id)
   }, [])
 
-  // Keyboard on the focused list: ↑/↓ move the selection (from the newest
-  // line when none is selected), Esc closes the pane. Scoped to the list, so
-  // keys in the filter box or an open select are never taken.
-  function onListKey(e: React.KeyboardEvent) {
-    if (e.key === "Escape") {
-      if (selectedId !== null) {
-        e.preventDefault()
-        setSelectedId(null)
-      }
-      return
-    }
-    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || shown.length === 0) return
-    e.preventDefault()
+  // Moves the selection by one line (from the newest when none is
+  // selected), the list scrolled to it: the list's ↑/↓, and the drawer's.
+  function step(by: -1 | 1) {
+    if (shown.length === 0) return
     const i = selectedId === null ? -1 : shown.findIndex((l) => l.id === selectedId)
-    const next = i < 0 ? shown.length - 1 : Math.min(shown.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))
+    const next = i < 0 ? shown.length - 1 : Math.min(shown.length - 1, Math.max(0, i + by))
     setFollow(false)
     setSelectedId(shown[next].id)
     virtualizer.scrollToIndex(next, { align: "auto" })
+  }
+
+  // Keyboard on the focused list: ↑/↓ open the line before or after (the
+  // newest when none is selected) in the drawer. Scoped to the list, so keys
+  // in the filter box or an open select are never taken.
+  function onListKey(e: React.KeyboardEvent) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
+    e.preventDefault()
+    step(e.key === "ArrowDown" ? 1 : -1)
   }
 
   if (!canRead) {
@@ -221,29 +217,7 @@ export function LogsTab({ module, canRead }: LogsTabProps) {
           <DownloadIcon />
           Download
         </Button>
-        {highlights.length > 0 && (
-          <span className="flex flex-wrap items-center gap-1.5" aria-label="Highlighted fields">
-            {highlights.map((path, tone) => (
-              <span
-                key={path}
-                className={cn("inline-flex items-center gap-1 rounded-md py-0.5 pr-0.5 pl-1.5 font-mono text-xs", HIGHLIGHT_TONES[tone].chip)}
-                title={`${path}: its value up front in every line that has it`}
-              >
-                <HighlighterIcon className="size-3 shrink-0" aria-hidden />
-                {path}
-                <button
-                  type="button"
-                  className="cursor-pointer rounded p-0.5 hover:bg-foreground/10"
-                  aria-label={`Stop highlighting ${path}`}
-                  title="Stop highlighting"
-                  onClick={() => toggleHighlight(path)}
-                >
-                  <XIcon className="size-3" />
-                </button>
-              </span>
-            ))}
-          </span>
-        )}
+        <HighlightChips highlights={highlights} onToggle={toggleHighlight} onMove={moveHighlight} />
         <StreamStatus
           buf={buf}
           registered={registered}
@@ -260,7 +234,7 @@ export function LogsTab({ module, canRead }: LogsTabProps) {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div
             ref={scrollRef}
@@ -286,7 +260,7 @@ export function LogsTab({ module, canRead }: LogsTabProps) {
                     measure={virtualizer.measureElement}
                     top={item.start}
                     selected={shown[item.index].id === selectedId}
-                    onSelect={toggleLine}
+                    onSelect={openLine}
                     highlights={highlights}
                   />
                 ))}
@@ -304,16 +278,18 @@ export function LogsTab({ module, canRead }: LogsTabProps) {
             </Button>
           )}
         </div>
-        {selected && (
+      </div>
+      <RecordDrawer open={selected !== undefined} label="Log line details" onClose={() => setSelectedId(null)} onStep={step}>
+        {drawn && (
           <LogDetailPane
-            line={selected}
+            line={drawn}
             onClose={() => setSelectedId(null)}
             highlights={highlights}
             onHighlight={toggleHighlight}
-            className="max-lg:max-h-[50vh] lg:w-[28rem] lg:shrink-0"
+            className="h-full rounded-none border-0"
           />
         )}
-      </div>
+      </RecordDrawer>
     </div>
   )
 }
@@ -338,9 +314,6 @@ const LogRow = memo(function LogRow({
   /** Fields whose values go up front, each in its tone, out of the muted tail. */
   highlights: readonly string[]
 }) {
-  const split = highlights.length > 0 ? splitHighlighted(line.pairs, highlights) : null
-  // With none highlighted, the tail as made at ingest.
-  const attrs = split ? pairsText(split.rest) : line.attrsText
   return (
     <div
       ref={measure}
@@ -359,13 +332,10 @@ const LogRow = memo(function LogRow({
       </span>
       <span className={cn("w-10 shrink-0 font-semibold", LEVEL_CLASS[line.level])}>{line.level}</span>
       <span className="min-w-0 whitespace-pre-wrap break-words">
-        {split?.picked.map((p) => (
-          <span key={p.path} title={`${p.path}=${p.text}`} className={cn("mr-1.5 rounded px-1", HIGHLIGHT_TONES[p.tone].chip)}>
-            {p.text}
-          </span>
-        ))}
-        {line.message}
-        {attrs && <span className="text-muted-foreground"> {attrs}</span>}
+        {/* With none highlighted, the tail as made at ingest. */}
+        <AttrsText pairs={line.pairs} highlights={highlights} preview={line.attrsText}>
+          {line.message}
+        </AttrsText>
       </span>
     </div>
   )

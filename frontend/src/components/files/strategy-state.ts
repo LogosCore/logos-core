@@ -69,3 +69,39 @@ export function strategySummary(
   }
   return out
 }
+
+/** One param a strategy's Copy menu offers: its label, what is copied, and what the menu shows of it. */
+export interface CopyItem {
+  key: string
+  label: string
+  /** What is copied: a string as it is, any other value as its JSON. */
+  text: string
+  /** What the menu shows: the value as the table writes it (a secret masked). */
+  preview: string
+  /** Not set on the strategy: the channel's default. */
+  isDefault: boolean
+}
+
+/**
+ * Every param of the strategy's channel that has a value, in the fields'
+ * order: the strategy's own, or the channel's default when it sets none
+ * (what the channel gets). A param with neither is left out.
+ */
+export function strategyCopyItems(params: Record<string, unknown> | null | undefined, fields: readonly FieldDef[]): CopyItem[] {
+  const values = params ?? {}
+  const isSet = (v: unknown) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)
+  const out: CopyItem[] = []
+  for (const f of [...fields].sort(compareFields)) {
+    const own = isSet(values[f.key])
+    const v = own ? values[f.key] : f.default
+    if (!isSet(v)) continue
+    out.push({
+      key: f.key,
+      label: f.label || f.key,
+      text: typeof v === "string" ? v : JSON.stringify(v),
+      preview: formatValue(f.type, v, f.unit),
+      isDefault: !own,
+    })
+  }
+  return out
+}

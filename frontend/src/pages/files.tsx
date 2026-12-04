@@ -11,6 +11,7 @@ import { DeleteFileDialog, MoveFileDialog, RenameFileDialog, type FileInGroup } 
 import { useFilesSection } from "@/components/files/files-section"
 import { FilesSectionProvider } from "@/components/files/files-section-provider"
 import { GroupFiles } from "@/components/files/group-files"
+import { DistributionRecords } from "@/components/files/distribution-records"
 import { DeleteGroupDialog, NewGroupDialog, RenameGroupDialog, type NewGroupUpload } from "@/components/files/group-edit-dialogs"
 import { GroupIcon, GroupsTable } from "@/components/files/groups-table"
 import { UploadPanel } from "@/components/files/upload-panel"
@@ -23,6 +24,8 @@ import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
 import { formatBytes } from "@/lib/format-bytes"
+import { SplitPane } from "@/components/ui/split-pane"
+import { DEFAULT_GROUP_SPLIT, useFilesLayout } from "@/stores/files-layout"
 
 type Group = OperationFileGroupFieldsFragment
 
@@ -175,6 +178,8 @@ function GroupPage({ groupId }: { groupId: string }) {
     icon: { kind: "lucide", component: FilesIcon },
   })
 
+  const groupSplit = useFilesLayout((s) => s.groupSplit)
+  const setGroupSplit = useFilesLayout((s) => s.setGroupSplit)
   const filesQuery = useInfiniteOperationFiles({ groupId: group ? group.id : "", search: null })
   const files = useConnectionNodes(filesQuery.data, (p) => p.operationFiles)
   const maxSize = filesQuery.data?.pages[0]?.operationFiles.maxSize ?? null
@@ -254,17 +259,31 @@ function GroupPage({ groupId }: { groupId: string }) {
         )}
       </header>
       <UploadPanel items={uploads.items} onCancel={uploads.cancel} onRetry={uploads.retry} />
-      <GroupFiles
-        files={files}
-        isLoading={filesQuery.isLoading}
-        isFetchingNextPage={filesQuery.isFetchingNextPage}
-        hasNextPage={filesQuery.hasNextPage}
-        fetchNextPage={() => void filesQuery.fetchNextPage()}
-        error={filesQuery.error}
-        canWrite={canWrite}
-        onRenameFile={setRenamingFile}
-        onMoveFile={(file) => setMovingFile(inGroup(file))}
-        onDeleteFile={(file) => setDeletingFile(inGroup(file))}
+      {/* The files (the picked one's strategies beside them) above, every
+          fetch of their strategies below, a divider between them the user
+          drags: kept in this browser (stores/files-layout.ts). */}
+      <SplitPane
+        label="Resize the files and the distributions under them"
+        split={groupSplit ?? DEFAULT_GROUP_SPLIT}
+        defaultSplit={DEFAULT_GROUP_SPLIT}
+        min={0.15}
+        max={0.85}
+        onChange={setGroupSplit}
+        first={
+          <GroupFiles
+            files={files}
+            isLoading={filesQuery.isLoading}
+            isFetchingNextPage={filesQuery.isFetchingNextPage}
+            hasNextPage={filesQuery.hasNextPage}
+            fetchNextPage={() => void filesQuery.fetchNextPage()}
+            error={filesQuery.error}
+            canWrite={canWrite}
+            onRenameFile={setRenamingFile}
+            onMoveFile={(file) => setMovingFile(inGroup(file))}
+            onDeleteFile={(file) => setDeletingFile(inGroup(file))}
+          />
+        }
+        second={<DistributionRecords key={group.id} groupId={group.id} />}
       />
 
       {drop.over && (

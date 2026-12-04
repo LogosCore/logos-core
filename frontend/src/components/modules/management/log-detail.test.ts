@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { detailSections, formatValue, recordJSON } from "./log-detail"
+import { detailSections, formatValue } from "@/components/structured/attr-detail"
+import { recordJSON } from "./log-detail"
 import type { LogLine } from "./log-buffer"
 
 describe("detailSections", () => {

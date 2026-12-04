@@ -1,0 +1,28 @@
+[
+  { "why": "no fields", "attrs": {}, "text": "" },
+  {
+    "why": "strings as they are, keys in order",
+    "attrs": { "client_ip": "203.0.113.7", "method": "GET", "path": "/updates/setup.exe" },
+    "text": "client_ip=203.0.113.7 method=GET path=/updates/setup.exe"
+  },
+  {
+    "why": "a nested object's values by their dotted paths",
+    "attrs": { "headers": { "accept": "*/*", "user-agent": "curl/8.5.0" }, "method": "GET" },
+    "text": "headers.accept=*/* headers.user-agent=curl/8.5.0 method=GET"
+  },
+  {
+    "why": "a value with a space, a quote or = quoted as JSON",
+    "attrs": { "a": "two words", "b": "say \"hi\"", "c": "k=v", "d": "tab\there" },
+    "text": "a=\"two words\" b=\"say \\\"hi\\\"\" c=\"k=v\" d=\"tab\\there\""
+  },
+  {
+    "why": "other values as their JSON (quoted when it holds a quote); HTML characters as they are",
+    "attrs": { "bool": true, "list": ["a", 1], "n": 3, "none": null, "x": 1.5, "y": "<a&b>" },
+    "text": "bool=true list=\"[\\\"a\\\",1]\" n=3 none=null x=1.5 y=<a&b>"
+  },
+  {
+    "why": "an empty string, an empty object (no pair), not ASCII",
+    "attrs": { "e": "", "empty": {}, "name": "Київ" },
+    "text": "e= name=Київ"
+  }
+]

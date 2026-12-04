@@ -3,6 +3,7 @@ import { ExternalLinkIcon, PencilIcon, PlugIcon, RefreshCwIcon, SquareTerminalIc
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
 import { ContextMenuRow } from "@/components/ui/context-menu-row"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
+import { TimeAgo } from "@/components/ui/time-ago"
 import { VirtualizedDataTable } from "@/components/ui/virtualized-data-table"
 import { useNow } from "@/hooks/use-now"
 import { useRecordModals } from "@/hooks/use-record-modals"
@@ -146,7 +147,7 @@ export function TargetsTable({
                   </span>
                 ) : (t.stateDetail || t.unreachableSince) && (
                   <span className="max-w-full truncate text-xs text-muted-foreground" title={t.stateDetail ?? undefined}>
-                    {t.unreachableSince && t.state !== "connected" && <>since <Ago at={t.unreachableSince} /></>}
+                    {t.unreachableSince && t.state !== "connected" && <>since <TimeAgo at={t.unreachableSince} /></>}
                     {t.unreachableSince && t.stateDetail && t.state !== "connected" && " · "}
                     {t.stateDetail}
                   </span>
@@ -160,7 +161,7 @@ export function TargetsTable({
                 )}
               </div>
               <div className="flex min-w-0 flex-col gap-0.5 text-sm">
-                <span className="truncate">{t.lastCallAt ? <Ago at={t.lastCallAt} /> : <span className="text-muted-foreground">never</span>}</span>
+                <span className="truncate">{t.lastCallAt ? <TimeAgo at={t.lastCallAt} /> : <span className="text-muted-foreground">never</span>}</span>
                 <span className="truncate text-xs text-muted-foreground">
                   {t.calls} {t.calls === 1 ? "call" : "calls"}
                   {t.nextCallAt && <> · next <InFuture at={t.nextCallAt} /></>}
@@ -178,12 +179,6 @@ export function TargetsTable({
 // The times count on the shared clock, each where it shows: a tick
 // re-renders them, not the table.
 
-/** How long ago, within a day; older, the date and time. */
-function Ago({ at }: { at: string }): ReactNode {
-  const now = useNow()
-  const text = formatAgo(now - Date.parse(at))
-  return text === null ? <FormattedDateTimeText date={at} /> : text
-}
 
 /** When a call is due: "in 4m", "now", or the date and time past a day. */
 function InFuture({ at }: { at: string }): ReactNode {

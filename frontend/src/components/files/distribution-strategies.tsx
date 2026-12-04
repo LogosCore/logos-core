@@ -1,7 +1,15 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { CopyIcon, PencilIcon, PlusIcon, PowerIcon, PowerOffIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import {
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+} from "@/components/ui/context-menu"
+import { ContextMenuRow } from "@/components/ui/context-menu-row"
 import { DateTimePicker } from "@/components/ui/date-picker"
 import {
   Dialog,
@@ -42,13 +50,14 @@ import {
   useUpdateDistributionStrategy,
 } from "@/graphql/hooks/operation-files"
 import { useNow } from "@/hooks/use-now"
+import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { cn } from "@/lib/utils"
-import { downloadsProblem, STRATEGY_STATE_LABEL, strategyStateAt, strategySummary } from "./strategy-state"
+import { downloadsProblem, STRATEGY_STATE_LABEL, strategyCopyItems, strategyStateAt, strategySummary } from "./strategy-state"
 
 type Strategy = DistributionStrategyFieldsFragment
 type Channel = DistributionChannelFieldsFragment
 
-const COLS = "grid-cols-[96px_minmax(0,1.6fr)_96px_minmax(0,1fr)_minmax(0,1.2fr)_48px_64px]"
+const COLS = "grid-cols-[96px_minmax(0,1.6fr)_96px_minmax(0,1fr)_minmax(0,1.2fr)_48px_32px]"
 
 const DOT: Record<DistributionStrategyState, string> = {
   ACTIVE: "bg-emerald-500",
@@ -74,6 +83,83 @@ function ChannelName({ instance, channel }: { instance: string; channel: Channel
       <span className="truncate">{instance}</span>
       {channel && channel.status !== "registered" && <span className="shrink-0 text-xs text-muted-foreground">{channel.status}</span>}
     </span>
+  )
+}
+
+/**
+ * A strategy's menu (right-click on its row, or its ⋯): change it, turn it
+ * on or off, copy any of its channel's params (its own value, or the
+ * channel's default), its id or its channel, and delete it.
+ */
+function StrategyMenu({
+  strategy: d,
+  canWrite,
+  switching,
+  onEdit,
+  onSwitch,
+  onDelete,
+}: {
+  strategy: Strategy
+  canWrite: boolean
+  switching: boolean
+  onEdit: () => void
+  onSwitch: (on: boolean) => void
+  onDelete: () => void
+}) {
+  const items = d.distributor ? strategyCopyItems(d.params as Record<string, unknown>, d.distributor.fields) : []
+  return (
+    <>
+      {canWrite && (
+        <>
+          <ContextMenuItem onClick={onEdit}>
+            <PencilIcon className="size-4" />
+            Change…
+          </ContextMenuItem>
+          {/* One that names no channel is changed in its dialog first. */}
+          <ContextMenuItem disabled={switching || d.channel === ""} onClick={() => onSwitch(!d.active)}>
+            {d.active ? <PowerOffIcon className="size-4" /> : <PowerIcon className="size-4" />}
+            {d.active ? "Turn off" : "Turn on"}
+          </ContextMenuItem>
+        </>
+      )}
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>
+          <CopyIcon className="size-4" />
+          Copy
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent className="max-w-md">
+          {items.map((it) => (
+            <ContextMenuItem key={it.key} onClick={() => void copyToClipboard(it.text, it.label)}>
+              <span className="shrink-0">{it.label}</span>
+              <span className="ml-auto min-w-0 truncate pl-4 font-mono text-xs text-muted-foreground" title={it.isDefault ? `${it.preview} (the channel's default)` : it.preview}>
+                {it.preview}
+                {it.isDefault && <span className="font-sans"> · default</span>}
+              </span>
+            </ContextMenuItem>
+          ))}
+          {items.length > 0 && <ContextMenuSeparator />}
+          {d.channel && (
+            <ContextMenuItem onClick={() => void copyToClipboard(d.channel, "channel")}>
+              <span className="shrink-0">Channel</span>
+              <span className="ml-auto min-w-0 truncate pl-4 font-mono text-xs text-muted-foreground">{d.channel}</span>
+            </ContextMenuItem>
+          )}
+          <ContextMenuItem onClick={() => void copyToClipboard(d.id, "strategy ID")}>
+            <span className="shrink-0">Strategy ID</span>
+            <span className="ml-auto min-w-0 truncate pl-4 font-mono text-xs text-muted-foreground">{d.id}</span>
+          </ContextMenuItem>
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+      {canWrite && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onClick={onDelete}>
+            <Trash2Icon className="size-4" />
+            Delete…
+          </ContextMenuItem>
+        </>
+      )}
+    </>
   )
 }
 
@@ -105,29 +191,26 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
 
   return (
     <div className="flex min-h-0 flex-1 items-start overflow-auto">
-      <div className="flex w-full flex-col gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h2 className="text-sm font-semibold">Distribution strategies</h2>
-          {!isLoading && <span className="text-xs text-muted-foreground tabular-nums">{strategies.length}</span>}
-          {canWrite && (
-            <Button size="sm" className="ml-auto" onClick={() => setEditing("new")}>
-              <PlusIcon />
-              Add strategy
-            </Button>
-          )}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          The ways channels hand the file out: the channel instance that does, with its params, how many downloads it has left, whether it is
-          on, and until when. The channel gets the file while the strategy is active, one download each time.
-        </p>
+      {/* The pane is the table: its header at the pane's top, its rows to its
+          edges, no heading (the pane is the file's strategies); adding one
+          is its last row. */}
+      <div className="flex w-full flex-col">
         {error ? (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+          <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
         ) : isLoading ? (
-          <Skeleton className="h-24 w-full" />
+          <Skeleton className="m-3 h-24" />
         ) : strategies.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">No distribution strategies.</div>
+          <div className="m-3 flex flex-col items-center gap-3 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+            No distribution strategies.
+            {canWrite && (
+              <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
+                <PlusIcon />
+                Add strategy
+              </Button>
+            )}
+          </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border bg-card">
+          <div className="overflow-x-auto">
             <div className="min-w-[46rem]">
               <div className={`grid ${COLS} gap-3 border-b bg-muted/50 px-4 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase`}>
                 <div>State</div>
@@ -141,61 +224,76 @@ export function DistributionStrategies({ file, canWrite }: { file: OperationFile
               {strategies.map((d) => {
                 const summary = d.distributor ? strategySummary(d.params as Record<string, unknown>, d.distributor.fields, d.distributor.summary) : []
                 return (
-                  <div key={d.id} className={`grid ${COLS} items-center gap-3 border-b px-4 py-2 text-sm last:border-b-0`}>
-                    <StateLabel state={strategyStateAt(d, now)} />
-                    <div className="min-w-0">
-                      {d.channel ? <ChannelName instance={d.channel} channel={d.distributor} /> : <span className="text-muted-foreground">No channel</span>}
-                      {summary.length > 0 && (
-                        <div className="truncate font-mono text-xs text-muted-foreground" title={summary.map((s) => `${s.label}: ${s.text}`).join("\n")}>
-                          {summary.map((s) => s.text).join(" · ")}
+                  <ContextMenuRow
+                    key={d.id}
+                    gridCols={COLS}
+                    className="last:border-b-0"
+                    // A double click changes it, as Edit does.
+                    onDoubleClick={canWrite ? () => setEditing(d) : undefined}
+                    menuLabel="Strategy actions"
+                    menuButtonSize="icon-xs"
+                    menu={
+                      <StrategyMenu
+                        strategy={d}
+                        canWrite={canWrite}
+                        switching={update.isPending}
+                        onEdit={() => setEditing(d)}
+                        onSwitch={(on) => switchTo(d, on)}
+                        onDelete={() => setDeleting(d)}
+                      />
+                    }
+                  >
+                    {(menuButton) => (
+                      <>
+                        <StateLabel state={strategyStateAt(d, now)} />
+                        <div className="min-w-0">
+                          {d.channel ? <ChannelName instance={d.channel} channel={d.distributor} /> : <span className="text-muted-foreground">No channel</span>}
+                          {summary.length > 0 && (
+                            <div className="truncate font-mono text-xs text-muted-foreground" title={summary.map((s) => `${s.label}: ${s.text}`).join("\n")}>
+                              {summary.map((s) => s.text).join(" · ")}
+                            </div>
+                          )}
+                          {d.problems.map((p) => (
+                            <div key={p.key ?? ""} className="text-xs text-amber-700 dark:text-amber-400">
+                              {p.key ? `${p.key}: ` : ""}
+                              {p.message}
+                            </div>
+                          ))}
                         </div>
-                      )}
-                      {d.problems.map((p) => (
-                        <div key={p.key ?? ""} className="text-xs text-amber-700 dark:text-amber-400">
-                          {p.key ? `${p.key}: ` : ""}
-                          {p.message}
+                        <div className="text-right tabular-nums" title="Downloads it has left">
+                          {d.availableDownloads.toLocaleString("en-US")}
                         </div>
-                      ))}
-                    </div>
-                    <div className="text-right tabular-nums" title="Downloads it has left">
-                      {d.availableDownloads.toLocaleString("en-US")}
-                    </div>
-                    <div className="truncate tabular-nums">
-                      {d.activeUntil ? <FormattedDateTimeText date={d.activeUntil} /> : <span className="text-muted-foreground">No end</span>}
-                    </div>
-                    <div className="truncate text-muted-foreground">
-                      <FormattedDateTimeText date={d.createdAt} />
-                      {d.createdBy.name && <span> by {d.createdBy.name}</span>}
-                    </div>
-                    <Switch
-                      checked={d.active}
-                      // One that names no channel is changed in its dialog first.
-                      disabled={!canWrite || update.isPending || d.channel === ""}
-                      onCheckedChange={(on) => switchTo(d, on)}
-                      aria-label={d.active ? "Turn the strategy off" : "Turn the strategy on"}
-                    />
-                    <div className="flex justify-end gap-1">
-                      {canWrite && (
-                        <>
-                          <Button variant="ghost" size="icon-xs" title="Change" aria-label="Change the strategy" onClick={() => setEditing(d)}>
-                            <PencilIcon />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            className="text-destructive"
-                            title="Delete"
-                            aria-label="Delete the strategy"
-                            onClick={() => setDeleting(d)}
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
+                        <div className="truncate tabular-nums">
+                          {d.activeUntil ? <FormattedDateTimeText date={d.activeUntil} /> : <span className="text-muted-foreground">No end</span>}
+                        </div>
+                        <div className="truncate text-muted-foreground">
+                          <FormattedDateTimeText date={d.createdAt} />
+                          {d.createdBy.name && <span> by {d.createdBy.name}</span>}
+                        </div>
+                        <Switch
+                          checked={d.active}
+                          // One that names no channel is changed in its dialog first.
+                          disabled={!canWrite || update.isPending || d.channel === ""}
+                          onCheckedChange={(on) => switchTo(d, on)}
+                          aria-label={d.active ? "Turn the strategy off" : "Turn the strategy on"}
+                        />
+                        <div className="flex justify-end">{menuButton}</div>
+                      </>
+                    )}
+                  </ContextMenuRow>
                 )
               })}
+              {/* The table's last row: another strategy. */}
+              {canWrite && (
+                <button
+                  type="button"
+                  className="flex w-full cursor-pointer items-center gap-1.5 px-4 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+                  onClick={() => setEditing("new")}
+                >
+                  <PlusIcon className="size-4" />
+                  Add strategy
+                </button>
+              )}
             </div>
           </div>
         )}

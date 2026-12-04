@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { useSearchParams } from "react-router"
 import { CopyIcon, DownloadIcon, EyeIcon, FolderInputIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
@@ -8,8 +9,10 @@ import type { OperationFileFieldsFragment } from "@/graphql/gql/graphql"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
+import { FileViewDialog } from "@/components/file-preview/file-view-dialog"
+import { DistributionStrategies } from "./distribution-strategies"
 import { downloadOperationFile } from "./download"
-import { FileView, type FileViewName } from "./file-view"
+import { FileView } from "./file-view"
 
 type FileRow = OperationFileFieldsFragment
 
@@ -17,10 +20,11 @@ const LIST_COLS = "grid-cols-[minmax(0,1fr)_64px_32px]"
 
 /**
  * A group's files beside the one picked: the list (newest first, a plain
- * list: no header, no search) on the left, the file on the right (its
- * distribution strategies, preview, what it is, its bytes). The file picked
- * is in the URL (?file=<id>), so a link shows it; with none, or one the list
- * has not (yet), the newest.
+ * list: no header, no search) on the left, the picked file's distribution
+ * strategies on the right. The file picked is in the URL (?file=<id>), so a
+ * link shows it; with none, or one the list has not (yet), the newest. A
+ * row's Show opens the file itself (its preview, what it is, its bytes) in
+ * the frame a session's file browser opens a file in.
  */
 export function GroupFiles({
   files,
@@ -60,8 +64,10 @@ export function GroupFiles({
       { replace: true },
     )
   const pick = (id: string) => setParam("file", id)
-  // The view picked (?view=) stays from one file to the next.
-  const pickView = (view: FileViewName) => setParam("view", view)
+  // The file shown in the dialog, by id: gone from the list (deleted,
+  // moved), the dialog closes.
+  const [showingId, setShowingId] = useState<string | null>(null)
+  const showing = files.find((f) => f.id === showingId) ?? null
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card md:flex-row">
@@ -89,7 +95,7 @@ export function GroupFiles({
                 menuButtonSize="icon-xs"
                 menu={
                   <>
-                    <ContextMenuItem onClick={() => pick(f.id)}>
+                    <ContextMenuItem onClick={() => setShowingId(f.id)}>
                       <EyeIcon className="size-4" />
                       Show
                     </ContextMenuItem>
@@ -141,20 +147,14 @@ export function GroupFiles({
       {/* Dim on the dark theme, as the file browser's file view (work-pad). */}
       <div className="work-pad flex min-h-0 min-w-0 flex-1 flex-col">
         {shown ? (
-          <FileView
-            key={shown.id}
-            file={shown}
-            canWrite={canWrite}
-            onRename={() => onRenameFile(shown)}
-            onMove={() => onMoveFile(shown)}
-            onDelete={() => onDeleteFile(shown)}
-            view={params.get("view")}
-            onView={pickView}
-          />
+          <DistributionStrategies key={shown.id} file={shown} canWrite={canWrite} />
         ) : (
           !isLoading && <p className="m-auto p-4 text-sm text-muted-foreground">No files.</p>
         )}
       </div>
+      <FileViewDialog open={showing !== null} title={showing?.name ?? ""} onClose={() => setShowingId(null)}>
+        {(close) => showing && <FileView key={showing.id} file={showing} end={close} />}
+      </FileViewDialog>
     </div>
   )
 }

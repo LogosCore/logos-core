@@ -25,8 +25,11 @@ type fakeOperationFiles struct {
 	groups     []models.OperationFileGroup
 	files      []models.OperationFile
 	strategies []models.DistributionStrategy
-	search     string
-	writes     int
+	records    []models.DistributionRecord
+	// recordFilter is the last records list's filter.
+	recordFilter repository.DistributionRecordFilter
+	search       string
+	writes       int
 	// by is who made the last strategy.
 	by models.ModuleActor
 }
@@ -169,6 +172,45 @@ func (f *fakeOperationFiles) List(_ context.Context, group uuid.UUID, filter rep
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeOperationFiles) ListRecords(_ context.Context, group uuid.UUID, filter repository.DistributionRecordFilter, _ *pagination.Cursor, limit int64, _ bool) ([]models.DistributionRecord, error) {
+	f.recordFilter = filter
+	var out []models.DistributionRecord
+	for i := len(f.records) - 1; i >= 0 && int64(len(out)) < limit; i-- {
+		rec := f.records[i]
+		if rec.GroupID == group && (filter.Outcome == "" || rec.Outcome == filter.Outcome) &&
+			(len(filter.FileIDs) == 0 || slices.Contains(filter.FileIDs, rec.FileID)) && (len(filter.Channels) == 0 || slices.Contains(filter.Channels, rec.Channel)) {
+			out = append(out, f.records[i])
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeOperationFiles) RecordFacets(_ context.Context, group uuid.UUID) (repository.DistributionRecordFacets, error) {
+	out := repository.DistributionRecordFacets{}
+	for i := len(f.records) - 1; i >= 0; i-- {
+		rec := f.records[i]
+		if rec.GroupID != group {
+			continue
+		}
+		if j := slices.IndexFunc(out.Files, func(x repository.DistributionRecordFileFacet) bool { return x.FileID == rec.FileID }); j >= 0 {
+			out.Files[j].Records++
+		} else {
+			out.Files = append(out.Files, repository.DistributionRecordFileFacet{FileID: rec.FileID, FileName: rec.FileName, Records: 1})
+		}
+		if j := slices.IndexFunc(out.Channels, func(x repository.DistributionRecordChannelFacet) bool { return x.Channel == rec.Channel }); j >= 0 {
+			out.Channels[j].Records++
+		} else {
+			out.Channels = append(out.Channels, repository.DistributionRecordChannelFacet{Channel: rec.Channel, ChannelKind: rec.ChannelKind, Records: 1})
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeOperationFiles) CountRecords(ctx context.Context, group uuid.UUID, filter repository.DistributionRecordFilter) (int64, error) {
+	list, err := f.ListRecords(ctx, group, filter, nil, 1<<30, true)
+	return int64(len(list)), err
 }
 
 func (f *fakeOperationFiles) Count(_ context.Context, group uuid.UUID, _ repository.OperationFileFilter) (int64, error) {
@@ -544,4 +586,76 @@ func (d distributors) Distributors(_ context.Context, registeredOnly bool) ([]mo
 		}
 	}
 	return out, nil
+}
+
+// A group's distribution records, for a viewer: newest first, of one
+// outcome or both, searched; another operation's are not theirs.
+func TestDistributionRecords(t *testing.T) {
+	viewer := uuid.New()
+	op := models.Operation{OperationID: uuid.New(), Members: []models.OperationMember{{UserID: viewer, Role: models.OperationRoleViewer}}}
+	g := models.OperationFileGroup{GroupID: uuid.New(), OperationID: op.OperationID, Name: "tools", Files: 1}
+	other := models.OperationFileGroup{GroupID: uuid.New(), OperationID: uuid.New(), Name: "theirs", Files: 1}
+	at := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	left := int64(4)
+	granted := models.DistributionRecord{RecordID: uuid.New(), OperationID: op.OperationID, GroupID: g.GroupID, FileID: uuid.New(), FileName: "setup.exe",
+		StrategyID: uuid.New(), Channel: "http-1", Address: "203.0.113.7", ChannelKind: "http", Details: models.JSONMap{"method": "GET", "headers": map[string]any{"accept": "*/*"}},
+		Outcome: models.DistributionGranted, DownloadsLeft: &left}
+	granted.CreateAt = at
+	refused := models.DistributionRecord{RecordID: uuid.New(), OperationID: op.OperationID, GroupID: g.GroupID, FileID: granted.FileID, FileName: "setup.exe",
+		StrategyID: granted.StrategyID, Channel: "http-1", Outcome: models.DistributionRefused, Reason: models.RefusedUsedUp}
+	refused.CreateAt = at.Add(time.Minute)
+	files := &fakeOperationFiles{groups: []models.OperationFileGroup{g, other}, records: []models.DistributionRecord{granted, refused,
+		{RecordID: uuid.New(), OperationID: other.OperationID, GroupID: other.GroupID, Outcome: models.DistributionGranted}}}
+	r := NewOperationFileResolver(files, &mockOpRepo{findByIDFn: func(_ context.Context, id uuid.UUID) (models.Operation, error) {
+		if id == op.OperationID {
+			return op, nil
+		}
+		return models.Operation{}, repository.ErrNotFound
+	}}, nil)
+	ctx := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: viewer.String(), Roles: []string{"user"}})
+
+	page, err := r.DistributionRecords(ctx, g.GroupID.String(), nil, nil, nil, nil, nil, nil, nil, nil)
+	if err != nil || page.TotalCount != 2 || len(page.Edges) != 2 {
+		t.Fatalf("records: %+v, %v", page, err)
+	}
+	first, second := page.Edges[0].Node, page.Edges[1].Node
+	if first.ID != refused.RecordID.String() || first.Outcome != model.DistributionOutcomeRefused || first.Reason == nil ||
+		*first.Reason != model.DistributionRefusalUsedUp || first.DownloadsLeft != nil || first.Address != "" || !reflect.DeepEqual(first.Details, map[string]any{}) || first.ChannelKind != "" {
+		t.Fatalf("the refusal: %+v", first)
+	}
+	if second.Outcome != model.DistributionOutcomeGranted || second.Reason != nil || second.DownloadsLeft == nil || *second.DownloadsLeft != 4 ||
+		second.Address != "203.0.113.7" || second.ChannelKind != "http" ||
+		!reflect.DeepEqual(second.Details, map[string]any{"method": "GET", "headers": map[string]any{"accept": "*/*"}}) || second.FileName != "setup.exe" ||
+		second.Channel != "http-1" || second.CreatedAt != "2026-12-04T10:00:00Z" || second.StrategyID != granted.StrategyID.String() {
+		t.Fatalf("the grant: %+v", second)
+	}
+
+	outcome, search := model.DistributionOutcomeGranted, "  203.0  "
+	page, err = r.DistributionRecords(ctx, g.GroupID.String(), &outcome, nil, nil, &search, nil, nil, nil, nil)
+	if err != nil || page.TotalCount != 1 || !reflect.DeepEqual(files.recordFilter, repository.DistributionRecordFilter{Outcome: models.DistributionGranted, Search: "203.0"}) {
+		t.Fatalf("granted, searched: %+v, %+v, %v", page, files.recordFilter, err)
+	}
+	page, err = r.DistributionRecords(ctx, g.GroupID.String(), nil, []string{granted.FileID.String()}, []string{"http-1"}, nil, nil, nil, nil, nil)
+	if err != nil || page.TotalCount != 2 ||
+		!reflect.DeepEqual(files.recordFilter, repository.DistributionRecordFilter{FileIDs: []uuid.UUID{granted.FileID}, Channels: []string{"http-1"}}) {
+		t.Fatalf("a file, a channel: %+v, %+v, %v", page, files.recordFilter, err)
+	}
+	if page, _ := r.DistributionRecords(ctx, g.GroupID.String(), nil, []string{uuid.NewString()}, nil, nil, nil, nil, nil, nil); page.TotalCount != 0 {
+		t.Fatalf("another file's: %+v", page)
+	}
+	if _, err := r.DistributionRecords(ctx, g.GroupID.String(), nil, []string{"nope"}, nil, nil, nil, nil, nil, nil); err == nil {
+		t.Fatal("a file id that is not one")
+	}
+	if _, err := r.DistributionRecords(ctx, other.GroupID.String(), nil, nil, nil, nil, nil, nil, nil, nil); err == nil {
+		t.Fatal("another operation's records listed")
+	}
+
+	facets, err := r.DistributionRecordFacets(ctx, g.GroupID.String())
+	if err != nil || len(facets.Files) != 1 || *facets.Files[0] != (model.DistributionRecordFileFacet{FileID: granted.FileID.String(), FileName: "setup.exe", Records: 2}) ||
+		len(facets.Channels) != 1 || *facets.Channels[0] != (model.DistributionRecordChannelFacet{Channel: "http-1", ChannelKind: "", Records: 2}) {
+		t.Fatalf("facets: %+v, %v", facets, err)
+	}
+	if _, err := r.DistributionRecordFacets(ctx, other.GroupID.String()); err == nil {
+		t.Fatal("another operation's facets")
+	}
 }

@@ -520,6 +520,49 @@ type ComplexityRoot struct {
 		Summary    func(childComplexity int) int
 	}
 
+	DistributionRecord struct {
+		Address       func(childComplexity int) int
+		Channel       func(childComplexity int) int
+		ChannelKind   func(childComplexity int) int
+		CreatedAt     func(childComplexity int) int
+		Details       func(childComplexity int) int
+		DownloadsLeft func(childComplexity int) int
+		FileID        func(childComplexity int) int
+		FileName      func(childComplexity int) int
+		ID            func(childComplexity int) int
+		Outcome       func(childComplexity int) int
+		Reason        func(childComplexity int) int
+		StrategyID    func(childComplexity int) int
+	}
+
+	DistributionRecordChannelFacet struct {
+		Channel     func(childComplexity int) int
+		ChannelKind func(childComplexity int) int
+		Records     func(childComplexity int) int
+	}
+
+	DistributionRecordConnection struct {
+		Edges      func(childComplexity int) int
+		PageInfo   func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
+	DistributionRecordEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	DistributionRecordFacets struct {
+		Channels func(childComplexity int) int
+		Files    func(childComplexity int) int
+	}
+
+	DistributionRecordFileFacet struct {
+		FileID   func(childComplexity int) int
+		FileName func(childComplexity int) int
+		Records  func(childComplexity int) int
+	}
+
 	DistributionStrategy struct {
 		Active             func(childComplexity int) int
 		ActiveUntil        func(childComplexity int) int
@@ -1879,6 +1922,8 @@ type ComplexityRoot struct {
 		CredentialTypes                    func(childComplexity int) int
 		Credentials                        func(childComplexity int, operationID string, search *string, searchFields []model.CredentialSearchField, typeArg *models.CredentialType, types []models.CredentialType, tags []string, validity []models.CredentialValidity, sortBy *model.CredentialSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) int
 		DistributionChannels               func(childComplexity int) int
+		DistributionRecordFacets           func(childComplexity int, groupID string) int
+		DistributionRecords                func(childComplexity int, groupID string, outcome *model.DistributionOutcome, fileIds []string, channels []string, search *string, first *int, after *string, last *int, before *string) int
 		DistributionStrategies             func(childComplexity int, fileID string) int
 		FactoryKinds                       func(childComplexity int) int
 		FileBrowser                        func(childComplexity int, sessionID string) int
@@ -2910,6 +2955,8 @@ type QueryResolver interface {
 	CredentialTags(ctx context.Context, operationID string) ([]string, error)
 	MyCredentials(ctx context.Context, operationIds []string, search *string, searchFields []model.CredentialSearchField, typeArg *models.CredentialType, types []models.CredentialType, tags []string, validity []models.CredentialValidity, sortBy *model.CredentialSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.CredentialConnection, error)
 	MyCredentialTags(ctx context.Context, operationIds []string) ([]string, error)
+	DistributionRecords(ctx context.Context, groupID string, outcome *model.DistributionOutcome, fileIds []string, channels []string, search *string, first *int, after *string, last *int, before *string) (*model.DistributionRecordConnection, error)
+	DistributionRecordFacets(ctx context.Context, groupID string) (*model.DistributionRecordFacets, error)
 	DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error)
 	DistributionChannels(ctx context.Context) ([]*model.DistributionChannel, error)
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
@@ -5051,6 +5098,162 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionChannel.Summary(childComplexity), true
+
+	case "DistributionRecord.address":
+		if e.ComplexityRoot.DistributionRecord.Address == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.Address(childComplexity), true
+	case "DistributionRecord.channel":
+		if e.ComplexityRoot.DistributionRecord.Channel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.Channel(childComplexity), true
+	case "DistributionRecord.channelKind":
+		if e.ComplexityRoot.DistributionRecord.ChannelKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.ChannelKind(childComplexity), true
+	case "DistributionRecord.createdAt":
+		if e.ComplexityRoot.DistributionRecord.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.CreatedAt(childComplexity), true
+	case "DistributionRecord.details":
+		if e.ComplexityRoot.DistributionRecord.Details == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.Details(childComplexity), true
+	case "DistributionRecord.downloadsLeft":
+		if e.ComplexityRoot.DistributionRecord.DownloadsLeft == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.DownloadsLeft(childComplexity), true
+	case "DistributionRecord.fileId":
+		if e.ComplexityRoot.DistributionRecord.FileID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.FileID(childComplexity), true
+	case "DistributionRecord.fileName":
+		if e.ComplexityRoot.DistributionRecord.FileName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.FileName(childComplexity), true
+	case "DistributionRecord.id":
+		if e.ComplexityRoot.DistributionRecord.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.ID(childComplexity), true
+	case "DistributionRecord.outcome":
+		if e.ComplexityRoot.DistributionRecord.Outcome == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.Outcome(childComplexity), true
+	case "DistributionRecord.reason":
+		if e.ComplexityRoot.DistributionRecord.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.Reason(childComplexity), true
+	case "DistributionRecord.strategyId":
+		if e.ComplexityRoot.DistributionRecord.StrategyID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecord.StrategyID(childComplexity), true
+
+	case "DistributionRecordChannelFacet.channel":
+		if e.ComplexityRoot.DistributionRecordChannelFacet.Channel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordChannelFacet.Channel(childComplexity), true
+	case "DistributionRecordChannelFacet.channelKind":
+		if e.ComplexityRoot.DistributionRecordChannelFacet.ChannelKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordChannelFacet.ChannelKind(childComplexity), true
+	case "DistributionRecordChannelFacet.records":
+		if e.ComplexityRoot.DistributionRecordChannelFacet.Records == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordChannelFacet.Records(childComplexity), true
+
+	case "DistributionRecordConnection.edges":
+		if e.ComplexityRoot.DistributionRecordConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordConnection.Edges(childComplexity), true
+	case "DistributionRecordConnection.pageInfo":
+		if e.ComplexityRoot.DistributionRecordConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordConnection.PageInfo(childComplexity), true
+	case "DistributionRecordConnection.totalCount":
+		if e.ComplexityRoot.DistributionRecordConnection.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordConnection.TotalCount(childComplexity), true
+
+	case "DistributionRecordEdge.cursor":
+		if e.ComplexityRoot.DistributionRecordEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordEdge.Cursor(childComplexity), true
+	case "DistributionRecordEdge.node":
+		if e.ComplexityRoot.DistributionRecordEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordEdge.Node(childComplexity), true
+
+	case "DistributionRecordFacets.channels":
+		if e.ComplexityRoot.DistributionRecordFacets.Channels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordFacets.Channels(childComplexity), true
+	case "DistributionRecordFacets.files":
+		if e.ComplexityRoot.DistributionRecordFacets.Files == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordFacets.Files(childComplexity), true
+
+	case "DistributionRecordFileFacet.fileId":
+		if e.ComplexityRoot.DistributionRecordFileFacet.FileID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordFileFacet.FileID(childComplexity), true
+	case "DistributionRecordFileFacet.fileName":
+		if e.ComplexityRoot.DistributionRecordFileFacet.FileName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordFileFacet.FileName(childComplexity), true
+	case "DistributionRecordFileFacet.records":
+		if e.ComplexityRoot.DistributionRecordFileFacet.Records == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DistributionRecordFileFacet.Records(childComplexity), true
 
 	case "DistributionStrategy.active":
 		if e.ComplexityRoot.DistributionStrategy.Active == nil {
@@ -11962,6 +12165,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.DistributionChannels(childComplexity), true
+	case "Query.distributionRecordFacets":
+		if e.ComplexityRoot.Query.DistributionRecordFacets == nil {
+			break
+		}
+
+		args, err := ec.field_Query_distributionRecordFacets_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DistributionRecordFacets(childComplexity, args["groupId"].(string)), true
+	case "Query.distributionRecords":
+		if e.ComplexityRoot.Query.DistributionRecords == nil {
+			break
+		}
+
+		args, err := ec.field_Query_distributionRecords_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DistributionRecords(childComplexity, args["groupId"].(string), args["outcome"].(*model.DistributionOutcome), args["fileIds"].([]string), args["channels"].([]string), args["search"].(*string), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.distributionStrategies":
 		if e.ComplexityRoot.Query.DistributionStrategies == nil {
 			break
@@ -17618,7 +17843,115 @@ input DistributionStrategyInput {
   activeUntil: String
 }
 
+# A fetch of a strategy's file core decided (docs: contracts/file-distribution,
+# What core records): granted, a download taken off, or refused, and why.
+# Kept with the file's group, it follows the file to another group and goes
+# with the group or the operation.
+type DistributionRecord {
+  id: ID!
+  fileId: ID!
+  # The file's name when it was fetched.
+  fileName: String!
+  strategyId: ID!
+  # The channel instance that asked, and its module's name ("http"; "" when
+  # core did not know the instance): the page keeps highlighted fields by it.
+  channel: String!
+  channelKind: String!
+  outcome: DistributionOutcome!
+  # Why it was refused; null for a grant.
+  reason: DistributionRefusal
+  # What a grant left the strategy; null for a refusal.
+  downloadsLeft: Int
+  # Who the file was for, as the channel said: their IP address ("" when it
+  # said none), and what else it knew of them, in its own structure, as a
+  # log line's attrs ({} for nothing).
+  address: String!
+  details: JSON!
+  # When core decided it (RFC 3339).
+  createdAt: String!
+}
+
+enum DistributionOutcome {
+  GRANTED
+  REFUSED
+}
+
+# Why core refused a fetch; the channel is told only not_found,
+# unknown_instance or validation_failed.
+enum DistributionRefusal {
+  # Turned off.
+  INACTIVE
+  # Past its end.
+  EXPIRED
+  # No downloads left.
+  USED_UP
+  # The strategy names another instance.
+  OTHER_CHANNEL
+  # Its file is deleted, or being deleted.
+  FILE_GONE
+  # The asking instance is not registered.
+  CHANNEL_NOT_REGISTERED
+  # The asking instance declares no distribution.
+  NO_DISTRIBUTION
+}
+
+type DistributionRecordEdge {
+  node: DistributionRecord!
+  cursor: String!
+}
+
+type DistributionRecordConnection {
+  edges: [DistributionRecordEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+# The files and channel instances a group's records name, for its filters,
+# each with how many records name it, most first.
+type DistributionRecordFacets {
+  files: [DistributionRecordFileFacet!]!
+  channels: [DistributionRecordChannelFacet!]!
+}
+
+type DistributionRecordFileFacet {
+  fileId: ID!
+  # Its name in its newest record: a file renamed or deleted since is here.
+  fileName: String!
+  records: Int!
+}
+
+type DistributionRecordChannelFacet {
+  channel: String!
+  # Its module's name in its newest record ("" when core did not know it).
+  channelKind: String!
+  records: Int!
+}
+
 extend type Query {
+  # A group's distribution records, newest first, a page at a time: of one
+  # outcome, or both when null; of one of fileIds' files and one of
+  # channels' instances, any when null or empty. search is words a record
+  # must each have, case aside, in its outcome, file's name, channel,
+  # address, or details as path=value (headers.user-agent=curl), as the Logs
+  # tab's filter. Needs at least viewer.
+  distributionRecords(
+    groupId: ID!
+    outcome: DistributionOutcome
+    fileIds: [ID!]
+    channels: [String!]
+    search: String
+    first: Int = 50
+    after: String
+    last: Int
+    before: String
+  ): DistributionRecordConnection!
+    @hasPermission(permission: "operation:member")
+
+  # The files and channel instances a group's distribution records name.
+  # Needs at least viewer.
+  distributionRecordFacets(groupId: ID!): DistributionRecordFacets!
+    @hasPermission(permission: "operation:member")
+
   # A file's distribution strategies, oldest first. Needs at least viewer.
   distributionStrategies(fileId: ID!): [DistributionStrategy!]!
     @hasPermission(permission: "operation:member")
@@ -25295,6 +25628,68 @@ func (ec *executionContext) field_Query_credentials_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["before"] = arg12
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_distributionRecordFacets_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "groupId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["groupId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_distributionRecords_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "groupId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["groupId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "outcome", ec.unmarshalODistributionOutcome2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionOutcome)
+	if err != nil {
+		return nil, err
+	}
+	args["outcome"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "fileIds", ec.unmarshalOID2ᚕstringᚄ)
+	if err != nil {
+		return nil, err
+	}
+	args["fileIds"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "channels", ec.unmarshalOString2ᚕstringᚄ)
+	if err != nil {
+		return nil, err
+	}
+	args["channels"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "search", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["search"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["last"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg8
 	return args, nil
 }
 
@@ -38010,6 +38405,789 @@ func (ec *executionContext) fieldContext_DistributionChannel_summary(_ context.C
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_id(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_fileId(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_fileId,
+		func(ctx context.Context) (any, error) {
+			return obj.FileID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_fileId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_fileName(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_fileName,
+		func(ctx context.Context) (any, error) {
+			return obj.FileName, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_fileName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_strategyId(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_strategyId,
+		func(ctx context.Context) (any, error) {
+			return obj.StrategyID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_strategyId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_channel(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_channel,
+		func(ctx context.Context) (any, error) {
+			return obj.Channel, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_channel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_channelKind(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_channelKind,
+		func(ctx context.Context) (any, error) {
+			return obj.ChannelKind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_channelKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_outcome(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_outcome,
+		func(ctx context.Context) (any, error) {
+			return obj.Outcome, nil
+		},
+		nil,
+		ec.marshalNDistributionOutcome2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionOutcome,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_outcome(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DistributionOutcome does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_reason(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_reason,
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		ec.marshalODistributionRefusal2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRefusal,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DistributionRefusal does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_downloadsLeft(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_downloadsLeft,
+		func(ctx context.Context) (any, error) {
+			return obj.DownloadsLeft, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_downloadsLeft(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_address(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_address,
+		func(ctx context.Context) (any, error) {
+			return obj.Address, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_address(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_details(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_details,
+		func(ctx context.Context) (any, error) {
+			return obj.Details, nil
+		},
+		nil,
+		ec.marshalNJSON2interface,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_details(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecord_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecord) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecord_createdAt,
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecord_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecord",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordChannelFacet_channel(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordChannelFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordChannelFacet_channel,
+		func(ctx context.Context) (any, error) {
+			return obj.Channel, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordChannelFacet_channel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordChannelFacet",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordChannelFacet_channelKind(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordChannelFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordChannelFacet_channelKind,
+		func(ctx context.Context) (any, error) {
+			return obj.ChannelKind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordChannelFacet_channelKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordChannelFacet",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordChannelFacet_records(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordChannelFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordChannelFacet_records,
+		func(ctx context.Context) (any, error) {
+			return obj.Records, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordChannelFacet_records(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordChannelFacet",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordConnection_edges,
+		func(ctx context.Context) (any, error) {
+			return obj.Edges, nil
+		},
+		nil,
+		ec.marshalNDistributionRecordEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordEdgeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordConnection_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "node":
+				return ec.fieldContext_DistributionRecordEdge_node(ctx, field)
+			case "cursor":
+				return ec.fieldContext_DistributionRecordEdge_cursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionRecordEdge", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordConnection_pageInfo,
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		ec.marshalNPageInfo2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋpaginationᚐPageInfo,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordConnection_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "hasNextPage":
+				return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
+			case "hasPreviousPage":
+				return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
+			case "startCursor":
+				return ec.fieldContext_PageInfo_startCursor(ctx, field)
+			case "endCursor":
+				return ec.fieldContext_PageInfo_endCursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordConnection_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordConnection_totalCount,
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordConnection_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordEdge_node(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordEdge_node,
+		func(ctx context.Context) (any, error) {
+			return obj.Node, nil
+		},
+		nil,
+		ec.marshalNDistributionRecord2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecord,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordEdge_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_DistributionRecord_id(ctx, field)
+			case "fileId":
+				return ec.fieldContext_DistributionRecord_fileId(ctx, field)
+			case "fileName":
+				return ec.fieldContext_DistributionRecord_fileName(ctx, field)
+			case "strategyId":
+				return ec.fieldContext_DistributionRecord_strategyId(ctx, field)
+			case "channel":
+				return ec.fieldContext_DistributionRecord_channel(ctx, field)
+			case "channelKind":
+				return ec.fieldContext_DistributionRecord_channelKind(ctx, field)
+			case "outcome":
+				return ec.fieldContext_DistributionRecord_outcome(ctx, field)
+			case "reason":
+				return ec.fieldContext_DistributionRecord_reason(ctx, field)
+			case "downloadsLeft":
+				return ec.fieldContext_DistributionRecord_downloadsLeft(ctx, field)
+			case "address":
+				return ec.fieldContext_DistributionRecord_address(ctx, field)
+			case "details":
+				return ec.fieldContext_DistributionRecord_details(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_DistributionRecord_createdAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionRecord", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordEdge_cursor(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordEdge_cursor,
+		func(ctx context.Context) (any, error) {
+			return obj.Cursor, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordFacets_files(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordFacets_files,
+		func(ctx context.Context) (any, error) {
+			return obj.Files, nil
+		},
+		nil,
+		ec.marshalNDistributionRecordFileFacet2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordFileFacetᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordFacets_files(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordFacets",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "fileId":
+				return ec.fieldContext_DistributionRecordFileFacet_fileId(ctx, field)
+			case "fileName":
+				return ec.fieldContext_DistributionRecordFileFacet_fileName(ctx, field)
+			case "records":
+				return ec.fieldContext_DistributionRecordFileFacet_records(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionRecordFileFacet", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordFacets_channels(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordFacets_channels,
+		func(ctx context.Context) (any, error) {
+			return obj.Channels, nil
+		},
+		nil,
+		ec.marshalNDistributionRecordChannelFacet2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordChannelFacetᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordFacets_channels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordFacets",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "channel":
+				return ec.fieldContext_DistributionRecordChannelFacet_channel(ctx, field)
+			case "channelKind":
+				return ec.fieldContext_DistributionRecordChannelFacet_channelKind(ctx, field)
+			case "records":
+				return ec.fieldContext_DistributionRecordChannelFacet_records(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionRecordChannelFacet", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordFileFacet_fileId(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordFileFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordFileFacet_fileId,
+		func(ctx context.Context) (any, error) {
+			return obj.FileID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordFileFacet_fileId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordFileFacet",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordFileFacet_fileName(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordFileFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordFileFacet_fileName,
+		func(ctx context.Context) (any, error) {
+			return obj.FileName, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordFileFacet_fileName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordFileFacet",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DistributionRecordFileFacet_records(ctx context.Context, field graphql.CollectedField, obj *model.DistributionRecordFileFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DistributionRecordFileFacet_records,
+		func(ctx context.Context) (any, error) {
+			return obj.Records, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DistributionRecordFileFacet_records(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DistributionRecordFileFacet",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
 		},
 	}
 	return fc, nil
@@ -81478,6 +82656,138 @@ func (ec *executionContext) fieldContext_Query_myCredentialTags(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_distributionRecords(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_distributionRecords,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().DistributionRecords(ctx, fc.Args["groupId"].(string), fc.Args["outcome"].(*model.DistributionOutcome), fc.Args["fileIds"].([]string), fc.Args["channels"].([]string), fc.Args["search"].(*string), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.DistributionRecordConnection
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.DistributionRecordConnection
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNDistributionRecordConnection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordConnection,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_distributionRecords(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "edges":
+				return ec.fieldContext_DistributionRecordConnection_edges(ctx, field)
+			case "pageInfo":
+				return ec.fieldContext_DistributionRecordConnection_pageInfo(ctx, field)
+			case "totalCount":
+				return ec.fieldContext_DistributionRecordConnection_totalCount(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionRecordConnection", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_distributionRecords_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_distributionRecordFacets(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_distributionRecordFacets,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().DistributionRecordFacets(ctx, fc.Args["groupId"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.DistributionRecordFacets
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.DistributionRecordFacets
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNDistributionRecordFacets2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordFacets,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_distributionRecordFacets(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "files":
+				return ec.fieldContext_DistributionRecordFacets_files(ctx, field)
+			case "channels":
+				return ec.fieldContext_DistributionRecordFacets_channels(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DistributionRecordFacets", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_distributionRecordFacets_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_distributionStrategies(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -112030,6 +113340,329 @@ func (ec *executionContext) _DistributionChannel(ctx context.Context, sel ast.Se
 	return out
 }
 
+var distributionRecordImplementors = []string{"DistributionRecord"}
+
+func (ec *executionContext) _DistributionRecord(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionRecord) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionRecordImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionRecord")
+		case "id":
+			out.Values[i] = ec._DistributionRecord_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fileId":
+			out.Values[i] = ec._DistributionRecord_fileId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fileName":
+			out.Values[i] = ec._DistributionRecord_fileName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "strategyId":
+			out.Values[i] = ec._DistributionRecord_strategyId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "channel":
+			out.Values[i] = ec._DistributionRecord_channel(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "channelKind":
+			out.Values[i] = ec._DistributionRecord_channelKind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "outcome":
+			out.Values[i] = ec._DistributionRecord_outcome(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._DistributionRecord_reason(ctx, field, obj)
+		case "downloadsLeft":
+			out.Values[i] = ec._DistributionRecord_downloadsLeft(ctx, field, obj)
+		case "address":
+			out.Values[i] = ec._DistributionRecord_address(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "details":
+			out.Values[i] = ec._DistributionRecord_details(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._DistributionRecord_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var distributionRecordChannelFacetImplementors = []string{"DistributionRecordChannelFacet"}
+
+func (ec *executionContext) _DistributionRecordChannelFacet(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionRecordChannelFacet) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionRecordChannelFacetImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionRecordChannelFacet")
+		case "channel":
+			out.Values[i] = ec._DistributionRecordChannelFacet_channel(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "channelKind":
+			out.Values[i] = ec._DistributionRecordChannelFacet_channelKind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "records":
+			out.Values[i] = ec._DistributionRecordChannelFacet_records(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var distributionRecordConnectionImplementors = []string{"DistributionRecordConnection"}
+
+func (ec *executionContext) _DistributionRecordConnection(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionRecordConnection) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionRecordConnectionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionRecordConnection")
+		case "edges":
+			out.Values[i] = ec._DistributionRecordConnection_edges(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pageInfo":
+			out.Values[i] = ec._DistributionRecordConnection_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._DistributionRecordConnection_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var distributionRecordEdgeImplementors = []string{"DistributionRecordEdge"}
+
+func (ec *executionContext) _DistributionRecordEdge(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionRecordEdge) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionRecordEdgeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionRecordEdge")
+		case "node":
+			out.Values[i] = ec._DistributionRecordEdge_node(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cursor":
+			out.Values[i] = ec._DistributionRecordEdge_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var distributionRecordFacetsImplementors = []string{"DistributionRecordFacets"}
+
+func (ec *executionContext) _DistributionRecordFacets(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionRecordFacets) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionRecordFacetsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionRecordFacets")
+		case "files":
+			out.Values[i] = ec._DistributionRecordFacets_files(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "channels":
+			out.Values[i] = ec._DistributionRecordFacets_channels(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var distributionRecordFileFacetImplementors = []string{"DistributionRecordFileFacet"}
+
+func (ec *executionContext) _DistributionRecordFileFacet(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionRecordFileFacet) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, distributionRecordFileFacetImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DistributionRecordFileFacet")
+		case "fileId":
+			out.Values[i] = ec._DistributionRecordFileFacet_fileId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fileName":
+			out.Values[i] = ec._DistributionRecordFileFacet_fileName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "records":
+			out.Values[i] = ec._DistributionRecordFileFacet_records(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var distributionStrategyImplementors = []string{"DistributionStrategy"}
 
 func (ec *executionContext) _DistributionStrategy(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionStrategy) graphql.Marshaler {
@@ -122326,6 +123959,50 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "distributionRecords":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_distributionRecords(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "distributionRecordFacets":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_distributionRecordFacets(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "distributionStrategies":
 			field := field
 
@@ -131954,6 +133631,132 @@ func (ec *executionContext) marshalNDistributionChannel2ᚖgithubᚗcomᚋlogosc
 	return ec._DistributionChannel(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNDistributionOutcome2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionOutcome(ctx context.Context, v any) (model.DistributionOutcome, error) {
+	var res model.DistributionOutcome
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDistributionOutcome2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionOutcome(ctx context.Context, sel ast.SelectionSet, v model.DistributionOutcome) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNDistributionRecord2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecord(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRecord) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionRecord(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDistributionRecordChannelFacet2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordChannelFacetᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DistributionRecordChannelFacet) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDistributionRecordChannelFacet2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordChannelFacet(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDistributionRecordChannelFacet2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordChannelFacet(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRecordChannelFacet) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionRecordChannelFacet(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDistributionRecordConnection2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordConnection(ctx context.Context, sel ast.SelectionSet, v model.DistributionRecordConnection) graphql.Marshaler {
+	return ec._DistributionRecordConnection(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDistributionRecordConnection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordConnection(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRecordConnection) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionRecordConnection(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDistributionRecordEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DistributionRecordEdge) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDistributionRecordEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordEdge(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDistributionRecordEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordEdge(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRecordEdge) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionRecordEdge(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDistributionRecordFacets2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordFacets(ctx context.Context, sel ast.SelectionSet, v model.DistributionRecordFacets) graphql.Marshaler {
+	return ec._DistributionRecordFacets(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDistributionRecordFacets2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordFacets(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRecordFacets) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionRecordFacets(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDistributionRecordFileFacet2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordFileFacetᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DistributionRecordFileFacet) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDistributionRecordFileFacet2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordFileFacet(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDistributionRecordFileFacet2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRecordFileFacet(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRecordFileFacet) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DistributionRecordFileFacet(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNDistributionStrategy2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionStrategy(ctx context.Context, sel ast.SelectionSet, v model.DistributionStrategy) graphql.Marshaler {
 	return ec._DistributionStrategy(ctx, sel, &v)
 }
@@ -136245,6 +138048,38 @@ func (ec *executionContext) marshalODistributionChannel2ᚖgithubᚗcomᚋlogosc
 		return graphql.Null
 	}
 	return ec._DistributionChannel(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalODistributionOutcome2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionOutcome(ctx context.Context, v any) (*model.DistributionOutcome, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.DistributionOutcome)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalODistributionOutcome2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionOutcome(ctx context.Context, sel ast.SelectionSet, v *model.DistributionOutcome) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalODistributionRefusal2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRefusal(ctx context.Context, v any) (*model.DistributionRefusal, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.DistributionRefusal)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalODistributionRefusal2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionRefusal(ctx context.Context, sel ast.SelectionSet, v *model.DistributionRefusal) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOFloat2ᚖfloat64(ctx context.Context, v any) (*float64, error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/pagination"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
@@ -373,39 +374,69 @@ type FetchRefusal struct {
 
 func (e *FetchRefusal) Error() string { return e.Code + ": " + e.Reason }
 
-// Fetch decides channel instance's fetch of a strategy's file: granted when
-// the strategy names the instance, a registered channel that declares
-// distribution, its file is there, and it is active, taking one download off
-// in one write that holds only while it still is; else a *FetchRefusal. A
-// strategy that is not the instance's, or not active (off, ended, used up),
-// or whose file is gone is protocol.CodeNotFound alike: the channel is never
-// told which, as it is never told a strategy's state.
-func (s *Service) Fetch(ctx context.Context, instance string, strategyID uuid.UUID) (*Grant, error) {
+// WithRecords keeps a record of every fetch decided, granted or refused, in
+// records (docs: contracts/file-distribution, What core records).
+func (s *Service) WithRecords(records repository.IDistributionRecordRepository) *Service {
+	s.records = records
+	return s
+}
+
+// Fetch decides channel instance's fetch of a strategy's file for to (who
+// it is for; nil, the channel did not say): granted when the strategy names
+// the instance, a registered channel that declares distribution, its file is
+// there, and it is active, taking one download off in one write that holds
+// only while it still is; else a *FetchRefusal. A strategy that is not the
+// instance's, or not active (off, ended, used up), or whose file is gone is
+// protocol.CodeNotFound alike: the channel is never told which, as it is
+// never told a strategy's state. Each decision about a strategy core has is
+// recorded (WithRecords), with the reason a refusal had.
+func (s *Service) Fetch(ctx context.Context, instance string, strategyID uuid.UUID, to *protocol.DistributionRecipient) (*Grant, error) {
 	if s.registry == nil || s.links == nil {
 		return nil, &FetchRefusal{Code: protocol.CodeValidationFailed, Reason: "core distributes no files"}
 	}
-	mod, err := s.registry.FindByInstance(ctx, instance)
+	d, err := s.strategies.FindByID(ctx, strategyID)
 	switch {
 	case repository.IsNotFound(err):
-		return nil, &FetchRefusal{Code: protocol.CodeUnknownInstance, Reason: fmt.Sprintf("no instance %q is registered", instance)}
+		d = nil
+	case err != nil:
+		return nil, err
+	}
+	// What is recorded of the fetch: none for a strategy core does not have.
+	// kind is the asking instance's module name, once it is known.
+	kind := ""
+	refuse := func(refusal *FetchRefusal, why models.DistributionRefusal) (*Grant, error) {
+		if d != nil {
+			s.record(ctx, instance, kind, d, to, models.DistributionRefused, why, nil)
+		}
+		return nil, refusal
+	}
+	mod, err := s.registry.FindByInstance(ctx, instance)
+	if err == nil {
+		kind = mod.Name
+	}
+	switch {
+	case repository.IsNotFound(err):
+		return refuse(&FetchRefusal{Code: protocol.CodeUnknownInstance, Reason: fmt.Sprintf("no instance %q is registered", instance)},
+			models.RefusedChannelNotRegistered)
 	case err != nil:
 		return nil, err
 	case mod.Status != models.ModuleStatusRegistered:
-		return nil, &FetchRefusal{Code: protocol.CodeUnknownInstance, Reason: fmt.Sprintf("instance %q is %s", instance, mod.Status)}
+		return refuse(&FetchRefusal{Code: protocol.CodeUnknownInstance, Reason: fmt.Sprintf("instance %q is %s", instance, mod.Status)},
+			models.RefusedChannelNotRegistered)
 	case mod.Type != protocol.ServiceChannel || mod.Distribution == nil:
-		return nil, &FetchRefusal{Code: protocol.CodeValidationFailed, Reason: fmt.Sprintf("%s declares no distribution", instance)}
+		return refuse(&FetchRefusal{Code: protocol.CodeValidationFailed, Reason: fmt.Sprintf("%s declares no distribution", instance)},
+			models.RefusedNoDistribution)
 	}
 	notFound := &FetchRefusal{Code: protocol.CodeNotFound, Reason: fmt.Sprintf("%s has no active strategy %s", instance, strategyID)}
-	d, err := s.strategies.FindByID(ctx, strategyID)
-	if repository.IsNotFound(err) || (err == nil && d.Channel != instance) {
+	switch {
+	case d == nil:
 		return nil, notFound
-	}
-	if err != nil {
-		return nil, err
+	case d.Channel != instance:
+		return refuse(notFound, models.RefusedOtherChannel)
 	}
 	f, err := s.Get(ctx, d.FileID)
 	if errors.Is(err, ErrNotFound) {
-		return nil, notFound
+		return refuse(notFound, models.RefusedFileGone)
 	}
 	if err != nil {
 		return nil, err
@@ -416,20 +447,97 @@ func (s *Service) Fetch(ctx context.Context, instance string, strategyID uuid.UU
 		return nil, err
 	}
 	if !ok {
-		// Off, ended or used up (or gone, or another's, since it was read).
-		return nil, notFound
+		// Off, ended or used up, or another's or gone since it was read: as
+		// it is now, when it is still there.
+		why := models.RefusalFor(d.StateAt(now))
+		if again, err := s.strategies.FindByID(ctx, strategyID); err == nil {
+			d = again
+			why = models.RefusalFor(again.StateAt(now))
+			if again.Channel != instance {
+				why = models.RefusedOtherChannel
+			}
+		}
+		if why == "" {
+			why = models.RefusedUsedUp
+		}
+		return refuse(notFound, why)
 	}
 	expires := now.Add(DistributionLinkTTL)
 	g := &Grant{Strategy: taken, File: f, URL: s.links.Sign(DistributionPath(taken.StrategyID, f.FileID), expires), ExpiresAt: expires}
 	s.logger.Info("operation file distributed", zap.String("strategy_id", strategyID.String()), zap.String("file_id", f.FileID.String()),
 		zap.String("channel", instance), zap.Int64("downloads_left", taken.AvailableDownloads))
+	left := taken.AvailableDownloads
+	s.record(ctx, instance, kind, taken, to, models.DistributionGranted, "", &left)
 	// A download that leaves some changes nothing the instance serves; its
 	// last one stops the strategy.
 	if taken.AvailableDownloads <= 0 {
 		s.tell(instance, strategyID)
 	}
-	s.changed(f.OperationID, f.GroupID, f.FileID, false)
 	return g, nil
+}
+
+// ListRecords returns a page of a group's distribution records, newest
+// first; none without WithRecords.
+func (s *Service) ListRecords(ctx context.Context, groupID uuid.UUID, f repository.DistributionRecordFilter, cursor *pagination.Cursor, limit int64, forward bool) ([]models.DistributionRecord, error) {
+	if s.records == nil {
+		return []models.DistributionRecord{}, nil
+	}
+	return s.records.List(ctx, groupID, f, cursor, limit, forward)
+}
+
+// RecordFacets returns the files and channel instances a group's
+// distribution records name.
+func (s *Service) RecordFacets(ctx context.Context, groupID uuid.UUID) (repository.DistributionRecordFacets, error) {
+	if s.records == nil {
+		return repository.DistributionRecordFacets{Files: []repository.DistributionRecordFileFacet{}, Channels: []repository.DistributionRecordChannelFacet{}}, nil
+	}
+	return s.records.Facets(ctx, groupID)
+}
+
+// CountRecords counts a group's distribution records.
+func (s *Service) CountRecords(ctx context.Context, groupID uuid.UUID, f repository.DistributionRecordFilter) (int64, error) {
+	if s.records == nil {
+		return 0, nil
+	}
+	return s.records.Count(ctx, groupID, f)
+}
+
+// record keeps what core decided of instance's (of kind, its module's name;
+// "" when unknown) fetch of strategy d's file for to, with the file's group (when the file's record is still there, a
+// file marked deleted too); a failure is logged, the decision stands. The
+// file's group is told it changed: its page lists the records.
+func (s *Service) record(ctx context.Context, instance, kind string, d *models.DistributionStrategy, to *protocol.DistributionRecipient,
+	outcome models.DistributionOutcome, why models.DistributionRefusal, left *int64) {
+	ctx = context.WithoutCancel(ctx)
+	f, err := s.files.FindByFileID(ctx, d.FileID)
+	if err != nil {
+		if !repository.IsNotFound(err) {
+			s.logger.Warn("operation files: read a fetched file for its distribution record", zap.String("file_id", d.FileID.String()), zap.Error(err))
+		}
+		return
+	}
+	// A file being deleted whose group is gone (with it, or deleted): no
+	// page lists its records any more.
+	if f.DeletedAt != nil {
+		if _, err := s.Group(ctx, f.GroupID); err != nil {
+			return
+		}
+	}
+	if s.records != nil {
+		rec := &models.DistributionRecord{RecordID: uuid.New(), OperationID: f.OperationID, GroupID: f.GroupID, FileID: f.FileID, FileName: f.Name,
+			StrategyID: d.StrategyID, Channel: instance, ChannelKind: kind, Outcome: outcome, Reason: why, DownloadsLeft: left}
+		rec.CreateAt = s.now()
+		if to != nil {
+			rec.Address = to.Address
+			if len(to.Details) > 0 {
+				rec.Details = models.JSONMap(to.Details)
+			}
+		}
+		if err := s.records.Insert(ctx, rec); err != nil {
+			s.logger.Warn("operation files: keep a distribution record", zap.String("strategy_id", d.StrategyID.String()), zap.Error(err))
+		}
+	}
+	s.changed(f.OperationID, f.GroupID, f.FileID, false)
 }
 
 // DistributedFile is a file as a channel gets it with a grant.
@@ -455,7 +563,7 @@ func (s *Service) HandleFetch(ctx context.Context, req messaging.Envelope) (any,
 	if err != nil {
 		return nil, &messaging.RPCError{Code: messaging.CodeValidationFailed, Message: "strategy_id: " + err.Error()}
 	}
-	g, err := s.Fetch(ctx, req.Source.Instance, id)
+	g, err := s.Fetch(ctx, req.Source.Instance, id, p.Recipient)
 	var refused *FetchRefusal
 	if errors.As(err, &refused) {
 		s.logger.Info("operation file fetch refused", zap.String("strategy_id", p.StrategyID), zap.String("channel", req.Source.Instance),

@@ -11,7 +11,6 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { kindNotes } from "@/components/endpoints/endpoint-values"
-import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import type { MinionSessionFieldsFragment } from "@/graphql/gql/graphql"
 import { KindName } from "@/components/modules/module-icon"
 import type { ModuleIconSvgs } from "@/components/modules/module-icon-values"
@@ -26,6 +25,7 @@ import { cn } from "@/lib/utils"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { useNow } from "@/hooks/use-now"
 import { useSteadyTitle } from "@/hooks/use-steady-title"
+import { TimeAgo } from "@/components/ui/time-ago"
 import { FEEDBACK_TONE, feedbackSummary } from "./feedback-values"
 import { ELEVATED, identityLabel, identityUser, shortUser } from "./identity-values"
 import { formatAgo, formatAgoExact, formatInterval, formatRoundtrip, lateness, shownAddress, type SessionColumnId } from "./sessions-layout"
@@ -62,11 +62,6 @@ function userOf(s: MinionSessionFieldsFragment): string {
   return s.domain && !s.user.includes("\\") ? `${s.domain}\\${s.user}` : s.user
 }
 
-/** Within the last day, how long ago to the second (formatAgo); older, the date and time. */
-function Ago({ at, now }: { at: string; now: number }) {
-  const ago = formatAgo(now - Date.parse(at))
-  return ago === null ? <FormattedDateTimeText date={at} /> : <>{ago}</>
-}
 
 /** The schedule and where the session stands by it: "Late: every 60s ± 20%, due 3m ago". */
 function scheduleNote(s: MinionSessionFieldsFragment, state: "live" | "late" | "lost", now: number): string {
@@ -113,12 +108,11 @@ function connNote(s: MinionSessionFieldsFragment, now: number): string[] {
 
 /** When an external address was last seen, and how many messages came from it. */
 function PeerSeen({ lastSeen, count }: { lastSeen: string; count: number }) {
-  const now = useNow(1_000)
   // Each check-in through it moves it.
   const hover = useSteadyTitle(`Last seen ${formatAbsolute(lastSeen)}`)
   return (
     <span {...hover}>
-      <Ago at={lastSeen} now={now} /> · {count}×
+      <TimeAgo at={lastSeen} /> · {count}×
     </span>
   )
 }
@@ -162,7 +156,7 @@ function LastSeen({ s }: { s: MinionSessionFieldsFragment }) {
     >
       {KindIcon && <KindIcon className="size-3.5 shrink-0 self-center" aria-label={s.connKind ?? undefined} />}
       <span className="truncate">
-        {s.connected ? "connected" : s.lastSeenAt ? <Ago at={s.lastSeenAt} now={now} /> : "not yet"}
+        {s.connected ? "connected" : s.lastSeenAt ? <TimeAgo at={s.lastSeenAt} /> : "not yet"}
       </span>
       {/* Through a delegate: the nearest, in the row's own tone. */}
       {s.via.length > 0 && <span className="shrink-0 text-xs opacity-75">{viaShort(s.via)}</span>}

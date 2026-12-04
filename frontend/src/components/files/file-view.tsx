@@ -1,7 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react"
-import { CopyIcon, DownloadIcon, EyeIcon, FolderInputIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { CopyIcon, DownloadIcon, EyeIcon } from "lucide-react"
 import { FilePreviewPane } from "@/components/file-preview/file-preview-pane"
-import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
 import { canonicalContentType, filePreviewKind, panelPreviews } from "@/components/file-preview/kind"
 import { fileTypeName } from "@/components/file-preview/type-name"
 import { FileHexView } from "@/components/minion-sessions/file-hex-view"
@@ -9,7 +8,6 @@ import type { HexPlace } from "@/components/minion-sessions/hex"
 import { TabButton } from "@/components/minion-sessions/tab-button"
 import { useByteBlocks } from "@/components/minion-sessions/use-byte-blocks"
 import { VerifyHashCard } from "@/components/minion-sessions/verify-hash-card"
-import { DistributionStrategies } from "./distribution-strategies"
 import { Button } from "@/components/ui/button"
 import { InfoCard, LabelRow } from "@/components/ui/info-card"
 import type { OperationFileFieldsFragment } from "@/graphql/gql/graphql"
@@ -18,49 +16,38 @@ import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { formatDateTime } from "@/lib/date-format"
 import { formatBytes } from "@/lib/format-bytes"
 
-// A file kept in the operation, shown in its group: the ways it may be
-// handed out (Distribution, first, what a file opens on), its preview (the
-// wiki's renderers, for a type they show), what it is (its details and the
-// commands that check a download), and its bytes (Hex). Its distribution
-// strategies, then the task File tab's views, for a file that is whole from
-// its upload.
+// A file kept in the operation, as its group's "Show" opens it (in the frame
+// a file's views open in, file-view-dialog.tsx, as a session's file browser
+// opens a downloaded file): its preview (the wiki's renderers, for a type
+// they show), what it is (its details and the commands that check a
+// download), and its bytes (Hex). Its distribution strategies are the group
+// page's, beside the list.
 
-export type FileViewName = "preview" | "overview" | "hex" | "distribution"
-type View = FileViewName
+type View = "preview" | "overview" | "hex"
 
 export function FileView({
   file: f,
-  canWrite,
-  onRename,
-  onMove,
-  onDelete,
-  view: chosen,
-  onView,
+  end,
 }: {
   file: OperationFileFieldsFragment
-  canWrite: boolean
-  onRename: () => void
-  onMove: () => void
-  onDelete: () => void
-  /** The view picked, kept by the caller (from one file to the next); a view the file has not, its first. */
-  view: string | null
-  onView: (view: FileViewName) => void
+  /** At the tab row's end, after the download: a dialog's close. */
+  end?: ReactNode
 }) {
   const url = operationFileUrl(f.id)
   const contentType = canonicalContentType(f.contentType) || "application/octet-stream"
   const kind = filePreviewKind(contentType, f.name, f.size)
   const previews = panelPreviews(kind) || kind.imageFormat !== null
-  // A file opens on its distribution strategies (none picked in the URL).
-  const views: View[] = ["distribution", ...(previews ? (["preview"] as const) : []), "overview", ...(f.size > 0 ? (["hex"] as const) : [])]
-  const view = views.find((v) => v === chosen) ?? views[0]
-  const setPicked = onView
+  // A file with a preview opens on it; the others on their overview.
+  const views: View[] = [...(previews ? (["preview"] as const) : []), "overview", ...(f.size > 0 ? (["hex"] as const) : [])]
+  const [picked, setPicked] = useState<View | null>(null)
+  const view = picked !== null && views.includes(picked) ? picked : views[0]
   const bytes = useByteBlocks(url, f.size)
   const [hexPlace, setHexPlace] = useState<HexPlace>({ top: 0, sel: null })
   const onHexPlace = useCallback((update: (p: HexPlace) => HexPlace) => setHexPlace(update), [])
 
-  const LABEL: Record<View, string> = { preview: "Preview", overview: "Overview", hex: "Hex", distribution: "Distribution" }
-  // The file's name beside the tabs, in every view: which file it is stays
-  // in sight.
+  const LABEL: Record<View, string> = { preview: "Preview", overview: "Overview", hex: "Hex" }
+  // The tabs, the file's name and size (a dialog shows nothing else of it),
+  // the view's tools, the download, and the caller's end.
   const toolbar = (tools: ReactNode) => (
     <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1">
       <div className="flex shrink-0 items-center gap-1">
@@ -70,11 +57,10 @@ export function FileView({
           </TabButton>
         ))}
       </div>
-      <div className="flex min-w-0 flex-1 items-baseline gap-1.5 px-1 text-sm" title={f.name}>
-        <FileTypeIcon contentType={contentType} filename={f.name} className="size-3.5 shrink-0 self-center text-muted-foreground" />
-        <span className="truncate font-medium">{f.name}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-1.5 px-1" title={f.name}>
+        <span className="truncate text-sm font-medium">{f.name}</span>
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatBytes(f.size)}</span>
-      </div>
+      </span>
       <div className="ml-auto flex items-center gap-1">
         {tools}
         <Button
@@ -87,6 +73,7 @@ export function FileView({
         >
           <DownloadIcon />
         </Button>
+        {end}
       </div>
     </div>
   )
@@ -101,14 +88,6 @@ export function FileView({
   }
   if (view === "hex") {
     return <FileHexView url={url} size={f.size} bytes={bytes} place={hexPlace} onPlace={onHexPlace} toolbar={toolbar} />
-  }
-  if (view === "distribution") {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        {toolbar(null)}
-        <DistributionStrategies file={f} canWrite={canWrite} />
-      </div>
-    )
   }
   const typeName = fileTypeName(contentType, f.name)
   return (
@@ -132,22 +111,6 @@ export function FileView({
               <CopyIcon />
               Copy SHA-256
             </Button>
-            {canWrite && (
-              <>
-                <Button variant="outline" onClick={onRename}>
-                  <PencilIcon />
-                  Rename…
-                </Button>
-                <Button variant="outline" onClick={onMove}>
-                  <FolderInputIcon />
-                  Move to group…
-                </Button>
-                <Button variant="outline" className="text-destructive" onClick={onDelete}>
-                  <Trash2Icon />
-                  Delete…
-                </Button>
-              </>
-            )}
           </div>
           <div className="grid items-start gap-4 @3xl:grid-cols-2">
             <InfoCard labelWidth="w-24">

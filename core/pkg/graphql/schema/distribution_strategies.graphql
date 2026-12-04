@@ -100,7 +100,115 @@ input DistributionStrategyInput {
   activeUntil: String
 }
 
+# A fetch of a strategy's file core decided (docs: contracts/file-distribution,
+# What core records): granted, a download taken off, or refused, and why.
+# Kept with the file's group, it follows the file to another group and goes
+# with the group or the operation.
+type DistributionRecord {
+  id: ID!
+  fileId: ID!
+  # The file's name when it was fetched.
+  fileName: String!
+  strategyId: ID!
+  # The channel instance that asked, and its module's name ("http"; "" when
+  # core did not know the instance): the page keeps highlighted fields by it.
+  channel: String!
+  channelKind: String!
+  outcome: DistributionOutcome!
+  # Why it was refused; null for a grant.
+  reason: DistributionRefusal
+  # What a grant left the strategy; null for a refusal.
+  downloadsLeft: Int
+  # Who the file was for, as the channel said: their IP address ("" when it
+  # said none), and what else it knew of them, in its own structure, as a
+  # log line's attrs ({} for nothing).
+  address: String!
+  details: JSON!
+  # When core decided it (RFC 3339).
+  createdAt: String!
+}
+
+enum DistributionOutcome {
+  GRANTED
+  REFUSED
+}
+
+# Why core refused a fetch; the channel is told only not_found,
+# unknown_instance or validation_failed.
+enum DistributionRefusal {
+  # Turned off.
+  INACTIVE
+  # Past its end.
+  EXPIRED
+  # No downloads left.
+  USED_UP
+  # The strategy names another instance.
+  OTHER_CHANNEL
+  # Its file is deleted, or being deleted.
+  FILE_GONE
+  # The asking instance is not registered.
+  CHANNEL_NOT_REGISTERED
+  # The asking instance declares no distribution.
+  NO_DISTRIBUTION
+}
+
+type DistributionRecordEdge {
+  node: DistributionRecord!
+  cursor: String!
+}
+
+type DistributionRecordConnection {
+  edges: [DistributionRecordEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+# The files and channel instances a group's records name, for its filters,
+# each with how many records name it, most first.
+type DistributionRecordFacets {
+  files: [DistributionRecordFileFacet!]!
+  channels: [DistributionRecordChannelFacet!]!
+}
+
+type DistributionRecordFileFacet {
+  fileId: ID!
+  # Its name in its newest record: a file renamed or deleted since is here.
+  fileName: String!
+  records: Int!
+}
+
+type DistributionRecordChannelFacet {
+  channel: String!
+  # Its module's name in its newest record ("" when core did not know it).
+  channelKind: String!
+  records: Int!
+}
+
 extend type Query {
+  # A group's distribution records, newest first, a page at a time: of one
+  # outcome, or both when null; of one of fileIds' files and one of
+  # channels' instances, any when null or empty. search is words a record
+  # must each have, case aside, in its outcome, file's name, channel,
+  # address, or details as path=value (headers.user-agent=curl), as the Logs
+  # tab's filter. Needs at least viewer.
+  distributionRecords(
+    groupId: ID!
+    outcome: DistributionOutcome
+    fileIds: [ID!]
+    channels: [String!]
+    search: String
+    first: Int = 50
+    after: String
+    last: Int
+    before: String
+  ): DistributionRecordConnection!
+    @hasPermission(permission: "operation:member")
+
+  # The files and channel instances a group's distribution records name.
+  # Needs at least viewer.
+  distributionRecordFacets(groupId: ID!): DistributionRecordFacets!
+    @hasPermission(permission: "operation:member")
+
   # A file's distribution strategies, oldest first. Needs at least viewer.
   distributionStrategies(fileId: ID!): [DistributionStrategy!]!
     @hasPermission(permission: "operation:member")

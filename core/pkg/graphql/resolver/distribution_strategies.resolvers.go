@@ -26,6 +26,16 @@ func (r *mutationResolver) DeleteDistributionStrategy(ctx context.Context, id st
 	return r.OperationFileResolver.DeleteDistributionStrategy(ctx, id)
 }
 
+// DistributionRecords is the resolver for the distributionRecords field.
+func (r *queryResolver) DistributionRecords(ctx context.Context, groupID string, outcome *model.DistributionOutcome, fileIds []string, channels []string, search *string, first *int, after *string, last *int, before *string) (*model.DistributionRecordConnection, error) {
+	return r.OperationFileResolver.DistributionRecords(ctx, groupID, outcome, fileIds, channels, search, first, after, last, before)
+}
+
+// DistributionRecordFacets is the resolver for the distributionRecordFacets field.
+func (r *queryResolver) DistributionRecordFacets(ctx context.Context, groupID string) (*model.DistributionRecordFacets, error) {
+	return r.OperationFileResolver.DistributionRecordFacets(ctx, groupID)
+}
+
 // DistributionStrategies is the resolver for the distributionStrategies field.
 func (r *queryResolver) DistributionStrategies(ctx context.Context, fileID string) ([]*model.DistributionStrategy, error) {
 	return r.OperationFileResolver.DistributionStrategies(ctx, fileID)

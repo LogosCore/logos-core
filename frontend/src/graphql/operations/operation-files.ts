@@ -218,3 +218,74 @@ export const DeleteDistributionStrategyMutation = graphql(`
     deleteDistributionStrategy(id: $id)
   }
 `)
+
+// A group's distribution records: every fetch of its files' strategies core
+// decided, granted or refused, with who it was for (docs:
+// contracts/file-distribution, What core records).
+export const DistributionRecordFields = graphql(`
+  fragment DistributionRecordFields on DistributionRecord {
+    id
+    fileId
+    fileName
+    strategyId
+    channel
+    channelKind
+    outcome
+    reason
+    downloadsLeft
+    address
+    details
+    createdAt
+  }
+`)
+
+export const DistributionRecordsQuery = graphql(`
+  query DistributionRecords(
+    $groupId: ID!
+    $outcome: DistributionOutcome
+    $fileIds: [ID!]
+    $channels: [String!]
+    $search: String
+    $first: Int
+    $after: String
+  ) {
+    distributionRecords(
+      groupId: $groupId
+      outcome: $outcome
+      fileIds: $fileIds
+      channels: $channels
+      search: $search
+      first: $first
+      after: $after
+    ) {
+      edges {
+        node {
+          ...DistributionRecordFields
+        }
+        cursor
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      totalCount
+    }
+  }
+`)
+
+export const DistributionRecordFacetsQuery = graphql(`
+  query DistributionRecordFacets($groupId: ID!) {
+    distributionRecordFacets(groupId: $groupId) {
+      files {
+        fileId
+        fileName
+        records
+      }
+      channels {
+        channel
+        channelKind
+        records
+      }
+    }
+  }
+`)

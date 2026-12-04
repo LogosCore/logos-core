@@ -541,6 +541,49 @@ type DistributionChannel struct {
 	Summary    []string       `json:"summary"`
 }
 
+type DistributionRecord struct {
+	ID            string               `json:"id"`
+	FileID        string               `json:"fileId"`
+	FileName      string               `json:"fileName"`
+	StrategyID    string               `json:"strategyId"`
+	Channel       string               `json:"channel"`
+	ChannelKind   string               `json:"channelKind"`
+	Outcome       DistributionOutcome  `json:"outcome"`
+	Reason        *DistributionRefusal `json:"reason,omitempty"`
+	DownloadsLeft *int                 `json:"downloadsLeft,omitempty"`
+	Address       string               `json:"address"`
+	Details       any                  `json:"details"`
+	CreatedAt     string               `json:"createdAt"`
+}
+
+type DistributionRecordChannelFacet struct {
+	Channel     string `json:"channel"`
+	ChannelKind string `json:"channelKind"`
+	Records     int    `json:"records"`
+}
+
+type DistributionRecordConnection struct {
+	Edges      []*DistributionRecordEdge `json:"edges"`
+	PageInfo   *pagination.PageInfo      `json:"pageInfo"`
+	TotalCount int                       `json:"totalCount"`
+}
+
+type DistributionRecordEdge struct {
+	Node   *DistributionRecord `json:"node"`
+	Cursor string              `json:"cursor"`
+}
+
+type DistributionRecordFacets struct {
+	Files    []*DistributionRecordFileFacet    `json:"files"`
+	Channels []*DistributionRecordChannelFacet `json:"channels"`
+}
+
+type DistributionRecordFileFacet struct {
+	FileID   string `json:"fileId"`
+	FileName string `json:"fileName"`
+	Records  int    `json:"records"`
+}
+
 type DistributionStrategy struct {
 	ID                 string                         `json:"id"`
 	FileID             string                         `json:"fileId"`
@@ -2671,6 +2714,126 @@ func (e *CredentialSortField) UnmarshalJSON(b []byte) error {
 }
 
 func (e CredentialSortField) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type DistributionOutcome string
+
+const (
+	DistributionOutcomeGranted DistributionOutcome = "GRANTED"
+	DistributionOutcomeRefused DistributionOutcome = "REFUSED"
+)
+
+var AllDistributionOutcome = []DistributionOutcome{
+	DistributionOutcomeGranted,
+	DistributionOutcomeRefused,
+}
+
+func (e DistributionOutcome) IsValid() bool {
+	switch e {
+	case DistributionOutcomeGranted, DistributionOutcomeRefused:
+		return true
+	}
+	return false
+}
+
+func (e DistributionOutcome) String() string {
+	return string(e)
+}
+
+func (e *DistributionOutcome) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DistributionOutcome(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DistributionOutcome", str)
+	}
+	return nil
+}
+
+func (e DistributionOutcome) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DistributionOutcome) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DistributionOutcome) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type DistributionRefusal string
+
+const (
+	DistributionRefusalInactive             DistributionRefusal = "INACTIVE"
+	DistributionRefusalExpired              DistributionRefusal = "EXPIRED"
+	DistributionRefusalUsedUp               DistributionRefusal = "USED_UP"
+	DistributionRefusalOtherChannel         DistributionRefusal = "OTHER_CHANNEL"
+	DistributionRefusalFileGone             DistributionRefusal = "FILE_GONE"
+	DistributionRefusalChannelNotRegistered DistributionRefusal = "CHANNEL_NOT_REGISTERED"
+	DistributionRefusalNoDistribution       DistributionRefusal = "NO_DISTRIBUTION"
+)
+
+var AllDistributionRefusal = []DistributionRefusal{
+	DistributionRefusalInactive,
+	DistributionRefusalExpired,
+	DistributionRefusalUsedUp,
+	DistributionRefusalOtherChannel,
+	DistributionRefusalFileGone,
+	DistributionRefusalChannelNotRegistered,
+	DistributionRefusalNoDistribution,
+}
+
+func (e DistributionRefusal) IsValid() bool {
+	switch e {
+	case DistributionRefusalInactive, DistributionRefusalExpired, DistributionRefusalUsedUp, DistributionRefusalOtherChannel, DistributionRefusalFileGone, DistributionRefusalChannelNotRegistered, DistributionRefusalNoDistribution:
+		return true
+	}
+	return false
+}
+
+func (e DistributionRefusal) String() string {
+	return string(e)
+}
+
+func (e *DistributionRefusal) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DistributionRefusal(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DistributionRefusal", str)
+	}
+	return nil
+}
+
+func (e DistributionRefusal) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DistributionRefusal) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DistributionRefusal) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
