@@ -39,6 +39,10 @@ func Check(result string, seq uint64, data []byte, first func() []byte) error {
 				}
 			}
 		}
+	case protocol.ResultEventSequence:
+		// The part's data as kept: its events are core's records, each
+		// checked against its type as it comes (taskevents).
+		_, err = protocol.ReadEventSequence(seq, data)
 	case protocol.ResultDirListing:
 		_, err = protocol.ReadDirListing(seq, data)
 	case protocol.ResultFileDownload:

@@ -96,6 +96,10 @@ type IMinionTaskResolver interface {
 	SetMinionProcessMark(ctx context.Context, name string, mark *model.MinionSessionMarkInput) (*model.MinionProcessMark, error)
 	ResetMinionProcessMark(ctx context.Context, name string) (*model.MinionProcessMark, error)
 	MinionTaskTable(ctx context.Context, taskID string, search, sort *string, desc *bool, first *int, after *string) (*model.MinionTaskTable, error)
+	// An event sequence task's (event_sequence_resolver.go).
+	MinionTaskEventSequence(ctx context.Context, taskID string) (*model.MinionTaskEventSequence, error)
+	MinionTaskEvents(ctx context.Context, taskID string, from, to *int, search *string, oldestFirst *bool, first *int,
+		after *string) (*model.MinionTaskEventConnection, error)
 	MinionTaskProcesses(ctx context.Context, taskID string, search *string, order *model.MinionProcessOrder, desc *bool, first *int,
 		after *string, fold *model.MinionProcessFold, flip []int) (*model.MinionProcessConnection, error)
 	DeleteRecording(ctx context.Context, id string) (bool, error)
@@ -190,6 +194,8 @@ type minionTaskResolver struct {
 	// processMarks are the users' marks on processes by name; nil, process
 	// lists show none and none can be set.
 	processMarks repository.IMinionProcessMarkRepository
+	// taskEvents are event sequence tasks' events (WithTaskEvents).
+	taskEvents repository.IMinionTaskEventRepository
 	// builtinMarks are the deployment's own marks on processes, read at start
 	// (models.BuiltinProcessMarksFile); nil, none.
 	builtinMarks models.BuiltinProcessMarks

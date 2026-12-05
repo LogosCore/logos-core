@@ -146,8 +146,11 @@ type Service struct {
 	tunnels Tunnels
 	// fileBrowser is told of tasks' ends (streams.go); nil: nothing is.
 	fileBrowser FileBrowser
-	cache       cache.Cache
-	bus         eventbus.IEventBus
+	// events takes event sequence tasks' events (streams.go); nil: they
+	// stay in the parts' data.
+	events Events
+	cache  cache.Cache
+	bus    eventbus.IEventBus
 	// checkIns tells check-ins' changes, a session's at most once a second
 	// (checkin_events.go).
 	checkIns *checkInEvents

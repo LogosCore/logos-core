@@ -78,6 +78,9 @@ type operationResolver struct {
 	recordings     RecordingCleanup                          // needed for cascade delete
 	operationFiles OperationFileCleanup                      // needed for cascade delete
 	eventBus       eventbus.IEventBus                        // async event publishing
+
+	// minionTaskEvents are event sequence tasks' events: deleted with them.
+	minionTaskEvents repository.IMinionTaskEventRepository
 }
 
 // NewOperationResolver creates a new operation resolver with the given dependencies.
@@ -251,6 +254,14 @@ func WithFsEntryRepo(repo repository.IFsEntryRepository) OperationResolverOption
 func WithMinionTaskRepo(repo repository.IMinionTaskRepository) OperationResolverOption {
 	return func(r *operationResolver) {
 		r.minionTaskRepo = repo
+	}
+}
+
+// WithMinionTaskEventRepo adds the event sequence tasks' events for
+// cascade delete.
+func WithMinionTaskEventRepo(repo repository.IMinionTaskEventRepository) OperationResolverOption {
+	return func(r *operationResolver) {
+		r.minionTaskEvents = repo
 	}
 }
 
@@ -450,6 +461,11 @@ func (r *operationResolver) DeleteOperation(ctx context.Context, id string) (boo
 	if r.minionTaskRepo != nil {
 		if err := r.minionTaskRepo.DeleteByOperationID(ctx, op.OperationID); err != nil {
 			return false, fmt.Errorf("failed to delete operation's minion tasks: %w", err)
+		}
+	}
+	if r.minionTaskEvents != nil {
+		if err := r.minionTaskEvents.DeleteByOperationID(ctx, op.OperationID); err != nil {
+			return false, fmt.Errorf("failed to delete operation's minion task events: %w", err)
 		}
 	}
 	if r.minionFiles != nil {

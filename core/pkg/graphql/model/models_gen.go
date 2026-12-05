@@ -1430,6 +1430,43 @@ type MinionTask struct {
 	Delegate          *MinionDelegate         `json:"delegate,omitempty"`
 }
 
+type MinionTaskEvent struct {
+	Seq      int     `json:"seq"`
+	Index    int     `json:"index"`
+	Time     int     `json:"time"`
+	Received string  `json:"received"`
+	Type     string  `json:"type"`
+	Cells    []any   `json:"cells"`
+	Problem  *string `json:"problem,omitempty"`
+}
+
+type MinionTaskEventConnection struct {
+	Edges      []*MinionTaskEventEdge `json:"edges"`
+	PageInfo   *pagination.PageInfo   `json:"pageInfo"`
+	TotalCount int                    `json:"totalCount"`
+}
+
+type MinionTaskEventEdge struct {
+	Node   *MinionTaskEvent `json:"node"`
+	Cursor string           `json:"cursor"`
+}
+
+type MinionTaskEventSequence struct {
+	Title           *string                `json:"title,omitempty"`
+	Types           []*MinionTaskEventType `json:"types"`
+	Total           int                    `json:"total"`
+	DroppedByCore   int                    `json:"droppedByCore"`
+	DroppedByMinion int                    `json:"droppedByMinion"`
+	Problem         *string                `json:"problem,omitempty"`
+	Whole           bool                   `json:"whole"`
+}
+
+type MinionTaskEventType struct {
+	Key    string               `json:"key"`
+	Label  string               `json:"label"`
+	Fields []*MinionTableColumn `json:"fields"`
+}
+
 type MinionTaskFactory struct {
 	Module       string  `json:"module"`
 	Instance     *string `json:"instance,omitempty"`

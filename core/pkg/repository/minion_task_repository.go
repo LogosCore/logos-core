@@ -49,6 +49,14 @@ type MinionTaskResult struct {
 	// it carries for the task's result (a dir_listing from its listing:
 	// taskdata.ListingData); nil, or nil data: none.
 	Compose func(result string) []byte
+	// Keep is what the part keeps of its data, named, for a result that
+	// keeps some of it elsewhere (an event sequence's events: Taken gets
+	// them); nil: all of it.
+	Keep func(result string, data []byte) []byte
+	// Taken is called with the part's data as it came, named, once the
+	// part is kept: what Keep left out goes elsewhere (taskevents). Only a
+	// part core had not had.
+	Taken func(t *models.MinionTask, data []byte) error
 	// Latest: the task's result has every part say its data whole
 	// (taskdata.Latest): the newest is kept on the task, not on its part.
 	Latest func(result string) bool
@@ -545,6 +553,10 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 	if len(data) == 0 && res.Compose != nil {
 		data = res.Compose(t.Result)
 	}
+	whole := data
+	if len(data) > 0 && namedErr == nil && res.Keep != nil {
+		data = res.Keep(t.Result, data)
+	}
 	// A result whose parts each say it whole keeps only the newest, on the
 	// task: it takes the budget once, its size, not each part's.
 	latest := len(data) > 0 && res.Latest != nil && res.Latest(t.Result)
@@ -675,6 +687,15 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 	err := r.tasks.Find(ctx, bson.M{"task_id": taskID}).Apply(qmgo.Change{Update: update, ReturnNew: true}, &after)
 	if err != nil {
 		return nil, false, err
+	}
+	if res.Taken != nil && len(whole) > 0 && namedErr == nil {
+		if err := res.Taken(&after, whole); err != nil {
+			return nil, false, err
+		}
+		// What it took is on the task now.
+		if err := r.tasks.Find(ctx, bson.M{"task_id": taskID}).One(&after); err != nil {
+			return nil, false, err
+		}
 	}
 	return &after, true, nil
 }

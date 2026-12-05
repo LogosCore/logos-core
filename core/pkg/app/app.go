@@ -45,6 +45,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/scheduledtasks"
 	"github.com/logoscore/logos-core/core/pkg/skills"
 	"github.com/logoscore/logos-core/core/pkg/storage"
+	"github.com/logoscore/logos-core/core/pkg/taskevents"
 	"github.com/logoscore/logos-core/core/pkg/wiki"
 	transferjob "github.com/logoscore/logos-core/core/pkg/wikitransfer/job"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -101,6 +102,7 @@ type Repositories struct {
 	MinionProcessMark    repository.IMinionProcessMarkRepository
 	MinionFolder         repository.IMinionSessionFolderRepository
 	MinionTask           repository.IMinionTaskRepository
+	MinionTaskEvent      repository.IMinionTaskEventRepository
 	MinionFile           repository.IMinionFileRepository
 	OperationFile        repository.IOperationFileRepository
 	OperationFileGroup   repository.IOperationFileGroupRepository
@@ -338,7 +340,8 @@ func NewApp() (*App, error) {
 	minionSync := minionsync.NewService(repos.Build, repos.MinionStaging, repos.MinionSession, repos.MinionReservation, infra.cache, bus, l).
 		WithTasks(repos.MinionTask).WithFiles(minionFiles).WithStreams(minionStreams).WithFileBrowser(fileBrowser).
 		WithFeedback(repos.MinionFeedback).WithIdentities(repos.MinionIdentity).WithCredentials(credentialRefs).
-		WithTunnels(minionTunnels).WithDelegates(repos.ModuleRegistry)
+		WithTunnels(minionTunnels).WithDelegates(repos.ModuleRegistry).
+		WithEvents(taskevents.New(repos.MinionTaskEvent, e.MinionTaskEventsMax))
 	// A downloader or an uploader coming wakes a stream the minion holds,
 	// over its persistent connection; a tunnel's bytes, the session's.
 	minionStreams.WithWaker(minionSync)

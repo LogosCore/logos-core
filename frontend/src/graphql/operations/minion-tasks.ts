@@ -598,6 +598,71 @@ export const MinionTaskTableQuery = graphql(`
   }
 `)
 
+// An event sequence task's sequence: its title, types and counts (docs:
+// Task Results and Actions, event_sequence).
+export const MinionTaskEventSequenceQuery = graphql(`
+  query MinionTaskEventSequence($taskId: ID!) {
+    minionTaskEventSequence(taskId: $taskId) {
+      title
+      types {
+        key
+        label
+        fields {
+          key
+          label
+          type
+          unit
+        }
+      }
+      total
+      droppedByCore
+      droppedByMinion
+      problem
+      whole
+    }
+  }
+`)
+
+// A page of its events, the latest first (or the oldest), filtered by core.
+export const MinionTaskEventsQuery = graphql(`
+  query MinionTaskEvents(
+    $taskId: ID!
+    $from: Int
+    $to: Int
+    $search: String
+    $oldestFirst: Boolean
+    $first: Int
+    $after: String
+  ) {
+    minionTaskEvents(
+      taskId: $taskId
+      from: $from
+      to: $to
+      search: $search
+      oldestFirst: $oldestFirst
+      first: $first
+      after: $after
+    ) {
+      edges {
+        cursor
+        node {
+          seq
+          index
+          time
+          type
+          cells
+          problem
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      totalCount
+    }
+  }
+`)
+
 // Marks the processes of a name for the caller alone, in every process list
 // (core matches the name whatever its case): a mark as a session's, in place
 // of the name's built-in one; null clears it (the built-in one hidden too).

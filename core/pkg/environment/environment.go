@@ -108,6 +108,10 @@ type EnvironmentSettings struct {
 	// minions send core, in a bucket of their own.
 	MinionFileBucket  string
 	MinionFileMaxSize int64 // bytes; the largest file a minion may send
+	// MinionTaskEventsMax is how many events an event sequence task keeps
+	// (contracts/task-results-and-actions.md, event_sequence): past it,
+	// the oldest are dropped.
+	MinionTaskEventsMax int64
 
 	// DesktopRecordingBucket keeps the desktops' and the terminals' recordings
 	// (contracts/minion-messages/tunnels.md, Recordings).
@@ -241,6 +245,7 @@ func init() {
 	viper.SetDefault("BUILD_FILE_MAX_SIZE", int64(64<<20))
 	viper.SetDefault("MINION_FILE_BUCKET", "minion-files")
 	viper.SetDefault("MINION_FILE_MAX_SIZE", int64(2<<30))
+	viper.SetDefault("MINION_TASK_EVENTS_MAX", int64(1_000_000))
 	viper.SetDefault("DESKTOP_RECORDING_BUCKET", "desktop-recordings")
 	viper.SetDefault("OPERATION_FILE_BUCKET", "operation-files")
 	viper.SetDefault("OPERATION_FILE_MAX_SIZE", int64(2<<30))
@@ -359,6 +364,7 @@ func init() {
 		BuildFileMaxSize:       sizeUpTo("BUILD_FILE_MAX_SIZE", viper.GetInt64("BUILD_FILE_MAX_SIZE"), 1<<30),
 		MinionFileBucket:       viper.GetString("MINION_FILE_BUCKET"),
 		MinionFileMaxSize:      sizeUpTo("MINION_FILE_MAX_SIZE", viper.GetInt64("MINION_FILE_MAX_SIZE"), 64<<30),
+		MinionTaskEventsMax:    countUpTo("MINION_TASK_EVENTS_MAX", viper.GetInt64("MINION_TASK_EVENTS_MAX"), 100_000_000),
 		DesktopRecordingBucket: viper.GetString("DESKTOP_RECORDING_BUCKET"),
 		OperationFileBucket:    viper.GetString("OPERATION_FILE_BUCKET"),
 		OperationFileMaxSize:   sizeUpTo("OPERATION_FILE_MAX_SIZE", viper.GetInt64("OPERATION_FILE_MAX_SIZE"), 64<<30),
@@ -604,6 +610,14 @@ func urlOrFatal(key, raw string) string {
 
 // sizeUpTo is a byte size setting from 1 to limit (sizes reach the GraphQL
 // API as 32-bit integers).
+// countUpTo is a count setting, 1 to limit; anything else stops core.
+func countUpTo(key string, v, limit int64) int64 {
+	if v < 1 || v > limit {
+		log.Fatalf("%s must be 1..%d, got %d", key, limit, v)
+	}
+	return v
+}
+
 func sizeUpTo(key string, v, limit int64) int64 {
 	if v < 1 || v > limit {
 		log.Fatalf("%s must be 1..%d bytes, got %d", key, limit, v)

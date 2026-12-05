@@ -74,6 +74,7 @@ data:
   # ----- Minion files (downloads, task files) -----
   MINION_FILE_BUCKET: {{ .Values.core.config.minionFile.bucket | quote }}
   MINION_FILE_MAX_SIZE: {{ .Values.core.config.minionFile.maxSize | int64 | quote }}
+  MINION_TASK_EVENTS_MAX: {{ .Values.core.config.minionTaskEventsMax | int64 | quote }}
 
   # ----- Desktop recordings (each desktop the web app opens) -----
   DESKTOP_RECORDING_BUCKET: {{ .Values.core.config.desktopRecording.bucket | quote }}

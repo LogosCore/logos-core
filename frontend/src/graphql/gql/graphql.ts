@@ -1724,6 +1724,43 @@ export type MinionTask = {
   upload?: Maybe<MinionTaskUpload>;
 };
 
+export type MinionTaskEvent = {
+  cells: Array<Maybe<Scalars['JSON']['output']>>;
+  index: Scalars['Int']['output'];
+  problem?: Maybe<Scalars['String']['output']>;
+  received: Scalars['String']['output'];
+  seq: Scalars['Int']['output'];
+  time: Scalars['Int']['output'];
+  type: Scalars['String']['output'];
+};
+
+export type MinionTaskEventConnection = {
+  edges: Array<MinionTaskEventEdge>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type MinionTaskEventEdge = {
+  cursor: Scalars['String']['output'];
+  node: MinionTaskEvent;
+};
+
+export type MinionTaskEventSequence = {
+  droppedByCore: Scalars['Int']['output'];
+  droppedByMinion: Scalars['Int']['output'];
+  problem?: Maybe<Scalars['String']['output']>;
+  title?: Maybe<Scalars['String']['output']>;
+  total: Scalars['Int']['output'];
+  types: Array<MinionTaskEventType>;
+  whole: Scalars['Boolean']['output'];
+};
+
+export type MinionTaskEventType = {
+  fields: Array<MinionTableColumn>;
+  key: Scalars['String']['output'];
+  label: Scalars['String']['output'];
+};
+
 export type MinionTaskFactory = {
   acceptedAt?: Maybe<Scalars['String']['output']>;
   instance?: Maybe<Scalars['String']['output']>;
@@ -3237,6 +3274,8 @@ export type Query = {
   minionTarget?: Maybe<MinionTarget>;
   minionTargets: MinionTargetConnection;
   minionTask?: Maybe<MinionTask>;
+  minionTaskEventSequence: MinionTaskEventSequence;
+  minionTaskEvents: MinionTaskEventConnection;
   minionTaskImportantCount: Scalars['Int']['output'];
   minionTaskProcesses: MinionProcessConnection;
   minionTaskTable: MinionTaskTable;
@@ -3596,6 +3635,22 @@ export type QueryMinionTargetsArgs = {
 
 export type QueryMinionTaskArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryMinionTaskEventSequenceArgs = {
+  taskId: Scalars['ID']['input'];
+};
+
+
+export type QueryMinionTaskEventsArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  from?: InputMaybe<Scalars['Int']['input']>;
+  oldestFirst?: InputMaybe<Scalars['Boolean']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  taskId: Scalars['ID']['input'];
+  to?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -6159,6 +6214,26 @@ export type MinionTaskTableQueryVariables = Exact<{
 
 
 export type MinionTaskTableQuery = { minionTaskTable: { title?: string | null, totalCount: number, whole: boolean, columns: Array<{ key: string, label: string, type: string, unit?: string | null }>, edges: Array<{ cursor: string, node: { index: number, cells: Array<unknown | null> } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+
+export type MinionTaskEventSequenceQueryVariables = Exact<{
+  taskId: Scalars['ID']['input'];
+}>;
+
+
+export type MinionTaskEventSequenceQuery = { minionTaskEventSequence: { title?: string | null, total: number, droppedByCore: number, droppedByMinion: number, problem?: string | null, whole: boolean, types: Array<{ key: string, label: string, fields: Array<{ key: string, label: string, type: string, unit?: string | null }> }> } };
+
+export type MinionTaskEventsQueryVariables = Exact<{
+  taskId: Scalars['ID']['input'];
+  from?: InputMaybe<Scalars['Int']['input']>;
+  to?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  oldestFirst?: InputMaybe<Scalars['Boolean']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type MinionTaskEventsQuery = { minionTaskEvents: { totalCount: number, edges: Array<{ cursor: string, node: { seq: number, index: number, time: number, type: string, cells: Array<unknown | null>, problem?: string | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type SetMinionProcessMarkMutationVariables = Exact<{
   name: Scalars['String']['input'];
@@ -15474,6 +15549,58 @@ export const MinionTaskTableDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<MinionTaskTableQuery, MinionTaskTableQueryVariables>;
+export const MinionTaskEventSequenceDocument = new TypedDocumentString(`
+    query MinionTaskEventSequence($taskId: ID!) {
+  minionTaskEventSequence(taskId: $taskId) {
+    title
+    types {
+      key
+      label
+      fields {
+        key
+        label
+        type
+        unit
+      }
+    }
+    total
+    droppedByCore
+    droppedByMinion
+    problem
+    whole
+  }
+}
+    `) as unknown as TypedDocumentString<MinionTaskEventSequenceQuery, MinionTaskEventSequenceQueryVariables>;
+export const MinionTaskEventsDocument = new TypedDocumentString(`
+    query MinionTaskEvents($taskId: ID!, $from: Int, $to: Int, $search: String, $oldestFirst: Boolean, $first: Int, $after: String) {
+  minionTaskEvents(
+    taskId: $taskId
+    from: $from
+    to: $to
+    search: $search
+    oldestFirst: $oldestFirst
+    first: $first
+    after: $after
+  ) {
+    edges {
+      cursor
+      node {
+        seq
+        index
+        time
+        type
+        cells
+        problem
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    totalCount
+  }
+}
+    `) as unknown as TypedDocumentString<MinionTaskEventsQuery, MinionTaskEventsQueryVariables>;
 export const SetMinionProcessMarkDocument = new TypedDocumentString(`
     mutation SetMinionProcessMark($name: String!, $mark: MinionSessionMarkInput) {
   setMinionProcessMark(name: $name, mark: $mark) {

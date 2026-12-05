@@ -37,6 +37,7 @@ import { readVolumes } from "./volumes"
 import { VolumesView } from "./volumes-view"
 import { ProcessListView } from "./process-list-view"
 import { TableResultView } from "./table-result-view"
+import { EventSequenceView } from "./event-sequence-view"
 import type { KillTarget } from "./kill-dialog"
 import { DirListingView } from "./dir-listing-view"
 import { FileView } from "./file-view"
@@ -245,6 +246,8 @@ export function TaskDetail({
     isStream ||
     isTunnel ||
     isDelegate ||
+    // Its events are not its parts' data: a part may carry nothing else.
+    (t.result === "event_sequence" && t.parts > 0) ||
     (detail ? data !== null : t.dataSize > 0 || (t.outputSize === 0 && t.parts > 0))
   // The result's view, for data that fits it; the rest shows raw.
   const listing = t.result === "dir_listing" && !t.dataProblem ? readDirListing(data) : null
@@ -254,10 +257,13 @@ export function TaskDetail({
   // a table.
   const processList = t.result === "process_list" && !t.dataProblem
   const table = t.result === "table" && !t.dataProblem
+  // An event sequence's events are core's records, read a page at a time:
+  // its view shows them whatever its parts' data.
+  const events = t.result === "event_sequence" && !t.dataProblem
   const dataNotes = [
     t.dataProblem ? `The data does not fit ${t.result}: ${t.dataProblem}. It shows raw.` : null,
     t.result &&
-    !["dir_listing", "dir_walk", "volumes", "process_list", "table", "file_upload", "file_stream"].includes(t.result) &&
+    !["dir_listing", "dir_walk", "volumes", "process_list", "table", "event_sequence", "file_upload", "file_stream"].includes(t.result) &&
     !isFile
       ? `Its result, ${t.result}, is not one this version shows: the data shows raw.`
       : null,
@@ -398,7 +404,7 @@ export function TaskDetail({
             </Button>
           )}
           {shown === "data" &&
-            (listing || walk || volumes || ((processList || table) && data) || (isFile && t.file && data) || (isUpload && data) || (isStream && data)) && (
+            (listing || walk || volumes || ((processList || table || events) && data) || (isFile && t.file && data) || (isUpload && data) || (isStream && data)) && (
             <Button variant={rawData ? "secondary" : "ghost"} size="icon-xs" title={rawData ? "Raw JSON: show it rendered" : "Rendered: show the raw JSON"}
               aria-label="Show the data as raw JSON" aria-pressed={rawData}
               onClick={() => {
@@ -551,6 +557,8 @@ export function TaskDetail({
             <VolumesView volumes={volumes} onOpenInFileBrowser={onOpenInFileBrowser} />
           ) : table && !rawData ? (
             <TableResultView task={t} />
+          ) : events && !rawData ? (
+            <EventSequenceView task={t} />
           ) : processList && !rawData ? (
             <ProcessListView
               task={t}

@@ -458,29 +458,41 @@ func (mc *MinionTaskController) DownloadTable(c *gin.Context) {
 
 // taskParts is the task the request names, and its parts in seq order,
 // for a caller who can see its operation; ok false when it answered.
-func (mc *MinionTaskController) taskParts(c *gin.Context) (*models.MinionTask, []models.MinionTaskPart, bool) {
+// viewableTask is the request's task, for a viewer of its operation: false
+// once the answer is written.
+func (mc *MinionTaskController) viewableTask(c *gin.Context) (*models.MinionTask, bool) {
 	ctx := c.Request.Context()
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusNotFound, responses.NewErrorResponse("task not found"))
-		return nil, nil, false
+		return nil, false
 	}
 	t, err := mc.tasks.FindByTaskID(ctx, id)
 	if err != nil {
 		if repository.IsNotFound(err) {
 			c.JSON(http.StatusNotFound, responses.NewErrorResponse("task not found"))
-			return nil, nil, false
+			return nil, false
 		}
 		mc.logger.Error("Failed to load a minion task", zap.String("task_id", id.String()), zap.Error(err))
 		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
-		return nil, nil, false
+		return nil, false
 	}
 	if !callerHasOperationRole(c, mc.opRepo, t.OperationID, models.OperationRoleViewer) {
 		// Not found rather than forbidden: a task id says nothing to someone
 		// outside its operation.
 		c.JSON(http.StatusNotFound, responses.NewErrorResponse("task not found"))
+		return nil, false
+	}
+	return t, true
+}
+
+func (mc *MinionTaskController) taskParts(c *gin.Context) (*models.MinionTask, []models.MinionTaskPart, bool) {
+	ctx := c.Request.Context()
+	t, ok := mc.viewableTask(c)
+	if !ok {
 		return nil, nil, false
 	}
+	id := t.TaskID
 	parts, err := mc.tasks.Parts(ctx, id)
 	if err != nil {
 		mc.logger.Error("Failed to load a minion task's parts", zap.String("task_id", id.String()), zap.Error(err))

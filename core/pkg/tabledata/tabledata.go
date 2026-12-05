@@ -238,6 +238,17 @@ func Text(typ protocol.FieldType, cell any) string {
 	return fmt.Sprint(cell)
 }
 
+// CSVText is a cell as a CSV of the host's values writes it: as Text
+// does, a text cell a spreadsheet would take as a formula (one that starts
+// with =, +, -, @, a tab or a carriage return) starting with a ' instead.
+func CSVText(typ protocol.FieldType, cell any) string {
+	s := Text(typ, cell)
+	if _, text := cell.(string); text && s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		s = "'" + s
+	}
+	return s
+}
+
 // WriteCSV writes the table as CSV: a header of the columns' labels, then
 // each row's cells as Text writes them. A text cell that a spreadsheet would
 // take as a formula (it starts with =, +, -, @, a tab or a carriage return)
@@ -255,11 +266,7 @@ func WriteCSV(w io.Writer, t *Table) error {
 	record := make([]string, len(t.Columns))
 	for _, row := range t.Rows {
 		for i, cell := range row {
-			s := Text(t.Columns[i].Type, cell)
-			if _, text := cell.(string); text && s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-				s = "'" + s
-			}
-			record[i] = s
+			record[i] = CSVText(t.Columns[i].Type, cell)
 		}
 		if err := out.Write(record); err != nil {
 			return err

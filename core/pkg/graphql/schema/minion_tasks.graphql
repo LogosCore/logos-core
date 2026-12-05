@@ -741,6 +741,22 @@ extend type Query {
   minionTaskTable(taskId: ID!, search: String, sort: String, desc: Boolean = false, first: Int = 50, after: String): MinionTaskTable!
     @hasPermission(permission: "operation:member")
 
+  # An event sequence task's sequence (docs: contracts/task-results-and-
+  # actions.md, event_sequence): its title, its types, how many events it
+  # keeps and dropped, and its first problem. Needs at
+  # least viewer.
+  minionTaskEventSequence(taskId: ID!): MinionTaskEventSequence!
+    @hasPermission(permission: "operation:member")
+
+  # A page of an event sequence task's events, the latest first (or the
+  # oldest), their own time from and to (unix ms, both ends in), matching
+  # search (their type's label and their cells
+  # as text, in every list's query language): first (50 by default, 2000
+  # at most) after the cursor. Needs at least viewer.
+  minionTaskEvents(taskId: ID!, from: Int, to: Int, search: String, oldestFirst: Boolean = false,
+    first: Int = 50, after: String): MinionTaskEventConnection!
+    @hasPermission(permission: "operation:member")
+
   # A page of the printable strings in a kept file, read from after (0, or
   # a page's next): at most first (200 by default, 1000 at most), of at
   # least minLength characters (4 by default, 2 to 256), in encoding (ascii
@@ -952,6 +968,59 @@ type MinionTaskTable {
   # False when the table is not whole: its data was cut at the task's 4
   # MiB, or parts of it are missing.
   whole: Boolean!
+}
+
+# An event sequence task's sequence, beside its events.
+type MinionTaskEventSequence {
+  title: String
+  # Its types, in the order they came.
+  types: [MinionTaskEventType!]!
+  # The events it keeps.
+  total: Int!
+  # Events dropped: by core, the oldest past its cap; by the minion,
+  # unsent (it had no room for them).
+  droppedByCore: Int!
+  droppedByMinion: Int!
+  # The first event that did not fit its type, or type that came again,
+  # and why: the rest shows as ever.
+  problem: String
+  # False when parts of it never came.
+  whole: Boolean!
+}
+
+type MinionTaskEventType {
+  key: String!
+  # Its name: its label, else its key.
+  label: String!
+  fields: [MinionTableColumn!]!
+}
+
+type MinionTaskEvent {
+  # Its place in the sequence: its part's seq, and its place in the part.
+  seq: Int!
+  index: Int!
+  # When it happened, unix ms by the minion's clock; and when core took it,
+  # RFC 3339.
+  time: Int!
+  received: String!
+  # Its type's key.
+  type: String!
+  # A cell a field of its type, in their order, as JSON (an integer beyond
+  # 2^53 as its digits); null: empty. As it came for one that does not fit.
+  cells: [JSON]!
+  # Why it does not fit its type, or that its type has not come.
+  problem: String
+}
+
+type MinionTaskEventEdge {
+  node: MinionTaskEvent!
+  cursor: String!
+}
+
+type MinionTaskEventConnection {
+  edges: [MinionTaskEventEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
 }
 
 # How a process list is ordered: as a tree (each process under its parent,

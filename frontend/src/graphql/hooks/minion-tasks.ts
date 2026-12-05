@@ -28,6 +28,8 @@ import {
   MinionTaskFeedbackDocument,
   MinionTaskImportantCountDocument,
   MinionTaskTableDocument,
+  MinionTaskEventSequenceDocument,
+  MinionTaskEventsDocument,
   MinionTaskOutputDocument,
   MinionTaskProcessesDocument,
   SetMinionProcessMarkDocument,
@@ -87,6 +89,8 @@ export const minionTaskKeys = {
   recordings: (taskId: string) => [...minionTaskKeys.all, "recordings", taskId] as const,
   processes: (taskId: string, view: ProcessesView) => [...minionTaskKeys.all, "processes", taskId, view] as const,
   table: (taskId: string, view: TableView) => [...minionTaskKeys.all, "table", taskId, view] as const,
+  eventSequence: (taskId: string) => [...minionTaskKeys.all, "eventSequence", taskId] as const,
+  events: (taskId: string, view: EventsView) => [...minionTaskKeys.all, "events", taskId, view] as const,
 }
 
 /**
@@ -129,6 +133,50 @@ export function useMinionTaskProcesses(taskId: string, view: ProcessesView, vers
       last.minionTaskProcesses.pageInfo.hasNextPage ? (last.minionTaskProcesses.pageInfo.endCursor ?? undefined) : undefined,
     placeholderData: keepPreviousData,
     enabled,
+  })
+}
+
+/** A range of events' own time, unix ms, both ends in: null for no bound. */
+export interface EventRange {
+  from: number | null
+  to: number | null
+}
+
+/** How events are read: in a range of time, searched, the latest first or the oldest. */
+export interface EventsView extends EventRange {
+  search: string
+  oldestFirst: boolean
+}
+
+/** The events a page reads. */
+export const EVENTS_PAGE = 100
+
+/** An event sequence task's title, types and counts; read again when version (its parts, its state) moves. */
+export function useMinionTaskEventSequence(taskId: string, version: string) {
+  return useQuery({
+    queryKey: [...minionTaskKeys.eventSequence(taskId), version],
+    queryFn: () => graphqlClient(MinionTaskEventSequenceDocument, { taskId }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** An event sequence task's events, a page at a time, filtered by core; read again when version moves. */
+export function useMinionTaskEvents(taskId: string, view: EventsView, version: string) {
+  return useInfiniteQuery({
+    queryKey: [...minionTaskKeys.events(taskId, view), version],
+    queryFn: ({ pageParam }) =>
+      graphqlClient(MinionTaskEventsDocument, {
+        taskId,
+        from: view.from,
+        to: view.to,
+        search: view.search.trim() || null,
+        oldestFirst: view.oldestFirst,
+        first: EVENTS_PAGE,
+        after: pageParam,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.minionTaskEvents.pageInfo.hasNextPage ? (last.minionTaskEvents.pageInfo.endCursor ?? undefined) : undefined),
+    placeholderData: keepPreviousData,
   })
 }
 

@@ -147,6 +147,10 @@ type MinionTask struct {
 	// row however many parts came, and it is not cut by the 4 MiB budget.
 	LatestData    []byte  `bson:"latest_data,omitempty" json:"-"`
 	LatestDataSeq *uint64 `bson:"latest_data_seq,omitempty" json:"-"`
+	// Events is an event sequence task's title, types and counts; its
+	// events are records of their own (MinionTaskEvent), apart from its
+	// data.
+	Events *MinionTaskEvents `bson:"events,omitempty" json:"events,omitempty"`
 
 	// Upload is the task file core sends the minion for the task's file
 	// param (docs: contracts/minion-messages.md, Core sending a file); nil

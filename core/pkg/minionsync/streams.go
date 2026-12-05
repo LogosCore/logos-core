@@ -36,6 +36,19 @@ type FileBrowser interface {
 
 // WithFileBrowser gives the service the file browser, told of each task's
 // end; without it, nothing is.
+// Events takes event sequence tasks' events, apart from their data
+// (taskevents.Service).
+type Events interface {
+	Take(ctx context.Context, task *models.MinionTask, seq uint64, data []byte, at time.Time) error
+}
+
+// WithEvents gives the service the events. Without it, an event sequence
+// part's events stay in its data.
+func (s *Service) WithEvents(ev Events) *Service {
+	s.events = ev
+	return s
+}
+
 func (s *Service) WithFileBrowser(fb FileBrowser) *Service {
 	s.fileBrowser = fb
 	return s

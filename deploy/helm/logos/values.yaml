@@ -178,6 +178,8 @@ core:
     minionFile:
       bucket: minion-files
       maxSize: 2147483648      # 2 GiB (at most 64 GiB)
+    # Events an event sequence task keeps; past it, the oldest are dropped.
+    minionTaskEventsMax: 1000000
 
     # The desktops' recordings: kept until their operation is deleted.
     desktopRecording:

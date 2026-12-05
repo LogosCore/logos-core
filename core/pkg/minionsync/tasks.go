@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/taskdata"
+	"github.com/logoscore/logos-core/core/pkg/taskevents"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
@@ -95,6 +96,24 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 	for j, p := range res.Ls {
 		ls[j] = p.Named(session.Hello.OS)
 	}
+	var keep func(string, []byte) []byte
+	var taken func(*models.MinionTask, []byte) error
+	if s.events != nil {
+		// An event sequence's events are records of their own, apart from
+		// the part's data.
+		keep = func(result string, data []byte) []byte {
+			if result != protocol.ResultEventSequence {
+				return data
+			}
+			return taskevents.Split(res.Seq, data)
+		}
+		taken = func(t *models.MinionTask, data []byte) error {
+			if t.Result != protocol.ResultEventSequence {
+				return nil
+			}
+			return s.events.Take(ctx, t, res.Seq, data, s.now())
+		}
+	}
 	task, fresh, err := s.tasks.AddResult(ctx, session.SessionID, id, repository.MinionTaskResult{
 		As: session.Acting, Seq: res.Seq, Done: res.Done, OK: res.OK, Exit: res.Exit, Err: res.Err, Out: res.Out, Data: res.Data, At: s.now(), Ctx: res.Ctx,
 		Named: func(result string, data []byte) ([]byte, error) {
@@ -102,6 +121,8 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 		},
 		Check:  taskdata.Check,
 		Latest: taskdata.Latest,
+		Keep:   keep,
+		Taken:  taken,
 		// A dir_listing command's data is its listing, made by core.
 		Compose: func(result string) []byte {
 			if result != protocol.ResultDirListing {
