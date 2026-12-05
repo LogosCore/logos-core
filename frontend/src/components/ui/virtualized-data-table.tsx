@@ -29,6 +29,10 @@ interface VirtualizedDataTableProps<T> {
   // Tailwind grid template class, e.g. "grid-cols-[2fr_1fr_140px]". Must be
   // the same value passed to dataTableRowClass by renderRow.
   gridCols: string
+  // The grid's columns as CSS (grid-template-columns), for columns only
+  // known at run time (a class Tailwind never saw is not built): the header
+  // takes it, and renderRow's rows take the same in their style.
+  gridTemplate?: string
   // Header cells, one element per column, in column order; none: no header
   // row (a plain list).
   header?: ReactNode
@@ -59,6 +63,7 @@ export function VirtualizedDataTable<T>({
   hasNextPage,
   fetchNextPage,
   gridCols,
+  gridTemplate,
   header,
   renderRow,
   emptyState,
@@ -104,6 +109,7 @@ export function VirtualizedDataTable<T>({
         <div ref={headerRef} className={cn("shrink-0 border-b bg-muted/50", scrollX && "overflow-hidden [scrollbar-gutter:stable]")}>
           <div
             className={`grid ${gridCols} gap-3 px-4 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wide`}
+            style={gridTemplate ? { gridTemplateColumns: gridTemplate } : undefined}
           >
             {header}
           </div>

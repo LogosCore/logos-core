@@ -27,6 +27,7 @@ import {
   MinionTaskDocumentDocument,
   MinionTaskFeedbackDocument,
   MinionTaskImportantCountDocument,
+  MinionTaskTableDocument,
   MinionTaskOutputDocument,
   MinionTaskProcessesDocument,
   SetMinionProcessMarkDocument,
@@ -85,6 +86,7 @@ export const minionTaskKeys = {
   tunnelStreams: (taskId: string, filter: TunnelStreamsFilter) => [...minionTaskKeys.all, "tunnelStreams", taskId, filter] as const,
   recordings: (taskId: string) => [...minionTaskKeys.all, "recordings", taskId] as const,
   processes: (taskId: string, view: ProcessesView) => [...minionTaskKeys.all, "processes", taskId, view] as const,
+  table: (taskId: string, view: TableView) => [...minionTaskKeys.all, "table", taskId, view] as const,
 }
 
 /**
@@ -127,6 +129,38 @@ export function useMinionTaskProcesses(taskId: string, view: ProcessesView, vers
       last.minionTaskProcesses.pageInfo.hasNextPage ? (last.minionTaskProcesses.pageInfo.endCursor ?? undefined) : undefined,
     placeholderData: keepPreviousData,
     enabled,
+  })
+}
+
+/** How a table is read: searched by core, sorted by a column's key ("" for the data's order; desc: the other way). */
+export interface TableView {
+  search: string
+  sort: string
+  desc: boolean
+}
+
+/** The rows a page of a table reads. */
+export const TABLE_PAGE = 100
+
+/**
+ * A table task's table, a page of rows at a time, searched and sorted by
+ * core; read again when version (its parts, its state) moves.
+ */
+export function useMinionTaskTable(taskId: string, view: TableView, version: string) {
+  return useInfiniteQuery({
+    queryKey: [...minionTaskKeys.table(taskId, view), version],
+    queryFn: ({ pageParam }) =>
+      graphqlClient(MinionTaskTableDocument, {
+        taskId,
+        search: view.search.trim() || null,
+        sort: view.sort || null,
+        desc: view.desc,
+        first: TABLE_PAGE,
+        after: pageParam,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.minionTaskTable.pageInfo.hasNextPage ? (last.minionTaskTable.pageInfo.endCursor ?? undefined) : undefined),
+    placeholderData: keepPreviousData,
   })
 }
 

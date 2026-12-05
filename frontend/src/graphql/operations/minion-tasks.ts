@@ -569,6 +569,35 @@ export const MinionTaskProcessesQuery = graphql(`
   }
 `)
 
+// A table task's table (docs: Task Results and Actions, table): its title,
+// its columns and a page of its rows, searched and sorted by core.
+export const MinionTaskTableQuery = graphql(`
+  query MinionTaskTable($taskId: ID!, $search: String, $sort: String, $desc: Boolean, $first: Int, $after: String) {
+    minionTaskTable(taskId: $taskId, search: $search, sort: $sort, desc: $desc, first: $first, after: $after) {
+      title
+      columns {
+        key
+        label
+        type
+        unit
+      }
+      edges {
+        cursor
+        node {
+          index
+          cells
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      totalCount
+      whole
+    }
+  }
+`)
+
 // Marks the processes of a name for the caller alone, in every process list
 // (core matches the name whatever its case): a mark as a session's, in place
 // of the name's built-in one; null clears it (the built-in one hidden too).
