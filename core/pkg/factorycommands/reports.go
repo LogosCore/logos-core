@@ -143,7 +143,7 @@ func (s *Service) result(ctx context.Context, t *models.MinionTask, r protocol.F
 	default:
 		res.Data = cbor
 		seq := uint64(max(t.Factory.Seq, 0)) //nolint:gosec // not negative
-		if err := taskdata.Check(t.Result, seq, cbor); err != nil {
+		if err := taskdata.Check(t.Result, seq, cbor, nil); err != nil {
 			res.Problem = fmt.Sprintf("part %d: %v", seq, err)
 		}
 	}

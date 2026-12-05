@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -17,7 +18,9 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/responses"
+	"github.com/logoscore/logos-core/core/pkg/tabledata"
 	"github.com/logoscore/logos-core/core/pkg/taskdata"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
 
@@ -408,6 +411,49 @@ func (mc *MinionTaskController) DownloadData(c *gin.Context) {
 		return
 	}
 	mc.attach(c, t, ".cbor", "application/cbor-seq", data)
+}
+
+// DownloadTable handles GET /api/v1/minion-tasks/{id}/table.csv.
+//
+// A table task's table as CSV (docs: Task Results and Actions, table): a
+// header of its columns' labels, then its rows, each cell's value (a
+// datetime as RFC 3339, an empty cell empty); text a spreadsheet would run
+// as a formula starts with a '. As the data, for anyone who can see the
+// operation, and always an attachment.
+//
+//	@Summary		Download a table task's table as CSV
+//	@Tags			Minion tasks
+//	@Produce		text/csv
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Task ID"
+//	@Failure		404	{object}	responses.ErrorResponse	"no such task, or its result is not a table"
+//	@Failure		422	{object}	responses.ErrorResponse	"its data does not fit table"
+//	@Router			/minion-tasks/{id}/table.csv [get]
+func (mc *MinionTaskController) DownloadTable(c *gin.Context) {
+	t, parts, ok := mc.taskParts(c)
+	if !ok {
+		return
+	}
+	if t.Result != protocol.ResultTable {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("the task's result is not a table"))
+		return
+	}
+	if t.DataProblem != "" {
+		c.JSON(http.StatusUnprocessableEntity, responses.NewErrorResponse("the task's data does not fit table: %s", t.DataProblem))
+		return
+	}
+	tb, err := tabledata.Read(parts)
+	if err != nil {
+		c.JSON(http.StatusUnprocessableEntity, responses.NewErrorResponse("the task's data does not fit table: %s", err.Error()))
+		return
+	}
+	var b bytes.Buffer
+	if err := tabledata.WriteCSV(&b, tb); err != nil {
+		mc.logger.Error("Failed to write a table task's CSV", zap.String("task_id", t.TaskID.String()), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+		return
+	}
+	mc.attach(c, t, ".csv", "text/csv; charset=utf-8", b.Bytes())
 }
 
 // taskParts is the task the request names, and its parts in seq order,

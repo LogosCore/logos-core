@@ -41,9 +41,10 @@ type MinionTaskResult struct {
 	// (protocol.NamedResultData), before anything else reads it; nil: kept
 	// as it came.
 	Named func(result string, data []byte) ([]byte, error)
-	// Check checks Data against the task's result (taskdata.Check); nil:
-	// no check.
-	Check func(result string, seq uint64, data []byte) error
+	// Check checks Data against the task's result (taskdata.Check), first
+	// reading the data of the task's first part when the check needs it;
+	// nil: no check.
+	Check func(result string, seq uint64, data []byte, first func() []byte) error
 	// Compose is the part's data for a part without, made from what else
 	// it carries for the task's result (a dir_listing from its listing:
 	// taskdata.ListingData); nil, or nil data: none.
@@ -564,7 +565,14 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 		case namedErr != nil:
 			problem = fmt.Sprintf("part %d: %v", res.Seq, namedErr)
 		case res.Check != nil:
-			if err := res.Check(t.Result, res.Seq, data); err != nil {
+			first := func() []byte {
+				var p models.MinionTaskPart
+				if err := r.parts.Find(ctx, bson.M{"task_id": taskID, "seq": uint64(0)}).One(&p); err != nil {
+					return nil
+				}
+				return p.DataCBOR
+			}
+			if err := res.Check(t.Result, res.Seq, data, first); err != nil {
 				problem = fmt.Sprintf("part %d: %v", res.Seq, err)
 			}
 		}

@@ -731,6 +731,16 @@ extend type Query {
     after: String, fold: MinionProcessFold = NONE, flip: [Int!]): MinionProcessConnection!
     @hasPermission(permission: "operation:member")
 
+  # A table task's table (docs: Task Results and Actions, table): its title,
+  # its columns and a page of its rows, at most first (50 by default, 2000
+  # at most) after a page's cursor; sorted by the column sort names, as its
+  # type orders (desc: the other way, empty cells last either way), none:
+  # the data's order; searched by every word of search in one cell or
+  # another, as text, case aside. totalCount counts the matches. Needs at
+  # least viewer.
+  minionTaskTable(taskId: ID!, search: String, sort: String, desc: Boolean = false, first: Int = 50, after: String): MinionTaskTable!
+    @hasPermission(permission: "operation:member")
+
   # A page of the printable strings in a kept file, read from after (0, or
   # a page's next): at most first (200 by default, 1000 at most), of at
   # least minLength characters (4 by default, 2 to 256), in encoding (ascii
@@ -905,6 +915,43 @@ type MinionProcessConnection {
   # How many of the operating system's own trees the list has: what fold
   # SYSTEM folds.
   systemTrees: Int!
+}
+
+# A table task's column.
+type MinionTableColumn {
+  key: String!
+  # Its header: its label, else its key.
+  label: String!
+  # Its cells' type: a field type (string, int, number, bool, bytes,
+  # duration, datetime, url), or "type 9" for one a later version adds,
+  # whose cells show as text.
+  type: String!
+  # Shown after an int's or a number's value.
+  unit: String
+}
+
+type MinionTableRow {
+  # Its place in the table's rows, from 0.
+  index: Int!
+  # A cell a column, in the columns' order, as JSON (the contract's
+  # mapping: an integer beyond 2^53 as a string of its digits); null: empty.
+  cells: [JSON]!
+}
+
+type MinionTableRowEdge {
+  node: MinionTableRow!
+  cursor: String!
+}
+
+type MinionTaskTable {
+  title: String
+  columns: [MinionTableColumn!]!
+  edges: [MinionTableRowEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  # False when the table is not whole: its data was cut at the task's 4
+  # MiB, or parts of it are missing.
+  whole: Boolean!
 }
 
 # How a process list is ordered: as a tree (each process under its parent,

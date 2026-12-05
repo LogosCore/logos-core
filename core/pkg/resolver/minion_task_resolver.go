@@ -95,6 +95,7 @@ type IMinionTaskResolver interface {
 	Recordings(ctx context.Context, taskID string, last *int, before *string) (*model.RecordingPage, error)
 	SetMinionProcessMark(ctx context.Context, name string, mark *model.MinionSessionMarkInput) (*model.MinionProcessMark, error)
 	ResetMinionProcessMark(ctx context.Context, name string) (*model.MinionProcessMark, error)
+	MinionTaskTable(ctx context.Context, taskID string, search, sort *string, desc *bool, first *int, after *string) (*model.MinionTaskTable, error)
 	MinionTaskProcesses(ctx context.Context, taskID string, search *string, order *model.MinionProcessOrder, desc *bool, first *int,
 		after *string, fold *model.MinionProcessFold, flip []int) (*model.MinionProcessConnection, error)
 	DeleteRecording(ctx context.Context, id string) (bool, error)

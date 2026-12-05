@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/logoscore/logos-core/core/pkg/models"
@@ -85,16 +86,16 @@ func TestJoin(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
-	if Check(protocol.ResultDirListing, 1, data(t, protocol.DirListing{Path: "/x"})) == nil {
+	if Check(protocol.ResultDirListing, 1, data(t, protocol.DirListing{Path: "/x"}), nil) == nil {
 		t.Error("a later part naming the directory passed")
 	}
-	if Check("", 0, data(t, map[string]any{"anything": 1})) != nil || Check("registry_keys", 0, data(t, map[string]any{})) != nil {
+	if Check("", 0, data(t, map[string]any{"anything": 1}), nil) != nil || Check("registry_keys", 0, data(t, map[string]any{}), nil) != nil {
 		t.Error("no result, or one core does not know, takes any data")
 	}
-	if Check(protocol.ResultProcessList, 0, data(t, protocol.ProcessList{Sep: "/", Processes: []protocol.Process{{PID: 1}}})) == nil {
+	if Check(protocol.ResultProcessList, 0, data(t, protocol.ProcessList{Sep: "/", Processes: []protocol.Process{{PID: 1}}}), nil) == nil {
 		t.Error("a process list whose process has no name passed")
 	}
-	if err := Check(protocol.ResultProcessList, 2, data(t, protocol.ProcessList{Sep: "/", Processes: []protocol.Process{{PID: 1, Name: "init"}}})); err != nil {
+	if err := Check(protocol.ResultProcessList, 2, data(t, protocol.ProcessList{Sep: "/", Processes: []protocol.Process{{PID: 1, Name: "init"}}}), nil); err != nil {
 		t.Errorf("a process list: %v", err)
 	}
 }
@@ -150,7 +151,7 @@ func TestListingData(t *testing.T) {
 func TestDirWalk(t *testing.T) {
 	first := data(t, protocol.DirWalk{Root: "/home", Folders: 3, Current: "/home/u"})
 	last := data(t, protocol.DirWalk{Root: "/home", Folders: 40, Entries: 900, Unread: 1})
-	if Check(protocol.ResultDirWalk, 0, first) != nil || Check(protocol.ResultDirWalk, 1, data(t, protocol.DirWalk{Folders: 1})) == nil {
+	if Check(protocol.ResultDirWalk, 0, first, nil) != nil || Check(protocol.ResultDirWalk, 1, data(t, protocol.DirWalk{Folders: 1}), nil) == nil {
 		t.Fatal("check")
 	}
 	joined, err := Join(models.MinionTask{Result: protocol.ResultDirWalk},
@@ -171,7 +172,7 @@ func TestVolumes(t *testing.T) {
 	first := data(t, protocol.Volumes{Sep: `\`, Volumes: []protocol.Volume{{Path: `C:\`, Kind: protocol.VolumeFixed, FS: "NTFS", Size: &size}}})
 	last := data(t, protocol.Volumes{Sep: `\`, Volumes: []protocol.Volume{{Path: `D:\`, Kind: protocol.VolumeOptical, NoMedia: true}}})
 	bad := data(t, protocol.Volumes{Sep: `\`, Volumes: []protocol.Volume{{Path: "C:", Kind: protocol.VolumeFixed}}})
-	if Check(protocol.ResultVolumes, 0, first) != nil || Check(protocol.ResultVolumes, 1, bad) == nil {
+	if Check(protocol.ResultVolumes, 0, first, nil) != nil || Check(protocol.ResultVolumes, 1, bad, nil) == nil {
 		t.Fatal("check")
 	}
 	joined, err := Join(models.MinionTask{Result: protocol.ResultVolumes},
@@ -183,5 +184,32 @@ func TestVolumes(t *testing.T) {
 	vols, _ := m["volumes"].([]any)
 	if m["sep"] != `\` || len(vols) != 2 || vols[0].(map[string]any)["path"] != `C:\` || vols[1].(map[string]any)["no_media"] != true {
 		t.Fatalf("joined %v", m)
+	}
+}
+
+// A table's first part is checked with its rows; a later one against the
+// first part's columns when first gives them, alone otherwise.
+func TestCheckTable(t *testing.T) {
+	cols := []protocol.TableColumn{{Key: "name", Type: protocol.FieldString}, {Key: "size", Type: protocol.FieldBytes}}
+	head := data(t, protocol.Table{Columns: cols, Rows: [][]any{{"a", uint64(1)}}})
+	if err := Check(protocol.ResultTable, 0, head, nil); err != nil {
+		t.Fatalf("a first part: %v", err)
+	}
+	if Check(protocol.ResultTable, 0, data(t, protocol.Table{Columns: cols, Rows: [][]any{{"a", "b"}}}), nil) == nil {
+		t.Fatal("a first part whose rows do not fit")
+	}
+	later := data(t, protocol.Table{Rows: [][]any{{"b", "big"}}})
+	first := func() []byte { return head }
+	if err := Check(protocol.ResultTable, 1, later, first); err == nil || !strings.Contains(err.Error(), `column "size"`) {
+		t.Fatalf("a later part against its columns: %v", err)
+	}
+	if err := Check(protocol.ResultTable, 1, later, nil); err != nil {
+		t.Fatalf("a later part alone: %v", err)
+	}
+	if err := Check(protocol.ResultTable, 1, later, func() []byte { return nil }); err != nil {
+		t.Fatalf("a later part before its first: %v", err)
+	}
+	if Check(protocol.ResultTable, 1, data(t, protocol.Table{Columns: cols}), first) == nil {
+		t.Fatal("columns on a later part")
 	}
 }

@@ -200,6 +200,11 @@ func (r *queryResolver) MinionTaskProcesses(ctx context.Context, taskID string, 
 	return r.MinionTaskResolver.MinionTaskProcesses(ctx, taskID, search, order, desc, first, after, fold, flip)
 }
 
+// MinionTaskTable is the resolver for the minionTaskTable field.
+func (r *queryResolver) MinionTaskTable(ctx context.Context, taskID string, search *string, sort *string, desc *bool, first *int, after *string) (*model.MinionTaskTable, error) {
+	return r.MinionTaskResolver.MinionTaskTable(ctx, taskID, search, sort, desc, first, after)
+}
+
 // MinionFileStrings is the resolver for the minionFileStrings field.
 func (r *queryResolver) MinionFileStrings(ctx context.Context, fileID string, after *int, first *int, minLength *int, encoding *string, search *string) (*model.MinionFileStringPage, error) {
 	return r.MinionTaskResolver.MinionFileStrings(ctx, fileID, after, first, minLength, encoding, search)

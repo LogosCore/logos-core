@@ -20,10 +20,25 @@ import (
 )
 
 // Check checks one part's data against its task's result, as the part
-// comes. No result takes any data.
-func Check(result string, seq uint64, data []byte) error {
+// comes. No result takes any data. first reads the data of the task's first
+// part (seq 0), for a result whose later parts are checked against it (a
+// table's rows, against its columns); nil, or nil data (the first part has
+// not come yet): those parts are checked alone.
+func Check(result string, seq uint64, data []byte, first func() []byte) error {
 	var err error
 	switch result {
+	case protocol.ResultTable:
+		var t *protocol.Table
+		if t, err = protocol.ReadTable(seq, data); err == nil && seq > 0 && first != nil {
+			if head := first(); len(head) > 0 {
+				if h, herr := protocol.ReadTable(0, head); herr == nil {
+					err = h.CheckRows(t.Rows)
+					if err != nil {
+						err = fmt.Errorf("table: %w", err)
+					}
+				}
+			}
+		}
 	case protocol.ResultDirListing:
 		_, err = protocol.ReadDirListing(seq, data)
 	case protocol.ResultFileDownload:

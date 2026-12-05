@@ -88,7 +88,7 @@ func (s *Service) finish(ctx context.Context, lk *look) error {
 				res.DataCut = true
 			default:
 				res.Data = cbor
-				if err := taskdata.Check(t.Result, 0, cbor); err != nil {
+				if err := taskdata.Check(t.Result, 0, cbor, nil); err != nil {
 					res.Problem = fmt.Sprintf("part 0: %v", err)
 				}
 			}

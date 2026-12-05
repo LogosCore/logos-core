@@ -198,6 +198,7 @@ func (a *App) mountBuildRoutes(v1 *gin.RouterGroup, c *controllers) {
 	v1.GET("/builds/:id/artifact", c.build.DownloadArtifact)
 	v1.GET("/minion-tasks/:id/output", c.task.DownloadOutput)
 	v1.GET("/minion-tasks/:id/data", c.task.DownloadData)
+	v1.GET("/minion-tasks/:id/table.csv", c.task.DownloadTable)
 	// A terminal task's web terminal: a WebSocket, for an operator.
 	v1.GET("/minion-tasks/:id/terminal", c.terminal.Terminal)
 	v1.GET("/minion-tasks/:id/desktop", c.desktop.Desktop)

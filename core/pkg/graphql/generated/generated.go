@@ -1196,6 +1196,23 @@ type ComplexityRoot struct {
 		Path      func(childComplexity int) int
 	}
 
+	MinionTableColumn struct {
+		Key   func(childComplexity int) int
+		Label func(childComplexity int) int
+		Type  func(childComplexity int) int
+		Unit  func(childComplexity int) int
+	}
+
+	MinionTableRow struct {
+		Cells func(childComplexity int) int
+		Index func(childComplexity int) int
+	}
+
+	MinionTableRowEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
 	MinionTarget struct {
 		BuildDescription func(childComplexity int) int
 		BuildID          func(childComplexity int) int
@@ -1333,6 +1350,15 @@ type ComplexityRoot struct {
 		Sha256      func(childComplexity int) int
 		Size        func(childComplexity int) int
 		State       func(childComplexity int) int
+	}
+
+	MinionTaskTable struct {
+		Columns    func(childComplexity int) int
+		Edges      func(childComplexity int) int
+		PageInfo   func(childComplexity int) int
+		Title      func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+		Whole      func(childComplexity int) int
 	}
 
 	MinionTaskUpload struct {
@@ -1981,6 +2007,7 @@ type ComplexityRoot struct {
 		MinionTask                         func(childComplexity int, id string) int
 		MinionTaskImportantCount           func(childComplexity int, sessionID string) int
 		MinionTaskProcesses                func(childComplexity int, taskID string, search *string, order *model.MinionProcessOrder, desc *bool, first *int, after *string, fold *model.MinionProcessFold, flip []int) int
+		MinionTaskTable                    func(childComplexity int, taskID string, search *string, sort *string, desc *bool, first *int, after *string) int
 		MinionTasks                        func(childComplexity int, sessionID string, last *int, before *string, search *string, important *bool, composite *string) int
 		MinionTunnelStreams                func(childComplexity int, taskID string, last *int, before *string, search *string, state *string) int
 		Minions                            func(childComplexity int, operationID string) int
@@ -3021,6 +3048,7 @@ type QueryResolver interface {
 	MinionDesktopSettings(ctx context.Context, front string) ([]*model.ModuleField, error)
 	Recordings(ctx context.Context, taskID string, last *int, before *string) (*model.RecordingPage, error)
 	MinionTaskProcesses(ctx context.Context, taskID string, search *string, order *model.MinionProcessOrder, desc *bool, first *int, after *string, fold *model.MinionProcessFold, flip []int) (*model.MinionProcessConnection, error)
+	MinionTaskTable(ctx context.Context, taskID string, search *string, sort *string, desc *bool, first *int, after *string) (*model.MinionTaskTable, error)
 	MinionFileStrings(ctx context.Context, fileID string, after *int, first *int, minLength *int, encoding *string, search *string) (*model.MinionFileStringPage, error)
 	Module(ctx context.Context, instance string) (*models.Module, error)
 	ModuleActionInvocations(ctx context.Context, instance string, limit *int) ([]*model.ModuleActionInvocation, error)
@@ -8013,6 +8041,57 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MinionStreamLink.Path(childComplexity), true
 
+	case "MinionTableColumn.key":
+		if e.ComplexityRoot.MinionTableColumn.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTableColumn.Key(childComplexity), true
+	case "MinionTableColumn.label":
+		if e.ComplexityRoot.MinionTableColumn.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTableColumn.Label(childComplexity), true
+	case "MinionTableColumn.type":
+		if e.ComplexityRoot.MinionTableColumn.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTableColumn.Type(childComplexity), true
+	case "MinionTableColumn.unit":
+		if e.ComplexityRoot.MinionTableColumn.Unit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTableColumn.Unit(childComplexity), true
+
+	case "MinionTableRow.cells":
+		if e.ComplexityRoot.MinionTableRow.Cells == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTableRow.Cells(childComplexity), true
+	case "MinionTableRow.index":
+		if e.ComplexityRoot.MinionTableRow.Index == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTableRow.Index(childComplexity), true
+
+	case "MinionTableRowEdge.cursor":
+		if e.ComplexityRoot.MinionTableRowEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTableRowEdge.Cursor(childComplexity), true
+	case "MinionTableRowEdge.node":
+		if e.ComplexityRoot.MinionTableRowEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTableRowEdge.Node(childComplexity), true
+
 	case "MinionTarget.buildDescription":
 		if e.ComplexityRoot.MinionTarget.BuildDescription == nil {
 			break
@@ -8710,6 +8789,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionTaskStream.State(childComplexity), true
+
+	case "MinionTaskTable.columns":
+		if e.ComplexityRoot.MinionTaskTable.Columns == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskTable.Columns(childComplexity), true
+	case "MinionTaskTable.edges":
+		if e.ComplexityRoot.MinionTaskTable.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskTable.Edges(childComplexity), true
+	case "MinionTaskTable.pageInfo":
+		if e.ComplexityRoot.MinionTaskTable.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskTable.PageInfo(childComplexity), true
+	case "MinionTaskTable.title":
+		if e.ComplexityRoot.MinionTaskTable.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskTable.Title(childComplexity), true
+	case "MinionTaskTable.totalCount":
+		if e.ComplexityRoot.MinionTaskTable.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskTable.TotalCount(childComplexity), true
+	case "MinionTaskTable.whole":
+		if e.ComplexityRoot.MinionTaskTable.Whole == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskTable.Whole(childComplexity), true
 
 	case "MinionTaskUpload.acked":
 		if e.ComplexityRoot.MinionTaskUpload.Acked == nil {
@@ -12655,6 +12771,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MinionTaskProcesses(childComplexity, args["taskId"].(string), args["search"].(*string), args["order"].(*model.MinionProcessOrder), args["desc"].(*bool), args["first"].(*int), args["after"].(*string), args["fold"].(*model.MinionProcessFold), args["flip"].([]int)), true
+	case "Query.minionTaskTable":
+		if e.ComplexityRoot.Query.MinionTaskTable == nil {
+			break
+		}
+
+		args, err := ec.field_Query_minionTaskTable_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MinionTaskTable(childComplexity, args["taskId"].(string), args["search"].(*string), args["sort"].(*string), args["desc"].(*bool), args["first"].(*int), args["after"].(*string)), true
 	case "Query.minionTasks":
 		if e.ComplexityRoot.Query.MinionTasks == nil {
 			break
@@ -20611,6 +20738,16 @@ extend type Query {
     after: String, fold: MinionProcessFold = NONE, flip: [Int!]): MinionProcessConnection!
     @hasPermission(permission: "operation:member")
 
+  # A table task's table (docs: Task Results and Actions, table): its title,
+  # its columns and a page of its rows, at most first (50 by default, 2000
+  # at most) after a page's cursor; sorted by the column sort names, as its
+  # type orders (desc: the other way, empty cells last either way), none:
+  # the data's order; searched by every word of search in one cell or
+  # another, as text, case aside. totalCount counts the matches. Needs at
+  # least viewer.
+  minionTaskTable(taskId: ID!, search: String, sort: String, desc: Boolean = false, first: Int = 50, after: String): MinionTaskTable!
+    @hasPermission(permission: "operation:member")
+
   # A page of the printable strings in a kept file, read from after (0, or
   # a page's next): at most first (200 by default, 1000 at most), of at
   # least minLength characters (4 by default, 2 to 256), in encoding (ascii
@@ -20785,6 +20922,43 @@ type MinionProcessConnection {
   # How many of the operating system's own trees the list has: what fold
   # SYSTEM folds.
   systemTrees: Int!
+}
+
+# A table task's column.
+type MinionTableColumn {
+  key: String!
+  # Its header: its label, else its key.
+  label: String!
+  # Its cells' type: a field type (string, int, number, bool, bytes,
+  # duration, datetime, url), or "type 9" for one a later version adds,
+  # whose cells show as text.
+  type: String!
+  # Shown after an int's or a number's value.
+  unit: String
+}
+
+type MinionTableRow {
+  # Its place in the table's rows, from 0.
+  index: Int!
+  # A cell a column, in the columns' order, as JSON (the contract's
+  # mapping: an integer beyond 2^53 as a string of its digits); null: empty.
+  cells: [JSON]!
+}
+
+type MinionTableRowEdge {
+  node: MinionTableRow!
+  cursor: String!
+}
+
+type MinionTaskTable {
+  title: String
+  columns: [MinionTableColumn!]!
+  edges: [MinionTableRowEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  # False when the table is not whole: its data was cut at the task's 4
+  # MiB, or parts of it are missing.
+  whole: Boolean!
 }
 
 # How a process list is ordered: as a tree (each process under its parent,
@@ -26700,6 +26874,42 @@ func (ec *executionContext) field_Query_minionTaskProcesses_args(ctx context.Con
 		return nil, err
 	}
 	args["flip"] = arg7
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_minionTaskTable_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "taskId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["taskId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "search", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["search"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "sort", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["sort"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "desc", ec.unmarshalOBoolean2ᚖbool)
+	if err != nil {
+		return nil, err
+	}
+	args["desc"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg5
 	return args, nil
 }
 
@@ -54194,6 +54404,244 @@ func (ec *executionContext) fieldContext_MinionStreamLink_expiresAt(_ context.Co
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionTableColumn_key(ctx context.Context, field graphql.CollectedField, obj *model.MinionTableColumn) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTableColumn_key,
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTableColumn_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTableColumn",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTableColumn_label(ctx context.Context, field graphql.CollectedField, obj *model.MinionTableColumn) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTableColumn_label,
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTableColumn_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTableColumn",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTableColumn_type(ctx context.Context, field graphql.CollectedField, obj *model.MinionTableColumn) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTableColumn_type,
+		func(ctx context.Context) (any, error) {
+			return obj.Type, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTableColumn_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTableColumn",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTableColumn_unit(ctx context.Context, field graphql.CollectedField, obj *model.MinionTableColumn) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTableColumn_unit,
+		func(ctx context.Context) (any, error) {
+			return obj.Unit, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTableColumn_unit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTableColumn",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTableRow_index(ctx context.Context, field graphql.CollectedField, obj *model.MinionTableRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTableRow_index,
+		func(ctx context.Context) (any, error) {
+			return obj.Index, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTableRow_index(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTableRow",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTableRow_cells(ctx context.Context, field graphql.CollectedField, obj *model.MinionTableRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTableRow_cells,
+		func(ctx context.Context) (any, error) {
+			return obj.Cells, nil
+		},
+		nil,
+		ec.marshalNJSON2ᚕinterface,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTableRow_cells(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTableRow",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTableRowEdge_node(ctx context.Context, field graphql.CollectedField, obj *model.MinionTableRowEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTableRowEdge_node,
+		func(ctx context.Context) (any, error) {
+			return obj.Node, nil
+		},
+		nil,
+		ec.marshalNMinionTableRow2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableRow,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTableRowEdge_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTableRowEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "index":
+				return ec.fieldContext_MinionTableRow_index(ctx, field)
+			case "cells":
+				return ec.fieldContext_MinionTableRow_cells(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTableRow", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTableRowEdge_cursor(ctx context.Context, field graphql.CollectedField, obj *model.MinionTableRowEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTableRowEdge_cursor,
+		func(ctx context.Context) (any, error) {
+			return obj.Cursor, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTableRowEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTableRowEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionTarget_id(ctx context.Context, field graphql.CollectedField, obj *model.MinionTarget) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -58346,6 +58794,206 @@ func (ec *executionContext) fieldContext_MinionTaskStream_readerAt(_ context.Con
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskTable_title(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskTable) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskTable_title,
+		func(ctx context.Context) (any, error) {
+			return obj.Title, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskTable_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskTable",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskTable_columns(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskTable) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskTable_columns,
+		func(ctx context.Context) (any, error) {
+			return obj.Columns, nil
+		},
+		nil,
+		ec.marshalNMinionTableColumn2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableColumnᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskTable_columns(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskTable",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_MinionTableColumn_key(ctx, field)
+			case "label":
+				return ec.fieldContext_MinionTableColumn_label(ctx, field)
+			case "type":
+				return ec.fieldContext_MinionTableColumn_type(ctx, field)
+			case "unit":
+				return ec.fieldContext_MinionTableColumn_unit(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTableColumn", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskTable_edges(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskTable) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskTable_edges,
+		func(ctx context.Context) (any, error) {
+			return obj.Edges, nil
+		},
+		nil,
+		ec.marshalNMinionTableRowEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableRowEdgeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskTable_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskTable",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "node":
+				return ec.fieldContext_MinionTableRowEdge_node(ctx, field)
+			case "cursor":
+				return ec.fieldContext_MinionTableRowEdge_cursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTableRowEdge", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskTable_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskTable) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskTable_pageInfo,
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		ec.marshalNPageInfo2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋpaginationᚐPageInfo,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskTable_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskTable",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "hasNextPage":
+				return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
+			case "hasPreviousPage":
+				return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
+			case "startCursor":
+				return ec.fieldContext_PageInfo_startCursor(ctx, field)
+			case "endCursor":
+				return ec.fieldContext_PageInfo_endCursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskTable_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskTable) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskTable_totalCount,
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskTable_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskTable",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskTable_whole(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskTable) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskTable_whole,
+		func(ctx context.Context) (any, error) {
+			return obj.Whole, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskTable_whole(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskTable",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
 		},
 	}
 	return fc, nil
@@ -86565,6 +87213,79 @@ func (ec *executionContext) fieldContext_Query_minionTaskProcesses(ctx context.C
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_minionTaskProcesses_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_minionTaskTable(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_minionTaskTable,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().MinionTaskTable(ctx, fc.Args["taskId"].(string), fc.Args["search"].(*string), fc.Args["sort"].(*string), fc.Args["desc"].(*bool), fc.Args["first"].(*int), fc.Args["after"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MinionTaskTable
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MinionTaskTable
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMinionTaskTable2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTaskTable,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_minionTaskTable(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "title":
+				return ec.fieldContext_MinionTaskTable_title(ctx, field)
+			case "columns":
+				return ec.fieldContext_MinionTaskTable_columns(ctx, field)
+			case "edges":
+				return ec.fieldContext_MinionTaskTable_edges(ctx, field)
+			case "pageInfo":
+				return ec.fieldContext_MinionTaskTable_pageInfo(ctx, field)
+			case "totalCount":
+				return ec.fieldContext_MinionTaskTable_totalCount(ctx, field)
+			case "whole":
+				return ec.fieldContext_MinionTaskTable_whole(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTaskTable", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_minionTaskTable_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -119552,6 +120273,145 @@ func (ec *executionContext) _MinionStreamLink(ctx context.Context, sel ast.Selec
 	return out
 }
 
+var minionTableColumnImplementors = []string{"MinionTableColumn"}
+
+func (ec *executionContext) _MinionTableColumn(ctx context.Context, sel ast.SelectionSet, obj *model.MinionTableColumn) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionTableColumnImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionTableColumn")
+		case "key":
+			out.Values[i] = ec._MinionTableColumn_key(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "label":
+			out.Values[i] = ec._MinionTableColumn_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "type":
+			out.Values[i] = ec._MinionTableColumn_type(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unit":
+			out.Values[i] = ec._MinionTableColumn_unit(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var minionTableRowImplementors = []string{"MinionTableRow"}
+
+func (ec *executionContext) _MinionTableRow(ctx context.Context, sel ast.SelectionSet, obj *model.MinionTableRow) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionTableRowImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionTableRow")
+		case "index":
+			out.Values[i] = ec._MinionTableRow_index(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cells":
+			out.Values[i] = ec._MinionTableRow_cells(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var minionTableRowEdgeImplementors = []string{"MinionTableRowEdge"}
+
+func (ec *executionContext) _MinionTableRowEdge(ctx context.Context, sel ast.SelectionSet, obj *model.MinionTableRowEdge) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionTableRowEdgeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionTableRowEdge")
+		case "node":
+			out.Values[i] = ec._MinionTableRowEdge_node(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cursor":
+			out.Values[i] = ec._MinionTableRowEdge_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var minionTargetImplementors = []string{"MinionTarget"}
 
 func (ec *executionContext) _MinionTarget(ctx context.Context, sel ast.SelectionSet, obj *model.MinionTarget) graphql.Marshaler {
@@ -120586,6 +121446,67 @@ func (ec *executionContext) _MinionTaskStream(ctx context.Context, sel ast.Selec
 			out.Values[i] = ec._MinionTaskStream_attachedAt(ctx, field, obj)
 		case "readerAt":
 			out.Values[i] = ec._MinionTaskStream_readerAt(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var minionTaskTableImplementors = []string{"MinionTaskTable"}
+
+func (ec *executionContext) _MinionTaskTable(ctx context.Context, sel ast.SelectionSet, obj *model.MinionTaskTable) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionTaskTableImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionTaskTable")
+		case "title":
+			out.Values[i] = ec._MinionTaskTable_title(ctx, field, obj)
+		case "columns":
+			out.Values[i] = ec._MinionTaskTable_columns(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "edges":
+			out.Values[i] = ec._MinionTaskTable_edges(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pageInfo":
+			out.Values[i] = ec._MinionTaskTable_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._MinionTaskTable_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "whole":
+			out.Values[i] = ec._MinionTaskTable_whole(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -126245,6 +127166,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_minionTaskProcesses(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "minionTaskTable":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_minionTaskTable(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -135947,6 +136890,30 @@ func (ec *executionContext) marshalNJSON2interface(ctx context.Context, sel ast.
 	return res
 }
 
+func (ec *executionContext) unmarshalNJSON2ᚕinterface(ctx context.Context, v any) ([]any, error) {
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]any, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalOJSON2interface(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNJSON2ᚕinterface(ctx context.Context, sel ast.SelectionSet, v []any) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalOJSON2interface(ctx, sel, v[i])
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNLogin2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐLogin(ctx context.Context, sel ast.SelectionSet, v models.Login) graphql.Marshaler {
 	return ec._Login(ctx, sel, &v)
 }
@@ -136694,6 +137661,68 @@ func (ec *executionContext) marshalNMinionStreamLink2ᚖgithubᚗcomᚋlogoscore
 	return ec._MinionStreamLink(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNMinionTableColumn2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableColumnᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionTableColumn) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMinionTableColumn2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableColumn(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMinionTableColumn2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableColumn(ctx context.Context, sel ast.SelectionSet, v *model.MinionTableColumn) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionTableColumn(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMinionTableRow2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableRow(ctx context.Context, sel ast.SelectionSet, v *model.MinionTableRow) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionTableRow(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMinionTableRowEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableRowEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionTableRowEdge) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMinionTableRowEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableRowEdge(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMinionTableRowEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTableRowEdge(ctx context.Context, sel ast.SelectionSet, v *model.MinionTableRowEdge) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionTableRowEdge(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNMinionTarget2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTarget(ctx context.Context, sel ast.SelectionSet, v model.MinionTarget) graphql.Marshaler {
 	return ec._MinionTarget(ctx, sel, &v)
 }
@@ -136809,6 +137838,20 @@ func (ec *executionContext) marshalNMinionTaskPage2ᚖgithubᚗcomᚋlogoscore�
 		return graphql.Null
 	}
 	return ec._MinionTaskPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMinionTaskTable2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTaskTable(ctx context.Context, sel ast.SelectionSet, v model.MinionTaskTable) graphql.Marshaler {
+	return ec._MinionTaskTable(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMinionTaskTable2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTaskTable(ctx context.Context, sel ast.SelectionSet, v *model.MinionTaskTable) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionTaskTable(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMinionTunnelStream2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTunnelStreamᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionTunnelStream) graphql.Marshaler {

@@ -553,3 +553,49 @@ func TestIntegrationMinionTasksCoreCommands(t *testing.T) {
 		t.Fatalf("open max_tasks: %+v %v", got, err)
 	}
 }
+
+// A table's later part is checked against its first part's columns as it
+// comes, the first part read from the store; one that comes before the
+// first part is checked alone.
+func TestIntegrationMinionTaskTable(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewMinionTaskRepository(db)
+	session, t0 := uuid.New(), time.Now().UTC().Truncate(time.Millisecond)
+	cols := []protocol.TableColumn{{Key: "name", Type: protocol.FieldString}, {Key: "size", Type: protocol.FieldBytes}}
+	task := func() uuid.UUID {
+		id := uuid.New()
+		if err := repo.Insert(ctx, &models.MinionTask{TaskID: id, OperationID: uuid.New(), SessionID: session, Command: "accounts",
+			Result: protocol.ResultTable, State: models.MinionTaskSent, QueuedAt: t0}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	add := func(id uuid.UUID, seq uint64, tb protocol.Table) *models.MinionTask {
+		t.Helper()
+		after, _, err := repo.AddResult(ctx, session, id, MinionTaskResult{Seq: seq, At: t0, Check: taskdata.Check, Data: cborData(t, tb)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return after
+	}
+
+	id := task()
+	add(id, 0, protocol.Table{Columns: cols, Rows: [][]any{{"ann", uint64(1)}}})
+	if after := add(id, 1, protocol.Table{Rows: [][]any{{"bob", uint64(2)}}}); after.DataProblem != "" {
+		t.Fatalf("a part that fits: %q", after.DataProblem)
+	}
+	after := add(id, 2, protocol.Table{Rows: [][]any{{"carl", "big"}}})
+	if !strings.Contains(after.DataProblem, "part 2") || !strings.Contains(after.DataProblem, `column "size"`) {
+		t.Fatalf("a part that does not fit its columns: %q", after.DataProblem)
+	}
+
+	// Its first part not come yet: checked alone, then the first part.
+	early := task()
+	if after := add(early, 1, protocol.Table{Rows: [][]any{{"x", "y"}}}); after.DataProblem != "" {
+		t.Fatalf("a part before the first: %q", after.DataProblem)
+	}
+	if after := add(early, 0, protocol.Table{Columns: cols}); after.DataProblem != "" {
+		t.Fatalf("the first part, late: %q", after.DataProblem)
+	}
+}

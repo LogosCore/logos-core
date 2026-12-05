@@ -1295,6 +1295,23 @@ type MinionStreamLink struct {
 	ExpiresAt string `json:"expiresAt"`
 }
 
+type MinionTableColumn struct {
+	Key   string  `json:"key"`
+	Label string  `json:"label"`
+	Type  string  `json:"type"`
+	Unit  *string `json:"unit,omitempty"`
+}
+
+type MinionTableRow struct {
+	Index int   `json:"index"`
+	Cells []any `json:"cells"`
+}
+
+type MinionTableRowEdge struct {
+	Node   *MinionTableRow `json:"node"`
+	Cursor string          `json:"cursor"`
+}
+
 type MinionTarget struct {
 	ID               string                    `json:"id"`
 	OperationID      string                    `json:"operationId"`
@@ -1439,6 +1456,15 @@ type MinionTaskStream struct {
 	From        int     `json:"from"`
 	AttachedAt  *string `json:"attachedAt,omitempty"`
 	ReaderAt    *string `json:"readerAt,omitempty"`
+}
+
+type MinionTaskTable struct {
+	Title      *string               `json:"title,omitempty"`
+	Columns    []*MinionTableColumn  `json:"columns"`
+	Edges      []*MinionTableRowEdge `json:"edges"`
+	PageInfo   *pagination.PageInfo  `json:"pageInfo"`
+	TotalCount int                   `json:"totalCount"`
+	Whole      bool                  `json:"whole"`
 }
 
 type MinionTaskUpload struct {
