@@ -162,8 +162,9 @@ says the change lasts until the user's next SSO login.
    `https://<logos host>/api/v1/auth/oidc/callback` (the public origin your
    users reach core on; core derives the same value from the request). Web origins:
    `https://<logos host>`. Copy the secret from the Credentials tab.
-3. Realm roles → create `logos-admin` and `logos-user` (or pick your own
-   names and adjust `OIDC_ROLE_MAPPING`). Assign them to users or groups.
+3. Realm roles → create `logos-admin`, `logos-user` and
+   `logos-module-developer` (or pick your own names and adjust
+   `OIDC_ROLE_MAPPING`). Assign them to users or groups.
 4. Roles in the token: either leave `OIDC_USE_USERINFO=true` (realm roles are
    in userinfo by default) or add a **User Realm Role** mapper on the client
    with *Add to ID token* on and claim name `realm_access.roles`. The dev realm

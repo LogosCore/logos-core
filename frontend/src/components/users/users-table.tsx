@@ -17,6 +17,7 @@ import { useUserStore, type UserSort } from "@/stores/users"
 import { Permissions } from "@/constants/permissions"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import type { UserFieldsFragment } from "@/graphql/gql/graphql"
+import { roleLabel } from "./roles"
 
 interface UsersTableProps {
   users: UserFieldsFragment[]
@@ -103,7 +104,7 @@ export function UsersTable({
                 key={role}
                 variant={role === "admin" ? "default" : "secondary"}
               >
-                {role}
+                {roleLabel(role)}
               </Badge>
             ))}
           </div>

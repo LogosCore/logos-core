@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch"
 import { useUserStore } from "@/stores/users"
 import { useUser, useUpdateUser } from "@/graphql/hooks/users"
 import type { UpdateUserInput } from "@/graphql/gql/graphql"
+import { APP_ROLES, rolesChecked } from "./roles"
 
 export function EditUserDialog() {
   const editDialogOpen = useUserStore((s) => s.editDialogOpen)
@@ -41,9 +42,7 @@ export function EditUserDialog() {
     const active = form.get("active") === "on"
 
     // Collect checked roles
-    const roles: string[] = []
-    if (form.get("role-admin")) roles.push("admin")
-    if (form.get("role-user")) roles.push("user")
+    const roles = rolesChecked(form)
 
     if (roles.length === 0) {
       setError("At least one role must be selected")
@@ -125,21 +124,13 @@ export function EditUserDialog() {
                     Roles are re-synced from the identity provider at each sign-in; local changes last until then.
                   </p>
                 )}
-                <div className="flex gap-4">
-                  <label className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      name="role-admin"
-                      defaultChecked={user.roles.includes("admin")}
-                    />
-                    Admin
-                  </label>
-                  <label className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      name="role-user"
-                      defaultChecked={user.roles.includes("user")}
-                    />
-                    User
-                  </label>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {APP_ROLES.map((r) => (
+                    <label key={r.id} className="flex items-center gap-2 text-sm" title={r.title}>
+                      <Checkbox name={`role-${r.id}`} defaultChecked={user.roles.includes(r.id)} />
+                      {r.label}
+                    </label>
+                  ))}
                 </div>
               </Field>
               <Field orientation="horizontal">

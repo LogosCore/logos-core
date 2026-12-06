@@ -9,7 +9,8 @@
   "roles": {
     "realm": [
       { "name": "logos-admin", "description": "Maps to the Logos 'admin' role" },
-      { "name": "logos-user", "description": "Maps to the Logos 'user' role" }
+      { "name": "logos-user", "description": "Maps to the Logos 'user' role" },
+      { "name": "logos-module-developer", "description": "Maps to the Logos 'module_developer' role" }
     ]
   },
   "clients": [

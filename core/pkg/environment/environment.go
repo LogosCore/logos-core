@@ -284,7 +284,7 @@ func init() {
 	viper.SetDefault("OIDC_DISPLAY_NAME", "Single sign-on")
 	viper.SetDefault("OIDC_USERNAME_CLAIM", "preferred_username")
 	viper.SetDefault("OIDC_ROLES_CLAIM", "realm_access.roles")
-	viper.SetDefault("OIDC_ROLE_MAPPING", "logos-admin:admin,logos-user:user")
+	viper.SetDefault("OIDC_ROLE_MAPPING", "logos-admin:admin,logos-user:user,logos-module-developer:module_developer")
 	viper.SetDefault("OIDC_DEFAULT_ROLES", "user")
 	viper.SetDefault("OIDC_USE_USERINFO", true)
 	viper.SetDefault("OIDC_LINK_EXISTING_BY_USERNAME", false)

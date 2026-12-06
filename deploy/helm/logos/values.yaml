@@ -216,7 +216,7 @@ core:
       displayName: "Single sign-on"
       usernameClaim: "preferred_username"
       rolesClaim: "realm_access.roles"
-      roleMapping: "logos-admin:admin,logos-user:user"
+      roleMapping: "logos-admin:admin,logos-user:user,logos-module-developer:module_developer"
       defaultRoles: "user"
       useUserinfo: true
       linkExistingByUsername: false

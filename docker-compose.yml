@@ -91,7 +91,7 @@ services:
       OIDC_DISPLAY_NAME: ${OIDC_DISPLAY_NAME:-Keycloak}
       OIDC_USERNAME_CLAIM: ${OIDC_USERNAME_CLAIM:-preferred_username}
       OIDC_ROLES_CLAIM: ${OIDC_ROLES_CLAIM:-realm_access.roles}
-      OIDC_ROLE_MAPPING: ${OIDC_ROLE_MAPPING:-logos-admin:admin,logos-user:user}
+      OIDC_ROLE_MAPPING: ${OIDC_ROLE_MAPPING:-logos-admin:admin,logos-user:user,logos-module-developer:module_developer}
       OIDC_DEFAULT_ROLES: ${OIDC_DEFAULT_ROLES:-user}
       OIDC_USE_USERINFO: ${OIDC_USE_USERINFO:-true}
       OIDC_LINK_EXISTING_BY_USERNAME: ${OIDC_LINK_EXISTING_BY_USERNAME:-false}

@@ -1,8 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
-import { ChevronDownIcon, ChevronRightIcon, CircleIcon, EyeIcon, EyeOffIcon, RadioIcon, ScissorsIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CircleIcon,
+  ExpandIcon,
+  EyeIcon,
+  EyeOffIcon,
+  RadioIcon,
+  ScissorsIcon,
+  ShrinkIcon,
+  Volume2Icon,
+  VolumeXIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { useCutMediaRecording } from "@/graphql/hooks/minion-tasks"
+import { useFullscreen } from "@/hooks/use-fullscreen"
 import { formatClock } from "./recording-values"
 import { AudioScope } from "./audio-scope"
 import { AudioScopeView } from "./audio-scope-view"
@@ -256,6 +269,9 @@ function webCodec(track: MediaTrack, key: MediaFrame): string | null {
 
 function VideoTrack({ track, hidden, players, header }: { track: MediaTrack; hidden: boolean; players: Players; header: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  // The picture's stage: what goes full screen (the picture fit to it, on black).
+  const stage = useRef<HTMLDivElement>(null)
+  const fullscreen = useFullscreen(stage)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     const c = canvas.current
@@ -344,17 +360,49 @@ function VideoTrack({ track, hidden, players, header }: { track: MediaTrack; hid
   if (hidden || !canPlay(track)) return <FoldedTrack header={header} />
   return (
     <figure className="flex w-full flex-col gap-1.5 rounded-md border bg-background p-1 pb-2 text-xs">
-      <figcaption className="flex min-w-0 items-center gap-2">
+      <figcaption className="flex min-w-0 items-center gap-2 pr-1">
         {header}
         {error && <span className="min-w-0 truncate text-red-600 dark:text-red-400">{error}</span>}
+        <span className="flex-1" />
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          title="Full screen (a double-click on the picture too; Esc leaves it)"
+          aria-label="Full screen"
+          onClick={fullscreen.toggle}
+        >
+          <ExpandIcon />
+        </Button>
       </figcaption>
-      <canvas
-        ref={canvas}
-        width={track.width || 640}
-        height={track.height || 360}
-        className="mx-1 max-h-[70vh] max-w-[calc(100%-0.5rem)] self-start rounded-sm bg-black object-contain"
-        aria-label={track.label || "video"}
-      />
+      <div
+        ref={stage}
+        className={cn("group relative mx-1 self-start", fullscreen.full && "m-0 flex h-full w-full items-center justify-center bg-black")}
+        onDoubleClick={fullscreen.toggle}
+      >
+        <canvas
+          ref={canvas}
+          width={track.width || 640}
+          height={track.height || 360}
+          className={cn(
+            "block bg-black object-contain",
+            // Full screen: as big as the screen lets it, its proportions kept (a smaller stream scaled up).
+            fullscreen.full ? "h-full w-full" : "max-h-[70vh] max-w-full rounded-sm",
+          )}
+          aria-label={track.label || "video"}
+        />
+        {fullscreen.full && (
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            className="absolute top-3 right-3 opacity-0 transition-opacity group-hover:opacity-80"
+            title="Leave full screen (Esc)"
+            aria-label="Leave full screen"
+            onClick={fullscreen.toggle}
+          >
+            <ShrinkIcon />
+          </Button>
+        )}
+      </div>
     </figure>
   )
 }

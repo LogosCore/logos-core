@@ -232,7 +232,7 @@ HTTP Request
 |---------|------|
 | `app/` | App struct wires all dependencies; router defines all routes |
 | `auth/` | JWT + refresh token generation/validation, Redis-backed token store |
-| `auth/permissions/` | RBAC role definitions (admin, user) and permission constants |
+| `auth/permissions/` | RBAC role definitions (admin, user, module_developer) and permission constants |
 | `auth/oidc/` | OpenID Connect relying party: discovery, code exchange + PKCE, ID token verification, claim → role mapping, sealed handshake cookie. `oidctest/` is an in-process fake provider for tests |
 | `controller/` | REST handlers (auth, enroll, status) |
 | `graphql/` | gqlgen wiring, schema, generated code, context utils (`gqlctx`) |
@@ -279,7 +279,7 @@ After editing `schema.graphql`, run `make gqlgen` to regenerate.
 - **No termination reasons.** Anyone needing per-termination detail subscribes to the event bus (`SessionTerminatedEvent` carries the reason string).
 - **Mongo `sessions` retention**: unbounded, no TTL. Revisit when it becomes a problem.
 - First admin created via `/api/v1/enroll` (not env vars).
-- Two roles: `admin` (wildcard), `user` (read + update own profile).
+- Three roles: `admin` (wildcard), `user` (read + update own profile, take part in operations), `module_developer` (a user's permissions and every `module:*` one: the Modules page and module management, nothing else of an admin's).
 
 ### OIDC / single sign-on (optional)
 

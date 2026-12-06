@@ -35,23 +35,46 @@ func GetPermissionsByRole(role string) ([]string, error) {
 			StorageManagePermission,
 		}, nil
 	case "user":
-		return []string{
-			BasicPermission,
-
-			UserUpdateOwnPermission,
-
-			OperationReadPermission,
-			OperationMemberPermission,
-
-			SessionReadOwnPermission,
-			SessionRevokeOwnPermission,
-		}, nil
+		return userPermissions(), nil
+	case RoleModuleDeveloper:
+		// A user who also manages modules: the Modules page and everything
+		// on it (configuration, actions high-risk ones too, logs, removing
+		// an instance), nothing else an admin holds.
+		return append(userPermissions(),
+			ModuleReadPermission,
+			ModuleDeletePermission,
+			ModuleConfigReadPermission,
+			ModuleConfigWritePermission,
+			ModuleActionInvokePermission,
+			ModuleActionInvokeHighPermission,
+			ModuleLogsReadPermission,
+		), nil
 	default:
 		return nil, fmt.Errorf("role '%v' does not exist", role)
 	}
 }
 
 // HasPermission checks if the role has the specific permission
+// RoleModuleDeveloper is the role of a user who develops modules: a user's
+// permissions and module management's.
+const RoleModuleDeveloper = "module_developer"
+
+// userPermissions are a user's: their own profile and sessions, and taking
+// part in operations.
+func userPermissions() []string {
+	return []string{
+		BasicPermission,
+
+		UserUpdateOwnPermission,
+
+		OperationReadPermission,
+		OperationMemberPermission,
+
+		SessionReadOwnPermission,
+		SessionRevokeOwnPermission,
+	}
+}
+
 func HasPermission(role string, permission string) (bool, error) {
 	perms, err := GetPermissionsByRole(role)
 	if err != nil {
