@@ -291,6 +291,8 @@ export function TaskDetail({
   // A factory command's task opens on its result's files when it printed
   // nothing and gave no data.
   const filesShown = files.length > 0 && (tab === "files" || (tab === null && t.outputSize === 0 && !hasData))
+  // A media stream's task opened once it ended opens on its recording (one watched as it ends stays on Live).
+  const [openedEnded] = useState(() => isMedia && FINISHED.has(t.state))
   const shown =
     tab === "json"
       ? "json"
@@ -298,7 +300,7 @@ export function TaskDetail({
         ? "composite"
       : filesShown
         ? "files"
-      : tab === "recordings" && recorded
+      : recorded && (tab === "recordings" || (tab === null && openedEnded))
         ? "recordings"
       : tab === "feedback" && hasFeedback
         ? "feedback"
