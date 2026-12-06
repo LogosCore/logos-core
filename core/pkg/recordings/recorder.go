@@ -144,7 +144,6 @@ func (r *Recorder) Number() int64 {
 	return r.rec.Number
 }
 
-
 // End ends the recording, as its desktop or terminal ended (end: how,
 // models.RecordingEnd...): what it holds is kept, and its record says it
 // ended; it returns once it does. A desktop's own end carries guacd's
