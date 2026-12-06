@@ -50,6 +50,8 @@ type IMinionTaskResolver interface {
 	// RunMinionTaskNow takes a SCHEDULED task on at once, its time dropped.
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
 	CancelMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
+	// CutMediaRecording cuts a running media stream's recording (media_cut.go).
+	CutMediaRecording(ctx context.Context, taskID string) (int, error)
 	SetMinionTaskImportant(ctx context.Context, id string, important bool) (*model.MinionTask, error)
 	SetMinionTunnelCap(ctx context.Context, taskID string, limit int) (*model.MinionTask, error)
 	SetMinionTunnelRoutes(ctx context.Context, taskID string, routes []string) (*model.MinionTask, error)
@@ -191,6 +193,8 @@ type minionTaskResolver struct {
 	// factory runs factory commands' tasks; nil, a session has no factory
 	// commands.
 	factory TaskFactoryCommands
+	// media cuts media streams' recordings (WithTaskMedia); nil: none.
+	media MediaCutter
 	// processMarks are the users' marks on processes by name; nil, process
 	// lists show none and none can be set.
 	processMarks repository.IMinionProcessMarkRepository

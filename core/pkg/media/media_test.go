@@ -3,6 +3,9 @@ package media
 import (
 	"context"
 	"encoding/binary"
+	"errors"
+	"github.com/logoscore/logos-core/core/pkg/recordings"
+	"github.com/logoscore/logos-core/core/pkg/recordings/recordingstest"
 	"sync"
 	"testing"
 	"time"
@@ -196,6 +199,31 @@ func TestLagAndRate(t *testing.T) {
 	}
 }
 
+// A clock that jumps (the host slept: its stream time stopped, core's did
+// not): late at first, on time again once anchorSpan or two went by.
+func TestLagAfterAClockJump(t *testing.T) {
+	g := newRig(t, nil)
+	g.start()
+	_, v, _ := g.s.Watch(context.Background(), g.task.TaskID)
+	ts := uint64(0)
+	for range 40 {
+		g.frame(2, ts, true, 10)
+		g.now, ts = g.now.Add(time.Second), ts+1000
+	}
+	g.now = g.now.Add(2 * time.Hour)
+	g.frame(2, ts, true, 10)
+	if st, _ := v.Stats(); st.LagMs < int64(2*time.Hour/time.Millisecond) {
+		t.Fatalf("just after the jump: lag %d", st.LagMs)
+	}
+	for range 2 * int(anchorSpan/time.Second) {
+		g.now, ts = g.now.Add(time.Second), ts+1000
+		g.frame(2, ts, true, 10)
+	}
+	if st, _ := v.Stats(); st.LagMs != 0 {
+		t.Fatalf("after %s: lag %d", 2*anchorSpan, st.LagMs)
+	}
+}
+
 // Past its cap, core drops a track's frames to its next key frame.
 func TestCap(t *testing.T) {
 	g := newRig(t, models.JSONMap{protocol.ParamCap: float64(1000)})
@@ -274,5 +302,64 @@ func TestResumeAndSilent(t *testing.T) {
 	g.frame(1, 9000, true, 1)
 	if _, _, err := g.s.Watch(context.Background(), g.task.TaskID); err != ErrNoStream {
 		t.Fatalf("an ended task's stream: %v", err)
+	}
+}
+
+// Cut: the stream's recording ends ("cut"), the next records on from
+// there, numbered after it; its stats say which; no stream, none to cut.
+func TestCut(t *testing.T) {
+	g := newRig(t, models.JSONMap{})
+	recs := recordingstest.NewRepo()
+	svc := recordings.NewService(recs, recordingstest.NewTasks(*g.task), recordingstest.NewStore(), nil, recordings.DefaultConfig(), zap.NewNop())
+	g.s = New(g.tasks, svc, g.stopped, Config{IdleEvery: time.Hour, ViewerQueue: 4}, zap.NewNop())
+	g.s.now = func() time.Time { return g.now }
+	ctx := context.Background()
+	if _, err := g.s.Cut(ctx, g.task.TaskID); !errors.Is(err, ErrNoStream) {
+		t.Fatalf("no stream: %v", err)
+	}
+	g.start()
+	for ts := uint64(0); ts <= 1000; ts += 100 {
+		g.frame(2, ts, true, 10)
+	}
+	n, err := g.s.Cut(ctx, g.task.TaskID)
+	if err != nil || n != 2 {
+		t.Fatalf("cut: %d %v", n, err)
+	}
+	for ts := uint64(1100); ts <= 3100; ts += 100 {
+		g.frame(2, ts, true, 10)
+	}
+	_, v, err := g.s.Watch(ctx, g.task.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := v.Stats(); s.Recording != 2 {
+		t.Fatalf("recording %d", s.Recording)
+	}
+	v.Leave()
+	g.s.End(g.task.TaskID, "done")
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		list, _ := recs.ListByTask(ctx, g.task.TaskID, 0, 10)
+		ended := 0
+		for _, r := range list {
+			if r.State != models.RecordingStateRecording {
+				ended++
+			}
+		}
+		if ended == 2 {
+			byNumber := map[int64]models.Recording{}
+			for _, r := range list {
+				byNumber[r.Number] = r
+			}
+			if byNumber[1].End != models.RecordingEndCut || byNumber[1].DurationMs != 1000 || byNumber[2].End != models.RecordingEndTaskEnded ||
+				byNumber[2].DurationMs != 2000 {
+				t.Fatalf("recordings: %+v", list)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of %d ended", ended, len(list))
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
-import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, RadioIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronRightIcon, CircleIcon, EyeIcon, EyeOffIcon, RadioIcon, ScissorsIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { useCutMediaRecording } from "@/graphql/hooks/minion-tasks"
+import { formatClock } from "./recording-values"
 import { AudioScope } from "./audio-scope"
 import { AudioScopeView } from "./audio-scope-view"
 import { formatBytes } from "@/lib/format-bytes"
@@ -56,8 +59,10 @@ interface TrackPlayer {
 /** The tracks' players, by track id: each track's component adds and takes away its own. */
 type Players = Map<number, TrackPlayer>
 
-export function MediaStreamView({ task, onRecordings }: { task: MediaTask; onRecordings?: () => void }) {
+/** canCut: the viewer may cut its recording (an operator). */
+export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTask; onRecordings?: () => void; canCut?: boolean }) {
   const running = RUNNING.has(task.state)
+  const cut = useCutMediaRecording()
   const [phase, setPhase] = useState<Phase>("connecting")
   const [head, setHead] = useState<{ title?: string; tracks: MediaTrack[] } | null>(null)
   const [stats, setStats] = useState<MediaStats | null>(null)
@@ -165,6 +170,30 @@ export function MediaStreamView({ task, onRecordings }: { task: MediaTask; onRec
             {stats.droppedByMinion + stats.droppedByCore > 0 && ` · dropped ${stats.droppedByMinion} by the minion, ${stats.droppedByCore} by core`}
           </span>
         )}
+        {stats?.recording && phase === "live" ? (
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground tabular-nums">
+            <span className="inline-flex items-center gap-1" title="The recording core keeps of it now, and how long it has run">
+              <CircleIcon className="size-2 fill-current" />
+              recording #{stats.recording} · {formatClock(stats.recordingMs ?? 0)}
+            </span>
+            {canCut && (
+              <Button
+                variant="outline"
+                size="xs"
+                disabled={cut.isPending}
+                title={`End recording #${stats.recording} here, a recording of its own, and record on in #${stats.recording + 1}`}
+                onClick={() =>
+                  cut.mutate(task.id, {
+                    onError: (err) => toast.error(`The recording was not cut: ${err instanceof Error ? err.message : String(err)}`),
+                  })
+                }
+              >
+                <ScissorsIcon />
+                Cut
+              </Button>
+            )}
+          </span>
+        ) : null}
         <span className="flex-1" />
         {audios.length > 0 && (
           <Button variant={muted ? "outline" : "secondary"} size="xs" onClick={toggleSound} title={muted ? "Play the sound" : "Mute"}>

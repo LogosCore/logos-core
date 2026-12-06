@@ -18,6 +18,9 @@ export interface MediaTrack {
 
 /** The stream's stats, as core's socket sends them each second. */
 export interface MediaStats {
+  /** The number of the recording it records now (0: none), and how long that one has run (ms). */
+  recording?: number
+  recordingMs?: number
   frames: number
   bytes: number
   droppedByMinion: number

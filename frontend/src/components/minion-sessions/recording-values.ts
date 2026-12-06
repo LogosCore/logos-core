@@ -117,6 +117,8 @@ export function recordingState(r: Pick<Recording, "state" | "end" | "msg" | "siz
       return { label: "process ended", tone: "muted", detail: said(r.msg, lost) }
     case "task_ended":
       return { label: "task ended", tone: "muted", detail: lost }
+    case "cut":
+      return { label: "cut", tone: "muted", detail: lost }
     case "reset":
       return { label: "lost by the minion", tone: "pending", detail: lost }
     case "core_stopped":

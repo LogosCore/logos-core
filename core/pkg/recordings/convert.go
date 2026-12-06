@@ -401,6 +401,16 @@ func (s *Service) convertMedia(ctx context.Context, rec *models.Recording) error
 	}
 	_ = s.dropParts(ctx, *rec)
 	rec.Video, rec.VideoSize, rec.Parts = models.RecordingVideoConverted, int64(len(video)), 0
+	// Its audio map now, while its video is at hand: else it is made the
+	// first time it is asked for.
+	if hasSound(rec) {
+		s.mapping.Lock()
+		if _, err := s.makeAudioMap(ctx, rec.RecordingID, bytes.NewReader(video)); err != nil && !errors.Is(err, ErrNoMapper) {
+			s.logger.Warn("A recording's audio map is not made: it is when it is asked for", zap.String("recording_id", rec.RecordingID.String()),
+				zap.Error(err))
+		}
+		s.mapping.Unlock()
+	}
 	if t, err := s.tasks.AddRecording(ctx, rec.TaskID, 0, 0); err == nil {
 		s.publish(t)
 	}

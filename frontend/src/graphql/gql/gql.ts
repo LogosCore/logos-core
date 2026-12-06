@@ -174,6 +174,7 @@ type Documents = {
     "\n  mutation QueueMinionTask($sessionId: ID!, $command: String!, $args: JSON, $at: String) {\n    queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at) {\n      ...MinionTaskFields\n    }\n  }\n": typeof types.QueueMinionTaskDocument,
     "\n  mutation RunMinionTaskNow($id: ID!) {\n    runMinionTaskNow(id: $id) {\n      ...MinionTaskFields\n    }\n  }\n": typeof types.RunMinionTaskNowDocument,
     "\n  mutation CancelMinionTask($id: ID!) {\n    cancelMinionTask(id: $id) {\n      ...MinionTaskFields\n    }\n  }\n": typeof types.CancelMinionTaskDocument,
+    "\n  mutation CutMediaRecording($taskId: ID!) {\n    cutMediaRecording(taskId: $taskId)\n  }\n": typeof types.CutMediaRecordingDocument,
     "\n  mutation SetMinionTaskImportant($id: ID!, $important: Boolean!) {\n    setMinionTaskImportant(id: $id, important: $important) {\n      ...MinionTaskFields\n    }\n  }\n": typeof types.SetMinionTaskImportantDocument,
     "\n  mutation SetMinionTunnelCap($taskId: ID!, $cap: Int!) {\n    setMinionTunnelCap(taskId: $taskId, cap: $cap) {\n      id\n    }\n  }\n": typeof types.SetMinionTunnelCapDocument,
     "\n  mutation SetMinionTunnelRoutes($taskId: ID!, $routes: [String!]!) {\n    setMinionTunnelRoutes(taskId: $taskId, routes: $routes) {\n      id\n    }\n  }\n": typeof types.SetMinionTunnelRoutesDocument,
@@ -514,6 +515,7 @@ const documents: Documents = {
     "\n  mutation QueueMinionTask($sessionId: ID!, $command: String!, $args: JSON, $at: String) {\n    queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at) {\n      ...MinionTaskFields\n    }\n  }\n": types.QueueMinionTaskDocument,
     "\n  mutation RunMinionTaskNow($id: ID!) {\n    runMinionTaskNow(id: $id) {\n      ...MinionTaskFields\n    }\n  }\n": types.RunMinionTaskNowDocument,
     "\n  mutation CancelMinionTask($id: ID!) {\n    cancelMinionTask(id: $id) {\n      ...MinionTaskFields\n    }\n  }\n": types.CancelMinionTaskDocument,
+    "\n  mutation CutMediaRecording($taskId: ID!) {\n    cutMediaRecording(taskId: $taskId)\n  }\n": types.CutMediaRecordingDocument,
     "\n  mutation SetMinionTaskImportant($id: ID!, $important: Boolean!) {\n    setMinionTaskImportant(id: $id, important: $important) {\n      ...MinionTaskFields\n    }\n  }\n": types.SetMinionTaskImportantDocument,
     "\n  mutation SetMinionTunnelCap($taskId: ID!, $cap: Int!) {\n    setMinionTunnelCap(taskId: $taskId, cap: $cap) {\n      id\n    }\n  }\n": types.SetMinionTunnelCapDocument,
     "\n  mutation SetMinionTunnelRoutes($taskId: ID!, $routes: [String!]!) {\n    setMinionTunnelRoutes(taskId: $taskId, routes: $routes) {\n      id\n    }\n  }\n": types.SetMinionTunnelRoutesDocument,
@@ -1331,6 +1333,10 @@ export function graphql(source: "\n  mutation RunMinionTaskNow($id: ID!) {\n    
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation CancelMinionTask($id: ID!) {\n    cancelMinionTask(id: $id) {\n      ...MinionTaskFields\n    }\n  }\n"): typeof import('./graphql').CancelMinionTaskDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CutMediaRecording($taskId: ID!) {\n    cutMediaRecording(taskId: $taskId)\n  }\n"): typeof import('./graphql').CutMediaRecordingDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

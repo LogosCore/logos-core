@@ -10,7 +10,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -76,19 +78,52 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, name, args...).CombinedOutput()
 }
 
-// handler serves /encode and /healthz.
+// pcmReader decodes a file's first audio track to s16le mono at mapRate as
+// it reads; wait ends it, its error what failed (its output said).
+type pcmReader func(ctx context.Context, ffmpeg, path string) (out io.ReadCloser, wait func() error, err error)
+
+func readPCM(ctx context.Context, ffmpeg, path string) (io.ReadCloser, func() error, error) {
+	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "error", "-i", path, "-map", "0:a:0", "-ac", "1",
+		"-ar", strconv.Itoa(mapRate), "-f", "s16le", "-")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, nil, err
+	}
+	return out, func() error {
+		if err := cmd.Wait(); err != nil {
+			return fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+		}
+		return nil
+	}, nil
+}
+
+// handler serves /encode, /media, /audio-map and /healthz.
 type handler struct {
 	cfg  config
 	run  runner
+	pcm  pcmReader
 	busy sync.Mutex
+	// mapping: one audio map at a time, beside an encoding (a map takes a
+	// few seconds an hour).
+	mapping sync.Mutex
 }
 
 func newHandler(cfg config, r runner) http.Handler {
-	h := &handler{cfg: cfg, run: r}
+	return newHandlerWith(cfg, r, readPCM)
+}
+
+func newHandlerWith(cfg config, r runner, pcm pcmReader) http.Handler {
+	h := &handler{cfg: cfg, run: r, pcm: pcm}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("POST /encode", h.encode)
 	mux.HandleFunc("POST /media", h.media)
+	mux.HandleFunc("POST /audio-map", h.audioMap)
 	return mux
 }
 
@@ -244,6 +279,55 @@ func mediaArgs(in, out string, videos, audios, bitrate int, preset, crf string) 
 	}
 	// Its index first, so the browser plays it before it all came.
 	return append(args, "-movflags", "+faststart", out)
+}
+
+// audioMap takes a media stream's encoded recording (its MP4) as the body,
+// and answers with its sound's map (audiomap.go): 200 application/json;
+// 422 when ffmpeg cannot read its sound; 503 while another is mapped.
+func (h *handler) audioMap(w http.ResponseWriter, r *http.Request) {
+	if !h.mapping.TryLock() {
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "another recording is being mapped", http.StatusServiceUnavailable)
+		return
+	}
+	defer h.mapping.Unlock()
+	dir, err := os.MkdirTemp(h.cfg.TempDir, "map-")
+	if err != nil {
+		http.Error(w, "no room to work: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	in := filepath.Join(dir, "recording.mp4")
+	if err := save(in, r.Body); err != nil {
+		http.Error(w, "the recording did not arrive: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	started := time.Now()
+	pcm, wait, err := h.pcm(r.Context(), h.cfg.FFmpeg, in)
+	if err != nil {
+		failed(w, "ffmpeg", nil, err)
+		return
+	}
+	m, err := buildAudioMap(pcm)
+	_ = pcm.Close()
+	if werr := wait(); werr != nil {
+		failed(w, "ffmpeg", nil, werr)
+		return
+	}
+	if err != nil {
+		failed(w, "reading its sound", nil, err)
+		return
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	slog.Info("mapped a recording's sound", "duration_ms", m.DurationMs, "segments", len(m.Segments), "bytes", len(b),
+		"took", time.Since(started).Round(time.Millisecond))
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+	_, _ = w.Write(b)
 }
 
 // answer sends the video at path, and logs what with its size.

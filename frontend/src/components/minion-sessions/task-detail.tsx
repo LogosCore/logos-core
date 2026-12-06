@@ -575,7 +575,7 @@ export function TaskDetail({
           ) : events && !rawData ? (
             <EventSequenceView task={t} />
           ) : media && !rawData ? (
-            <MediaStreamView task={t} onRecordings={() => setTab("recordings")} />
+            <MediaStreamView task={t} onRecordings={() => setTab("recordings")} canCut={canMark} />
           ) : processList && !rawData ? (
             <ProcessListView
               task={t}

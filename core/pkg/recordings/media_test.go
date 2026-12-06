@@ -3,9 +3,14 @@ package recordings
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -100,5 +105,122 @@ func TestAudioBitrate(t *testing.T) {
 		if got := AudioBitrate(c.tracks); got != c.want {
 			t.Errorf("%+v: %d, want %d", c.tracks, got, c.want)
 		}
+	}
+}
+
+// mapEncoder encodes as mediaEncoder does, and maps the sound it is sent.
+type mapEncoder struct {
+	mediaEncoder
+	maps int
+	fail bool
+}
+
+func (e *mapEncoder) AudioMap(_ context.Context, recording io.Reader) ([]byte, error) {
+	e.maps++
+	if e.fail {
+		return nil, fmt.Errorf("%w: down", ErrEncoderAway)
+	}
+	b, _ := io.ReadAll(recording)
+	return []byte(fmt.Sprintf(`{"version":1,"of":%q}`, b)), nil
+}
+
+// A media recording's audio map: made as it is encoded, kept and served;
+// made when asked for when it was not (an encoder away then); none for a
+// recording with no sound, or not encoded yet; deleted with it.
+func TestAudioMap(t *testing.T) {
+	ctx := context.Background()
+	sound := []protocol.MediaTrack{{ID: 1, Kind: protocol.MediaAudio, Codec: protocol.CodecPCMS16LE, Rate: 16000, Channels: 1}}
+	record := func(g *rig, tracks []protocol.MediaTrack) uuid.UUID {
+		r := g.svc.Begin(ctx, Beginning{TaskID: g.task.TaskID, Front: models.RecordingFrontMedia, Tracks: tracks})
+		r.Frame(tracks[0].ID, 0, true, make([]byte, 320))
+		r.Frame(tracks[0].ID, 10, true, make([]byte, 320))
+		r.End(models.RecordingEndTaskEnded)
+		return r.ID()
+	}
+
+	g := newRig(testConfig())
+	enc := &mapEncoder{mediaEncoder: mediaEncoder{}}
+	g.svc.WithEncoder(enc)
+	id := record(g, sound)
+	if _, _, err := g.svc.AudioMap(ctx, id); !errors.Is(err, ErrNotVideo) {
+		t.Fatalf("before it is encoded: %v", err)
+	}
+	if err := g.svc.ConvertNext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if enc.maps != 1 {
+		t.Fatalf("mapped %d times as it was encoded", enc.maps)
+	}
+	body, _, err := g.svc.AudioMap(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(body)
+	if string(b) != `{"version":1,"of":"MP4"}` || enc.maps != 1 {
+		t.Fatalf("served %s, mapped %d times", b, enc.maps)
+	}
+	if _, err := g.svc.Delete(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(g.store.Keys(), mapKey(id)) {
+		t.Fatal("its map outlived it")
+	}
+
+	// The encoder away as it was encoded: made when asked for.
+	g2 := newRig(testConfig())
+	enc2 := &mapEncoder{mediaEncoder: mediaEncoder{}, fail: true}
+	g2.svc.WithEncoder(enc2)
+	id2 := record(g2, sound)
+	if err := g2.svc.ConvertNext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := g2.svc.AudioMap(ctx, id2); !errors.Is(err, ErrEncoderAway) {
+		t.Fatalf("the encoder away: %v", err)
+	}
+	enc2.fail = false
+	if body, _, err := g2.svc.AudioMap(ctx, id2); err != nil {
+		t.Fatal(err)
+	} else {
+		_ = body.Close()
+	}
+	if !slices.Contains(g2.store.Keys(), mapKey(id2)) {
+		t.Fatal("the map made when asked for is not kept")
+	}
+
+	// Pictures alone: no sound to map.
+	g3 := newRig(testConfig())
+	g3.svc.WithEncoder(&mapEncoder{mediaEncoder: mediaEncoder{}})
+	id3 := record(g3, []protocol.MediaTrack{{ID: 1, Kind: protocol.MediaVideo, Codec: protocol.CodecMJPEG, Width: 2, Height: 2}})
+	if err := g3.svc.ConvertNext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := g3.svc.AudioMap(ctx, id3); !errors.Is(err, ErrNoSound) {
+		t.Fatalf("pictures alone: %v", err)
+	}
+}
+
+// A media recording begun mid-stream (as one was cut): its times from its
+// first frame, a video track's from its first key frame.
+func TestMediaRecordingFromItsFirstFrame(t *testing.T) {
+	g := newRig(testConfig())
+	ctx := context.Background()
+	tracks := []protocol.MediaTrack{
+		{ID: 1, Kind: protocol.MediaVideo, Codec: protocol.CodecH264, Width: 320, Height: 240},
+		{ID: 2, Kind: protocol.MediaAudio, Codec: protocol.CodecPCMS16LE, Rate: 16000, Channels: 1},
+	}
+	r := g.svc.Begin(ctx, Beginning{TaskID: g.task.TaskID, Front: models.RecordingFrontMedia, Tracks: tracks})
+	r.Frame(1, 600_000, false, []byte("delta before any key"))
+	r.Frame(2, 600_010, true, []byte("sound"))
+	r.Frame(1, 600_040, true, []byte("key"))
+	r.Frame(1, 601_510, false, []byte("delta"))
+	r.End(models.RecordingEndCut)
+	rec := g.rec(t, r.ID())
+	if rec.DurationMs != 1500 || rec.End != models.RecordingEndCut {
+		t.Fatalf("recorded: %d ms, end %q", rec.DurationMs, rec.End)
+	}
+	var mkv bytes.Buffer
+	n, err := WriteMatroska(&mkv, tracks, &partsReader{ctx: ctx, store: g.store, id: rec.RecordingID, n: rec.Parts})
+	if err != nil || n != 3 || bytes.Contains(mkv.Bytes(), []byte("delta before any key")) {
+		t.Fatalf("%d frames, %v", n, err)
 	}
 }

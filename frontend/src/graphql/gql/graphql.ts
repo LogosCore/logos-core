@@ -2165,6 +2165,7 @@ export type Mutation = {
   createUser: User;
   createWikiDocument: WikiDocument;
   createWikiDocumentBackup: WikiDocumentBackup;
+  cutMediaRecording: Scalars['Int']['output'];
   deleteAgentKey: Scalars['Boolean']['output'];
   deleteBuild: Scalars['Boolean']['output'];
   deleteBuildArtifact: Build;
@@ -2451,6 +2452,11 @@ export type MutationCreateWikiDocumentArgs = {
 export type MutationCreateWikiDocumentBackupArgs = {
   description?: InputMaybe<Scalars['String']['input']>;
   documentId: Scalars['ID']['input'];
+};
+
+
+export type MutationCutMediaRecordingArgs = {
+  taskId: Scalars['ID']['input'];
 };
 
 
@@ -6147,6 +6153,13 @@ export type CancelMinionTaskMutationVariables = Exact<{
 
 
 export type CancelMinionTaskMutation = { cancelMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+
+export type CutMediaRecordingMutationVariables = Exact<{
+  taskId: Scalars['ID']['input'];
+}>;
+
+
+export type CutMediaRecordingMutation = { cutMediaRecording: number };
 
 export type SetMinionTaskImportantMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -15025,6 +15038,11 @@ fragment MinionTaskFields on MinionTask {
     resultAt
   }
 }`) as unknown as TypedDocumentString<CancelMinionTaskMutation, CancelMinionTaskMutationVariables>;
+export const CutMediaRecordingDocument = new TypedDocumentString(`
+    mutation CutMediaRecording($taskId: ID!) {
+  cutMediaRecording(taskId: $taskId)
+}
+    `) as unknown as TypedDocumentString<CutMediaRecordingMutation, CutMediaRecordingMutationVariables>;
 export const SetMinionTaskImportantDocument = new TypedDocumentString(`
     mutation SetMinionTaskImportant($id: ID!, $important: Boolean!) {
   setMinionTaskImportant(id: $id, important: $important) {

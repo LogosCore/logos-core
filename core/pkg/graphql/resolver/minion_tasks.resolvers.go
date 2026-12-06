@@ -110,6 +110,11 @@ func (r *mutationResolver) CancelMinionTask(ctx context.Context, id string) (*mo
 	return r.MinionTaskResolver.CancelMinionTask(ctx, id)
 }
 
+// CutMediaRecording is the resolver for the cutMediaRecording field.
+func (r *mutationResolver) CutMediaRecording(ctx context.Context, taskID string) (int, error) {
+	return r.MinionTaskResolver.CutMediaRecording(ctx, taskID)
+}
+
 // SetMinionTaskImportant is the resolver for the setMinionTaskImportant field.
 func (r *mutationResolver) SetMinionTaskImportant(ctx context.Context, id string, important bool) (*model.MinionTask, error) {
 	return r.MinionTaskResolver.SetMinionTaskImportant(ctx, id, important)

@@ -183,6 +183,9 @@ const (
 	RecordingEndProcess = "process"
 	// RecordingEndTaskEnded: the terminal's task ended (it was stopped).
 	RecordingEndTaskEnded = "task_ended"
+	// RecordingEndCut: an operator cut a media stream's recording, which
+	// records on in the next.
+	RecordingEndCut = "cut"
 	// RecordingEndReset: the minion's end of the terminal was lost (it
 	// reset the stream, or no longer had it).
 	RecordingEndReset = "reset"

@@ -1728,6 +1728,7 @@ type ComplexityRoot struct {
 		CreateUser                      func(childComplexity int, input model.CreateUserInput) int
 		CreateWikiDocument              func(childComplexity int, operationID string, input model.CreateWikiDocumentInput) int
 		CreateWikiDocumentBackup        func(childComplexity int, documentID string, description *string) int
+		CutMediaRecording               func(childComplexity int, taskID string) int
 		DeleteAgentKey                  func(childComplexity int, id string) int
 		DeleteBuild                     func(childComplexity int, id string) int
 		DeleteBuildArtifact             func(childComplexity int, id string) int
@@ -2964,6 +2965,7 @@ type MutationResolver interface {
 	QueueMinionTask(ctx context.Context, sessionID string, command string, args any, at *string) (*model.MinionTask, error)
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
 	CancelMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
+	CutMediaRecording(ctx context.Context, taskID string) (int, error)
 	SetMinionTaskImportant(ctx context.Context, id string, important bool) (*model.MinionTask, error)
 	SetMinionProcessMark(ctx context.Context, name string, mark *model.MinionSessionMarkInput) (*model.MinionProcessMark, error)
 	ResetMinionProcessMark(ctx context.Context, name string) (*model.MinionProcessMark, error)
@@ -10726,6 +10728,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateWikiDocumentBackup(childComplexity, args["documentId"].(string), args["description"].(*string)), true
+	case "Mutation.cutMediaRecording":
+		if e.ComplexityRoot.Mutation.CutMediaRecording == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_cutMediaRecording_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CutMediaRecording(childComplexity, args["taskId"].(string)), true
 	case "Mutation.deleteAgentKey":
 		if e.ComplexityRoot.Mutation.DeleteAgentKey == nil {
 			break
@@ -21083,6 +21096,12 @@ extend type Mutation {
   # operator.
   cancelMinionTask(id: ID!): MinionTask!
     @hasPermission(permission: "operation:member")
+  # Cuts a running media stream task's recording (docs: media_stream, The
+  # recording): what it holds so far ends a recording of its own, encoded
+  # as any, and the stream records on in the next, whose number it answers.
+  # Needs operator.
+  cutMediaRecording(taskId: ID!): Int!
+    @hasPermission(permission: "operation:member")
 
   # Marks a task important, or no longer: a star in every operator's
   # console, with who marked it and when (one marked already keeps who did
@@ -24798,6 +24817,17 @@ func (ec *executionContext) field_Mutation_createWikiDocument_args(ctx context.C
 		return nil, err
 	}
 	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_cutMediaRecording_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "taskId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["taskId"] = arg0
 	return args, nil
 }
 
@@ -74702,6 +74732,65 @@ func (ec *executionContext) fieldContext_Mutation_cancelMinionTask(ctx context.C
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_cancelMinionTask_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_cutMediaRecording(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_cutMediaRecording,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CutMediaRecording(ctx, fc.Args["taskId"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal int
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal int
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_cutMediaRecording(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_cutMediaRecording_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -125862,6 +125951,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "cancelMinionTask":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_cancelMinionTask(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cutMediaRecording":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_cutMediaRecording(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

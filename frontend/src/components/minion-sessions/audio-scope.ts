@@ -1,9 +1,11 @@
 // An audio track's picture in a media stream's Live tab: the last
 // SCOPE_SECONDS of its sound, kept as it comes, whether or not it plays.
-// A waveform (each 10 ms bin's lowest and highest sample and its mean
-// square), a spectrogram (a column each 25 ms: the loudest of each of
-// SPEC_ROWS bands, log-spaced from SPEC_MIN_HZ to the top the rate allows),
-// and the level now. Time is the stream's (its frames' ts): a gap in it (frames
+// A waveform (each 5 ms bin's lowest and highest sample and its mean
+// square), a spectrogram (a column each 5 ms, of the last 25 ms or so: each
+// of SPEC_ROWS bands, log-spaced from SPEC_MIN_HZ to the top the rate
+// allows, its loudest bin, or between two bins for a band narrower than
+// one), and the level now: fine enough that the view draws a column a
+// screen pixel and stretches nothing. Time is the stream's (its frames' ts): a gap in it (frames
 // the minion or core dropped, a link that stalled) is kept as a gap, drawn
 // as nothing. Levels are drawn in dB from the track's noise (its centre
 // line), so hiss stays a thin line however loud the input is; the
@@ -13,10 +15,12 @@ export const SCOPE_SECONDS = 10
 /** What a scope keeps, s: a second more than it shows, so a picture drawn a little behind the newest sound (to scroll
  * smoothly) is whole at its left edge too. */
 export const KEEP_SECONDS = SCOPE_SECONDS + 1
-export const WAVE_BINS_PER_S = 100
-export const SPEC_COLS_PER_S = 40
-export const SPEC_ROWS = 96
-export const SPEC_MIN_HZ = 80
+export const WAVE_BINS_PER_S = 200
+export const SPEC_COLS_PER_S = 200
+export const SPEC_ROWS = 160
+export const SPEC_MIN_HZ = 60
+/** The spectrogram's analysis window, s: short, so a sound's start and end stay sharp. */
+const SPEC_WINDOW_S = 0.025
 /** What a spectrogram cell keeps, dBFS: 1..255 from this to 0 dB, 0 for nothing (below it, or a gap). */
 export const SPEC_STORE_DB = -120
 /** The spectrogram's shown range, set by what it holds: its floor the quietest SPEC_FLOOR_SHARE of its
@@ -165,24 +169,34 @@ export class AudioScope {
   private sinceHop = 0
   private readonly re: Float32Array
   private readonly im: Float32Array
-  /** Each row's FFT bins, [first, last]. */
+  /** Each row's FFT bins, [first, last]: a band of a bin or more takes its loudest; one narrower (low) reads between
+   * the two bins about its centre, at mix (the upper's share). */
   private readonly bands: Uint32Array
+  private readonly mix: Float32Array
   /** Each channel's samples at full scale in a row so far. */
   private runs: number[] = []
 
   constructor(rate: number) {
     this.rate = rate
     this.topHz = Math.min(rate / 2, 20000)
-    this.fft = new FFT(pow2(Math.round(rate * 0.05)))
+    this.fft = new FFT(pow2(Math.round(rate * SPEC_WINDOW_S)))
     const n = this.fft.n
     this.ring = new Float32Array(n)
     this.re = new Float32Array(n)
     this.im = new Float32Array(n)
     this.bands = new Uint32Array(SPEC_ROWS * 2)
+    this.mix = new Float32Array(SPEC_ROWS).fill(-1)
     const binHz = rate / n
     for (let r = 0; r < SPEC_ROWS; r++) {
       const lo = bandHz(r, this.topHz)
       const hi = bandHz(r + 1, this.topHz)
+      if (hi - lo < binHz) {
+        const at = Math.min(n / 2 - 1, Math.max(0, (lo + hi) / 2 / binHz))
+        this.bands[r * 2] = Math.floor(at)
+        this.bands[r * 2 + 1] = Math.floor(at) + 1
+        this.mix[r] = at - Math.floor(at)
+        continue
+      }
       const first = Math.min(n / 2, Math.max(1, Math.round(lo / binHz)))
       const last = Math.min(n / 2, Math.max(first, Math.round(hi / binHz) - 1))
       this.bands[r * 2] = first
@@ -280,9 +294,17 @@ export class AudioScope {
     const at = this.sHead * SPEC_ROWS
     for (let r = 0; r < SPEC_ROWS; r++) {
       let p = 0
-      for (let k = this.bands[r * 2]; k <= this.bands[r * 2 + 1]; k++) {
-        const q = this.re[k] * this.re[k] + this.im[k] * this.im[k]
-        if (q > p) p = q
+      const a = this.bands[r * 2]
+      const b = this.bands[r * 2 + 1]
+      if (this.mix[r] >= 0) {
+        const pa = this.re[a] * this.re[a] + this.im[a] * this.im[a]
+        const pb = this.re[b] * this.re[b] + this.im[b] * this.im[b]
+        p = pa + (pb - pa) * this.mix[r]
+      } else {
+        for (let k = a; k <= b; k++) {
+          const q = this.re[k] * this.re[k] + this.im[k] * this.im[k]
+          if (q > p) p = q
+        }
       }
       this.spec[at + r] = dbByte(toDb(p / ref, true))
     }
@@ -415,14 +437,16 @@ export function dbText(db: number): string {
 }
 
 /** How far behind the newest sound the picture runs, ms: the frames' jitter, so it scrolls at one pace. */
-export const VIEW_LEAD_MS = 150
-/** Further behind than this, the picture jumps to the newest sound (a link's burst after a stall, a seek). */
-export const VIEW_JUMP_MS = 3000
+export const VIEW_LEAD_MS = 250
+/** Further off than this from VIEW_LEAD_MS behind, the picture jumps there (a link's burst after a stall). */
+export const VIEW_JUMP_MS = 1000
+/** How much faster or slower than real time the picture may run, to keep VIEW_LEAD_MS behind: too little to see. */
+export const VIEW_DRIFT = 0.05
 
-/** The picture's clock: viewEnd moved on by dt ms of real time, at a pace that keeps it VIEW_LEAD_MS behind end
- * (faster when further, slower when closer), never past end. */
+/** The picture's clock: viewEnd moved on by dt ms of real time, at real time's pace give or take VIEW_DRIFT (to keep
+ * VIEW_LEAD_MS behind end), never past end (it waits there, sound having stopped coming). */
 export function nextViewEnd(viewEnd: number | null, end: number, dt: number): number {
-  if (viewEnd === null || end - viewEnd > VIEW_JUMP_MS) return end - VIEW_LEAD_MS
-  const pace = Math.min(4, Math.max(0, 1 + (end - viewEnd - VIEW_LEAD_MS) / 400))
+  if (viewEnd === null || Math.abs(end - VIEW_LEAD_MS - viewEnd) > VIEW_JUMP_MS) return end - VIEW_LEAD_MS
+  const pace = 1 + Math.max(-VIEW_DRIFT, Math.min(VIEW_DRIFT, (end - viewEnd - VIEW_LEAD_MS) / 2000))
   return Math.min(end, viewEnd + Math.min(dt, 100) * pace)
 }

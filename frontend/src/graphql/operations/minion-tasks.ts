@@ -454,6 +454,14 @@ export const CancelMinionTaskMutation = graphql(`
   }
 `)
 
+// Cuts a running media stream's recording: what it holds so far becomes a
+// recording of its own, and the stream records on in the next (its number).
+export const CutMediaRecordingMutation = graphql(`
+  mutation CutMediaRecording($taskId: ID!) {
+    cutMediaRecording(taskId: $taskId)
+  }
+`)
+
 // Marks a task important for the team, or no longer.
 export const SetMinionTaskImportantMutation = graphql(`
   mutation SetMinionTaskImportant($id: ID!, $important: Boolean!) {

@@ -809,6 +809,12 @@ extend type Mutation {
   # operator.
   cancelMinionTask(id: ID!): MinionTask!
     @hasPermission(permission: "operation:member")
+  # Cuts a running media stream task's recording (docs: media_stream, The
+  # recording): what it holds so far ends a recording of its own, encoded
+  # as any, and the stream records on in the next, whose number it answers.
+  # Needs operator.
+  cutMediaRecording(taskId: ID!): Int!
+    @hasPermission(permission: "operation:member")
 
   # Marks a task important, or no longer: a star in every operator's
   # console, with who marked it and when (one marked already keeps who did

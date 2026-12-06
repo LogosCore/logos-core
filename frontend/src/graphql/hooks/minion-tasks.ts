@@ -13,6 +13,7 @@ import { isOlder } from "@/lib/live-lists"
 import { useSubscription } from "@/hooks/use-subscription"
 import {
   CancelMinionTaskDocument,
+  CutMediaRecordingDocument,
   RunMinionTaskNowDocument,
   CreateMinionVpnKeyDocument,
   DeleteRecordingDocument,
@@ -545,6 +546,13 @@ export function useCancelMinionTask() {
   return useMutation({
     mutationFn: (id: string) => graphqlClient(CancelMinionTaskDocument, { id }),
     onSuccess: (data) => upsertMinionTask(queryClient, data.cancelMinionTask),
+  })
+}
+
+/** Cuts a running media stream's recording (it is encoded as any), and records on in the next: its number. */
+export function useCutMediaRecording() {
+  return useMutation({
+    mutationFn: (taskId: string) => graphqlClient(CutMediaRecordingDocument, { taskId }),
   })
 }
 

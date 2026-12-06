@@ -37,10 +37,14 @@ type Recorder struct {
 	msg   string
 
 	// A desktop's (desktop.go), a terminal's (terminal.go); a media
-	// stream's last frame's time (ms).
-	desk      deskState
-	term      termState
-	mediaLast int64
+	// stream's: its first frame's time (ms, the recording's 0: a recording
+	// begun as another was cut counts from where it begins), its last
+	// frame's from it, and the tracks that began (from a key frame).
+	desk       deskState
+	term       termState
+	mediaBase  int64
+	mediaLast  int64
+	mediaBegun map[uint64]bool
 
 	// full: buf grew past a part; closing: it ended; done: its last part
 	// is kept and its record says it ended.
@@ -93,7 +97,9 @@ func (r *Recorder) keep(parts ...[]byte) {
 }
 
 // Frame keeps a media stream's frame: its track, its time (ms from the
-// stream's start), whether it is a key frame, and its payload.
+// stream's start), whether it is a key frame, and its payload. It keeps
+// it at its time from the recording's first frame, and a track's from its
+// first key frame (what comes before it decodes with none of it).
 func (r *Recorder) Frame(track, ts uint64, key bool, payload []byte) {
 	if r == nil {
 		return
@@ -103,9 +109,41 @@ func (r *Recorder) Frame(track, ts uint64, key bool, payload []byte) {
 	if r.ended {
 		return
 	}
-	r.keep(appendFrame(nil, frame{track: track, ts: ts, key: key, payload: payload}))
-	r.mediaLast = max(r.mediaLast, int64(min(ts, 1<<62)))
+	if !r.mediaBegun[track] {
+		if !key {
+			return
+		}
+		if r.mediaBegun == nil {
+			r.mediaBegun = map[uint64]bool{}
+		}
+		if len(r.mediaBegun) == 0 {
+			r.mediaBase = int64(min(ts, 1<<62))
+		}
+		r.mediaBegun[track] = true
+	}
+	at := max(0, int64(min(ts, 1<<62))-r.mediaBase)
+	r.keep(appendFrame(nil, frame{track: track, ts: uint64(at), key: key, payload: payload}))
+	r.mediaLast = max(r.mediaLast, at)
 }
+
+// Length is how long a media recording is so far, ms: its frames' time.
+func (r *Recorder) Length() int64 {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.mediaLast
+}
+
+// Number is the recording's among its task's.
+func (r *Recorder) Number() int64 {
+	if r == nil {
+		return 0
+	}
+	return r.rec.Number
+}
+
 
 // End ends the recording, as its desktop or terminal ended (end: how,
 // models.RecordingEnd...): what it holds is kept, and its record says it

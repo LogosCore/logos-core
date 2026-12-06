@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { AudioScope, KEEP_SECONDS, VIEW_JUMP_MS, VIEW_LEAD_MS, nextViewEnd, SPEC_MIN_RANGE_DB, cellDb, cellShade, specRange, waveFloor, waveFrac, SPEC_MIN_HZ, SPEC_ROWS, WAVE_BINS_PER_S, bandHz, dbText, hzFrac, hzText, toDb } from "./audio-scope"
+import { AudioScope, KEEP_SECONDS, VIEW_DRIFT, VIEW_JUMP_MS, VIEW_LEAD_MS, nextViewEnd, SPEC_MIN_RANGE_DB, cellDb, cellShade, specRange, waveFloor, waveFrac, SPEC_MIN_HZ, SPEC_ROWS, WAVE_BINS_PER_S, bandHz, dbText, hzFrac, hzText, toDb } from "./audio-scope"
 
 /** ms of a sine at hz and amplitude a, in frames of 50 ms from ts. */
 function feed(s: AudioScope, hz: number, a: number, ms: number, ts = 0, channels = 1) {
@@ -43,9 +43,10 @@ describe("audio scope", () => {
       const loudest = cells.reduce((a, b) => (b.db > a.db ? b : a))
       // Its band's low edge: the FFT's bins are 8 to 16 Hz apart.
       expect(Math.abs(loudest.hz - 1000)).toBeLessThan(60)
-      // A sine of 0.25 is -12 dBFS: the band's level within a few dB
-      // (a cell keeps 0.5 dB steps).
-      expect(Math.abs(loudest.db - -12)).toBeLessThan(2)
+      // A sine of 0.25 is -12 dBFS: the band's level within a few dB (a
+      // short window reads a tone between two bins up to 1.4 dB low; a cell
+      // keeps 0.5 dB steps).
+      expect(Math.abs(loudest.db - -12)).toBeLessThan(3)
       expect(cells[0].db).toBeLessThan(-60)
     }
   })
@@ -135,16 +136,19 @@ describe("audio scope", () => {
     expect([dbText(-18.4), dbText(-0.2), dbText(-Infinity)]).toEqual(["−18 dB", "0 dB", "−∞ dB"])
   })
 
-  it("runs the pictures' clock a little behind the newest sound, at its pace", () => {
-    // It starts, and jumps after a stall, VIEW_LEAD_MS behind.
+  it("runs the pictures' clock steadily a little behind the newest sound", () => {
+    // It starts, and jumps after a stall or a burst far off, VIEW_LEAD_MS behind.
     expect(nextViewEnd(null, 5000, 16)).toBe(5000 - VIEW_LEAD_MS)
-    expect(nextViewEnd(1000, 1000 + VIEW_JUMP_MS + 1, 16)).toBe(1000 + VIEW_JUMP_MS + 1 - VIEW_LEAD_MS)
-    // At the lead, real time; further behind, faster; closer, slower; never past the newest.
+    expect(nextViewEnd(1000, 1000 + VIEW_LEAD_MS + VIEW_JUMP_MS + 1, 16)).toBe(1000 + VIEW_JUMP_MS + 1)
+    // At the lead, real time; further behind or closer, within VIEW_DRIFT of it.
     expect(nextViewEnd(5000 - VIEW_LEAD_MS, 5000, 16)).toBeCloseTo(5000 - VIEW_LEAD_MS + 16)
-    expect(nextViewEnd(4000, 5000, 16) - 4000).toBeGreaterThan(16)
-    expect(nextViewEnd(4990, 5000, 16) - 4990).toBeLessThan(16)
-    expect(nextViewEnd(4999, 5000, 16)).toBeLessThanOrEqual(5000)
-    // A paused player: it stops at the newest.
+    const behind = nextViewEnd(4000, 5000, 16) - 4000
+    expect(behind).toBeGreaterThan(16)
+    expect(behind).toBeLessThanOrEqual(16 * (1 + VIEW_DRIFT) + 1e-9)
+    const close = nextViewEnd(4900, 5000, 16) - 4900
+    expect(close).toBeLessThan(16)
+    expect(close).toBeGreaterThanOrEqual(16 * (1 - VIEW_DRIFT) - 1e-9)
+    // Sound having stopped coming: it waits at the newest.
     let v = 4800
     for (let i = 0; i < 100; i++) v = nextViewEnd(v, 5000, 16)
     expect(v).toBe(5000)

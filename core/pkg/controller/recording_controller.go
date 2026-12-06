@@ -25,6 +25,8 @@ type RecordingFiles interface {
 	// Video is a converted desktop recording's video, whole; Keys its keys.
 	Video(ctx context.Context, id uuid.UUID) ([]byte, *models.Recording, error)
 	Keys(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
+	// AudioMap is a media stream's encoded recording's audio map (JSON).
+	AudioMap(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 }
 
 // RecordingController serves the recordings' files (docs:
@@ -178,6 +180,55 @@ func (rc *RecordingController) Keys(c *gin.Context) {
 			status = http.StatusConflict
 		case errors.Is(err, recordings.ErrCleaned):
 			status = http.StatusGone
+		}
+		c.JSON(status, responses.NewErrorResponse("%s", err.Error()))
+		return
+	}
+	defer func() { _ = body.Close() }()
+	c.Header("Content-Type", "application/json")
+	c.Header("Cache-Control", "private, max-age=3600")
+	c.Status(http.StatusOK)
+	_, _ = io.Copy(c.Writer, body)
+}
+
+// AudioMap serves GET /recordings/:id/audio-map: a media stream's
+// recording's audio map (docs: media_stream, The recording), made the
+// first time it is asked for when it was not as it was encoded. 404 for one
+// with no sound, 409 before it is encoded, 410 once a cleanup took it, 503
+// while core's encoder makes none (or is busy).
+func (rc *RecordingController) AudioMap(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("recording not found"))
+		return
+	}
+	body, rec, err := rc.recs.AudioMap(c.Request.Context(), id)
+	if rec == nil || !callerHasOperationRole(c, rc.opRepo, rec.OperationID, models.OperationRoleViewer) {
+		if body != nil {
+			_ = body.Close()
+		}
+		if err != nil && rec == nil && !repository.IsNotFound(err) {
+			rc.logger.Error("Failed to load a recording", zap.String("recording_id", id.String()), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+			return
+		}
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("recording not found"))
+		return
+	}
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, recordings.ErrNoSound):
+			status = http.StatusNotFound
+		case errors.Is(err, recordings.ErrNotVideo):
+			status = http.StatusConflict
+		case errors.Is(err, recordings.ErrCleaned):
+			status = http.StatusGone
+		case errors.Is(err, recordings.ErrNoMapper), errors.Is(err, recordings.ErrEncoderAway):
+			status = http.StatusServiceUnavailable
+			c.Header("Retry-After", "10")
+		default:
+			rc.logger.Warn("A recording's audio map", zap.String("recording_id", id.String()), zap.Error(err))
 		}
 		c.JSON(status, responses.NewErrorResponse("%s", err.Error()))
 		return

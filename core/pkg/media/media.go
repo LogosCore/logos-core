@@ -66,6 +66,8 @@ type Service struct {
 
 	mu      sync.Mutex
 	streams map[uuid.UUID]*stream
+	// cutting: one recording cut at a time.
+	cutting sync.Mutex
 	stop    chan struct{}
 	wg      sync.WaitGroup
 }
@@ -93,16 +95,23 @@ type stream struct {
 	filled time.Time
 	skip   map[uint64]bool
 	stats  Stats
-	// anchor is the earliest arrival less a frame's time: where the
-	// stream's clock started, as core saw it.
-	anchor   time.Time
-	anchored bool
+	// The earliest arrival less a frame's time, of the anchorSpan running
+	// (anchor, from anchorFrom) and of the one before (lastAnchor): where
+	// the stream's clock started, as core saw it lately. Lately: a clock
+	// that jumps (a host that slept: the minion's stream time stops, core's
+	// wall clock does not) is not taken for frames late for good.
+	anchor, lastAnchor, anchorFrom time.Time
+	anchored, lastAnchored         bool
 	// window counts the bytes of the second running, for BytesPerSecond.
 	window      int64
 	windowStart time.Time
 	// last is when its last frame came (its start, before any).
 	last time.Time
 }
+
+// anchorSpan is how long a stream's clock is looked at for where it
+// started (LagMs): over the last one to two of them.
+const anchorSpan = 15 * time.Second
 
 // silentFor is how long a stream goes without a frame before core looks
 // whether its task ended some other way (its session closed, the task
@@ -122,6 +131,11 @@ type Stats struct {
 	// frame came, past the earliest the stream's clock allows.
 	BytesPerSecond int64 `json:"bytesPerSecond"`
 	LagMs          int64 `json:"lagMs"`
+	// Recording is the number of the recording it records now (0: none),
+	// RecordingMs how long its sound is (the stream's time it holds: a
+	// host that slept adds none).
+	Recording   int64 `json:"recording"`
+	RecordingMs int64 `json:"recordingMs"`
 }
 
 // Start opens a task's stream as its first part comes: data is the part's
@@ -253,10 +267,19 @@ func (s *Service) Frame(ctx context.Context, session uuid.UUID, m protocol.Media
 	}
 	st.window += int64(len(m.Payload))
 	ts := time.Duration(min(m.TS, 1<<40)) * time.Millisecond
-	if start := at.Add(-ts); !st.anchored || start.Before(st.anchor) {
-		st.anchor, st.anchored = start, true
+	start := at.Add(-ts)
+	switch {
+	case !st.anchored || at.Sub(st.anchorFrom) >= anchorSpan:
+		st.lastAnchor, st.lastAnchored = st.anchor, st.anchored
+		st.anchor, st.anchorFrom, st.anchored = start, at, true
+	case start.Before(st.anchor):
+		st.anchor = start
 	}
-	st.stats.LagMs = at.Sub(st.anchor.Add(ts)).Milliseconds()
+	anchor := st.anchor
+	if st.lastAnchored && st.lastAnchor.Before(anchor) {
+		anchor = st.lastAnchor
+	}
+	st.stats.LagMs = at.Sub(anchor.Add(ts)).Milliseconds()
 	st.rec.Frame(m.Track, m.TS, m.Key, m.Payload)
 	if len(st.viewers) > 0 {
 		msg := frameMessage(m)
@@ -324,6 +347,49 @@ func (s *Service) End(taskID uuid.UUID, how string) {
 // ErrNoStream: the task has no stream to watch (not a media stream, not
 // running, or its tracks not come yet).
 var ErrNoStream = errors.New("the task has no stream to watch")
+
+// ErrNotRecorded: core keeps no recordings (or this stream's could not
+// begin), so there is none to cut.
+var ErrNotRecorded = errors.New("the stream is not recorded")
+
+// Cut ends what a stream's recording holds so far, a recording of its own
+// (encoded as any, docs: media_stream, The recording), and records on in
+// the next: its number. One cut at a time.
+func (s *Service) Cut(ctx context.Context, taskID uuid.UUID) (int64, error) {
+	s.cutting.Lock()
+	defer s.cutting.Unlock()
+	s.mu.Lock()
+	st, ok := s.streams[taskID]
+	var tracks []protocol.MediaTrack
+	if ok {
+		tracks = st.head.Tracks
+	}
+	s.mu.Unlock()
+	if !ok {
+		return 0, ErrNoStream
+	}
+	if s.rec == nil {
+		return 0, ErrNotRecorded
+	}
+	next := s.rec.Begin(context.WithoutCancel(ctx), recordings.Beginning{TaskID: taskID, Front: models.RecordingFrontMedia, Tracks: tracks})
+	if next == nil {
+		return 0, ErrNotRecorded
+	}
+	s.mu.Lock()
+	if s.streams[taskID] != st {
+		// It ended meanwhile: the next holds nothing.
+		s.mu.Unlock()
+		next.End(models.RecordingEndTaskEnded)
+		return 0, ErrNoStream
+	}
+	cut := st.rec
+	st.rec = next
+	s.mu.Unlock()
+	go cut.End(models.RecordingEndCut)
+	s.logger.Info("A media stream's recording cut", zap.String("task_id", taskID.String()), zap.String("cut", cut.ID().String()),
+		zap.Int64("next", next.Number()))
+	return next.Number(), nil
+}
 
 // Viewer is one viewer of a stream: its frames, each track's from its
 // next key frame on, and how the stream ended.
@@ -399,7 +465,11 @@ func (v *Viewer) Stats() (Stats, bool) {
 	if !ok {
 		return Stats{}, false
 	}
-	return st.stats, true
+	out := st.stats
+	if st.rec != nil {
+		out.Recording, out.RecordingMs = st.rec.Number(), st.rec.Length()
+	}
+	return out, true
 }
 
 // Leave takes the viewer away: the stream is watched until now.

@@ -11,7 +11,10 @@ recording: `guacenc` (built, as ffmpeg is in the build), ffmpeg itself and
 `guacenc`, with the worker as the entrypoint (docs: Core Infrastructure).
 The worker makes a video of a media stream's recording too (`/media`: core
 sends it as Matroska, ffmpeg alone encodes it; `?audio_bitrate=` is the
-AAC's bits a second, 128000 without it).
+AAC's bits a second, 128000 without it), and maps the sound of one
+encoded (`/audio-map`: core sends the MP4, ffmpeg decodes it to 16 kHz
+mono, the worker answers with its peaks, a coarse spectrogram and its
+loud parts, as JSON: `audiomap.go`).
 
 ## Why not the official image
 
