@@ -280,6 +280,16 @@ export const RecordingsQuery = graphql(`
         video
         videoSize
         videoError
+        tracks {
+          id
+          kind
+          codec
+          label
+          width
+          height
+          rate
+          channels
+        }
         end
         msg
         cleanedAt

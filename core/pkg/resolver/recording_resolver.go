@@ -133,5 +133,10 @@ func recordingModel(rec *models.Recording) *model.Recording {
 	if len(rec.Settings) > 0 {
 		m.Settings = map[string]any(rec.Settings)
 	}
+	m.Tracks = make([]*model.RecordingTrack, 0, len(rec.Tracks))
+	for _, t := range rec.Tracks {
+		m.Tracks = append(m.Tracks, &model.RecordingTrack{ID: int(min(t.ID, 1<<31)), Kind: t.Kind, Codec: t.Codec, Label: t.Label,
+			Width: int(min(t.Width, 1<<31)), Height: int(min(t.Height, 1<<31)), Rate: int(min(t.Rate, 1<<31)), Channels: int(min(t.Channels, 1<<31))})
+	}
 	return m
 }

@@ -22,11 +22,14 @@ import {
   fileSize,
   formatClock,
   isCleaned,
+  isMediaRecording,
+  isSoundOnly,
   isTerminalRecording,
   isVideo,
   openedBy,
   playable,
   recordingFileName,
+  tracksText,
   recordingState,
   settingsSummary,
   videoNote,
@@ -36,6 +39,8 @@ import {
 // A desktop recording made a video: the browser's own player, a chunk of
 // its own (its keys are read with Guacamole's interpreter).
 const VideoRecordingPlayer = lazy(() => import("./video-recording-player"))
+// A media stream's, encoded: its own chunk too (its picture of the sound).
+const MediaRecordingPlayer = lazy(() => import("./media-recording-player"))
 import { preloadTerminalRecordingPlayer } from "./terminal-recording-code"
 import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
 
@@ -64,11 +69,17 @@ const GRID_COLS =
 
 type Task = MinionTaskFieldsFragment
 
+/** Core's own tasks' issuer. */
+const NO_ISSUER = "00000000-0000-0000-0000-000000000000"
+
 export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: boolean }) {
   const q = useRecordings(t.id, String(t.rev))
   const recordings = q.data?.pages.flatMap((p) => p.recordings.recordings) ?? []
   const front = t.tunnel?.front ?? ""
   const terminal = front === FRONT_TERMINAL
+  const media = t.result === "media_stream"
+  // A media stream's recordings are its task's: who started it.
+  const startedBy = t.issuedBy === NO_ISSUER ? "core" : (t.issuedByName ?? "someone gone")
   const fields = useMinionDesktopSettings(front).data?.minionDesktopSettings ?? []
   const [playing, setPlaying] = useState<Recording | null>(null)
   const [deleting, setDeleting] = useState<Recording | null>(null)
@@ -77,9 +88,18 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
       {playing && (
-        <div className="flex h-[36rem] max-h-[80vh] shrink-0 flex-col">
+        // A picture takes a fixed height to fit into; sound alone, what it needs.
+        <div className={cn("flex shrink-0 flex-col", !isSoundOnly(playing) && "h-[36rem] max-h-[80vh]")}>
           {isTerminalRecording(playing) ? (
             <LazyTerminalRecordingPlayer key={playing.id} recording={playing} onClose={() => setPlaying(null)} />
+          ) : isMediaRecording(playing) ? (
+            <Suspense
+              fallback={
+                <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
+              }
+            >
+              <MediaRecordingPlayer key={playing.id} recording={playing} startedBy={startedBy} onClose={() => setPlaying(null)} />
+            </Suspense>
           ) : isVideo(playing) ? (
             <Suspense
               fallback={
@@ -103,21 +123,23 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
           )}
         </div>
       )}
-      <p className="shrink-0 text-xs text-muted-foreground">
-        {terminal ? (
-          <>
-            Each terminal session is recorded, here or on the raw port: what the process wrote, what was typed (a password typed at a
-            prompt too), and the terminal&apos;s sizes. They stay until the operation is deleted, or an admin&apos;s retention cleanup
-            takes those that ended long ago: marking the task important keeps them.
-          </>
-        ) : (
-          <>
-            Each {desktopName(front)} desktop opened here is recorded: what it showed, the mouse, and the keys typed in it (none for a
-            view-only one). A client of your own on the port is not. They stay until the operation is deleted, or an admin&apos;s
-            retention cleanup takes those that ended long ago: marking the task important keeps them.
-          </>
-        )}
-      </p>
+      {!media && (
+        <p className="shrink-0 text-xs text-muted-foreground">
+          {terminal ? (
+            <>
+              Each terminal session is recorded, here or on the raw port: what the process wrote, what was typed (a password typed at a
+              prompt too), and the terminal&apos;s sizes. They stay until the operation is deleted, or an admin&apos;s retention cleanup
+              takes those that ended long ago: marking the task important keeps them.
+            </>
+          ) : (
+            <>
+              Each {desktopName(front)} desktop opened here is recorded: what it showed, the mouse, and the keys typed in it (none for a
+              view-only one). A client of your own on the port is not. They stay until the operation is deleted, or an admin&apos;s
+              retention cleanup takes those that ended long ago: marking the task important keeps them.
+            </>
+          )}
+        </p>
+      )}
       <div className="flex min-h-72 flex-1 flex-col">
         {q.error ? (
           <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{q.error.message}</div>
@@ -133,7 +155,7 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
             header={
               <>
                 <div>#</div>
-                <div>Opened by</div>
+                <div>{media ? "Started by" : "Opened by"}</div>
                 <div>When</div>
                 <div className="text-right">Length</div>
                 <div className="text-right">Size</div>
@@ -145,16 +167,19 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
               <>
                 <FilmIcon className="size-8 opacity-50" />
                 <p className="text-sm">No recording yet.</p>
-                <p className="max-w-md text-center text-xs">
-                  {terminal
-                    ? "Open a terminal (on the Terminal tab, or with a client of the raw port): each session is recorded as it goes, and plays here once it ended."
-                    : `Open the desktop (Open desktop, on the ${desktopName(front)} tab): each one opened is recorded as it goes, and plays here once it ended.`}
-                </p>
+                {!media && (
+                  <p className="max-w-md text-center text-xs">
+                    {terminal
+                      ? "Open a terminal (on the Terminal tab, or with a client of the raw port): each session is recorded as it goes, and plays here once it ended."
+                      : `Open the desktop (Open desktop, on the ${desktopName(front)} tab): each one opened is recorded as it goes, and plays here once it ended.`}
+                  </p>
+                )}
               </>
             }
             renderRow={(r) => (
               <RecordingRow
                 r={r}
+                startedBy={startedBy}
                 active={playing?.id === r.id}
                 canDelete={canDelete}
                 onPlay={() => setPlaying(r)}
@@ -178,12 +203,15 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
 
 function RecordingRow({
   r,
+  startedBy,
   active,
   canDelete,
   onPlay,
   onDelete,
 }: {
   r: Recording
+  /** Who started its task: a media stream's recording's opener. */
+  startedBy: string
   active: boolean
   canDelete: boolean
   onPlay: () => void
@@ -193,18 +221,25 @@ function RecordingRow({
   const cleaned = isCleaned(r)
   const video = cleaned ? null : videoNote(r)
   const terminal = isTerminalRecording(r)
-  const who = openedBy(r)
-  // A terminal's: its stream, and the raw port's when no one signed in.
-  const detail = terminal ? `stream ${r.stream}${r.username ? "" : " · raw port"}` : r.keys ? null : "view only"
+  // A terminal's: its stream, and the raw port's when no one signed in; a
+  // media stream's: who started its task, and its tracks.
+  const media = isMediaRecording(r)
+  const sound = isSoundOnly(r)
+  const who = media ? startedBy : openedBy(r)
+  const detail = terminal ? `stream ${r.stream}${r.username ? "" : " · raw port"}` : media ? tracksText(r) || null : r.keys ? null : "view only"
   const [saving, setSaving] = useState(false)
   return (
     <div className={dataTableRowClass(GRID_COLS, cn(active && "bg-muted/60"))}>
       <span className="font-mono text-xs text-muted-foreground tabular-nums">{r.number}</span>
       <span className="flex min-w-0 flex-col text-xs">
-        <span className="truncate" title={r.client || who}>
+        <span className="truncate" title={media ? "Who started the task" : r.client || who}>
           {who}
         </span>
-        {detail && <span className="truncate text-muted-foreground">{detail}</span>}
+        {detail && (
+          <span className="truncate text-muted-foreground" title={detail}>
+            {detail}
+          </span>
+        )}
       </span>
       <span className="flex min-w-0 flex-col text-xs tabular-nums">
         <span className="truncate">{formatDateTime(r.startedAt)}</span>
@@ -219,7 +254,7 @@ function RecordingRow({
           cleaned
             ? "What it held: a retention cleanup deleted its files"
             : isVideo(r)
-              ? `A video now; ${formatBytes(r.size)} as recorded`
+              ? `${sound ? "An audio file" : "A video"} now; ${formatBytes(r.size)} as recorded`
               : undefined
         }
       >
@@ -246,7 +281,9 @@ function RecordingRow({
             playable(r)
               ? `Play recording #${r.number}`
               : r.state === RECORDING
-                ? `It plays once its ${terminal ? "terminal" : "desktop"} closes`
+                ? `It plays once its ${media ? "stream ends" : terminal ? "terminal closes" : "desktop closes"}`
+                : media && !isVideo(r) && !cleaned
+                  ? "It plays once core encoded it"
                 : cleaned
                   ? "A retention cleanup deleted its files: it no longer plays"
                   : "Nothing to play"
@@ -265,12 +302,12 @@ function RecordingRow({
               terminal
                 ? `Download recording #${r.number}: an asciicast, which asciinema plays (asciinema play file.cast)`
                 : isVideo(r)
-                  ? `Download recording #${r.number}: a video (H.264, MP4)`
+                  ? `Download recording #${r.number}: ${sound ? "its sound (AAC, MP4)" : "a video (H.264, MP4)"}`
                   : `Download recording #${r.number}: Guacamole's format, which guacenc makes a video of`
             }
             aria-label={`Download recording #${r.number}`}
             nativeButton={false}
-            render={<a href={`${API_URL}${r.path}`} download={recordingFileName(r, isVideo(r) ? "mp4" : undefined)} />}
+            render={<a href={`${API_URL}${r.path}`} download={recordingFileName(r, isVideo(r) && !media ? "mp4" : undefined)} />}
           >
             <DownloadIcon />
           </Button>

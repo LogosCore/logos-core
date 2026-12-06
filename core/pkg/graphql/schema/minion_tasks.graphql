@@ -584,9 +584,11 @@ type Recording {
   taskId: ID!
   # Its number in the task, from 1.
   number: Int!
-  # The task's front: rdp, vnc, ssh or telnet (a desktop), or terminal.
+  # The task's front: rdp, vnc, ssh or telnet (a desktop), or terminal;
+  # media for a media stream's.
   front: String!
-  # Its file's format: guac (Guacamole's session recording) or asciicast.
+  # Its file's format: guac (Guacamole's session recording), asciicast, or
+  # media (a media stream's frames, which play once it is a video).
   format: String!
   # Who opened it: an operator in the web app (userId, username), or, for
   # a terminal's raw port, no one known (userId and username empty).
@@ -646,6 +648,26 @@ type Recording {
   # are, which guacenc makes a video of), or an asciicast (which asciinema
   # plays): a path under /api/v1 (410 once a cleanup took it).
   path: String!
+  # A media stream's tracks, as its first part said them (docs:
+  # media_stream): what its video holds (a picture, or sound alone). Empty
+  # for a desktop's or a terminal's.
+  tracks: [RecordingTrack!]!
+}
+
+# A track of a media stream's recording.
+type RecordingTrack {
+  id: Int!
+  # audio or video.
+  kind: String!
+  # pcm_s16le, opus, mjpeg, h264, vp8.
+  codec: String!
+  label: String!
+  # A video's size in pixels, an audio's rate (Hz) and channels: 0 when it
+  # did not say.
+  width: Int!
+  height: Int!
+  rate: Int!
+  channels: Int!
 }
 
 # A page of a task's recordings, the latest first.

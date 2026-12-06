@@ -1,6 +1,7 @@
 import type { RecordingsQuery } from "@/graphql/gql/graphql"
 import { formatDateTime } from "@/lib/date-format"
 import { formatBytes } from "@/lib/format-bytes"
+import { trackText, type MediaTrack } from "./media-stream"
 import type { Tone } from "./tunnel-values"
 
 // A desktop or terminal task's recordings, as the Recordings tab shows them
@@ -22,6 +23,21 @@ export function isTerminalRecording(r: Pick<Recording, "format">): boolean {
   return r.format === ASCIICAST
 }
 
+/** Whether a recording is a media stream's: its frames, which play once core made them a video. */
+export function isMediaRecording(r: Pick<Recording, "format">): boolean {
+  return r.format === "media"
+}
+
+/** Whether a media stream's recording is sound alone: no video track, so its MP4 is AAC alone. */
+export function isSoundOnly(r: Pick<Recording, "format" | "tracks">): boolean {
+  return isMediaRecording(r) && r.tracks.length > 0 && !r.tracks.some((t) => t.kind === "video")
+}
+
+/** A media recording's tracks in a line, as the Live tab says each ("Microphone · pcm_s16le · 16 kHz stereo"), several apart. */
+export function tracksText(r: Pick<Recording, "tracks">): string {
+  return r.tracks.map((t) => trackText({ ...t, kind: t.kind === "video" ? "video" : "audio" } satisfies MediaTrack)).join("; ")
+}
+
 export const RECORDING = "RECORDING"
 export const SAVED = "SAVED"
 export const FAILED = "FAILED"
@@ -36,16 +52,29 @@ export function fileSize(r: Pick<Recording, "video" | "videoSize" | "size">): nu
   return isVideo(r) ? (r.videoSize ?? 0) : r.size
 }
 
-/** What became of its video, for the list: null while none is made (no encoder, or a terminal's). */
-export function videoNote(r: Pick<Recording, "video" | "videoError">): { text: string; title: string } | null {
+/** What became of its video, for the list: null while none is made (no encoder, or a terminal's). A media stream's of
+ * sound alone is an audio file (AAC, MP4), and says so. */
+export function videoNote(
+  r: Pick<Recording, "video" | "videoError"> & Partial<Pick<Recording, "format" | "tracks">>,
+): { text: string; title: string } | null {
+  const sound = r.format === "media" && r.tracks !== undefined && isSoundOnly({ format: r.format, tracks: r.tracks })
+  const what = sound ? "an audio file" : "a video"
   switch (r.video) {
     case "CONVERTING":
-      return { text: "becoming a video…", title: "The encoder is making a video of it: it plays as recorded meanwhile" }
+      return {
+        text: sound ? "encoding…" : "becoming a video…",
+        title:
+          r.format === "media"
+            ? `The encoder is making ${what} of it: it plays once it is one`
+            : "The encoder is making a video of it: it plays as recorded meanwhile",
+      }
     case "CONVERTED":
-      return { text: "video", title: "A video now (H.264, MP4): the recording it was made from is gone" }
+      return sound
+        ? { text: "audio", title: "An audio file now (AAC, MP4): the recording it was made from is gone" }
+        : { text: "video", title: "A video now (H.264, MP4): the recording it was made from is gone" }
     case "FAILED":
       return {
-        text: "no video",
+        text: sound ? "not encoded" : "no video",
         title: `The encoder failed on it: it stays as it was recorded${r.videoError ? ` (${r.videoError})` : ""}`,
       }
   }
@@ -58,13 +87,13 @@ export function isCleaned(r: Pick<Recording, "cleanedAt">): boolean {
 }
 
 /** Whether a recording plays: it ended, holds something, and keeps its files. */
-export function playable(r: Pick<Recording, "state" | "size" | "cleanedAt">): boolean {
-  return r.state === SAVED && r.size > 0 && !isCleaned(r)
+export function playable(r: Pick<Recording, "state" | "size" | "cleanedAt"> & Partial<Pick<Recording, "format" | "video">>): boolean {
+  return r.state === SAVED && r.size > 0 && !isCleaned(r) && (r.format !== "media" || r.video === "CONVERTED")
 }
 
 /** Whether its file downloads: anything kept of it, ended or not. */
-export function downloadable(r: Pick<Recording, "state" | "size" | "cleanedAt">): boolean {
-  return r.state !== FAILED && r.size > 0 && !isCleaned(r)
+export function downloadable(r: Pick<Recording, "state" | "size" | "cleanedAt"> & Partial<Pick<Recording, "format" | "video">>): boolean {
+  return r.state !== FAILED && r.size > 0 && !isCleaned(r) && (r.format !== "media" || r.video === "CONVERTED")
 }
 
 /** A recording's state as the list says it: what it is, its tone, and why. */
@@ -105,9 +134,14 @@ export function formatClock(ms: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`
 }
 
-/** The name a recording's file is saved as, core's; a terminal's transcript (ext "txt") beside it. */
-export function recordingFileName(r: Pick<Recording, "front" | "format" | "taskId" | "number">, ext?: string): string {
+/** The name a recording's file is saved as, core's; a terminal's transcript (ext "txt") beside it; a media stream's
+ * MP4 (.m4a for sound alone). */
+export function recordingFileName(r: Pick<Recording, "front" | "format" | "taskId" | "number"> & Partial<Pick<Recording, "tracks">>, ext?: string): string {
   if (isTerminalRecording(r)) return `terminal-${r.taskId.slice(0, 8)}-${r.number}.${ext ?? "cast"}`
+  if (isMediaRecording(r)) {
+    const sound = r.tracks !== undefined && isSoundOnly({ format: r.format, tracks: r.tracks })
+    return `stream-${r.taskId.slice(0, 8)}-${r.number}.${ext ?? (sound ? "m4a" : "mp4")}`
+  }
   return `desktop-${r.front}-${r.taskId.slice(0, 8)}-${r.number}.${ext ?? "guac"}`
 }
 

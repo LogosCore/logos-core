@@ -38,6 +38,7 @@ import { VolumesView } from "./volumes-view"
 import { ProcessListView } from "./process-list-view"
 import { TableResultView } from "./table-result-view"
 import { EventSequenceView } from "./event-sequence-view"
+import { MediaStreamView } from "./media-stream-view"
 import type { KillTarget } from "./kill-dialog"
 import { DirListingView } from "./dir-listing-view"
 import { FileView } from "./file-view"
@@ -234,8 +235,11 @@ export function TaskDetail({
   const isTunnel = t.tunnel != null
   // A desktop task's: each desktop opened here, recorded.
   const isDesktop = t.tunnel != null && !t.tunnel.reverse && isDesktopFront(t.tunnel.front)
-  // Its sessions are recorded: a desktop's, or a terminal's.
-  const recorded = isDesktop || (t.tunnel != null && !t.tunnel.reverse && t.tunnel.front === FRONT_TERMINAL)
+  // A media stream's: played live, recorded.
+  const isMedia = t.result === "media_stream"
+  // Its sessions are recorded: a desktop's, or a terminal's; a media
+  // stream itself.
+  const recorded = isDesktop || (t.tunnel != null && !t.tunnel.reverse && t.tunnel.front === FRONT_TERMINAL) || isMedia
   // A delegate task's: what it serves and carries.
   const isDelegate = t.delegate != null
   // A composite command's: what its factory's code decided.
@@ -248,6 +252,8 @@ export function TaskDetail({
     isDelegate ||
     // Its events are not its parts' data: a part may carry nothing else.
     (t.result === "event_sequence" && t.parts > 0) ||
+    // A media stream plays live: its frames are never data.
+    isMedia ||
     (detail ? data !== null : t.dataSize > 0 || (t.outputSize === 0 && t.parts > 0))
   // The result's view, for data that fits it; the rest shows raw.
   const listing = t.result === "dir_listing" && !t.dataProblem ? readDirListing(data) : null
@@ -260,10 +266,11 @@ export function TaskDetail({
   // An event sequence's events are core's records, read a page at a time:
   // its view shows them whatever its parts' data.
   const events = t.result === "event_sequence" && !t.dataProblem
+  const media = isMedia && !t.dataProblem
   const dataNotes = [
     t.dataProblem ? `The data does not fit ${t.result}: ${t.dataProblem}. It shows raw.` : null,
     t.result &&
-    !["dir_listing", "dir_walk", "volumes", "process_list", "table", "event_sequence", "file_upload", "file_stream"].includes(t.result) &&
+    !["dir_listing", "dir_walk", "volumes", "process_list", "table", "event_sequence", "media_stream", "file_upload", "file_stream"].includes(t.result) &&
     !isFile
       ? `Its result, ${t.result}, is not one this version shows: the data shows raw.`
       : null,
@@ -323,7 +330,7 @@ export function TaskDetail({
           </TabButton>
           {hasData && (
             <TabButton active={shown === "data"} onClick={() => setTab("data")}>
-              {isDelegate ? "Delegate" : isFile ? "File" : isUpload ? "Upload" : isStream ? "Stream" : isTunnel ? (t.tunnel?.front === FRONT_FORWARD ? "Forward" : t.tunnel?.front === FRONT_TERMINAL ? "Terminal" : t.tunnel?.front === FRONT_VPN ? "VPN" : t.tunnel && isDesktopFront(t.tunnel.front) ? desktopName(t.tunnel.front) : "Proxy") : "Data"}
+              {isDelegate ? "Delegate" : isFile ? "File" : isUpload ? "Upload" : isStream ? "Stream" : isTunnel ? (t.tunnel?.front === FRONT_FORWARD ? "Forward" : t.tunnel?.front === FRONT_TERMINAL ? "Terminal" : t.tunnel?.front === FRONT_VPN ? "VPN" : t.tunnel && isDesktopFront(t.tunnel.front) ? desktopName(t.tunnel.front) : "Proxy") : isMedia ? "Live" : "Data"}
             </TabButton>
           )}
           {files.length > 0 && (
@@ -338,7 +345,13 @@ export function TaskDetail({
             <TabButton
               active={shown === "recordings"}
               onClick={() => setTab("recordings")}
-              title={isDesktop ? "Each desktop opened here, recorded: they play here" : "Each terminal session, recorded: they play here"}
+              title={
+                isMedia
+                  ? "The stream, recorded: it plays here once it ended, a video"
+                  : isDesktop
+                    ? "Each desktop opened here, recorded: they play here"
+                    : "Each terminal session, recorded: they play here"
+              }
             >
               <span className="inline-flex items-center gap-1.5">
                 Recordings
@@ -404,7 +417,7 @@ export function TaskDetail({
             </Button>
           )}
           {shown === "data" &&
-            (listing || walk || volumes || ((processList || table || events) && data) || (isFile && t.file && data) || (isUpload && data) || (isStream && data)) && (
+            (listing || walk || volumes || ((processList || table || events || media) && data) || (isFile && t.file && data) || (isUpload && data) || (isStream && data)) && (
             <Button variant={rawData ? "secondary" : "ghost"} size="icon-xs" title={rawData ? "Raw JSON: show it rendered" : "Rendered: show the raw JSON"}
               aria-label="Show the data as raw JSON" aria-pressed={rawData}
               onClick={() => {
@@ -559,6 +572,8 @@ export function TaskDetail({
             <TableResultView task={t} />
           ) : events && !rawData ? (
             <EventSequenceView task={t} />
+          ) : media && !rawData ? (
+            <MediaStreamView task={t} onRecordings={() => setTab("recordings")} />
           ) : processList && !rawData ? (
             <ProcessListView
               task={t}

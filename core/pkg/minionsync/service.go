@@ -149,8 +149,10 @@ type Service struct {
 	// events takes event sequence tasks' events (streams.go); nil: they
 	// stay in the parts' data.
 	events Events
-	cache  cache.Cache
-	bus    eventbus.IEventBus
+	// media takes media streams' frames (streams.go); nil takes none.
+	media Media
+	cache cache.Cache
+	bus   eventbus.IEventBus
 	// checkIns tells check-ins' changes, a session's at most once a second
 	// (checkin_events.go).
 	checkIns *checkInEvents
@@ -1018,6 +1020,13 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 			// What a delegate carries for the minions it serves
 			// (delegates.go).
 			out, err = s.takeDelegate(ctx, session, raw, i)
+		case protocol.ItemMedia:
+			// A frame of a media stream: to its viewers and its recording.
+			if s.media == nil {
+				out, err = errItem(protocol.ErrItemUnknownItem, "no media streams are taken", i)
+				break
+			}
+			out, err = s.takeMedia(ctx, session, raw, i)
 		case protocol.ItemPacked:
 			// One that did not unpack (Exchange took the rest in place).
 			out, err = packedErr(unpackEnvelope(session), msg.Items, i)

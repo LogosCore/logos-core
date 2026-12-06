@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/minionsync"
 	"io"
 
 	"github.com/google/uuid"
@@ -43,6 +45,7 @@ type controllers struct {
 	task           *controller.MinionTaskController
 	stream         *controller.MinionStreamController
 	terminal       *controller.MinionTerminalController
+	media          *controller.MinionMediaController
 	desktop        *controller.MinionDesktopController
 	recording      *controller.RecordingController
 	operationFile  *controller.OperationFileController
@@ -129,6 +132,8 @@ func (a *App) buildControllers() *controllers {
 		task:           controller.NewMinionTaskController(a.repos.MinionTask, a.minionFiles, a.repos.Operation, a.logger),
 		stream:         controller.NewMinionStreamController(a.minionStreams, a.repos.Operation, a.logger),
 		terminal: controller.NewMinionTerminalController(a.minionTunnels, a.repos.MinionTask, a.repos.Operation,
+			gql.WSOriginCheck(a.env.CORSAllowedOrigins), a.logger),
+		media: controller.NewMinionMediaController(a.media, a.repos.MinionTask, a.repos.Operation,
 			gql.WSOriginCheck(a.env.CORSAllowedOrigins), a.logger),
 		desktop: controller.NewMinionDesktopController(a.minionTunnels, a.repos.MinionTask, a.credentialRefs, a.repos.Operation, a.recordings,
 			controller.DesktopConfig{Guacd: a.env.Guacd, CoreHost: a.env.GuacdCoreHost}, gql.WSOriginCheck(a.env.CORSAllowedOrigins), a.logger),
@@ -294,6 +299,19 @@ func (a *App) factoryModule(ctx context.Context, instance string) (string, error
 // terminalRecordings records the terminals' sessions for the tunnels
 // (miniontunnels.TerminalRecordings), by the recordings service: each
 // typed in, so the recording holds what was typed.
+// mediaStopped tells of a media stream's task core stopped (no one
+// watched it): its minion hears at once, and its watchers.
+type mediaStopped struct {
+	sync *minionsync.Service
+	bus  eventbus.IEventBus
+}
+
+func (m mediaStopped) TaskStopped(t *models.MinionTask) {
+	m.bus.Publish(eventbus.NewMinionTaskChangedEvent(eventbus.MinionTaskEventPayload{TaskID: t.TaskID.String(),
+		SessionID: t.SessionID.String(), OperationID: t.OperationID.String()}))
+	m.sync.Nudge(t.SessionID, false)
+}
+
 type terminalRecordings struct{ s *recordings.Service }
 
 func (t terminalRecordings) BeginTerminal(ctx context.Context, b miniontunnels.TerminalBeginning) miniontunnels.TerminalRecorder {

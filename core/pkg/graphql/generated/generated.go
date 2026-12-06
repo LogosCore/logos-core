@@ -2140,6 +2140,7 @@ type ComplexityRoot struct {
 		State      func(childComplexity int) int
 		Stream     func(childComplexity int) int
 		TaskID     func(childComplexity int) int
+		Tracks     func(childComplexity int) int
 		UserID     func(childComplexity int) int
 		Username   func(childComplexity int) int
 		Video      func(childComplexity int) int
@@ -2151,6 +2152,17 @@ type ComplexityRoot struct {
 	RecordingPage struct {
 		Before     func(childComplexity int) int
 		Recordings func(childComplexity int) int
+	}
+
+	RecordingTrack struct {
+		Channels func(childComplexity int) int
+		Codec    func(childComplexity int) int
+		Height   func(childComplexity int) int
+		ID       func(childComplexity int) int
+		Kind     func(childComplexity int) int
+		Label    func(childComplexity int) int
+		Rate     func(childComplexity int) int
+		Width    func(childComplexity int) int
 	}
 
 	Route struct {
@@ -13833,6 +13845,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Recording.TaskID(childComplexity), true
+	case "Recording.tracks":
+		if e.ComplexityRoot.Recording.Tracks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recording.Tracks(childComplexity), true
 	case "Recording.userId":
 		if e.ComplexityRoot.Recording.UserID == nil {
 			break
@@ -13882,6 +13900,55 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RecordingPage.Recordings(childComplexity), true
+
+	case "RecordingTrack.channels":
+		if e.ComplexityRoot.RecordingTrack.Channels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingTrack.Channels(childComplexity), true
+	case "RecordingTrack.codec":
+		if e.ComplexityRoot.RecordingTrack.Codec == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingTrack.Codec(childComplexity), true
+	case "RecordingTrack.height":
+		if e.ComplexityRoot.RecordingTrack.Height == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingTrack.Height(childComplexity), true
+	case "RecordingTrack.id":
+		if e.ComplexityRoot.RecordingTrack.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingTrack.ID(childComplexity), true
+	case "RecordingTrack.kind":
+		if e.ComplexityRoot.RecordingTrack.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingTrack.Kind(childComplexity), true
+	case "RecordingTrack.label":
+		if e.ComplexityRoot.RecordingTrack.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingTrack.Label(childComplexity), true
+	case "RecordingTrack.rate":
+		if e.ComplexityRoot.RecordingTrack.Rate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingTrack.Rate(childComplexity), true
+	case "RecordingTrack.width":
+		if e.ComplexityRoot.RecordingTrack.Width == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingTrack.Width(childComplexity), true
 
 	case "Route.destination":
 		if e.ComplexityRoot.Route.Destination == nil {
@@ -20791,9 +20858,11 @@ type Recording {
   taskId: ID!
   # Its number in the task, from 1.
   number: Int!
-  # The task's front: rdp, vnc, ssh or telnet (a desktop), or terminal.
+  # The task's front: rdp, vnc, ssh or telnet (a desktop), or terminal;
+  # media for a media stream's.
   front: String!
-  # Its file's format: guac (Guacamole's session recording) or asciicast.
+  # Its file's format: guac (Guacamole's session recording), asciicast, or
+  # media (a media stream's frames, which play once it is a video).
   format: String!
   # Who opened it: an operator in the web app (userId, username), or, for
   # a terminal's raw port, no one known (userId and username empty).
@@ -20853,6 +20922,26 @@ type Recording {
   # are, which guacenc makes a video of), or an asciicast (which asciinema
   # plays): a path under /api/v1 (410 once a cleanup took it).
   path: String!
+  # A media stream's tracks, as its first part said them (docs:
+  # media_stream): what its video holds (a picture, or sound alone). Empty
+  # for a desktop's or a terminal's.
+  tracks: [RecordingTrack!]!
+}
+
+# A track of a media stream's recording.
+type RecordingTrack {
+  id: Int!
+  # audio or video.
+  kind: String!
+  # pcm_s16le, opus, mjpeg, h264, vp8.
+  codec: String!
+  label: String!
+  # A video's size in pixels, an audio's rate (Hz) and channels: 0 when it
+  # did not say.
+  width: Int!
+  height: Int!
+  rate: Int!
+  channels: Int!
 }
 
 # A page of a task's recordings, the latest first.
@@ -93414,6 +93503,53 @@ func (ec *executionContext) fieldContext_Recording_path(_ context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _Recording_tracks(ctx context.Context, field graphql.CollectedField, obj *model.Recording) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Recording_tracks,
+		func(ctx context.Context) (any, error) {
+			return obj.Tracks, nil
+		},
+		nil,
+		ec.marshalNRecordingTrack2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRecordingTrackᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Recording_tracks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Recording",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_RecordingTrack_id(ctx, field)
+			case "kind":
+				return ec.fieldContext_RecordingTrack_kind(ctx, field)
+			case "codec":
+				return ec.fieldContext_RecordingTrack_codec(ctx, field)
+			case "label":
+				return ec.fieldContext_RecordingTrack_label(ctx, field)
+			case "width":
+				return ec.fieldContext_RecordingTrack_width(ctx, field)
+			case "height":
+				return ec.fieldContext_RecordingTrack_height(ctx, field)
+			case "rate":
+				return ec.fieldContext_RecordingTrack_rate(ctx, field)
+			case "channels":
+				return ec.fieldContext_RecordingTrack_channels(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RecordingTrack", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _RecordingPage_recordings(ctx context.Context, field graphql.CollectedField, obj *model.RecordingPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -93490,6 +93626,8 @@ func (ec *executionContext) fieldContext_RecordingPage_recordings(_ context.Cont
 				return ec.fieldContext_Recording_cleanedAt(ctx, field)
 			case "path":
 				return ec.fieldContext_Recording_path(ctx, field)
+			case "tracks":
+				return ec.fieldContext_Recording_tracks(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type Recording", field.Name)
 		},
@@ -93521,6 +93659,238 @@ func (ec *executionContext) fieldContext_RecordingPage_before(_ context.Context,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingTrack_id(ctx context.Context, field graphql.CollectedField, obj *model.RecordingTrack) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingTrack_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingTrack_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingTrack",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingTrack_kind(ctx context.Context, field graphql.CollectedField, obj *model.RecordingTrack) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingTrack_kind,
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingTrack_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingTrack",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingTrack_codec(ctx context.Context, field graphql.CollectedField, obj *model.RecordingTrack) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingTrack_codec,
+		func(ctx context.Context) (any, error) {
+			return obj.Codec, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingTrack_codec(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingTrack",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingTrack_label(ctx context.Context, field graphql.CollectedField, obj *model.RecordingTrack) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingTrack_label,
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingTrack_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingTrack",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingTrack_width(ctx context.Context, field graphql.CollectedField, obj *model.RecordingTrack) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingTrack_width,
+		func(ctx context.Context) (any, error) {
+			return obj.Width, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingTrack_width(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingTrack",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingTrack_height(ctx context.Context, field graphql.CollectedField, obj *model.RecordingTrack) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingTrack_height,
+		func(ctx context.Context) (any, error) {
+			return obj.Height, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingTrack_height(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingTrack",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingTrack_rate(ctx context.Context, field graphql.CollectedField, obj *model.RecordingTrack) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingTrack_rate,
+		func(ctx context.Context) (any, error) {
+			return obj.Rate, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingTrack_rate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingTrack",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingTrack_channels(ctx context.Context, field graphql.CollectedField, obj *model.RecordingTrack) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingTrack_channels,
+		func(ctx context.Context) (any, error) {
+			return obj.Channels, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingTrack_channels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingTrack",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
 		},
 	}
 	return fc, nil
@@ -129924,6 +130294,11 @@ func (ec *executionContext) _Recording(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "tracks":
+			out.Values[i] = ec._Recording_tracks(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -129965,6 +130340,80 @@ func (ec *executionContext) _RecordingPage(ctx context.Context, sel ast.Selectio
 			}
 		case "before":
 			out.Values[i] = ec._RecordingPage_before(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var recordingTrackImplementors = []string{"RecordingTrack"}
+
+func (ec *executionContext) _RecordingTrack(ctx context.Context, sel ast.SelectionSet, obj *model.RecordingTrack) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, recordingTrackImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RecordingTrack")
+		case "id":
+			out.Values[i] = ec._RecordingTrack_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._RecordingTrack_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "codec":
+			out.Values[i] = ec._RecordingTrack_codec(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "label":
+			out.Values[i] = ec._RecordingTrack_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "width":
+			out.Values[i] = ec._RecordingTrack_width(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "height":
+			out.Values[i] = ec._RecordingTrack_height(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rate":
+			out.Values[i] = ec._RecordingTrack_rate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "channels":
+			out.Values[i] = ec._RecordingTrack_channels(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -140318,6 +140767,32 @@ func (ec *executionContext) marshalNRecordingPage2ᚖgithubᚗcomᚋlogoscoreᚋ
 		return graphql.Null
 	}
 	return ec._RecordingPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRecordingTrack2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRecordingTrackᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.RecordingTrack) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRecordingTrack2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRecordingTrack(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRecordingTrack2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRecordingTrack(ctx context.Context, sel ast.SelectionSet, v *model.RecordingTrack) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RecordingTrack(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNReorderWikiDocumentSiblingsInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐReorderWikiDocumentSiblingsInput(ctx context.Context, v any) (model.ReorderWikiDocumentSiblingsInput, error) {

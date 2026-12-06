@@ -36,9 +36,11 @@ type Recorder struct {
 	end   string
 	msg   string
 
-	// A desktop's (desktop.go), and a terminal's (terminal.go).
-	desk deskState
-	term termState
+	// A desktop's (desktop.go), a terminal's (terminal.go); a media
+	// stream's last frame's time (ms).
+	desk      deskState
+	term      termState
+	mediaLast int64
 
 	// full: buf grew past a part; closing: it ended; done: its last part
 	// is kept and its record says it ended.
@@ -49,9 +51,12 @@ type Recorder struct {
 
 func newRecorder(s *Service, rec *models.Recording) *Recorder {
 	r := &Recorder{s: s, rec: *rec, full: make(chan struct{}, 1), closing: make(chan struct{}), done: make(chan struct{})}
-	if rec.FileFormat() == models.RecordingFormatAsciicast {
+	switch rec.FileFormat() {
+	case models.RecordingFormatAsciicast:
 		r.beginTerminal()
-	} else {
+	case models.RecordingFormatMedia:
+		// Its frames alone: its tracks are on its record.
+	default:
 		r.beginDesktop()
 	}
 	return r
@@ -85,6 +90,21 @@ func (r *Recorder) keep(parts ...[]byte) {
 		default:
 		}
 	}
+}
+
+// Frame keeps a media stream's frame: its track, its time (ms from the
+// stream's start), whether it is a key frame, and its payload.
+func (r *Recorder) Frame(track, ts uint64, key bool, payload []byte) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ended {
+		return
+	}
+	r.keep(appendFrame(nil, frame{track: track, ts: ts, key: key, payload: payload}))
+	r.mediaLast = max(r.mediaLast, int64(min(ts, 1<<62)))
 }
 
 // End ends the recording, as its desktop or terminal ended (end: how,
@@ -127,9 +147,12 @@ func (r *Recorder) take() (data []byte, dur, lost int64) {
 	defer r.mu.Unlock()
 	data, r.buf = r.buf, nil
 	r.held += len(data)
-	if r.rec.FileFormat() == models.RecordingFormatAsciicast {
+	switch {
+	case r.rec.FileFormat() == models.RecordingFormatAsciicast:
 		dur = r.term.last
-	} else if r.desk.synced {
+	case r.rec.FileFormat() == models.RecordingFormatMedia:
+		dur = r.mediaLast
+	case r.desk.synced:
 		dur = r.desk.last - r.desk.first
 	}
 	return data, dur, r.lost

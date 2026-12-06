@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"github.com/qiniu/qmgo/field"
 )
 
@@ -27,11 +28,14 @@ type Recording struct {
 	// listed by it, the latest first.
 	Number int64 `bson:"number" json:"number"`
 	// Front is the task's: rdp, vnc, ssh or telnet (a desktop), or
-	// terminal.
+	// terminal; a media stream's, media (RecordingFrontMedia).
 	Front string `bson:"front" json:"front"`
 	// Format is its file's (RecordingFormat...): a desktop's guac, a
-	// terminal's asciicast.
+	// terminal's asciicast, a media stream's frames.
 	Format string `bson:"format" json:"format"`
+	// Tracks are a media stream's, as its first part said them: what its
+	// frames are.
+	Tracks []protocol.MediaTrack `bson:"tracks,omitempty" json:"tracks,omitempty"`
 	// UserID and Username are who opened it: nil and empty for a
 	// terminal's raw port, which no one signs in to.
 	UserID   uuid.UUID `bson:"user_id" json:"user_id"`
@@ -145,7 +149,13 @@ const (
 	// RecordingFormatAsciicast: an asciicast v2 (a terminal's): a JSON
 	// header line, then an event a line, [seconds, "o"|"i"|"r", data].
 	RecordingFormatAsciicast = "asciicast"
+	// RecordingFormatMedia: a media stream's frames as core took them
+	// (pkg/recordings, mkv.go: the frame log), made an MP4 once it ends.
+	RecordingFormatMedia = "media"
 )
+
+// RecordingFrontMedia is a media stream's recording's Front.
+const RecordingFrontMedia = "media"
 
 // Recording states.
 const (

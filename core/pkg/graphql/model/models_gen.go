@@ -1948,37 +1948,49 @@ type Query struct {
 }
 
 type Recording struct {
-	ID         string  `json:"id"`
-	TaskID     string  `json:"taskId"`
-	Number     int     `json:"number"`
-	Front      string  `json:"front"`
-	Format     string  `json:"format"`
-	UserID     *string `json:"userId,omitempty"`
-	Username   string  `json:"username"`
-	Client     string  `json:"client"`
-	Stream     int     `json:"stream"`
-	Settings   any     `json:"settings,omitempty"`
-	Width      int     `json:"width"`
-	Height     int     `json:"height"`
-	Keys       bool    `json:"keys"`
-	State      string  `json:"state"`
-	StartedAt  string  `json:"startedAt"`
-	EndedAt    *string `json:"endedAt,omitempty"`
-	DurationMs int     `json:"durationMs"`
-	Size       int     `json:"size"`
-	Lost       int     `json:"lost"`
-	Video      *string `json:"video,omitempty"`
-	VideoSize  *int    `json:"videoSize,omitempty"`
-	VideoError *string `json:"videoError,omitempty"`
-	End        *string `json:"end,omitempty"`
-	Msg        *string `json:"msg,omitempty"`
-	CleanedAt  *string `json:"cleanedAt,omitempty"`
-	Path       string  `json:"path"`
+	ID         string            `json:"id"`
+	TaskID     string            `json:"taskId"`
+	Number     int               `json:"number"`
+	Front      string            `json:"front"`
+	Format     string            `json:"format"`
+	UserID     *string           `json:"userId,omitempty"`
+	Username   string            `json:"username"`
+	Client     string            `json:"client"`
+	Stream     int               `json:"stream"`
+	Settings   any               `json:"settings,omitempty"`
+	Width      int               `json:"width"`
+	Height     int               `json:"height"`
+	Keys       bool              `json:"keys"`
+	State      string            `json:"state"`
+	StartedAt  string            `json:"startedAt"`
+	EndedAt    *string           `json:"endedAt,omitempty"`
+	DurationMs int               `json:"durationMs"`
+	Size       int               `json:"size"`
+	Lost       int               `json:"lost"`
+	Video      *string           `json:"video,omitempty"`
+	VideoSize  *int              `json:"videoSize,omitempty"`
+	VideoError *string           `json:"videoError,omitempty"`
+	End        *string           `json:"end,omitempty"`
+	Msg        *string           `json:"msg,omitempty"`
+	CleanedAt  *string           `json:"cleanedAt,omitempty"`
+	Path       string            `json:"path"`
+	Tracks     []*RecordingTrack `json:"tracks"`
 }
 
 type RecordingPage struct {
 	Recordings []*Recording `json:"recordings"`
 	Before     *string      `json:"before,omitempty"`
+}
+
+type RecordingTrack struct {
+	ID       int    `json:"id"`
+	Kind     string `json:"kind"`
+	Codec    string `json:"codec"`
+	Label    string `json:"label"`
+	Width    int    `json:"width"`
+	Height   int    `json:"height"`
+	Rate     int    `json:"rate"`
+	Channels int    `json:"channels"`
 }
 
 type ReorderWikiDocumentSiblingsInput struct {

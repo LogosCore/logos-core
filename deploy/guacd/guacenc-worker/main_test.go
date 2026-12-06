@@ -117,3 +117,41 @@ func TestEncodeBusy(t *testing.T) {
 		t.Fatalf("the first: %d", code)
 	}
 }
+
+// A media recording comes back as ffmpeg's video: its first video track,
+// its audio mixed when it has more than one; counts it cannot take are
+// 400, ffmpeg failing 422.
+func TestMedia(t *testing.T) {
+	media := func(srv *httptest.Server, query string) (int, string) {
+		resp, err := http.Post(srv.URL+"/media?"+query, "video/x-matroska", strings.NewReader("mkv"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	f := &fake{}
+	if code, body := media(serve(t, f), "video=1&audio=2"); code != http.StatusOK || body != "video of ffmpeg" {
+		t.Fatalf("%d %q", code, body)
+	}
+	args := f.calls[0]
+	if args[0] != "ffmpeg" || !strings.HasSuffix(args[slices.Index(args, "-i")+1], ".mkv") || !strings.Contains(args[slices.Index(args, "-filter_complex")+1], "[0:a:1]aresample=async=1:first_pts=0[a1];[a0][a1]amix=inputs=2:normalize=0[a]") ||
+		!slices.Contains(args, "0:v:0") || !slices.Contains(args, "aac") || args[slices.Index(args, "-b:a")+1] != "128000" {
+		t.Fatalf("args %v", args)
+	}
+	f = &fake{}
+	if code, _ := media(serve(t, f), "video=0&audio=1&audio_bitrate=48000"); code != http.StatusOK || slices.Contains(f.calls[0], "libx264") ||
+		f.calls[0][slices.Index(f.calls[0], "-filter_complex")+1] != "[0:a:0]aresample=async=1:first_pts=0[a0];[a0]anull[a]" ||
+		f.calls[0][slices.Index(f.calls[0], "-b:a")+1] != "48000" {
+		t.Fatalf("audio alone: %d %v", code, f.calls)
+	}
+	for _, q := range []string{"", "video=0&audio=0", "video=9&audio=0", "video=a&audio=1", "video=0&audio=1&audio_bitrate=100", "video=0&audio=1&audio_bitrate=x"} {
+		if code, _ := media(serve(t, &fake{}), q); code != http.StatusBadRequest {
+			t.Errorf("%q: %d", q, code)
+		}
+	}
+	if code, body := media(serve(t, &fake{fail: "ffmpeg"}), "video=1&audio=0"); code != http.StatusUnprocessableEntity || !strings.Contains(body, "it broke") {
+		t.Fatalf("ffmpeg failing: %d %q", code, body)
+	}
+}

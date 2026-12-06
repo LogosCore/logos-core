@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/logoscore/logos-core/core/pkg/media"
 	"net/http"
 	"os"
 	"os/signal"
@@ -202,6 +203,9 @@ type App struct {
 	minionStreams *minionstreams.Service
 	// recordings keeps the desktops' and the terminals' recordings.
 	recordings *recordings.Service
+	// media holds the media streams under way: their viewers, their cap,
+	// when no one watches.
+	media *media.Service
 	// minionTunnels holds tunnel tasks' SOCKS ports and their streams.
 	minionTunnels *miniontunnels.Service
 	// fileBrowser keeps the snapshots of machines' file systems.
@@ -342,6 +346,10 @@ func NewApp() (*App, error) {
 		WithFeedback(repos.MinionFeedback).WithIdentities(repos.MinionIdentity).WithCredentials(credentialRefs).
 		WithTunnels(minionTunnels).WithDelegates(repos.ModuleRegistry).
 		WithEvents(taskevents.New(repos.MinionTaskEvent, e.MinionTaskEventsMax))
+	// Media streams: their frames to viewers and recordings; a stream no
+	// one watches stops its task, which its minion hears of at once.
+	mediaSvc := media.New(repos.MinionTask, recordingSvc, mediaStopped{sync: minionSync, bus: bus}, media.DefaultConfig(), l)
+	minionSync.WithMedia(mediaSvc)
 	// A downloader or an uploader coming wakes a stream the minion holds,
 	// over its persistent connection; a tunnel's bytes, the session's.
 	minionStreams.WithWaker(minionSync)
@@ -468,6 +476,7 @@ func NewApp() (*App, error) {
 		distribution:    distributionSvc,
 		minionStreams:   minionStreams,
 		recordings:      recordingSvc,
+		media:           mediaSvc,
 		minionTunnels:   minionTunnels,
 		fileBrowser:     fileBrowser,
 		minionSync:      minionSync,
@@ -581,6 +590,7 @@ func (a *App) startLifecycle() {
 	a.minionFiles.Start()
 	a.minionStreams.Start()
 	a.recordings.Start()
+	a.media.Run()
 	a.minionTunnels.Start(context.Background())
 	a.composites.Start()
 	a.factoryCommands.Start()
@@ -639,6 +649,10 @@ func (a *App) stopLifecycle() {
 	}
 	if a.minionStreams != nil {
 		a.minionStreams.Stop()
+	}
+	// What the media streams recorded ends, before the recordings stop.
+	if a.media != nil {
+		a.media.Stop()
 	}
 	// What the desktops recorded is kept, before their tunnels close.
 	if a.recordings != nil {

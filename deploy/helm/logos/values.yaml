@@ -360,7 +360,7 @@ guacd:
   # workstation name with each RDP desktop, so another guacd opens none).
   image:
     repository: ghcr.io/logoscore/logos-guacd
-    tag: "1.6.0-freerdp3.30.0-logos6"
+    tag: "1.6.0-freerdp3.30.0-logos7"
     pullPolicy: IfNotPresent
   port: 4822
   resources:

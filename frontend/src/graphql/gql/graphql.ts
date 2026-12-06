@@ -4159,6 +4159,7 @@ export type Recording = {
   state: Scalars['String']['output'];
   stream: Scalars['Int']['output'];
   taskId: Scalars['ID']['output'];
+  tracks: Array<RecordingTrack>;
   userId?: Maybe<Scalars['ID']['output']>;
   username: Scalars['String']['output'];
   video?: Maybe<Scalars['String']['output']>;
@@ -4170,6 +4171,17 @@ export type Recording = {
 export type RecordingPage = {
   before?: Maybe<Scalars['String']['output']>;
   recordings: Array<Recording>;
+};
+
+export type RecordingTrack = {
+  channels: Scalars['Int']['output'];
+  codec: Scalars['String']['output'];
+  height: Scalars['Int']['output'];
+  id: Scalars['Int']['output'];
+  kind: Scalars['String']['output'];
+  label: Scalars['String']['output'];
+  rate: Scalars['Int']['output'];
+  width: Scalars['Int']['output'];
 };
 
 export type ReorderWikiDocumentSiblingsInput = {
@@ -6030,7 +6042,7 @@ export type RecordingsQueryVariables = Exact<{
 }>;
 
 
-export type RecordingsQuery = { recordings: { before?: string | null, recordings: Array<{ id: string, taskId: string, number: number, front: string, format: string, userId?: string | null, username: string, client: string, stream: number, settings?: unknown | null, width: number, height: number, keys: boolean, state: string, startedAt: string, endedAt?: string | null, durationMs: number, size: number, lost: number, video?: string | null, videoSize?: number | null, videoError?: string | null, end?: string | null, msg?: string | null, cleanedAt?: string | null, path: string }> } };
+export type RecordingsQuery = { recordings: { before?: string | null, recordings: Array<{ id: string, taskId: string, number: number, front: string, format: string, userId?: string | null, username: string, client: string, stream: number, settings?: unknown | null, width: number, height: number, keys: boolean, state: string, startedAt: string, endedAt?: string | null, durationMs: number, size: number, lost: number, video?: string | null, videoSize?: number | null, videoError?: string | null, end?: string | null, msg?: string | null, cleanedAt?: string | null, path: string, tracks: Array<{ id: number, kind: string, codec: string, label: string, width: number, height: number, rate: number, channels: number }> }> } };
 
 export type DeleteRecordingMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -13951,6 +13963,16 @@ export const RecordingsDocument = new TypedDocumentString(`
       video
       videoSize
       videoError
+      tracks {
+        id
+        kind
+        codec
+        label
+        width
+        height
+        rate
+        channels
+      }
       end
       msg
       cleanedAt

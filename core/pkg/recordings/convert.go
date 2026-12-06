@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.uber.org/zap"
 )
@@ -29,6 +30,13 @@ import (
 
 func videoKey(id uuid.UUID) string { return fmt.Sprintf("video/%s.mp4", id) }
 func keysKey(id uuid.UUID) string  { return fmt.Sprintf("keys/%s.json", id) }
+
+// MediaEncoder makes a video of a media stream's recording, Matroska with
+// videos and audios tracks of each kind: guacenc-worker's /media. An
+// Encoder that is none leaves media recordings as they were recorded.
+type MediaEncoder interface {
+	EncodeMedia(ctx context.Context, videos, audios, audioBitrate int, recording io.Reader) ([]byte, error)
+}
 
 // Encoder makes a video of a desktop's recording: guacenc-worker.
 type Encoder interface {
@@ -65,11 +73,24 @@ func NewHTTPEncoder(base string) Encoder {
 
 func (e *httpEncoder) Encode(ctx context.Context, width, height int, recording io.Reader) ([]byte, error) {
 	q := url.Values{"width": {strconv.Itoa(width)}, "height": {strconv.Itoa(height)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.url+"/encode?"+q.Encode(), recording)
+	return e.post(ctx, "/encode?"+q.Encode(), "application/octet-stream", recording)
+}
+
+func (e *httpEncoder) EncodeMedia(ctx context.Context, videos, audios, audioBitrate int, recording io.Reader) ([]byte, error) {
+	q := url.Values{"video": {strconv.Itoa(videos)}, "audio": {strconv.Itoa(audios)}}
+	if audios > 0 {
+		q.Set("audio_bitrate", strconv.Itoa(audioBitrate))
+	}
+	return e.post(ctx, "/media?"+q.Encode(), "video/x-matroska", recording)
+}
+
+// post sends a recording to the encoder at path, and takes its video.
+func (e *httpEncoder) post(ctx context.Context, path, contentType string, recording io.Reader) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.url+path, recording)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("Content-Type", contentType)
 	resp, err := e.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrEncoderAway, err)
@@ -264,6 +285,9 @@ func (s *Service) release(ctx context.Context, rec *models.Recording, set bson.M
 // the way; the video and keys kept, the record says so, then its parts
 // are deleted.
 func (s *Service) convert(ctx context.Context, rec *models.Recording) error {
+	if rec.FileFormat() == models.RecordingFormatMedia {
+		return s.convertMedia(ctx, rec)
+	}
 	parts := &partsReader{ctx: ctx, store: s.store, id: rec.RecordingID, n: rec.Parts}
 	defer func() { _ = parts.Close() }()
 	pr, pw := io.Pipe()
@@ -296,6 +320,83 @@ func (s *Service) convert(ctx context.Context, rec *models.Recording) error {
 		"video_error": "", "video_lease": nil, "video_next_at": nil, "parts": 0}); err != nil {
 		_ = s.store.Delete(ctx, videoKey(rec.RecordingID))
 		_ = s.store.Delete(ctx, keysKey(rec.RecordingID))
+		return fmt.Errorf("say it is a video: %w", err)
+	}
+	_ = s.dropParts(ctx, *rec)
+	rec.Video, rec.VideoSize, rec.Parts = models.RecordingVideoConverted, int64(len(video)), 0
+	if t, err := s.tasks.AddRecording(ctx, rec.TaskID, 0, 0); err == nil {
+		s.publish(t)
+	}
+	return nil
+}
+
+// AudioBitrate is the AAC bit rate for tracks' sound mixed, bits a second:
+// by its channels (the most of a track's: amix keeps them) and its rate
+// (the highest), 24 kb/s a channel at 16 kHz or under (voice), 32 at 24
+// kHz, 64 above; an opus track's rate is 48 kHz, one with none said too.
+func AudioBitrate(tracks []protocol.MediaTrack) int {
+	channels, rate := uint64(1), uint64(0)
+	for _, t := range tracks {
+		if t.Kind != protocol.MediaAudio {
+			continue
+		}
+		channels = max(channels, min(t.Channels, 2))
+		r := t.Rate
+		if t.Codec == protocol.CodecOpus || r == 0 {
+			r = 48000
+		}
+		rate = max(rate, r)
+	}
+	per := 64_000
+	switch {
+	case rate <= 16000:
+		per = 24_000
+	case rate <= 24000:
+		per = 32_000
+	}
+	return per * int(channels)
+}
+
+// convertMedia makes a media stream's recording a video: its frames muxed
+// as Matroska on the way to the encoder, the video kept, its parts
+// deleted.
+func (s *Service) convertMedia(ctx context.Context, rec *models.Recording) error {
+	me, ok := s.encoder.(MediaEncoder)
+	if !ok {
+		return &Refusal{Msg: "the encoder makes no video of a media stream"}
+	}
+	videos, audios := 0, 0
+	for _, t := range rec.Tracks {
+		if t.Kind == protocol.MediaVideo {
+			videos++
+		} else {
+			audios++
+		}
+	}
+	if videos+audios == 0 {
+		return &Refusal{Msg: "the recording has no tracks"}
+	}
+	parts := &partsReader{ctx: ctx, store: s.store, id: rec.RecordingID, n: rec.Parts}
+	defer func() { _ = parts.Close() }()
+	pr, pw := io.Pipe()
+	go func() {
+		_, err := WriteMatroska(pw, rec.Tracks, parts)
+		_ = pw.CloseWithError(err)
+	}()
+	video, err := me.EncodeMedia(ctx, videos, audios, AudioBitrate(rec.Tracks), pr)
+	_ = pr.Close()
+	if err != nil {
+		return err
+	}
+	if len(video) == 0 {
+		return &Refusal{Msg: "the encoder answered with no video"}
+	}
+	if err := s.store.Put(ctx, videoKey(rec.RecordingID), bytes.NewReader(video), int64(len(video)), "video/mp4"); err != nil {
+		return fmt.Errorf("keep its video: %w", err)
+	}
+	if err := s.repo.SaveKept(ctx, rec.RecordingID, bson.M{"video": models.RecordingVideoConverted, "video_size": int64(len(video)),
+		"video_error": "", "video_lease": nil, "video_next_at": nil, "parts": 0}); err != nil {
+		_ = s.store.Delete(ctx, videoKey(rec.RecordingID))
 		return fmt.Errorf("say it is a video: %w", err)
 	}
 	_ = s.dropParts(ctx, *rec)

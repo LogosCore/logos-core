@@ -7,6 +7,7 @@ import { formatDateTime } from "@/lib/date-format"
 import { cn } from "@/lib/utils"
 import { desktopName } from "./desktop-values"
 import { formatClock, lineAt, recordingFileName, typedLines, type Recording, type TypedLine } from "./recording-values"
+import { usePlayback } from "./use-playback"
 
 // A desktop's recording made a video (docs: Tunnels, Recordings): H.264 in
 // MP4, played by the browser's own player as core serves it (in ranges, to
@@ -39,6 +40,7 @@ export default function VideoRecordingPlayer({ recording: rec, settings, onClose
   const [keysError, setKeysError] = useState<string | null>(null)
   const [position, setPosition] = useState(0)
   const url = `${API_URL}${rec.path}`
+  usePlayback(videoRef, url)
 
   // Its keys, as Guacamole's player would read them from the recording.
   useEffect(() => {
@@ -121,9 +123,7 @@ export default function VideoRecordingPlayer({ recording: rec, settings, onClose
         <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-black">
           <video
             ref={videoRef}
-            src={url}
             controls
-            autoPlay
             preload="metadata"
             aria-label={`Recording #${rec.number} of the ${desktopName(rec.front)} desktop`}
             className="max-h-full max-w-full"

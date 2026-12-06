@@ -3,12 +3,15 @@ import {
   downloadable,
   formatClock,
   isCleaned,
+  isSoundOnly,
   lineAt,
   playable,
   recordingFileName,
   recordingState,
   settingsSummary,
+  tracksText,
   typedLines,
+  videoNote,
   type KeyEventLike,
 } from "./recording-values"
 
@@ -163,3 +166,31 @@ test("settingsSummary says those not at their defaults, as the form does", () =>
   expect(settingsSummary(fields, { quality: "balanced" })).toEqual([])
   expect(settingsSummary(fields, null)).toEqual([])
 })
+
+describe("a media stream's recording", () => {
+  const taskId = "3f2a9c1b-0000-0000-0000-000000000000"
+  const mic = { id: 1, kind: "audio", codec: "pcm_s16le", label: "Microphone", width: 0, height: 0, rate: 16000, channels: 2 }
+  const cam = { id: 2, kind: "video", codec: "mjpeg", label: "Webcam", width: 640, height: 480, rate: 0, channels: 0 }
+
+  test("is sound alone with no video track, and says its tracks", () => {
+    expect(isSoundOnly({ format: "media", tracks: [mic] })).toBe(true)
+    expect(isSoundOnly({ format: "media", tracks: [mic, cam] })).toBe(false)
+    expect(isSoundOnly({ format: "media", tracks: [] })).toBe(false)
+    expect(isSoundOnly({ format: "guac", tracks: [] })).toBe(false)
+    expect(tracksText({ tracks: [mic, cam] })).toBe("Microphone · pcm_s16le · 16 kHz stereo; Webcam · mjpeg · 640×480")
+    expect(tracksText({ tracks: [] })).toBe("")
+  })
+
+  test("is an audio file once encoded, sound alone; a video with a picture", () => {
+    expect(videoNote({ video: "CONVERTED", videoError: null, format: "media", tracks: [mic] })?.text).toBe("audio")
+    expect(videoNote({ video: "CONVERTED", videoError: null, format: "media", tracks: [mic, cam] })?.text).toBe("video")
+    expect(videoNote({ video: "CONVERTING", videoError: null, format: "media", tracks: [mic] })?.title).toContain("an audio file")
+    expect(videoNote({ video: "CONVERTED", videoError: null })?.text).toBe("video")
+  })
+
+  test("is saved as stream-, .m4a for sound alone", () => {
+    expect(recordingFileName({ front: "media", format: "media", taskId, number: 1, tracks: [mic] })).toBe("stream-3f2a9c1b-1.m4a")
+    expect(recordingFileName({ front: "media", format: "media", taskId, number: 2, tracks: [mic, cam] })).toBe("stream-3f2a9c1b-2.mp4")
+  })
+})
+

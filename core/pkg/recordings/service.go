@@ -148,6 +148,9 @@ type Beginning struct {
 	// is not view only), or what is typed reaches the terminal's process,
 	// so the recording holds them.
 	Keys bool
+	// Tracks are a media stream's (Front models.RecordingFrontMedia): its
+	// recording holds their frames (Recorder.Frame).
+	Tracks []protocol.MediaTrack
 }
 
 // Begin starts a desktop's or a terminal's recording, as it opens: nil
@@ -156,8 +159,11 @@ type Beginning struct {
 func (s *Service) Begin(ctx context.Context, b Beginning) *Recorder {
 	what := "A desktop"
 	format := models.RecordingFormatGuac
-	if b.Front == protocol.FrontTerminal {
+	switch b.Front {
+	case protocol.FrontTerminal:
 		what, format = "A terminal", models.RecordingFormatAsciicast
+	case models.RecordingFrontMedia:
+		what, format = "A media stream", models.RecordingFormatMedia
 	}
 	t, err := s.tasks.AddRecording(ctx, b.TaskID, 1, 1)
 	if err != nil {
@@ -167,7 +173,7 @@ func (s *Service) Begin(ctx context.Context, b Beginning) *Recorder {
 	now := s.now()
 	rec := &models.Recording{RecordingID: uuid.New(), OperationID: t.OperationID, SessionID: t.SessionID, TaskID: t.TaskID,
 		Number: t.RecordingsMade, Front: b.Front, Format: format, UserID: b.UserID, Username: b.Username, Client: b.Client,
-		Stream: b.Stream, Settings: b.Settings, Width: b.Width, Height: b.Height, Keys: b.Keys, State: models.RecordingStateRecording,
+		Stream: b.Stream, Settings: b.Settings, Width: b.Width, Height: b.Height, Keys: b.Keys, Tracks: b.Tracks, State: models.RecordingStateRecording,
 		StartedAt: now, SeenAt: now}
 	if err := s.repo.Insert(ctx, rec); err != nil {
 		s.logger.Error(what+" opens unrecorded: keep its recording", zap.String("task_id", b.TaskID.String()), zap.Error(err))

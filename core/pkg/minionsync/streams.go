@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/minionstreams"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -36,6 +37,35 @@ type FileBrowser interface {
 
 // WithFileBrowser gives the service the file browser, told of each task's
 // end; without it, nothing is.
+// Media takes media streams' frames (media.Service): a stream opens with
+// its task's first part, and ends with its done part.
+type Media interface {
+	Start(ctx context.Context, t *models.MinionTask, data []byte)
+	Frame(ctx context.Context, session uuid.UUID, m protocol.MediaItem, at time.Time)
+	End(taskID uuid.UUID, how string)
+}
+
+// WithMedia gives the service the media streams. Without it, a media item
+// is answered unknown.
+func (s *Service) WithMedia(m Media) *Service {
+	s.media = m
+	return s
+}
+
+// takeMedia takes a frame of a media stream: never answered, but an item
+// that does not read.
+func (s *Service) takeMedia(ctx context.Context, session *models.MinionSession, raw cbor.RawMessage, i int) ([]cbor.RawMessage, error) {
+	var m protocol.MediaItem
+	if protocol.UnmarshalCBOR(raw, &m) != nil {
+		return errItem(protocol.ErrItemBadMessage, "the media item does not read", i)
+	}
+	if err := m.Validate(); err != nil {
+		return errItem(protocol.ErrItemBadMessage, err.Error(), i)
+	}
+	s.media.Frame(ctx, session.SessionID, m, s.now())
+	return nil, nil
+}
+
 // Events takes event sequence tasks' events, apart from their data
 // (taskevents.Service).
 type Events interface {

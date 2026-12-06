@@ -3,8 +3,10 @@
 // format and gets back H.264 in MP4. guacenc, guacamole-server's own,
 // draws the recording (as MPEG-4 Part 2, which browsers do not play), and
 // ffmpeg encodes that again for them. It runs from logos-guacd's image,
-// beside guacd, so both are the same guacamole-server. One recording at a
-// time: another while one encodes is answered 503, and core asks again.
+// beside guacd, so both are the same guacamole-server. A media stream's
+// recording (docs: Task Results and Actions, media_stream) comes as
+// Matroska, which ffmpeg encodes alone (/media). One recording at a time:
+// another while one encodes is answered 503, and core asks again.
 package main
 
 import (
@@ -86,6 +88,7 @@ func newHandler(cfg config, r runner) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("POST /encode", h.encode)
+	mux.HandleFunc("POST /media", h.media)
 	return mux
 }
 
@@ -141,7 +144,111 @@ func (h *handler) encode(w http.ResponseWriter, r *http.Request) {
 		failed(w, "ffmpeg", out, err)
 		return
 	}
-	f, err := os.Open(mp4) //nolint:gosec // its own temporary file
+	h.answer(w, mp4, "encoded a recording", "size", size, "took", time.Since(started).Round(time.Millisecond))
+}
+
+// maxTracks bounds a media recording's tracks of a kind.
+const maxTracks = 8
+
+// The AAC bit rate a media recording's sound takes, bits a second: what
+// ?audio_bitrate= says (core's pick for its tracks' rate and channels), the
+// default without it.
+const (
+	defaultAudioBitrate = 128_000
+	minAudioBitrate     = 8_000
+	maxAudioBitrate     = 512_000
+)
+
+// media takes a media stream's recording as the body, Matroska (?video=
+// and ?audio=: how many tracks of each it has; ?audio_bitrate=, the AAC's
+// bits a second, defaultAudioBitrate unless said), and answers with its
+// video: H.264 of its first video track, AAC of its audio tracks mixed, in
+// MP4; 200 video/mp4; 400 for counts or a bit rate it cannot take; 422
+// when ffmpeg fails on it; 503 while another encodes.
+func (h *handler) media(w http.ResponseWriter, r *http.Request) {
+	videos, verr := strconv.Atoi(r.URL.Query().Get("video"))
+	audios, aerr := strconv.Atoi(r.URL.Query().Get("audio"))
+	if verr != nil || aerr != nil || videos < 0 || audios < 0 || videos > maxTracks || audios > maxTracks || videos+audios == 0 {
+		http.Error(w, fmt.Sprintf("video and audio are 0 to %d tracks, one at least", maxTracks), http.StatusBadRequest)
+		return
+	}
+	bitrate := defaultAudioBitrate
+	if v := r.URL.Query().Get("audio_bitrate"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < minAudioBitrate || n > maxAudioBitrate {
+			http.Error(w, fmt.Sprintf("audio_bitrate is %d to %d bits a second", minAudioBitrate, maxAudioBitrate), http.StatusBadRequest)
+			return
+		}
+		bitrate = n
+	}
+	if !h.busy.TryLock() {
+		w.Header().Set("Retry-After", "30")
+		http.Error(w, "another recording is encoding", http.StatusServiceUnavailable)
+		return
+	}
+	defer h.busy.Unlock()
+
+	dir, err := os.MkdirTemp(h.cfg.TempDir, "media-")
+	if err != nil {
+		http.Error(w, "no room to work: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	in := filepath.Join(dir, "recording.mkv")
+	if err := save(in, r.Body); err != nil {
+		http.Error(w, "the recording did not arrive: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	started := time.Now()
+	mp4 := filepath.Join(dir, "recording.mp4")
+	if out, err := h.run(r.Context(), h.cfg.FFmpeg, mediaArgs(in, mp4, videos, audios, bitrate, h.cfg.Preset, h.cfg.CRF)...); err != nil {
+		failed(w, "ffmpeg", out, err)
+		return
+	}
+	h.answer(w, mp4, "encoded a media recording", "tracks", fmt.Sprintf("%dv%da", videos, audios), "took",
+		time.Since(started).Round(time.Millisecond))
+}
+
+// mediaArgs are ffmpeg's args for a media recording: its first video
+// track, as H.264 at its own times (variable frame rate), and its audio
+// tracks mixed (amix: a microphone and the host's sound) as AAC at bitrate
+// bits a second. Each audio track keeps its frames' times (aresample's
+// async): where frames are missing (the minion or core dropped them, the
+// link stalled), silence fills their time, else the sound after them would
+// come early, against the picture and the recording's clock, and players
+// would differ on it.
+func mediaArgs(in, out string, videos, audios, bitrate int, preset, crf string) []string {
+	args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", in}
+	if audios > 0 {
+		var graph strings.Builder
+		for i := range audios {
+			fmt.Fprintf(&graph, "[0:a:%d]aresample=async=1:first_pts=0[a%d];", i, i)
+		}
+		if audios > 1 {
+			for i := range audios {
+				fmt.Fprintf(&graph, "[a%d]", i)
+			}
+			fmt.Fprintf(&graph, "amix=inputs=%d:normalize=0[a]", audios)
+		} else {
+			graph.WriteString("[a0]anull[a]")
+		}
+		args = append(args, "-filter_complex", graph.String(), "-map", "[a]")
+	}
+	if videos > 0 {
+		args = append(args, "-map", "0:v:0", "-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p",
+			// yuv420p needs an even width and height.
+			"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-fps_mode", "vfr")
+	}
+	if audios > 0 {
+		args = append(args, "-c:a", "aac", "-b:a", strconv.Itoa(bitrate))
+	}
+	// Its index first, so the browser plays it before it all came.
+	return append(args, "-movflags", "+faststart", out)
+}
+
+// answer sends the video at path, and logs what with its size.
+func (h *handler) answer(w http.ResponseWriter, path, what string, attrs ...any) {
+	f, err := os.Open(path) //nolint:gosec // its own temporary file
 	if err != nil {
 		http.Error(w, "the video is not there: "+err.Error(), http.StatusInternalServerError)
 		return
@@ -152,7 +259,7 @@ func (h *handler) encode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	slog.Info("encoded a recording", "size", size, "video_bytes", st.Size(), "took", time.Since(started).Round(time.Millisecond))
+	slog.Info(what, append(attrs, "video_bytes", st.Size())...)
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
 	_, _ = io.Copy(w, f)

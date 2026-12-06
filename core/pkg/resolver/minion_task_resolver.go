@@ -413,6 +413,9 @@ func (r *minionTaskResolver) commandsOf(ctx context.Context, s *models.MinionSes
 			case protocol.IsDelegateAction(c.Action):
 				// Core's own params (stop_idle) beside the command's.
 				c.Params = append(slices.Clone(c.Params), protocol.TunnelCoreParams(c.Action)...)
+			case c.Result == protocol.ResultMediaStream:
+				// A media stream's: when core stops it unwatched, its cap.
+				c.Params = append(slices.Clone(c.Params), protocol.ResultCoreParams(c.Result)...)
 			}
 			out = append(out, c)
 		}
@@ -684,7 +687,7 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 		// every field) does.
 		withDefault(values, cmd.Params, protocol.ParamStopIdle)
 	}
-	if protocol.IsDelegateAction(cmd.Action) {
+	if protocol.IsDelegateAction(cmd.Action) || cmd.Result == protocol.ResultMediaStream {
 		// When core stops it, as for a tunnel.
 		withDefault(values, cmd.Params, protocol.ParamStopIdle)
 	}

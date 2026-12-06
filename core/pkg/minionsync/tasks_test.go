@@ -3,6 +3,7 @@ package minionsync
 import (
 	"bytes"
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -465,5 +466,78 @@ func TestAckPublishesTheTasks(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("the ack published no change of the task")
+	}
+}
+
+// fakeMedia keeps what the service gives the media streams.
+type fakeMedia struct {
+	mu      sync.Mutex
+	started []string
+	frames  []protocol.MediaItem
+	ended   []string
+}
+
+func (m *fakeMedia) Start(_ context.Context, t *models.MinionTask, data []byte) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := protocol.ReadMediaStream(0, data)
+	if err == nil {
+		m.started = append(m.started, s.Title)
+	}
+}
+
+func (m *fakeMedia) Frame(_ context.Context, _ uuid.UUID, f protocol.MediaItem, _ time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.frames = append(m.frames, f)
+}
+
+func (m *fakeMedia) End(id uuid.UUID, how string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ended = append(m.ended, how)
+}
+
+// A media task's first part opens its stream (its data named), its frames
+// go to the stream unanswered, one that does not read is answered, and its
+// done part ends it.
+func TestMediaStream(t *testing.T) {
+	r := newRig(t)
+	m := &fakeMedia{}
+	r.svc.WithMedia(m)
+	sid, tasks := openSession(t, r)
+	id := uuid.New()
+	tasks.rows = append(tasks.rows, models.MinionTask{TaskID: id, SessionID: sid, OperationID: r.build.OperationID,
+		Command: "cam", Op: 40, Result: protocol.ResultMediaStream, State: models.MinionTaskSent})
+	data, err := protocol.WireResultData(protocol.MediaStream{Title: "Webcam", Tracks: []protocol.MediaTrack{
+		{ID: 1, Kind: protocol.MediaVideo, Codec: protocol.CodecMJPEG}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := protocol.MediaItem{T: protocol.ItemMedia, Task: id[:], Track: 1, TS: 40, Key: true, Payload: []byte("jpeg")}
+	reply, err := r.sendUnder(t, sid, r.keys, protocol.NewMessageID(),
+		protocol.ResultItem{T: protocol.ItemResult, Task: id[:], Seq: 0, Data: data}, frame)
+	if err != nil || reply != nil {
+		t.Fatalf("taken: %x %v", reply, err)
+	}
+	if len(m.started) != 1 || m.started[0] != "Webcam" || len(m.frames) != 1 || string(m.frames[0].Payload) != "jpeg" || m.frames[0].TS != 40 {
+		t.Fatalf("started %v, frames %+v", m.started, m.frames)
+	}
+	reply, err = r.sendUnder(t, sid, r.keys, protocol.NewMessageID(), protocol.MediaItem{T: protocol.ItemMedia, Task: id[:4]})
+	if err != nil || reply == nil {
+		t.Fatalf("a frame that does not read: %v", err)
+	}
+	var e protocol.ErrItem
+	if items := r.openUnder(t, sid, r.keys, reply).Items; len(items) != 1 || protocol.UnmarshalCBOR(items[0], &e) != nil ||
+		e.Code != protocol.ErrItemBadMessage || !strings.Contains(e.Msg, "task is 16 bytes") {
+		t.Fatalf("its err: %+v", e)
+	}
+	ok := true
+	if _, err := r.sendUnder(t, sid, r.keys, protocol.NewMessageID(),
+		protocol.ResultItem{T: protocol.ItemResult, Task: id[:], Seq: 1, Done: true, OK: &ok}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.ended) != 1 || len(m.started) != 1 {
+		t.Fatalf("ended %v, started %v", m.ended, m.started)
 	}
 }

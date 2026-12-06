@@ -151,8 +151,17 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 		if s.fileBrowser != nil && len(ls) > 0 {
 			s.fileBrowser.Listings(ctx, task, session, ls, s.now())
 		}
+		// A media stream opens with its tracks, and ends with its task.
+		if s.media != nil && task.Result == protocol.ResultMediaStream && task.DataProblem == "" && res.Seq == 0 && len(res.Data) > 0 {
+			if named, err := protocol.NamedResultData(task.Result, res.Data); err == nil {
+				s.media.Start(ctx, task, named)
+			}
+		}
 		s.publishTask(task)
 		if res.Done {
+			if s.media != nil && task.Result == protocol.ResultMediaStream {
+				s.media.End(task.TaskID, task.State)
+			}
 			s.logger.Info("minion task done", zap.String("task_id", id.String()), zap.String("state", task.State),
 				zap.String("session_id", session.SessionID.String()))
 			// A file still coming for it stops with it; one going to it
