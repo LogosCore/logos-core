@@ -38,6 +38,7 @@ import { VolumesView } from "./volumes-view"
 import { ProcessListView } from "./process-list-view"
 import { TableResultView } from "./table-result-view"
 import { EventSequenceView } from "./event-sequence-view"
+import { CommandHelpView } from "./command-help-view"
 import { MediaStreamView } from "./media-stream-view"
 import type { KillTarget } from "./kill-dialog"
 import { DirListingView } from "./dir-listing-view"
@@ -133,9 +134,15 @@ export function TaskDetail({
   findSignal,
   onShowComposite,
   showingComposite,
+  commands,
+  onUseCommand,
 }: {
   task: Task
   command?: ConsoleCommand
+  /** The session's commands: a help task shows them (command-help-view). */
+  commands?: readonly ConsoleCommand[]
+  /** Puts a line on the command line; absent where the viewer may not give tasks. */
+  onUseCommand?: (line: string) => void
   canWrite: boolean
   /** Whether the caller marks tasks important: an operator, whatever the session's state. */
   canMark: boolean
@@ -309,6 +316,8 @@ export function TaskDetail({
         : tab === "output" || !hasData || (t.outputSize > 0 && !isUpload && !isStream && !isTunnel && !isDelegate && !isShot)
           ? "output"
           : "data"
+  // A help task's output is shown as the session's commands (command-help-view), core's text kept to copy.
+  const helpView = t.command === "help" && commands !== undefined
   const [wrap, setWrap] = useState(() => readFlag(WRAP_KEY, true))
   const [encodingsOpen, setEncodingsOpen] = useState(false)
   const [rawData, setRawData] = useState(() => readFlag(RAW_DATA_KEY, false))
@@ -328,7 +337,7 @@ export function TaskDetail({
       <div className="flex items-center gap-2 border-b px-2 py-1">
         <div className="flex shrink-0 items-center gap-1">
           <TabButton active={shown === "output"} onClick={() => setTab("output")}>
-            Output
+            {helpView ? "Commands" : "Output"}
           </TabButton>
           {hasData && (
             <TabButton active={shown === "data"} onClick={() => setTab("data")}>
@@ -409,7 +418,7 @@ export function TaskDetail({
           <TaskTimes t={t} />
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          {shown === "output" && (
+          {shown === "output" && !helpView && (
             <Button variant={wrap ? "secondary" : "ghost"} size="icon-xs" title={wrap ? "Lines wrap" : "Lines do not wrap"} aria-label="Wrap lines" aria-pressed={wrap}
               onClick={() => {
                 saveFlag(WRAP_KEY, !wrap)
@@ -445,7 +454,7 @@ export function TaskDetail({
             <>
               {/* On every output: valid UTF-8 can still be another encoding's
                   bytes (short CP866 text often is). */}
-              {actions.hasOutput && (
+              {actions.hasOutput && !helpView && (
                 <Button variant={outputEncoding ? "secondary" : "ghost"} size="icon-xs"
                   title={`Read as ${outputEncoding ? encodingName([], outputEncoding) : "UTF-8"}: the output in every encoding, to pick the session's`}
                   aria-label="Pick the output's encoding" onClick={() => setEncodingsOpen(true)}>
@@ -521,6 +530,13 @@ export function TaskDetail({
           warnings={counts.warnings}
           loading={feedbackQ.isLoading}
           onOpenSession={() => openRecord({ kind: "session", id: sessionId, tab: "feedback" })}
+        />
+      ) : shown === "output" && helpView ? (
+        <CommandHelpView
+          key={t.id}
+          commands={commands}
+          topic={typeof (t.args as Record<string, unknown> | null)?.command === "string" ? ((t.args as Record<string, unknown>).command as string) : undefined}
+          onUse={onUseCommand}
         />
       ) : shown === "output" ? (
         <OutputView

@@ -82,6 +82,7 @@ export function CommandBar({
   onQueued,
   effect,
   onEffect,
+  prefill,
 }: {
   sessionId: string
   /** The session's operation: a file param's file is uploaded to it. */
@@ -100,6 +101,8 @@ export function CommandBar({
   effect: PromptFxName | null
   /** Sets it (/fx). */
   onEffect: (effect: PromptFxName | null) => void
+  /** A line put on it from elsewhere (help's Type it), focused, its caret at its end; at tells one from the same again. */
+  prefill?: { line: string; at: number } | null
 }) {
   const queue = useQueueMinionTask()
   const workspace = useWorkspaceActions()
@@ -132,6 +135,18 @@ export function CommandBar({
   const [back, setBack] = useState<number | null>(null)
   const draft = useRef("")
   const input = useRef<HTMLInputElement>(null)
+  // A line put on it from elsewhere: taken once (by its at), then focused with the caret at its end.
+  const [prefilled, setPrefilled] = useState<number | null>(null)
+  if (prefill && prefill.at !== prefilled) {
+    setPrefilled(prefill.at)
+    setLine(prefill.line)
+  }
+  useEffect(() => {
+    const el = input.current
+    if (!prefill || !el) return
+    el.focus()
+    el.setSelectionRange(prefill.line.length, prefill.line.length)
+  }, [prefill])
   // The command form: its command (null: one to pick), where its fields
   // start, and which were typed; key starts it over. Kept while it closes,
   // so it does not change on its way out.

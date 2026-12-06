@@ -59,6 +59,8 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
   const [important, setImportant] = useState(false)
   // A composite command's task, shown with its subtasks alone: its id.
   const [composite, setComposite] = useState("")
+  // A line put on the command line from elsewhere (help's Type it): at tells one from the same again.
+  const [prefill, setPrefill] = useState<{ line: string; at: number } | null>(null)
   const search = useDebounced(searchText, searchText.trim() === "" ? 0 : 250)
   const filter = useMemo(() => ({ search, important, composite }), [search, important, composite])
   const keyOf = (f: { search: string; important: boolean; composite: string }) => `${f.important}:${f.composite}:${f.search.trim()}`
@@ -245,6 +247,8 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
                   key={selected.id}
                   task={selected}
                   command={byId.get(selected.command)}
+                  commands={commands}
+                  onUseCommand={writable ? (line) => setPrefill({ line, at: Date.now() }) : undefined}
                   canWrite={writable}
                   canMark={canWrite}
                   onQueued={ran}
@@ -332,6 +336,7 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
           onQueued={ran}
           effect={layout.promptFx}
           onEffect={(promptFx) => setLayout({ ...layout, promptFx })}
+          prefill={prefill}
         />
       </PromptFxLayer>
     </div>
