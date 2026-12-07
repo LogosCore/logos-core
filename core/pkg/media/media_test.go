@@ -363,3 +363,104 @@ func TestCut(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// part sends bytes [off, off+n) of a frame of size bytes, each byte its
+// offset's low byte.
+func (g *rig) part(track, ts uint64, size, off, n int) {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(off + i)
+	}
+	g.s.Frame(context.Background(), g.task.SessionID, protocol.MediaItem{T: protocol.ItemMedia, Task: g.task.TaskID[:], Track: track, TS: ts,
+		Key: true, Payload: b, Offset: uint64(off), Size: uint64(size)}, g.now)
+}
+
+// A frame in parts goes on once whole, its parts in any order, one sent
+// again adding nothing; a frame whose parts did not all come is dropped
+// once a later frame of its track is whole, or after partialWait; a count
+// alone adds to what the minion dropped.
+func TestFramesInParts(t *testing.T) {
+	g := newRig(t, nil)
+	g.start()
+	_, v, _ := g.s.Watch(context.Background(), g.task.TaskID)
+	g.part(1, 100, 10, 5, 5)
+	g.part(1, 100, 10, 5, 5) // again: not the other half
+	if f := got(v); len(f) != 0 {
+		t.Fatalf("half a frame: %v", f)
+	}
+	g.part(1, 100, 10, 0, 5)
+	frames := drain(v)
+	if len(frames) != 1 || binary.BigEndian.Uint64(frames[0][4:]) != 100 {
+		t.Fatalf("frames %d", len(frames))
+	}
+	for i, b := range frames[0][13:] {
+		if int(b) != i {
+			t.Fatalf("payload %v", frames[0][13:])
+		}
+	}
+	if st, _ := v.Stats(); st.Frames != 1 || st.Bytes != 10 || st.DroppedByCore != 0 {
+		t.Fatalf("stats %+v", st)
+	}
+
+	// 200 never whole: dropped as 300 is; the other track's keep theirs.
+	g.part(1, 200, 10, 0, 5)
+	g.part(2, 150, 4, 0, 2)
+	g.part(1, 300, 4, 0, 2)
+	g.part(1, 300, 4, 2, 2)
+	g.part(2, 150, 4, 2, 2)
+	if f := got(v); !eq(f, "1@300", "2@150") {
+		t.Fatalf("frames %v", f)
+	}
+	if st, _ := v.Stats(); st.Frames != 3 || st.DroppedByCore != 1 {
+		t.Fatalf("stats %+v", st)
+	}
+
+	// Waited too long.
+	g.part(1, 400, 10, 0, 5)
+	g.now = g.now.Add(partialWait)
+	g.part(1, 400, 10, 5, 5)
+	if f := got(v); len(f) != 0 {
+		t.Fatalf("frames %v", f)
+	}
+	if st, _ := v.Stats(); st.DroppedByCore != 2 {
+		t.Fatalf("stats %+v", st)
+	}
+
+	g.s.Frame(context.Background(), g.task.SessionID, protocol.MediaItem{T: protocol.ItemMedia, Task: g.task.TaskID[:], Track: 1, TS: 500,
+		Dropped: 7}, g.now)
+	if st, _ := v.Stats(); st.DroppedByMinion != 7 || st.Frames != 3 {
+		t.Fatalf("stats %+v", st)
+	}
+}
+
+// Past partialMax of frames waiting for parts, the oldest go.
+func TestFramesInPartsBounded(t *testing.T) {
+	g := newRig(t, nil)
+	g.start()
+	_, v, _ := g.s.Watch(context.Background(), g.task.TaskID)
+	const size = 4 << 20
+	for ts := range uint64(5) {
+		g.part(1, ts, size, 0, 1)
+	}
+	g.s.mu.Lock()
+	n, bytes := len(g.s.streams[g.task.TaskID].partials), g.s.streams[g.task.TaskID].partialBytes
+	g.s.mu.Unlock()
+	if n != partialMax/size || bytes != partialMax {
+		t.Fatalf("%d waiting, %d bytes", n, bytes)
+	}
+	if st, _ := v.Stats(); st.DroppedByCore != 1 {
+		t.Fatalf("stats %+v", st)
+	}
+}
+
+func drain(v *Viewer) [][]byte {
+	var out [][]byte
+	for {
+		select {
+		case m := <-v.Frames():
+			out = append(out, m)
+		default:
+			return out
+		}
+	}
+}

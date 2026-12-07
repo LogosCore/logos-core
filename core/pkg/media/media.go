@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -107,7 +108,31 @@ type stream struct {
 	windowStart time.Time
 	// last is when its last frame came (its start, before any).
 	last time.Time
+	// partials are the frames whose parts came only in part, the oldest
+	// first; partialBytes their sizes'.
+	partials     []*partial
+	partialBytes int
 }
+
+// partial is a frame whose parts are coming: its bytes as they came, by
+// offset.
+type partial struct {
+	track, ts uint64
+	key       bool
+	buf       []byte
+	// got are the bytes in; seen the offsets of the parts in (a part comes
+	// once: one again adds nothing).
+	got   int
+	seen  map[uint64]bool
+	first time.Time
+}
+
+// partialWait is how long a frame waits for its other parts; partialMax
+// how many bytes of a stream's frames in parts wait at most.
+const (
+	partialWait = 10 * time.Second
+	partialMax  = 16 << 20
+)
 
 // anchorSpan is how long a stream's clock is looked at for where it
 // started (LagMs): over the last one to two of them.
@@ -122,7 +147,7 @@ const silentFor = 2 * time.Minute
 type Stats struct {
 	// Frames and Bytes core took; DroppedByMinion the frames its minion
 	// said it dropped; DroppedByCore those core dropped (its cap, a track
-	// it does not have).
+	// it does not have, a frame whose parts did not all come).
 	Frames          int64 `json:"frames"`
 	Bytes           int64 `json:"bytes"`
 	DroppedByMinion int64 `json:"droppedByMinion"`
@@ -231,9 +256,11 @@ func (s *Service) resume(ctx context.Context, session, taskID uuid.UUID) *stream
 	return nil
 }
 
-// Frame takes a frame of a session's task, as it came at: recorded, then
-// passed to the task's viewers. A frame of a task with no stream, of a
-// track the stream does not have, or past its cap is dropped.
+// Frame takes a media item of a session's task, as it came at: a frame
+// recorded, then passed to the task's viewers; a part kept until its frame
+// is whole, which then goes as one; a count alone added to the stream's.
+// A frame of a task with no stream, of a track the stream does not have,
+// or past its cap is dropped.
 func (s *Service) Frame(ctx context.Context, session uuid.UUID, m protocol.MediaItem, at time.Time) {
 	taskID, err := uuid.FromBytes(m.Task)
 	if err != nil {
@@ -255,7 +282,25 @@ func (s *Service) Frame(ctx context.Context, session uuid.UUID, m protocol.Media
 	defer s.mu.Unlock()
 	st.last = at
 	st.stats.DroppedByMinion += int64(min(m.Dropped, 1<<40))
-	if st.head.Track(m.Track) == nil || !st.allow(m, at) {
+	if len(m.Payload) == 0 {
+		// A count alone.
+		return
+	}
+	st.expire(at)
+	if st.head.Track(m.Track) == nil {
+		st.stats.DroppedByCore++
+		return
+	}
+	if !m.Whole() {
+		whole, ok := st.assemble(m, at)
+		if !ok {
+			return
+		}
+		m = whole
+	}
+	// The track's frames in parts from before it will not be shown.
+	st.dropPartials(func(p *partial) bool { return p.track == m.Track && p.ts < m.TS })
+	if !st.allow(m, at) {
 		st.stats.DroppedByCore++
 		return
 	}
@@ -287,6 +332,58 @@ func (s *Service) Frame(ctx context.Context, session uuid.UUID, m protocol.Media
 			v.send(m.Track, m.Key, msg)
 		}
 	}
+}
+
+// assemble puts a part in its frame: the frame, whole, once its last part
+// came; false until then. Called with s.mu held.
+func (st *stream) assemble(m protocol.MediaItem, at time.Time) (protocol.MediaItem, bool) {
+	var p *partial
+	for _, q := range st.partials {
+		if q.track == m.Track && q.ts == m.TS && uint64(len(q.buf)) == m.Size {
+			p = q
+			break
+		}
+	}
+	if p == nil {
+		// Room for it: the oldest waiting go.
+		for len(st.partials) > 0 && st.partialBytes+int(m.Size) > partialMax {
+			oldest := st.partials[0]
+			st.dropPartials(func(q *partial) bool { return q == oldest })
+		}
+		p = &partial{track: m.Track, ts: m.TS, key: m.Key, buf: make([]byte, m.Size), seen: map[uint64]bool{}, first: at}
+		st.partials = append(st.partials, p)
+		st.partialBytes += len(p.buf)
+	}
+	if p.seen[m.Offset] {
+		return protocol.MediaItem{}, false
+	}
+	p.seen[m.Offset] = true
+	p.got += copy(p.buf[m.Offset:], m.Payload)
+	if p.got < len(p.buf) {
+		return protocol.MediaItem{}, false
+	}
+	st.partials = slices.DeleteFunc(st.partials, func(q *partial) bool { return q == p })
+	st.partialBytes -= len(p.buf)
+	return protocol.MediaItem{T: protocol.ItemMedia, Task: m.Task, Track: p.track, TS: p.ts, Key: p.key, Payload: p.buf}, true
+}
+
+// dropPartials drops the frames in parts drop says, counting each as
+// dropped by core. Called with s.mu held.
+func (st *stream) dropPartials(drop func(*partial) bool) {
+	st.partials = slices.DeleteFunc(st.partials, func(p *partial) bool {
+		if !drop(p) {
+			return false
+		}
+		st.partialBytes -= len(p.buf)
+		st.stats.DroppedByCore++
+		return true
+	})
+}
+
+// expire drops the frames whose parts waited partialWait. Called with
+// s.mu held.
+func (st *stream) expire(at time.Time) {
+	st.dropPartials(func(p *partial) bool { return at.Sub(p.first) >= partialWait })
 }
 
 // allow keeps the stream's cap: false drops the frame, and its track's
