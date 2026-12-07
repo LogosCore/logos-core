@@ -1230,7 +1230,7 @@ func TestKinds(t *testing.T) {
 	if err != nil || len(kinds) != 1 {
 		t.Fatalf("kinds = %+v (%v)", kinds, err)
 	}
-	if k := kinds[0]; k.ModuleName != "bob" || k.Instances != 1 || k.Icon != "<svg bob/>" || k.IconLight != "<svg bob light/>" || k.Schema.Version != 1 {
+	if k := kinds[0]; k.ModuleName != "bob" || k.Running() != 1 || k.Instances[0].Instance != "bob-1" || k.Icon != "<svg bob/>" || k.IconLight != "<svg bob light/>" || k.Schema.Version != 1 {
 		t.Errorf("kind = %+v", k)
 	}
 }

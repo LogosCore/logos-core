@@ -151,10 +151,11 @@ type IBuildRepository interface {
 	ReleaseClaim(ctx context.Context, buildID uuid.UUID) error
 	// MarkBuilding moves a queued build to BUILDING on instance, with the
 	// deadline and artifact max size of the request it is offered with, and
-	// that request itself (the factory.build payload, as sent). Core does it
-	// before offering the build there, so a report the instance sends at once
+	// that request itself (the factory.build payload, as sent), and the id
+	// of the instance's build schema (KeepBuildSchema). Core does it before
+	// offering the build there, so a report the instance sends at once
 	// already finds the build its own.
-	MarkBuilding(ctx context.Context, buildID uuid.UUID, instance, factoryVersion string, deadline time.Time, artifactMaxSize int64, request string, at time.Time) (bool, error)
+	MarkBuilding(ctx context.Context, buildID uuid.UUID, instance, factoryVersion, schemaID string, deadline time.Time, artifactMaxSize int64, request string, at time.Time) (bool, error)
 	// Unoffer puts a build that instance did not take back in the queue,
 	// claimed until leaseUntil, unless the instance already reported a
 	// result. Its deadline is queueDeadline again: the one it had queued,
@@ -388,12 +389,12 @@ func (r *buildRepository) ReleaseClaim(ctx context.Context, buildID uuid.UUID) e
 	return err
 }
 
-func (r *buildRepository) MarkBuilding(ctx context.Context, buildID uuid.UUID, instance, factoryVersion string, deadline time.Time, artifactMaxSize int64, request string, at time.Time) (bool, error) {
+func (r *buildRepository) MarkBuilding(ctx context.Context, buildID uuid.UUID, instance, factoryVersion, schemaID string, deadline time.Time, artifactMaxSize int64, request string, at time.Time) (bool, error) {
 	return matched(r.coll.UpdateOne(ctx,
 		bson.M{"build_id": buildID, "state": models.BuildStateQueued},
 		bson.M{
 			"$set": bson.M{
-				"state": models.BuildStateBuilding, "instance": instance, "factory_version": factoryVersion,
+				"state": models.BuildStateBuilding, "instance": instance, "factory_version": factoryVersion, "schema_id": schemaID,
 				"deadline": deadline, "artifact_max_size": artifactMaxSize, "request": request, "started_at": at, "updateAt": at,
 			},
 			"$unset": bson.M{"lease_until": ""},
@@ -405,7 +406,7 @@ func (r *buildRepository) Unoffer(ctx context.Context, buildID uuid.UUID, instan
 	filter["result_received"] = bson.M{"$ne": true}
 	return matched(r.coll.UpdateOne(ctx, filter, bson.M{
 		"$set": bson.M{"state": models.BuildStateQueued, "deadline": queueDeadline, "lease_until": leaseUntil},
-		"$unset": bson.M{"instance": "", "factory_version": "", "artifact_max_size": "", "request": "", "started_at": "",
+		"$unset": bson.M{"instance": "", "factory_version": "", "schema_id": "", "artifact_max_size": "", "request": "", "started_at": "",
 			"plan": "", "step_reports": ""},
 	}))
 }

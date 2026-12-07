@@ -40,6 +40,10 @@ type BuildInput struct {
 	// NewPersistedSession reserves a new session with the build for its
 	// minion to claim (one per build: not with PersistedSession).
 	NewPersistedSession bool
+	// Instance is the factory instance to build it, one of its kind's
+	// running instances that can: core offers it there alone. "": any
+	// (Auto).
+	Instance string
 	// Failover is how the minion moves between its connections on its own;
 	// nil: protocol.DefaultBuildFailover.
 	Failover *protocol.BuildFailover
@@ -75,12 +79,34 @@ func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) 
 	if schema == nil {
 		return nil, invalid("no %q factory has declared a build schema", moduleName)
 	}
-	insts, err := s.instances(ctx, moduleName, schema.Version)
-	if err != nil {
-		return nil, err
-	}
-	if len(insts) == 0 {
-		return nil, invalid("no running %q factory declares build schema version %d", moduleName, schema.Version)
+	// Pinned: the instance's own schema, whatever the kind's (a development
+	// instance's new commands). Auto: the kind's, and its instances that
+	// are not development ones.
+	var insts []models.Module
+	pinned := strings.TrimSpace(in.Instance)
+	pinnedDev := false
+	if pinned != "" {
+		inst, err := s.runningInstance(ctx, moduleName, pinned)
+		if err != nil {
+			return nil, err
+		}
+		if inst == nil {
+			return nil, &ValidationError{Message: "the instance asked for cannot build it",
+				Problems: map[string]string{"instance": fmt.Sprintf("no %q instance %s runs", moduleName, pinned)}}
+		}
+		schema, insts, pinnedDev = &inst.Build.BuildSchema, []models.Module{*inst}, inst.Dev
+	} else {
+		all, err := s.instances(ctx, moduleName, schema.Version)
+		if err != nil {
+			return nil, err
+		}
+		if len(all) == 0 {
+			return nil, invalid("no running %q factory declares build schema version %d", moduleName, schema.Version)
+		}
+		if insts = auto(all); len(insts) == 0 {
+			return nil, &ValidationError{Message: "only development instances run",
+				Problems: map[string]string{"instance": fmt.Sprintf("only development instances of %q run: they build what is pinned to them alone", moduleName)}}
+		}
 	}
 
 	values := compact(in.Values)
@@ -152,6 +178,7 @@ func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) 
 
 	b := &models.Build{
 		BuildID: uuid.New(), OperationID: op, ModuleName: moduleName, Description: description,
+		PinnedInstance: pinned, PinnedDev: pinnedDev,
 		Target: in.Target, Platform: in.Platform, SchemaVersion: schema.Version,
 		Values:        protocol.ResolveFieldValues(c.fields, values),
 		Commands:      c.commands,
@@ -251,6 +278,15 @@ func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) 
 	}
 	if p := protocol.ValidateBuildRequest(*schema, req); p != nil {
 		return nil, &ValidationError{Message: "the build does not fit the factory's build schema", Problems: p}
+	}
+	// And one running instance can build it: each checks it against its own
+	// schema, which can differ from the kind's (another release of the
+	// factory, without a command the build has).
+	if why, err := s.noInstanceFits(ctx, req, insts); err != nil {
+		return nil, err
+	} else if why != "" {
+		return nil, &ValidationError{Message: "no running instance of the factory can build it",
+			Problems: map[string]string{"instances": why}}
 	}
 	if err := s.repos.Builds.Insert(ctx, b); err != nil {
 		return nil, fmt.Errorf("store build: %w", err)
@@ -574,4 +610,62 @@ func (s *Service) checkPersistedSession(ctx context.Context, op uuid.UUID, id uu
 		probs.add(key, "the session is closed")
 	}
 	return nil
+}
+
+// noInstanceFits says why none of insts can build req ("" when one can).
+func (s *Service) noInstanceFits(ctx context.Context, req protocol.BuildRequest, insts []models.Module) (string, error) {
+	var why []string
+	for _, inst := range insts {
+		_, reason, err := s.fitRequest(ctx, req, inst.Build.BuildSchema)
+		var unconfigurable *Unconfigurable
+		if errors.As(err, &unconfigurable) {
+			reason, err = "minion config: "+unconfigurable.Why, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if reason == "" {
+			return "", nil
+		}
+		why = append(why, inst.Instance+": "+reason)
+	}
+	return strings.Join(why, "; "), nil
+}
+
+// pinnedTo is the instance of insts called instance, alone; none when it
+// is not one of them.
+func pinnedTo(insts []models.Module, instance string) []models.Module {
+	for _, m := range insts {
+		if m.Instance == instance {
+			return []models.Module{m}
+		}
+	}
+	return nil
+}
+
+// auto are the instances of insts an Auto build may go to: those that are
+// not development instances.
+func auto(insts []models.Module) []models.Module {
+	var out []models.Module
+	for _, m := range insts {
+		if !m.Dev {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// runningInstance is the registered instance of factory kind moduleName
+// called instance, with a build schema core reads; nil when there is none.
+func (s *Service) runningInstance(ctx context.Context, moduleName, instance string) (*models.Module, error) {
+	active, err := s.registry.ListActive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list registered modules: %w", err)
+	}
+	for _, m := range active {
+		if m.Instance == instance && m.Type == protocol.ServiceFactory && m.Name == moduleName && m.Build.Current() && m.RPCQueue != "" {
+			return &m, nil
+		}
+	}
+	return nil, nil
 }

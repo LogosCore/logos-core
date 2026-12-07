@@ -163,6 +163,9 @@ type registerRequest struct {
 	Connection *protocol.ConnectionSchema `json:"connection"`
 	// Build is the optional build schema (factories).
 	Build *protocol.BuildSchema `json:"build"`
+	// Dev registers a development instance (factories,
+	// protocol.RegisterFieldDev).
+	Dev bool `json:"dev"`
 	// Distribution is the optional distribution declaration (channels that
 	// distribute files).
 	Distribution *protocol.DistributionSchema `json:"distribution"`
@@ -245,6 +248,12 @@ func (s *Service) HandleRegister(ctx context.Context, req messaging.Envelope) (a
 			return nil, validationErr("invalid connection schema: " + err.Error())
 		}
 		reg.Connection = &models.ModuleConnectionSchema{ConnectionSchema: *p.Connection}
+	}
+	if p.Dev {
+		if p.ModuleType != protocol.ServiceFactory {
+			return nil, validationErr("only factories register development instances")
+		}
+		reg.Dev = true
 	}
 	if p.Build != nil {
 		if p.ModuleType != protocol.ServiceFactory {

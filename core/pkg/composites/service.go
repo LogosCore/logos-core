@@ -52,9 +52,10 @@ type Builds interface {
 	FindByBuildID(ctx context.Context, buildID uuid.UUID) (*models.Build, error)
 }
 
-// Schemas finds a factory kind's latest build schema: its commands' params.
+// Schemas finds the build schema a build was built with: its commands'
+// params.
 type Schemas interface {
-	LatestBuildSchema(ctx context.Context, moduleName string) (*models.ModuleBuildSchema, error)
+	SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error)
 }
 
 // Modules lists the registered module instances: the factory instances a

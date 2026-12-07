@@ -17,6 +17,9 @@ import {
   type BuildDocument,
 } from "./build-json"
 
+/** One running instance of the kind. */
+const running = () => [{ instance: "bob-1", version: "dev", dev: false, schema, schemaVersion: 1, current: true, commands: [] }]
+
 function field(f: Partial<FieldDef> & Pick<FieldDef, "key" | "type">): FieldDef {
   return { label: f.key, order: 0, required: false, ...f } as FieldDef
 }
@@ -71,7 +74,7 @@ const schema: BuildSchemaFieldsFragment = {
     { id: "shell", op: 3, label: "Shell", description: null, targets: ["dummy"], platforms: [], default: false, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], params: [] },
   ],
 }
-const kind = factoryKindsByName([{ moduleName: "bob", instances: 1, schema }]).get("bob")!
+const kind = factoryKindsByName([{ moduleName: "bob", instances: running(), schema }]).get("bob")!
 const channels = kindsByName([
   {
     moduleName: "http",
@@ -261,7 +264,7 @@ describe("readBuildJson", () => {
 })
 
 describe("persisted_session", () => {
-  const persisting = factoryKindsByName([{ moduleName: "bob", instances: 1, schema: { ...schema, persistedSessions: true } }]).get("bob")!
+  const persisting = factoryKindsByName([{ moduleName: "bob", instances: running(), schema: { ...schema, persistedSessions: true } }]).get("bob")!
   const readP = (doc: unknown) => readBuildJson(JSON.stringify(doc), persisting, channels)
   const sid = "8fba1ac4-b8e7-46ca-b96e-bdddc9e52906"
 
@@ -292,7 +295,7 @@ describe("persisted_session", () => {
 })
 
 describe("max_tasks", () => {
-  const limited = factoryKindsByName([{ moduleName: "bob", instances: 1, schema: { ...schema, maxTasks: true } }]).get("bob")!
+  const limited = factoryKindsByName([{ moduleName: "bob", instances: running(), schema: { ...schema, maxTasks: true } }]).get("bob")!
   const readM = (doc: unknown) => readBuildJson(JSON.stringify(doc), limited, channels)
 
   it("goes in and out of the form, and to createBuild", () => {
@@ -326,7 +329,7 @@ describe("max_tasks", () => {
 })
 
 describe("compression", () => {
-  const packing = factoryKindsByName([{ moduleName: "bob", instances: 1, schema: { ...schema, compression: ["deflate"] } }]).get("bob")!
+  const packing = factoryKindsByName([{ moduleName: "bob", instances: running(), schema: { ...schema, compression: ["deflate"] } }]).get("bob")!
   const readC = (doc: unknown) => readBuildJson(JSON.stringify(doc), packing, channels)
 
   it("is on unless turned off, in and out of the form, and to createBuild", () => {
@@ -357,7 +360,7 @@ describe("compression", () => {
 })
 
 describe("unique error codes", () => {
-  const drawing = factoryKindsByName([{ moduleName: "bob", instances: 1, schema: { ...schema, errorCodesPerBuild: true } }]).get("bob")!
+  const drawing = factoryKindsByName([{ moduleName: "bob", instances: running(), schema: { ...schema, errorCodesPerBuild: true } }]).get("bob")!
   const readU = (doc: unknown) => readBuildJson(JSON.stringify(doc), drawing, channels)
 
   it("is on unless turned off, in and out of the form, and to createBuild", () => {
@@ -524,7 +527,7 @@ describe("a command for some platforms", () => {
   // hello on windows/amd64 alone (docs: contracts/minion-build, Commands
   // for some platforms).
   const onSome = factoryKindsByName([
-    { moduleName: "bob", instances: 1, schema: { ...schema, commands: schema.commands.map((c) => (c.id === "hello" ? { ...c, platforms: ["windows/amd64"] } : c)) } },
+    { moduleName: "bob", instances: running(), schema: { ...schema, commands: schema.commands.map((c) => (c.id === "hello" ? { ...c, platforms: ["windows/amd64"] } : c)) } },
   ]).get("bob")!
   const service = { ...json(), target: "service", values: { service_name: "svc" }, commands: ["sleep", "hello"] }
   const commandProblems = (doc: unknown) => {

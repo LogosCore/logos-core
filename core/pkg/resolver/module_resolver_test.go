@@ -319,3 +319,11 @@ func (f *fakeModuleRepo) Distributors(context.Context, bool) ([]models.Module, e
 func (f *fakeModuleRepo) LatestBuildSchemas(context.Context) (map[string]*models.ModuleBuildSchema, error) {
 	return nil, nil
 }
+
+func (f *fakeModuleRepo) KeepBuildSchema(context.Context, string, protocol.BuildSchema) (string, error) {
+	return "", nil
+}
+
+func (f *fakeModuleRepo) SessionSchemaOf(context.Context, *models.Build) (*models.ModuleBuildSchema, error) {
+	return nil, nil
+}

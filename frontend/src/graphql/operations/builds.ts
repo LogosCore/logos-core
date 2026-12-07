@@ -97,6 +97,8 @@ export const BuildFields = graphql(`
     platform
     schemaVersion
     state
+    pinnedInstance
+    instance
     factoryVersion
     stages {
       id
@@ -136,7 +138,17 @@ export const FactoryKindsQuery = graphql(`
       moduleName
       icon
       iconLight
-      instances
+      instances {
+        instance
+        version
+        dev
+        schemaVersion
+        current
+        commands
+        schema {
+          ...BuildSchemaFields
+        }
+      }
       schema {
         ...BuildSchemaFields
       }

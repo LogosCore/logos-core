@@ -31,7 +31,7 @@ func TestIntegrationBuildLog(t *testing.T) {
 	if _, ok, _ := builds.AddLog(ctx, b.BuildID, "bob-1", 10); ok {
 		t.Fatal("a queued build took a log chunk")
 	}
-	if ok, err := builds.MarkBuilding(ctx, b.BuildID, "bob-1", "dev", now.Add(time.Hour), 1<<20, "{}", now); !ok || err != nil {
+	if ok, err := builds.MarkBuilding(ctx, b.BuildID, "bob-1", "dev", "", now.Add(time.Hour), 1<<20, "{}", now); !ok || err != nil {
 		t.Fatalf("mark building: %v %v", ok, err)
 	}
 

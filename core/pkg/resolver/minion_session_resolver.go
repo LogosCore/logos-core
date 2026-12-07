@@ -102,10 +102,11 @@ type minionSessionResolver struct {
 	schemas SessionSchemas
 }
 
-// SessionSchemas are the factories' latest build schemas, by factory kind
-// (the module registry).
+// SessionSchemas are the factories' build schemas (the module registry):
+// the latest by factory kind, and the one a build was built with.
 type SessionSchemas interface {
 	LatestBuildSchemas(ctx context.Context) (map[string]*models.ModuleBuildSchema, error)
+	SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error)
 }
 
 // SessionTasks counts a session's tasks under way (the minion task
@@ -140,12 +141,13 @@ func (r *minionSessionResolver) Connections(ctx context.Context, s *model.Minion
 	// build's.
 	if sid, err := uuid.Parse(s.ID); err == nil && r.sessions != nil {
 		if sess, err := r.sessions.FindBySessionID(ctx, sid); err == nil && sess.Connections != nil {
-			// The factory's values come by number: named by its build
-			// schema's fields for the channel and kind, where it has them.
+			// The factory's values come by number: named by the fields of
+			// the build schema its minion was built with, for the channel
+			// and kind, where it has them.
 			var factory *models.ModuleBuildSchema
-			if r.schemas != nil {
-				if all, err := r.schemas.LatestBuildSchemas(ctx); err == nil {
-					factory = all[sess.ModuleName]
+			if r.schemas != nil && r.builds != nil {
+				if b, err := r.builds.FindByBuildID(ctx, sess.BuildID); err == nil {
+					factory, _ = r.schemas.SessionSchemaOf(ctx, b)
 				}
 			}
 			for i, c := range sess.Connections {

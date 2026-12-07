@@ -129,9 +129,10 @@ type TaskBuilds interface {
 	FindByBuildID(ctx context.Context, buildID uuid.UUID) (*models.Build, error)
 }
 
-// TaskSchemas is what it reads of factories: their build schemas.
+// TaskSchemas is what it reads of factories: the build schema a build was
+// built with (the module registry).
 type TaskSchemas interface {
-	LatestBuildSchema(ctx context.Context, moduleName string) (*models.ModuleBuildSchema, error)
+	SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error)
 }
 
 // TaskChannelSchemas reads channels' connection schemas (the channel
@@ -381,8 +382,9 @@ func (r *minionTaskResolver) MinionTasks(ctx context.Context, sessionID string, 
 	return page, nil
 }
 
-// commandsOf are the commands of a session's build, as its factory's
-// schema declares them: in the schema's order.
+// commandsOf are the commands of a session's build, as the schema it was
+// built with declares them (the instance's that built it: what the
+// minion's code follows), in the schema's order.
 func (r *minionTaskResolver) commandsOf(ctx context.Context, s *models.MinionSession) (*protocol.BuildSchema, []protocol.BuildCommand, error) {
 	b, err := r.builds.FindByBuildID(ctx, s.BuildID)
 	if err != nil {
@@ -391,7 +393,7 @@ func (r *minionTaskResolver) commandsOf(ctx context.Context, s *models.MinionSes
 		}
 		return nil, nil, fmt.Errorf("load the build: %w", err)
 	}
-	sc, err := r.schemas.LatestBuildSchema(ctx, b.ModuleName)
+	sc, err := r.schemas.SessionSchemaOf(ctx, b)
 	if err != nil {
 		return nil, nil, fmt.Errorf("load the build schema: %w", err)
 	}
@@ -1891,10 +1893,12 @@ func (r *minionTaskResolver) connectionFields(ctx context.Context, s *models.Min
 		return nil, nil, nil, fmt.Errorf("channel %q does not carry %s", module, kind)
 	}
 	var factory []protocol.FieldSpec
-	if r.schemas != nil {
-		if bs, err := r.schemas.LatestBuildSchema(ctx, s.ModuleName); err == nil && bs != nil {
-			if ch, ok := bs.Channel(module); ok {
-				factory = ch.KindFields(kind)
+	if r.schemas != nil && r.builds != nil {
+		if b, err := r.builds.FindByBuildID(ctx, s.BuildID); err == nil {
+			if bs, err := r.schemas.SessionSchemaOf(ctx, b); err == nil && bs != nil {
+				if ch, ok := bs.Channel(module); ok {
+					factory = ch.KindFields(kind)
+				}
 			}
 		}
 	}

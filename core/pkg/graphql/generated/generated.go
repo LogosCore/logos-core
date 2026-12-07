@@ -179,6 +179,7 @@ type ComplexityRoot struct {
 		ModuleName             func(childComplexity int) int
 		OperationID            func(childComplexity int) int
 		PersistedSession       func(childComplexity int) int
+		PinnedInstance         func(childComplexity int) int
 		Platform               func(childComplexity int) int
 		Request                func(childComplexity int) int
 		SchemaVersion          func(childComplexity int) int
@@ -607,6 +608,16 @@ type ComplexityRoot struct {
 	DistributionStrategyProblem struct {
 		Key     func(childComplexity int) int
 		Message func(childComplexity int) int
+	}
+
+	FactoryInstance struct {
+		Commands      func(childComplexity int) int
+		Current       func(childComplexity int) int
+		Dev           func(childComplexity int) int
+		Instance      func(childComplexity int) int
+		Schema        func(childComplexity int) int
+		SchemaVersion func(childComplexity int) int
+		Version       func(childComplexity int) int
 	}
 
 	FactoryKind struct {
@@ -3824,6 +3835,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Build.PersistedSession(childComplexity), true
+	case "Build.pinnedInstance":
+		if e.ComplexityRoot.Build.PinnedInstance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.PinnedInstance(childComplexity), true
 	case "Build.platform":
 		if e.ComplexityRoot.Build.Platform == nil {
 			break
@@ -5559,6 +5576,49 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionStrategyProblem.Message(childComplexity), true
+
+	case "FactoryInstance.commands":
+		if e.ComplexityRoot.FactoryInstance.Commands == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FactoryInstance.Commands(childComplexity), true
+	case "FactoryInstance.current":
+		if e.ComplexityRoot.FactoryInstance.Current == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FactoryInstance.Current(childComplexity), true
+	case "FactoryInstance.dev":
+		if e.ComplexityRoot.FactoryInstance.Dev == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FactoryInstance.Dev(childComplexity), true
+	case "FactoryInstance.instance":
+		if e.ComplexityRoot.FactoryInstance.Instance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FactoryInstance.Instance(childComplexity), true
+	case "FactoryInstance.schema":
+		if e.ComplexityRoot.FactoryInstance.Schema == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FactoryInstance.Schema(childComplexity), true
+	case "FactoryInstance.schemaVersion":
+		if e.ComplexityRoot.FactoryInstance.SchemaVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FactoryInstance.SchemaVersion(childComplexity), true
+	case "FactoryInstance.version":
+		if e.ComplexityRoot.FactoryInstance.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FactoryInstance.Version(childComplexity), true
 
 	case "FactoryKind.icon":
 		if e.ComplexityRoot.FactoryKind.Icon == nil {
@@ -17173,15 +17233,35 @@ type FactoryKind {
   # The kind, e.g. "bob".
   moduleName: String!
   schema: BuildSchema!
-  # Registered instances declaring the current schema version; a build needs
-  # one.
-  instances: Int!
+  # Its registered instances, by id: an Auto build needs one declaring the
+  # schema's version (current) that is not a development instance (dev); a
+  # build may name any (BuildInput.instance), and follows its schema.
+  instances: [FactoryInstance!]!
   # The SVG icon the kind's latest registration that sent one carried (see
   # Module.icon); empty when none did, and the UI shows the default.
   icon: String!
   # That registration's icon for light themes (see Module.iconLight); empty
   # when it sent none.
   iconLight: String!
+}
+
+# A registered instance of a factory kind, as a build may name it.
+type FactoryInstance {
+  instance: String!
+  # The factory's version, e.g. "v0.56.0" ("dev" for a development build).
+  version: String!
+  # A development instance: it builds only what is pinned to it, never an
+  # Auto build.
+  dev: Boolean!
+  # The build schema it declares: what a build pinned to it follows.
+  schema: BuildSchema!
+  # That schema's version.
+  schemaVersion: Int!
+  # It declares the kind's current schema version: a build can go to it.
+  current: Boolean!
+  # The commands its schema declares, by id: a build with one it lacks
+  # cannot go to it.
+  commands: [String!]!
 }
 
 # A file uploaded for a build's file fields.
@@ -17273,6 +17353,11 @@ input BuildInput {
   # errorCodesPerBuild; null: on there. Off: the minion exits with the
   # declared codes.
   uniqueErrorCodes: Boolean
+  # The factory instance to build it, one of the kind's running instances
+  # (FactoryKind.instances): the build follows its schema, core offers it
+  # there alone, and it waits while that one does not run. null: any
+  # instance that is not a development one (Auto), by the kind's schema.
+  instance: String
 }
 
 # One stage of a build's pipeline: core's queue, then the factory's steps
@@ -17380,6 +17465,8 @@ type Build {
   persistedSession: ID
   # QUEUED | BUILDING | SUCCEEDED | FAILED | CANCELLED
   state: String!
+  # The factory instance the build was asked to go to; null: any (Auto).
+  pinnedInstance: String
   # The factory instance building it.
   instance: String
   factoryVersion: String
@@ -31613,6 +31700,35 @@ func (ec *executionContext) fieldContext_Build_state(_ context.Context, field gr
 	return fc, nil
 }
 
+func (ec *executionContext) _Build_pinnedInstance(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Build_pinnedInstance,
+		func(ctx context.Context) (any, error) {
+			return obj.PinnedInstance, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Build_pinnedInstance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Build",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Build_instance(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -33329,6 +33445,8 @@ func (ec *executionContext) fieldContext_BuildEdge_node(_ context.Context, field
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
 				return ec.fieldContext_Build_instance(ctx, field)
 			case "factoryVersion":
@@ -41169,6 +41287,237 @@ func (ec *executionContext) fieldContext_DistributionStrategyProblem_message(_ c
 	return fc, nil
 }
 
+func (ec *executionContext) _FactoryInstance_instance(ctx context.Context, field graphql.CollectedField, obj *model.FactoryInstance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FactoryInstance_instance,
+		func(ctx context.Context) (any, error) {
+			return obj.Instance, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FactoryInstance_instance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FactoryInstance",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FactoryInstance_version(ctx context.Context, field graphql.CollectedField, obj *model.FactoryInstance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FactoryInstance_version,
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FactoryInstance_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FactoryInstance",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FactoryInstance_dev(ctx context.Context, field graphql.CollectedField, obj *model.FactoryInstance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FactoryInstance_dev,
+		func(ctx context.Context) (any, error) {
+			return obj.Dev, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FactoryInstance_dev(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FactoryInstance",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FactoryInstance_schema(ctx context.Context, field graphql.CollectedField, obj *model.FactoryInstance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FactoryInstance_schema,
+		func(ctx context.Context) (any, error) {
+			return obj.Schema, nil
+		},
+		nil,
+		ec.marshalNBuildSchema2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSchema,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FactoryInstance_schema(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FactoryInstance",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "version":
+				return ec.fieldContext_BuildSchema_version(ctx, field)
+			case "channels":
+				return ec.fieldContext_BuildSchema_channels(ctx, field)
+			case "crypto":
+				return ec.fieldContext_BuildSchema_crypto(ctx, field)
+			case "fields":
+				return ec.fieldContext_BuildSchema_fields(ctx, field)
+			case "targets":
+				return ec.fieldContext_BuildSchema_targets(ctx, field)
+			case "commands":
+				return ec.fieldContext_BuildSchema_commands(ctx, field)
+			case "factoryCommands":
+				return ec.fieldContext_BuildSchema_factoryCommands(ctx, field)
+			case "errorCodes":
+				return ec.fieldContext_BuildSchema_errorCodes(ctx, field)
+			case "errorCodesPerBuild":
+				return ec.fieldContext_BuildSchema_errorCodesPerBuild(ctx, field)
+			case "persistedSessions":
+				return ec.fieldContext_BuildSchema_persistedSessions(ctx, field)
+			case "failover":
+				return ec.fieldContext_BuildSchema_failover(ctx, field)
+			case "maxTasks":
+				return ec.fieldContext_BuildSchema_maxTasks(ctx, field)
+			case "compression":
+				return ec.fieldContext_BuildSchema_compression(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildSchema", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FactoryInstance_schemaVersion(ctx context.Context, field graphql.CollectedField, obj *model.FactoryInstance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FactoryInstance_schemaVersion,
+		func(ctx context.Context) (any, error) {
+			return obj.SchemaVersion, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FactoryInstance_schemaVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FactoryInstance",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FactoryInstance_current(ctx context.Context, field graphql.CollectedField, obj *model.FactoryInstance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FactoryInstance_current,
+		func(ctx context.Context) (any, error) {
+			return obj.Current, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FactoryInstance_current(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FactoryInstance",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FactoryInstance_commands(ctx context.Context, field graphql.CollectedField, obj *model.FactoryInstance) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FactoryInstance_commands,
+		func(ctx context.Context) (any, error) {
+			return obj.Commands, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FactoryInstance_commands(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FactoryInstance",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _FactoryKind_moduleName(ctx context.Context, field graphql.CollectedField, obj *model.FactoryKind) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -41265,7 +41614,7 @@ func (ec *executionContext) _FactoryKind_instances(ctx context.Context, field gr
 			return obj.Instances, nil
 		},
 		nil,
-		ec.marshalNInt2int,
+		ec.marshalNFactoryInstance2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFactoryInstanceᚄ,
 		true,
 		true,
 	)
@@ -41278,7 +41627,23 @@ func (ec *executionContext) fieldContext_FactoryKind_instances(_ context.Context
 		IsMethod:   false,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Int does not have child fields")
+			switch field.Name {
+			case "instance":
+				return ec.fieldContext_FactoryInstance_instance(ctx, field)
+			case "version":
+				return ec.fieldContext_FactoryInstance_version(ctx, field)
+			case "dev":
+				return ec.fieldContext_FactoryInstance_dev(ctx, field)
+			case "schema":
+				return ec.fieldContext_FactoryInstance_schema(ctx, field)
+			case "schemaVersion":
+				return ec.fieldContext_FactoryInstance_schemaVersion(ctx, field)
+			case "current":
+				return ec.fieldContext_FactoryInstance_current(ctx, field)
+			case "commands":
+				return ec.fieldContext_FactoryInstance_commands(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FactoryInstance", field.Name)
 		},
 	}
 	return fc, nil
@@ -69008,6 +69373,8 @@ func (ec *executionContext) fieldContext_Mutation_createBuild(ctx context.Contex
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
 				return ec.fieldContext_Build_instance(ctx, field)
 			case "factoryVersion":
@@ -69141,6 +69508,8 @@ func (ec *executionContext) fieldContext_Mutation_cancelBuild(ctx context.Contex
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
 				return ec.fieldContext_Build_instance(ctx, field)
 			case "factoryVersion":
@@ -69274,6 +69643,8 @@ func (ec *executionContext) fieldContext_Mutation_updateBuildDescription(ctx con
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
 				return ec.fieldContext_Build_instance(ctx, field)
 			case "factoryVersion":
@@ -69407,6 +69778,8 @@ func (ec *executionContext) fieldContext_Mutation_deleteBuildArtifact(ctx contex
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
 				return ec.fieldContext_Build_instance(ctx, field)
 			case "factoryVersion":
@@ -84663,6 +85036,8 @@ func (ec *executionContext) fieldContext_Query_build(ctx context.Context, field 
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
 				return ec.fieldContext_Build_instance(ctx, field)
 			case "factoryVersion":
@@ -109773,7 +110148,7 @@ func (ec *executionContext) unmarshalInputBuildInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"description", "moduleName", "target", "platform", "values", "commands", "connections", "persistedSession", "newPersistedSession", "failover", "maxTasks", "compression", "uniqueErrorCodes"}
+	fieldsInOrder := [...]string{"description", "moduleName", "target", "platform", "values", "commands", "connections", "persistedSession", "newPersistedSession", "failover", "maxTasks", "compression", "uniqueErrorCodes", "instance"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -109871,6 +110246,13 @@ func (ec *executionContext) unmarshalInputBuildInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.UniqueErrorCodes = data
+		case "instance":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("instance"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Instance = data
 		}
 	}
 	return it, nil
@@ -114028,6 +114410,8 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "pinnedInstance":
+			out.Values[i] = ec._Build_pinnedInstance(ctx, field, obj)
 		case "instance":
 			out.Values[i] = ec._Build_instance(ctx, field, obj)
 		case "factoryVersion":
@@ -117609,6 +117993,75 @@ func (ec *executionContext) _DistributionStrategyProblem(ctx context.Context, se
 			out.Values[i] = ec._DistributionStrategyProblem_key(ctx, field, obj)
 		case "message":
 			out.Values[i] = ec._DistributionStrategyProblem_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var factoryInstanceImplementors = []string{"FactoryInstance"}
+
+func (ec *executionContext) _FactoryInstance(ctx context.Context, sel ast.SelectionSet, obj *model.FactoryInstance) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, factoryInstanceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("FactoryInstance")
+		case "instance":
+			out.Values[i] = ec._FactoryInstance_instance(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._FactoryInstance_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dev":
+			out.Values[i] = ec._FactoryInstance_dev(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "schema":
+			out.Values[i] = ec._FactoryInstance_schema(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "schemaVersion":
+			out.Values[i] = ec._FactoryInstance_schemaVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "current":
+			out.Values[i] = ec._FactoryInstance_current(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "commands":
+			out.Values[i] = ec._FactoryInstance_commands(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -138419,6 +138872,32 @@ func (ec *executionContext) unmarshalNEventAction2githubᚗcomᚋlogoscoreᚋlog
 
 func (ec *executionContext) marshalNEventAction2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐEventAction(ctx context.Context, sel ast.SelectionSet, v model.EventAction) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNFactoryInstance2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFactoryInstanceᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.FactoryInstance) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNFactoryInstance2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFactoryInstance(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNFactoryInstance2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFactoryInstance(ctx context.Context, sel ast.SelectionSet, v *model.FactoryInstance) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._FactoryInstance(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNFactoryKind2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFactoryKindᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.FactoryKind) graphql.Marshaler {

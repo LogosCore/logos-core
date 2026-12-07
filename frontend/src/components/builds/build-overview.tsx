@@ -92,6 +92,13 @@ export function BuildOverview({
             {kind && kind.version !== b.schemaVersion && (
               <span className="text-muted-foreground"> (the factory is at v{kind.version} now)</span>
             )}
+            {(b.instance ?? b.pinnedInstance) && (
+              <span className="text-muted-foreground">
+                {" "}
+                · instance <span className="font-mono">{b.instance ?? b.pinnedInstance}</span>
+                {b.pinnedInstance && ", pinned"}
+              </span>
+            )}
             {b.factoryVersion && <span className="text-muted-foreground"> · version {b.factoryVersion}</span>}
           </LabelRow>
           <LabelRow label="Target">

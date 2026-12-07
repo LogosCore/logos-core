@@ -28,6 +28,7 @@ import (
 type Registry interface {
 	LatestBuildSchema(ctx context.Context, moduleName string) (*models.ModuleBuildSchema, error)
 	LatestBuildSchemas(ctx context.Context) (map[string]*models.ModuleBuildSchema, error)
+	KeepBuildSchema(ctx context.Context, moduleName string, schema protocol.BuildSchema) (string, error)
 	LatestIcons(ctx context.Context, moduleType string) (map[string]models.ModuleIcon, error)
 	ListActive(ctx context.Context) ([]models.Module, error)
 	FindByInstance(ctx context.Context, instance string) (models.Module, error)
@@ -158,6 +159,9 @@ type Service struct {
 	wg        sync.WaitGroup
 	next      atomic.Uint64 // rotates the instances builds are offered to
 	verifying sync.Map      // build ids whose artifact this process checks
+	// waitingWhy is why the instances of its kind did not take a queued
+	// build at its last offer, by build id: said if it times out.
+	waitingWhy sync.Map
 }
 
 // FactoryKeys asks a factory that translates its suite for a build's keys

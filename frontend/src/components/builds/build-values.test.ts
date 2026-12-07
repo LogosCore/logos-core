@@ -17,6 +17,7 @@ import {
   evaluateFields,
   evaluateForm,
   factoryKindsByName,
+  schemaFor,
   fileFits,
   fillFromEndpoint,
   initialForm,
@@ -36,6 +37,9 @@ import {
   type FactoryKind,
   onPlatform,
 } from "./build-values"
+
+/** One running instance of the kind. */
+const running = () => [{ instance: "bob-1", version: "dev", dev: false, schema, schemaVersion: 1, current: true, commands: [] }]
 
 function field(f: Partial<FieldDef> & Pick<FieldDef, "key" | "type">): FieldDef {
   return { label: f.key, order: 0, required: false, ...f } as FieldDef
@@ -125,7 +129,7 @@ const schema: BuildSchemaFieldsFragment = {
   ],
 }
 
-const kind = factoryKindsByName([{ moduleName: "bob", instances: 1, schema }]).get("bob")!
+const kind = factoryKindsByName([{ moduleName: "bob", instances: running(), schema }]).get("bob")!
 
 // The HTTP channel's connection settings; BOB's minions do not speak dns.
 const channels = kindsByName([
@@ -398,13 +402,13 @@ describe("the build form", () => {
     expect(evaluateForm(kind, form, channels).input.uniqueErrorCodes).toBe(true)
     expect(evaluateForm(kind, { ...form, uniqueErrorCodes: false }, channels).input.uniqueErrorCodes).toBe(false)
     const declared = factoryKindsByName([
-      { moduleName: "bob", instances: 1, schema: { ...schema, errorCodesPerBuild: false } },
+      { moduleName: "bob", instances: running(), schema: { ...schema, errorCodesPerBuild: false } },
     ]).get("bob")!
     expect(evaluateForm(declared, { ...form, uniqueErrorCodes: false }, channels).input.uniqueErrorCodes).toBeNull()
   })
 
   it("packs by default where the factory's minions inflate, and says off", () => {
-    const packing = factoryKindsByName([{ moduleName: "bob", instances: 1, schema: { ...schema, compression: ["deflate"] } }]).get("bob")!
+    const packing = factoryKindsByName([{ moduleName: "bob", instances: running(), schema: { ...schema, compression: ["deflate"] } }]).get("bob")!
     const form = initialForm(packing, null, channels)
     expect(form.compression).toBe(true)
     expect(evaluateForm(packing, form, channels).input.compression).toBe(true)
@@ -647,7 +651,7 @@ describe("endpoint summaries", () => {
 })
 
 describe("max tasks", () => {
-  const limited = factoryKindsByName([{ moduleName: "bob", instances: 1, schema: { ...schema, maxTasks: true } }]).get("bob")!
+  const limited = factoryKindsByName([{ moduleName: "bob", instances: running(), schema: { ...schema, maxTasks: true } }]).get("bob")!
   it("starts at the default, checks what is typed, and goes to createBuild", () => {
     const form = initialForm(limited, null, channels)
     expect(form.maxTasks).toBe("5")
@@ -894,7 +898,7 @@ describe("commands for some platforms", () => {
   const onSome = factoryKindsByName([
     {
       moduleName: "bob",
-      instances: 1,
+      instances: running(),
       schema: {
         ...schema,
         commands: schema.commands.map((c) =>
@@ -930,3 +934,26 @@ describe("commands for some platforms", () => {
   })
 })
 
+
+describe("schemaFor", () => {
+  const dev = { ...running()[0], instance: "bob-dev", dev: true, schemaVersion: 2,
+    schema: { ...schema, version: 2, commands: [...schema.commands, { ...schema.commands[0], id: "screen", op: 39 }] } }
+  const raw = { moduleName: "bob", instances: [...running(), dev], schema }
+
+  it("follows the kind's schema for Auto and for an instance declaring it", () => {
+    for (const instance of ["", "bob-1"]) {
+      const { key, kind } = schemaFor(raw, instance)
+      expect(key).toBe("kind")
+      expect(kind.version).toBe(schema.version)
+    }
+  })
+
+  it("follows an instance's own schema where it differs", () => {
+    const { key, kind } = schemaFor(raw, "bob-dev")
+    expect(key).toBe("instance:bob-dev")
+    expect(kind.version).toBe(2)
+    expect(kind.commands.map((c: { id: string }) => c.id)).toContain("screen")
+    // An Auto build goes to bob-1 alone.
+    expect(kind.instances).toBe(1)
+  })
+})

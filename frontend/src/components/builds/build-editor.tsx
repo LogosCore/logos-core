@@ -53,11 +53,12 @@ import {
   connectionNames,
   defaultCommands,
   evaluateForm,
-  factoryKindsByName,
   fillFromEndpoint,
   initialForm,
   move,
   persistedInput,
+  schemaFor,
+  type RawFactoryKind,
   pickedCommands,
   platformLabel,
   sourceFromBuild,
@@ -72,6 +73,7 @@ import {
   type BuildRecordLike,
   type ChannelKind,
   type ConnectionDraft,
+  type FactoryInstanceInfo,
   type FactoryKind,
   type FormSource,
   type PersistedChoice,
@@ -149,17 +151,64 @@ function EditorLoader({
   const filesQuery = useBuildFiles(operationId)
 
   if (kinds.isLoading || channelKinds.isLoading || filesQuery.isLoading) return null
-  const kind = factoryKindsByName(kinds.data?.factoryKinds ?? []).get(kindName)
-  if (!kind) return <NotFound text={`No "${kindName}" factory declares what it builds.`} />
+  const raw = (kinds.data?.factoryKinds ?? []).find((k) => k.moduleName === kindName)
+  if (!raw) return <NotFound text={`No "${kindName}" factory declares what it builds.`} />
   const channels = kindsByName(channelKinds.data?.channelKinds ?? [])
+  // A build made again keeps its pin while that instance runs.
+  const pin = from?.pinnedInstance
+  const initialInstance = pin && raw.instances.some((i) => i.instance === pin) ? pin : ""
 
   return (
-    <Editor
+    <InstanceEditor
       operationId={operationId}
-      kind={kind}
-      source={from && sourceFromBuild(kind, from, channels)}
+      raw={raw}
+      initialInstance={initialInstance}
+      from={from}
       channels={channels}
       files={(filesQuery.data?.buildFiles ?? []).map((f) => ({ id: f.id, name: f.name, size: f.size, mediaType: f.mediaType }))}
+      persisted={persisted}
+    />
+  )
+}
+
+/** The form for the instance picked: picking one whose schema differs
+ * starts the form again on that schema, with what was filled in carried
+ * over (what the new schema lacks drops). */
+function InstanceEditor({
+  operationId,
+  raw,
+  initialInstance,
+  from,
+  channels,
+  files,
+  persisted,
+}: {
+  operationId: string
+  raw: RawFactoryKind
+  initialInstance: string
+  from: BuildRecordLike | null
+  channels: ReadonlyMap<string, ChannelKind>
+  files: BuildFilesContextValue["files"]
+  persisted: PersistedOptions
+}) {
+  const [pick, setPick] = useState<{ instance: string; carry: BuildDocument | null; changed: boolean }>({
+    instance: initialInstance,
+    carry: null,
+    changed: false,
+  })
+  const { key, kind } = schemaFor(raw, pick.instance)
+  return (
+    <Editor
+      key={key}
+      operationId={operationId}
+      kind={kind}
+      instance={pick.instance}
+      onInstance={(instance, carry, changed) => setPick({ instance, carry, changed })}
+      carried={pick.carry}
+      carriedChanged={pick.changed}
+      source={from && sourceFromBuild(kind, from, channels)}
+      channels={channels}
+      files={files}
       persistedOptions={kind.persistedSessions ? persisted : null}
     />
   )
@@ -172,6 +221,10 @@ function NotFound({ text }: { text: string }) {
 function Editor({
   operationId,
   kind,
+  instance,
+  onInstance,
+  carried,
+  carriedChanged,
   source,
   channels,
   files,
@@ -179,13 +232,25 @@ function Editor({
 }: {
   operationId: string
   kind: FactoryKind
+  /** The instance the build is pinned to; "" for Auto. Not part of the
+   * build's document (the JSON tab), as the factory is not. */
+  instance: string
+  /** Picks another instance, with the build as filled in so far and
+   * whether it was changed from how the form opened. */
+  onInstance: (instance: string, carry: BuildDocument, changed: boolean) => void
+  /** The build carried over from the form on another schema; it leads over source. */
+  carried: BuildDocument | null
+  /** The carried build had been changed: closing still asks. */
+  carriedChanged: boolean
   source: FormSource | null
   channels: ReadonlyMap<string, ChannelKind>
   files: BuildFilesContextValue["files"]
   /** The persisted-session choice; null where the factory's minions claim none. */
   persistedOptions: PersistedOptions | null
 }) {
-  const [persisted, setPersisted] = useState<PersistedChoice>(persistedOptions?.initial ?? { kind: "off" })
+  const [persisted, setPersisted] = useState<PersistedChoice>(
+    (persistedOptions && carried?.persisted) || (persistedOptions?.initial ?? { kind: "off" }),
+  )
   // The document as the JSON tab shows it: with the choice, where there is one.
   const documentOf = (f: Form): BuildDocument => {
     const doc = formDocument(kind, channels, f)
@@ -197,7 +262,9 @@ function Editor({
   const readOnly = !roleLoading && !canWrite
   const channelIcons = useChannelIcons()
 
-  const [form, setForm] = useState<Form>(() => initialForm(kind, source, channels))
+  const [form, setForm] = useState<Form>(() =>
+    carried ? formFromDocument(kind, channels, carried) : initialForm(kind, source, channels),
+  )
   // The JSON tab edits the same build as text. While it is open the text
   // leads: each version that reads as a build is copied into the form, so
   // Build, the close guard and the Form tab all see it. The modal opens on
@@ -233,7 +300,8 @@ function Editor({
   // Changed from how it opened, or JSON that no longer reads: closing then
   // asks before throwing it away.
   const [initial] = useState(() => snapshotOf(form))
-  const saved = useCloseGuard(snapshotOf(form) !== initial || (read !== null && !read.ok))
+  const changed = carriedChanged || snapshotOf(form) !== initial
+  const saved = useCloseGuard(changed || (read !== null && !read.ok))
   // The endpoint picker: adding a connection, or filling the one keyed fill.
   const [picker, setPicker] = useState<{ open: boolean; fill: string | null }>({ open: false, fill: null })
   // The connections shown open, by key. They start folded, the build's first
@@ -420,6 +488,7 @@ function Editor({
           compression: kind.compression ? request.compression : null,
           uniqueErrorCodes: kind.errorCodesPerBuild ? request.uniqueErrorCodes : null,
           ...(persistedOptions ? persistedInput(read?.ok && read.doc.persisted ? read.doc.persisted : persisted) : {}),
+          instance: instance || null,
         },
       })
       toast.success("Build queued")
@@ -433,6 +502,8 @@ function Editor({
       setSaveError(
         problems[""] ??
           (problems.persistedSession && `The persisted session: ${problems.persistedSession}`) ??
+          (problems.instance && `The instance: ${problems.instance}`) ??
+          (problems.instances && `No running instance can build it: ${problems.instances}`) ??
           (Object.keys(problems).length > 0
             ? "Some settings were rejected; see the marked fields."
             : errorMessage(err, "Failed to start the build")),
@@ -595,6 +666,34 @@ function Editor({
                   {(target?.platforms ?? []).map((p) => (
                     <SelectItem key={p} value={p} description={p}>
                       {platformLabel(p)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </SettingRow>
+            <SettingRow
+              id="build-instance"
+              label="Instance"
+              help="The factory instance that builds it. Auto: any running one that can."
+              error={shown.instance ?? shown.instances}
+            >
+              <Select
+                value={instance === "" ? AUTO : instance}
+                onValueChange={(v) => {
+                  clearServerError("instance")
+                  clearServerError("instances")
+                  onInstance(typeof v === "string" && v !== AUTO ? v : "", documentOf(form), changed)
+                }}
+                disabled={disabled}
+              >
+                <SelectTrigger id="build-instance" className="w-full max-w-80">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={AUTO}>Auto</SelectItem>
+                  {kind.instanceList.map((i) => (
+                    <SelectItem key={i.instance} value={i.instance} description={instanceNote(kind, i, form.commands)}>
+                      <span className="font-mono">{i.instance}</span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -874,6 +973,26 @@ const WHAT_TO_BUILD = "What to build"
 const COMMANDS = "Commands"
 const CONNECTIONS = "Connections"
 const FAILOVER = "Failover"
+
+/** The Instance select's value for Auto: no instance id is empty. */
+const AUTO = "auto"
+
+/** The picked commands instance does not declare. */
+function lacking(i: FactoryInstanceInfo, picked: readonly string[]): string[] {
+  return picked.filter((c) => !i.commands.includes(c))
+}
+
+/** What an instance's option says: its version, a development instance,
+ * a schema version other than the form's, and the picked commands it
+ * lacks (picking it drops them). */
+function instanceNote(kind: FactoryKind, i: FactoryInstanceInfo, picked: readonly string[]): string {
+  const parts = [i.version]
+  if (i.dev) parts.push("development")
+  if (i.schemaVersion !== kind.version) parts.push(`schema v${i.schemaVersion}`)
+  const missing = lacking(i, picked)
+  if (missing.length > 0) parts.push(`lacks ${missing.join(", ")}`)
+  return parts.join(" · ")
+}
 
 /** A problem's key that is the commands': "commands", "commands[2]". */
 const isCommandsKey = (key: string) => key === "commands" || key.startsWith("commands[")

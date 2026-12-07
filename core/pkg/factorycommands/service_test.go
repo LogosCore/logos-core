@@ -626,3 +626,25 @@ func TestTransfers(t *testing.T) {
 	}
 	g.s.Stop()
 }
+
+// A development instance takes the factory commands of builds pinned to
+// it alone; the others' go to the other instances.
+func TestOfferDevInstance(t *testing.T) {
+	g := newRig(t)
+	dev := factoryModule("example-0-dev", whois)
+	dev.Dev = true
+	g.mods.set(dev, factoryModule("example-1", whois))
+	g.rpc.answer = accepting
+	task := g.queue(nil)
+	g.s.Tick(context.Background())
+	if f := g.tasks.row(task.TaskID).Factory; f.Instance != "example-1" {
+		t.Fatalf("an Auto build's task on %q", f.Instance)
+	}
+
+	g.build.PinnedInstance, g.build.PinnedDev = "example-0-dev", true
+	pinned := g.queue(nil)
+	g.s.Tick(context.Background())
+	if f := g.tasks.row(pinned.TaskID).Factory; f.Instance != "example-0-dev" {
+		t.Fatalf("a dev build's task on %q", f.Instance)
+	}
+}

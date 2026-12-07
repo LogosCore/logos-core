@@ -26,6 +26,10 @@ func (b buildSchemas) LatestBuildSchemas(context.Context) (map[string]*models.Mo
 	return b, nil
 }
 
+func (b buildSchemas) SessionSchemaOf(_ context.Context, build *models.Build) (*models.ModuleBuildSchema, error) {
+	return b[build.ModuleName], nil
+}
+
 // A session whose hello said its own connections: their factory values,
 // which come by number, are named by the factory's build schema; a number
 // it does not give stays.
@@ -39,7 +43,7 @@ func TestSessionOwnConnectionValuesNamed(t *testing.T) {
 		ModuleName: "http", Kinds: []protocol.BuildKind{{Kind: protocol.KindReverseCall,
 			Fields: []protocol.FieldSpec{{Key: "method", Num: 1, Type: protocol.FieldString}}}},
 	}}}}
-	r := &minionSessionResolver{sessions: connSession{s: sess}, schemas: buildSchemas{"bob": schema}}
+	r := &minionSessionResolver{sessions: connSession{s: sess}, schemas: buildSchemas{"bob": schema}, builds: bobBuilds{}}
 	out, err := r.Connections(context.Background(), &model.MinionSession{ID: sid.String()})
 	if err != nil || len(out) != 1 {
 		t.Fatalf("%v %d", err, len(out))
@@ -68,7 +72,7 @@ func TestSessionOwnConnectionValuesAsJSON(t *testing.T) {
 	channels := fakeChannelSchemas{"http": {Kinds: map[string]protocol.ConnectionKind{protocol.KindReverseCall: {Fields: []protocol.FieldSpec{
 		{Key: "base_url", Num: 1, Type: protocol.FieldString}, {Key: "checkin_interval", Num: 5, Type: protocol.FieldDuration},
 		{Key: "request_timeout", Num: 10, Type: protocol.FieldDuration}}}}}}
-	r := &minionSessionResolver{sessions: connSession{s: sess}, schemas: buildSchemas{"bob": schema}, channels: channels}
+	r := &minionSessionResolver{sessions: connSession{s: sess}, schemas: buildSchemas{"bob": schema}, builds: bobBuilds{}, channels: channels}
 	out, err := r.Connections(context.Background(), &model.MinionSession{ID: sid.String()})
 	if err != nil || len(out) != 1 {
 		t.Fatalf("%v %d", err, len(out))
@@ -81,4 +85,12 @@ func TestSessionOwnConnectionValuesAsJSON(t *testing.T) {
 	if _, problems := protocol.TaskArgs(channels["http"].Kinds[protocol.KindReverseCall].Fields, p); problems != nil {
 		t.Fatalf("not taken again: %v", problems)
 	}
+}
+
+// bobBuilds finds every build a build of bob's: the build repository as
+// a session's connections read it.
+type bobBuilds struct{ repository.IBuildRepository }
+
+func (bobBuilds) FindByBuildID(_ context.Context, id uuid.UUID) (*models.Build, error) {
+	return &models.Build{BuildID: id, ModuleName: "bob"}, nil
 }

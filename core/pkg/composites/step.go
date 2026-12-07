@@ -123,8 +123,9 @@ func (s *Service) round(ctx context.Context, t *models.MinionTask) (bool, error)
 	return false, nil
 }
 
-// read is a task's look: its session, its build, its factory's latest
-// schema and its command in it. gone says why the task cannot go on (its
+// read is a task's look: its session, its build, the schema its sessions
+// follow (the minion's commands as it was built, the composite ones as its
+// kind's latest declares them) and its command in it. gone says why the task cannot go on (its
 // build or command is gone): it fails.
 func (s *Service) read(ctx context.Context, t *models.MinionTask) (*look, string, error) {
 	session, err := s.sessions.FindBySessionID(ctx, t.SessionID)
@@ -141,7 +142,7 @@ func (s *Service) read(ctx context.Context, t *models.MinionTask) (*look, string
 		}
 		return nil, "", fmt.Errorf("the session's build: %w", err)
 	}
-	sc, err := s.schemas.LatestBuildSchema(ctx, b.ModuleName)
+	sc, err := s.schemas.SessionSchemaOf(ctx, b)
 	if err != nil {
 		return nil, "", fmt.Errorf("the factory's build schema: %w", err)
 	}

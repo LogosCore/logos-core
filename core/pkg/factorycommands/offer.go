@@ -103,7 +103,7 @@ func (s *Service) offer(ctx context.Context, t *models.MinionTask, load map[stri
 		s.wait(ctx, t, "core could not read the task's session: "+err.Error())
 		return
 	}
-	insts, err := s.instances(ctx, t, load)
+	insts, err := s.instances(ctx, t, b, load)
 	if err != nil {
 		s.wait(ctx, t, err.Error())
 		return
@@ -238,15 +238,16 @@ func (s *Service) sessionBuild(ctx context.Context, t *models.MinionTask) (*mode
 
 // instances are the registered instances of the task's factory kind whose
 // schema declares its command a factory command, whatever version its build
-// was made with: those that run the fewest tasks (load) first.
-func (s *Service) instances(ctx context.Context, t *models.MinionTask, load map[string]int) ([]models.Module, error) {
+// was made with, that take its build's factory work (models.FactoryWorkOn):
+// those that run the fewest tasks (load) first.
+func (s *Service) instances(ctx context.Context, t *models.MinionTask, b *models.Build, load map[string]int) ([]models.Module, error) {
 	mods, err := s.modules.ListActive(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("core could not list the factory's instances: %w", err)
 	}
 	var out []models.Module
 	for _, m := range mods {
-		if m.Type != protocol.ServiceFactory || m.Name != t.Factory.Module || m.RPCQueue == "" || !m.Build.Current() {
+		if m.Type != protocol.ServiceFactory || m.Name != t.Factory.Module || m.RPCQueue == "" || !m.Build.Current() || !models.FactoryWorkOn(b, m) {
 			continue
 		}
 		if _, ok := m.Build.FactoryCommand(t.Command); ok {

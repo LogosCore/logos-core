@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -283,6 +284,25 @@ func TestHandleRegister_Icon(t *testing.T) {
 	// A broken icon does not cost the registration; the UI shows the default.
 	if row := register("http-2", `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`); row == nil || row.Icon != "" {
 		t.Errorf("row = %+v, want registered without an icon", row)
+	}
+}
+
+// A factory registers a development instance; any other module type is
+// refused one.
+func TestHandleRegister_Dev(t *testing.T) {
+	svc, repo, _ := newTestService()
+	register := func(typ, instance string) error {
+		t.Helper()
+		_, err := svc.HandleRegister(context.Background(), envFor(t, OpRegister, registerRequest{
+			ModuleType: typ, ModuleName: "bob", Instance: instance, RPCQueue: "q." + instance, Dev: true,
+		}))
+		return err
+	}
+	if err := register("factory", "bob-dev"); err != nil || !repo.rows["bob-dev"].Dev {
+		t.Fatalf("factory: %v %+v", err, repo.rows["bob-dev"])
+	}
+	if err := register("channel", "http-dev"); err == nil || !strings.Contains(err.Error(), "only factories") {
+		t.Fatalf("channel: %v", err)
 	}
 }
 
@@ -639,6 +659,14 @@ func (f *fakeRepo) LatestIcons(context.Context, string) (map[string]models.Modul
 func (f *fakeRepo) Distributors(context.Context, bool) ([]models.Module, error) { return nil, nil }
 
 func (f *fakeRepo) LatestBuildSchemas(context.Context) (map[string]*models.ModuleBuildSchema, error) {
+	return nil, nil
+}
+
+func (f *fakeRepo) KeepBuildSchema(context.Context, string, protocol.BuildSchema) (string, error) {
+	return "", nil
+}
+
+func (f *fakeRepo) SessionSchemaOf(context.Context, *models.Build) (*models.ModuleBuildSchema, error) {
 	return nil, nil
 }
 

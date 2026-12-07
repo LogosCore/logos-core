@@ -34,7 +34,7 @@ func TestIntegrationBuildStepReports(t *testing.T) {
 	}
 	// The request as it went: its bytes kept, escapes and all.
 	const sent = `{"build_id":"b","artifact":{"upload_url":"/a?expires=1\u0026sig=f"},"n":2.50}`
-	if ok, err := repo.MarkBuilding(ctx, b.BuildID, "bob-1", "dev", now.Add(time.Hour), 1<<20, sent, now); !ok || err != nil {
+	if ok, err := repo.MarkBuilding(ctx, b.BuildID, "bob-1", "dev", "", now.Add(time.Hour), 1<<20, sent, now); !ok || err != nil {
 		t.Fatalf("mark building: %v %v", ok, err)
 	}
 

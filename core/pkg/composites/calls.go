@@ -148,7 +148,8 @@ func (s *Service) send(ctx context.Context, lk *look, event protocol.ComposeEven
 
 // instances are the registered instances of the build's factory kind whose
 // schema declares the command composite, whatever version the build was
-// made with: the one with the fewest calls waiting first.
+// made with, that take its factory work (models.FactoryWorkOn): the one
+// with the fewest calls waiting first.
 func (s *Service) instances(ctx context.Context, lk *look) ([]models.Module, error) {
 	mods, err := s.modules.ListActive(ctx)
 	if err != nil {
@@ -156,7 +157,8 @@ func (s *Service) instances(ctx context.Context, lk *look) ([]models.Module, err
 	}
 	var out []models.Module
 	for _, m := range mods {
-		if m.Type != protocol.ServiceFactory || m.Name != lk.build.ModuleName || m.RPCQueue == "" || !m.Build.Current() {
+		if m.Type != protocol.ServiceFactory || m.Name != lk.build.ModuleName || m.RPCQueue == "" || !m.Build.Current() ||
+			!models.FactoryWorkOn(lk.build, m) {
 			continue
 		}
 		if c, ok := m.Build.Command(lk.t.Command); ok && c.Composite {

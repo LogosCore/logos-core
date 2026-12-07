@@ -397,6 +397,10 @@ func (r *registry) LatestBuildSchema(context.Context, string) (*models.ModuleBui
 	return &models.ModuleBuildSchema{BuildSchema: r.schema}, nil
 }
 
+func (r *registry) SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error) {
+	return r.LatestBuildSchema(ctx, b.ModuleName)
+}
+
 func (r *registry) ListActive(context.Context) ([]models.Module, error) { return r.mods, nil }
 
 type users struct{}

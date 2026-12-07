@@ -235,7 +235,7 @@ func (f *fakeBuilds) ReleaseClaim(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
-func (f *fakeBuilds) MarkBuilding(_ context.Context, id uuid.UUID, instance, version string, deadline time.Time, maxSize int64, request string, at time.Time) (bool, error) {
+func (f *fakeBuilds) MarkBuilding(_ context.Context, id uuid.UUID, instance, version, schemaID string, deadline time.Time, maxSize int64, request string, at time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	b, ok := f.rows[id]
@@ -243,7 +243,7 @@ func (f *fakeBuilds) MarkBuilding(_ context.Context, id uuid.UUID, instance, ver
 		return false, nil
 	}
 	b.State, b.Instance, b.FactoryVersion, b.Deadline, b.StartedAt, b.LeaseUntil = models.BuildStateBuilding, instance, version, deadline, &at, nil
-	b.ArtifactMaxSize, b.Request = maxSize, request
+	b.ArtifactMaxSize, b.Request, b.SchemaID = maxSize, request, schemaID
 	return true, nil
 }
 
@@ -255,7 +255,7 @@ func (f *fakeBuilds) Unoffer(_ context.Context, id uuid.UUID, instance string, q
 		return false, nil
 	}
 	b.State, b.Deadline, b.LeaseUntil, b.Instance, b.FactoryVersion, b.StartedAt = models.BuildStateQueued, queueDeadline, &until, "", "", nil
-	b.ArtifactMaxSize, b.Request, b.Plan, b.StepReports = 0, "", nil, nil
+	b.ArtifactMaxSize, b.Request, b.Plan, b.StepReports, b.SchemaID = 0, "", nil, nil, ""
 	return true, nil
 }
 
@@ -426,8 +426,13 @@ func (f *fakeMinions) DeleteByOperationID(_ context.Context, op uuid.UUID) error
 type fakeRegistry struct {
 	mu      sync.Mutex
 	schemas map[string]*models.ModuleBuildSchema
-	active  []models.Module
-	icons   map[string]models.ModuleIcon // by module name, factories only
+	// kept are the schemas KeepBuildSchema kept, by id (their Version and
+	// command count: enough to tell them apart here).
+	kept map[string]protocol.BuildSchema
+	// own are the instances whose schema is their own, not the kind\'s.
+	own    map[string]bool
+	active []models.Module
+	icons  map[string]models.ModuleIcon // by module name, factories only
 }
 
 func (f *fakeRegistry) LatestBuildSchema(_ context.Context, name string) (*models.ModuleBuildSchema, error) {
@@ -437,6 +442,17 @@ func (f *fakeRegistry) LatestBuildSchema(_ context.Context, name string) (*model
 }
 
 func (f *fakeRegistry) Distributors(context.Context, bool) ([]models.Module, error) { return nil, nil }
+
+func (f *fakeRegistry) KeepBuildSchema(_ context.Context, _ string, schema protocol.BuildSchema) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.kept == nil {
+		f.kept = map[string]protocol.BuildSchema{}
+	}
+	id := fmt.Sprintf("v%d-%d-commands", schema.Version, len(schema.Commands))
+	f.kept[id] = schema
+	return id, nil
+}
 
 func (f *fakeRegistry) LatestBuildSchemas(context.Context) (map[string]*models.ModuleBuildSchema, error) {
 	f.mu.Lock()
@@ -453,10 +469,20 @@ func (f *fakeRegistry) LatestIcons(_ context.Context, moduleType string) (map[st
 	return f.icons, nil
 }
 
+// ListActive lists the registered instances. One at its kind's version
+// declares the kind's schema as the test made it, unless it is one of own:
+// an instance declaring a schema of its own (another release of the
+// factory).
 func (f *fakeRegistry) ListActive(context.Context) ([]models.Module, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]models.Module(nil), f.active...), nil
+	out := append([]models.Module(nil), f.active...)
+	for i, m := range out {
+		if kind := f.schemas[m.Name]; kind != nil && m.Build != nil && m.Build.Version == kind.Version && !f.own[m.Instance] {
+			out[i].Build = kind
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeRegistry) FindByInstance(_ context.Context, instance string) (models.Module, error) {

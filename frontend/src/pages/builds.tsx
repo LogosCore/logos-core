@@ -208,8 +208,8 @@ function NewBuildButton({ kinds, onPick }: { kinds: FactoryKind[]; onPick: (kind
     return (
       <Button
         onClick={() => onPick(k.name)}
-        disabled={k.instances === 0}
-        title={k.instances > 0 ? undefined : `No "${k.name}" factory is running`}
+        disabled={k.instanceList.length === 0}
+        title={k.instanceList.length > 0 ? undefined : `No "${k.name}" factory is running`}
       >
         <PlusIcon />
         New build
@@ -229,9 +229,9 @@ function NewBuildButton({ kinds, onPick }: { kinds: FactoryKind[]; onPick: (kind
       />
       <DropdownMenuContent align="end">
         {kinds.map((k) => (
-          <DropdownMenuItem key={k.name} onClick={() => onPick(k.name)} disabled={k.instances === 0}>
+          <DropdownMenuItem key={k.name} onClick={() => onPick(k.name)} disabled={k.instanceList.length === 0}>
             <KindName type="factory" name={k.name} icon={k.icon} />
-            {k.instances === 0 && <span className="ml-2 text-xs text-muted-foreground">not running</span>}
+            {k.instanceList.length === 0 && <span className="ml-2 text-xs text-muted-foreground">not running</span>}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

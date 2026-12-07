@@ -83,6 +83,11 @@ type Module struct {
 	// module.register (factories only; see build.go); nil when it declared
 	// none. Replaced (or cleared) by every register.
 	Build *ModuleBuildSchema `bson:"build,omitempty" json:"build,omitempty"`
+	// Dev says the instance registered as a development instance
+	// (factories only, protocol.RegisterFieldDev): core gives it only the
+	// builds pinned to it, and the factory work of their sessions
+	// (FactoryWorkOn). Replaced by every register.
+	Dev bool `bson:"dev,omitempty" json:"dev,omitempty"`
 
 	// Distribution is what the instance declared at its latest
 	// module.register to distribute files by distribution strategies

@@ -9,6 +9,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"github.com/qiniu/qmgo"
+	"go.mongodb.org/mongo-driver/bson"
 )
 
 // TestIntegrationModuleRegistryRecordStatus pins how status read outside a
@@ -249,5 +250,75 @@ func TestIntegrationModuleRegistryDistribution(t *testing.T) {
 	}
 	if got := names(false); len(got) != 1 || got[0] != "dist-2" {
 		t.Fatalf("after dist-1 stopped distributing: %v", got)
+	}
+}
+
+// Build schemas: the kind's from its registered instances (not the most
+// recent registration), each kept once by a hash of it, and a build's the
+// one kept for it, else the kind's.
+func TestIntegrationModuleRegistryBuildSchemas(t *testing.T) {
+	db := integrationDB(t)
+	ctx := context.Background()
+	repo := NewModuleRegistryRepository(db)
+	if err := db.IndexSetupErr(); err != nil {
+		t.Fatalf("index setup: %v", err)
+	}
+	at := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	schema := func(commands ...string) protocol.BuildSchema {
+		sc := protocol.BuildSchema{SchemaVersion: protocol.BuildSchemaV3, Version: 6}
+		for i, c := range commands {
+			sc.Commands = append(sc.Commands, protocol.BuildCommand{ID: c, Op: i + 1})
+		}
+		return sc
+	}
+	older, newer := schema("sleep", "exit"), schema("sleep", "exit", "screen_stream")
+	register := func(instance, version string, sc protocol.BuildSchema, minutes int) {
+		t.Helper()
+		m := &models.Module{Type: protocol.ServiceFactory, Name: "bob", Instance: instance, Version: version, RPCQueue: "q." + instance,
+			Build: &models.ModuleBuildSchema{BuildSchema: sc}, RegisteredAt: at.Add(time.Duration(minutes) * time.Minute)}
+		if err := repo.Upsert(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	register("bob-b", "v0.57.0", newer, 0)
+	register("bob-a", "v0.56.0", older, 5) // registered last, an older release
+	got, err := repo.LatestBuildSchema(ctx, "bob")
+	if err != nil || got == nil || len(got.Commands) != 3 {
+		t.Fatalf("latest %+v %v", got, err)
+	}
+	all, err := repo.LatestBuildSchemas(ctx)
+	if err != nil || len(all["bob"].Commands) != 3 {
+		t.Fatalf("latest of every kind %+v %v", all, err)
+	}
+	// The newer one stopped: the running one's.
+	if ok, err := repo.MarkDeregistered(ctx, "bob-b", "shutdown", at.Add(10*time.Minute)); !ok || err != nil {
+		t.Fatalf("deregister: %v %v", ok, err)
+	}
+	if got, _ := repo.LatestBuildSchema(ctx, "bob"); got == nil || len(got.Commands) != 2 {
+		t.Fatalf("with bob-b stopped: %+v", got)
+	}
+
+	id, err := repo.KeepBuildSchema(ctx, "bob", newer)
+	if err != nil || len(id) != 64 {
+		t.Fatalf("keep: %q %v", id, err)
+	}
+	if again, err := repo.KeepBuildSchema(ctx, "bob", newer); err != nil || again != id {
+		t.Fatalf("kept again: %q %v", again, err)
+	}
+	if n, _ := db.Collection(buildSchemasCollection).Count(ctx, bson.M{}); n != 1 {
+		t.Fatalf("%d kept", n)
+	}
+	// Read by a fresh repository (nothing remembered): the build's own,
+	// though the kind's is now the older one.
+	fresh := NewModuleRegistryRepository(db)
+	b := &models.Build{ModuleName: "bob", SchemaID: id}
+	if got, err := fresh.SessionSchemaOf(ctx, b); err != nil || got == nil || len(got.Commands) != 3 || got.Commands[2].ID != "screen_stream" {
+		t.Fatalf("the build's: %+v %v", got, err)
+	}
+	// One that names none, or one no longer kept: the kind's.
+	for _, b := range []*models.Build{{ModuleName: "bob"}, {ModuleName: "bob", SchemaID: "gone"}} {
+		if got, err := fresh.SessionSchemaOf(ctx, b); err != nil || got == nil || len(got.Commands) != 2 {
+			t.Fatalf("%q: %+v %v", b.SchemaID, got, err)
+		}
 	}
 }

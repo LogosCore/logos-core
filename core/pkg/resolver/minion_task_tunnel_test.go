@@ -495,6 +495,10 @@ func (f fakeTaskSchemas) LatestBuildSchema(context.Context, string) (*models.Mod
 	return f.s, nil
 }
 
+func (f fakeTaskSchemas) SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error) {
+	return f.LatestBuildSchema(ctx, b.ModuleName)
+}
+
 // A session's tunnel commands come with core's own params beside the
 // command's (the front, the port, a forward's destination, stop_idle, the
 // cap): no num, so they never go to the minion; others come as they are.

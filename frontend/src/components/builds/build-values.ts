@@ -155,13 +155,31 @@ export interface Command {
   params: FieldDef[]
 }
 
+/** A registered instance of a factory kind, as a build may name it. */
+export interface FactoryInstanceInfo {
+  instance: string
+  /** The factory's version ("dev" for a development build). */
+  version: string
+  /** A development instance: it builds only what is pinned to it. */
+  dev: boolean
+  /** The build schema it declares: what a build pinned to it follows. */
+  schema: BuildSchemaFieldsFragment
+  schemaVersion: number
+  /** It declares the kind's current schema version: a build can go to it. */
+  current: boolean
+  /** The commands its schema declares, by id. */
+  commands: readonly string[]
+}
+
 export interface FactoryKind {
   name: string
   /** The kind's own icon; its SVGs are "" for the default. */
   icon: ModuleIconSvgs
   version: number
-  /** Registered instances declaring this version: a build needs one. */
+  /** Registered instances an Auto build can go to: declaring this version, not development ones. */
   instances: number
+  /** Its registered instances, by id: what a build may be pinned to. */
+  instanceList: FactoryInstanceInfo[]
   crypto?: string | null
   /** The minions can claim a persisted session (a build made from a session). */
   persistedSessions?: boolean
@@ -187,13 +205,26 @@ export interface FactoryKind {
 const asText = (f: FieldDef): FieldDef => (f.type === "secret" ? { ...f, type: "string" } : f)
 const sorted = (fields: readonly FieldDef[]) => fields.map(asText).sort(compareFields)
 
+/** A factory kind as the factoryKinds query has it. */
+export type RawFactoryKind = Parameters<typeof factoryKindsByName>[0][number]
+
+/** What the form follows for an instance: the kind's schema for Auto, or an
+ * instance whose schema is the kind's, else the instance's own (a
+ * development instance's new commands); key names the schema. */
+export function schemaFor(raw: RawFactoryKind, instance: string): { key: string; kind: FactoryKind } {
+  const i = raw.instances.find((x) => x.instance === instance)
+  const own = i && JSON.stringify(i.schema) !== JSON.stringify(raw.schema)
+  const kind = factoryKindsByName([own ? { ...raw, schema: i.schema } : raw]).get(raw.moduleName)!
+  return { key: own ? `instance:${instance}` : "kind", kind }
+}
+
 /** Factory kinds by name from the factoryKinds query. */
 export function factoryKindsByName(
   kinds: readonly {
     moduleName: string
     icon?: string
     iconLight?: string
-    instances: number
+    instances: readonly FactoryInstanceInfo[]
     schema: BuildSchemaFieldsFragment
   }[],
 ): Map<string, FactoryKind> {
@@ -203,7 +234,8 @@ export function factoryKindsByName(
       name: k.moduleName,
       icon: { icon: k.icon ?? "", iconLight: k.iconLight ?? "" },
       version: k.schema.version,
-      instances: k.instances,
+      instances: k.instances.filter((i) => i.current && !i.dev).length,
+      instanceList: [...k.instances],
       crypto: k.schema.crypto,
       persistedSessions: k.schema.persistedSessions,
       failover: k.schema.failover,
@@ -728,6 +760,8 @@ export interface BuildRecordLike {
   compression?: string | null
   /** Core drew its own exit codes. */
   uniqueErrorCodes?: boolean | null
+  /** The factory instance it was pinned to; none for Auto. */
+  pinnedInstance?: string | null
 }
 
 /** One of a build record's connections, as far as it reads. */

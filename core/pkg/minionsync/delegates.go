@@ -31,10 +31,10 @@ import (
 // loses it, its connections close, and the delegate's items about them
 // get a close back.
 
-// DelegateSchemas reads factories' build schemas: what a delegate command
-// serves. Satisfied by the module registry.
+// DelegateSchemas reads the build schema a build was built with: what its
+// delegate commands serve. Satisfied by the module registry.
 type DelegateSchemas interface {
-	LatestBuildSchema(ctx context.Context, moduleName string) (*models.ModuleBuildSchema, error)
+	SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error)
 }
 
 // WithDelegates has the service take delegates' items, with the build
@@ -301,8 +301,8 @@ func delegateStopIdle(action string, v any) time.Duration {
 	return 0
 }
 
-// delegateCommand is the command id of session's build as its factory's
-// latest schema has it; nil when it has none such.
+// delegateCommand is the command id of session's build as the schema it
+// was built with has it; nil when it has none such.
 func (s *Service) delegateCommand(ctx context.Context, session *models.MinionSession, id string) (*protocol.BuildCommand, error) {
 	cmds, err := s.delegateCommands(ctx, session)
 	if err != nil {
@@ -316,8 +316,8 @@ func (s *Service) delegateCommand(ctx context.Context, session *models.MinionSes
 	return nil, nil
 }
 
-// delegateCommands are the delegate commands session's build has, as its
-// factory's latest schema declares them.
+// delegateCommands are the delegate commands session's build has, as the
+// schema it was built with declares them.
 func (s *Service) delegateCommands(ctx context.Context, session *models.MinionSession) ([]protocol.BuildCommand, error) {
 	if s.delegateSchemas == nil {
 		return nil, nil
@@ -329,7 +329,7 @@ func (s *Service) delegateCommands(ctx context.Context, session *models.MinionSe
 	if err != nil {
 		return nil, fmt.Errorf("load the delegate's build: %w", err)
 	}
-	sc, err := s.delegateSchemas.LatestBuildSchema(ctx, b.ModuleName)
+	sc, err := s.delegateSchemas.SessionSchemaOf(ctx, b)
 	if err != nil {
 		return nil, fmt.Errorf("load the delegate's build schema: %w", err)
 	}

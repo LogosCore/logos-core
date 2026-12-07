@@ -8,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,6 +78,9 @@ func (s *Service) expire(ctx context.Context) {
 			msg := "the build ran out of time"
 			if b.State == models.BuildStateQueued {
 				msg = "no factory instance took the build in time"
+				if why, ok := s.waitingWhy.LoadAndDelete(b.BuildID); ok {
+					msg += ": " + why.(string)
+				}
 			}
 			s.fail(ctx, b, models.BuildErrorTimeout, msg)
 		case b.State == models.BuildStateBuilding && !live[b.Instance]:
@@ -110,13 +116,26 @@ func (s *Service) offer(ctx context.Context, b *models.Build) {
 			s.logger.Warn("release a build claim", zap.String("build_id", b.BuildID.String()), zap.Error(err))
 		}
 	}
-	insts, err := s.instances(ctx, b.ModuleName, b.SchemaVersion)
+	all, err := s.instances(ctx, b.ModuleName, b.SchemaVersion)
 	if err != nil {
 		s.logger.Warn("offer a build", zap.String("build_id", b.BuildID.String()), zap.Error(err))
 		release()
 		return
 	}
-	if len(insts) == 0 {
+	var insts []models.Module
+	if b.PinnedInstance != "" {
+		// There alone, whatever the kind's schema now.
+		if insts = pinnedTo(all, b.PinnedInstance); len(insts) == 0 {
+			s.waitForPinned(ctx, b)
+			release()
+			return
+		}
+	} else if insts = auto(all); len(insts) == 0 {
+		if len(all) > 0 {
+			s.waitingWhy.Store(b.BuildID, "only development instances run, and they build what is pinned to them alone")
+			release()
+			return
+		}
 		schema, err := s.schema(ctx, b.ModuleName)
 		if err == nil && schema != nil && schema.Version != b.SchemaVersion {
 			s.fail(ctx, b, models.BuildErrorSchemaChanged, fmt.Sprintf(
@@ -127,25 +146,18 @@ func (s *Service) offer(ctx context.Context, b *models.Build) {
 		return
 	}
 
-	if !s.factoryCrypto(ctx, b) {
+	if !s.factoryCrypto(ctx, b, &insts[0].Build.BuildSchema) {
 		// Kept claimed: asked again once the lease runs out, not at once
 		// in this tick.
 		return
 	}
 	deadline := s.now().Add(s.cfg.Timeout)
-	// The instances all declare the build's schema version: the first's
-	// schema is the one the request follows.
-	req, revs, err := s.request(ctx, b, deadline, &insts[0].Build.BuildSchema)
+	base, revs, err := s.baseRequest(ctx, b, deadline)
 	var unusable *credentialrefs.Unusable
 	if errors.As(err, &unusable) {
 		// Gone, or converted since the build was queued: no retry brings it
 		// back.
 		s.fail(ctx, b, models.BuildErrorCredentials, unusable.Why)
-		return
-	}
-	var unconfigurable *Unconfigurable
-	if errors.As(err, &unconfigurable) {
-		s.fail(ctx, b, models.BuildErrorMinionConfig, unconfigurable.Why)
 		return
 	}
 	if err != nil {
@@ -156,23 +168,74 @@ func (s *Service) offer(ctx context.Context, b *models.Build) {
 	if err := s.repos.Builds.SetCredentialRevs(ctx, b.BuildID, revs); err != nil {
 		s.logger.Warn("record a build's credentials", zap.String("build_id", b.BuildID.String()), zap.Error(err))
 	}
-	// Encoded once: the message carries these bytes and the build keeps
-	// them, so what its JSON tab shows is what the factory got.
-	payload, err := json.Marshal(req)
-	if err != nil {
-		s.logger.Warn("encode a build request", zap.String("build_id", b.BuildID.String()), zap.Error(err))
-		release()
-		return
-	}
+
+	// Each instance gets the request its own schema makes, and only one its
+	// own schema takes: instances of one kind can declare different
+	// schemas under one version (another release of the factory), and one
+	// without a command the build has cannot build it. The first to accept
+	// builds it; one that cannot, or refuses, passes it on.
+	var (
+		why []string // what kept each instance that did not take it
+		// refusal is the last refusal: the instance, and the request it
+		// refused (a refused build keeps it, to be seen).
+		refusal *refused
+		missed  bool // one was busy or did not answer: it may take it later
+		// unconfigurable is why no minion config could be made for the
+		// instances skipped for it, the first's.
+		unconfigurable *Unconfigurable
+		noConfig       int
+	)
 	start := int(s.next.Add(1))
 	for i := range insts {
 		inst := insts[(start+i)%len(insts)]
-		ok, err := s.repos.Builds.MarkBuilding(ctx, b.BuildID, inst.Instance, inst.Version, deadline, req.Artifact.MaxSize, string(payload), s.now())
+		schema := inst.Build.BuildSchema
+		req, reason, err := s.fitRequest(ctx, base, schema)
+		var unconfig *Unconfigurable
+		if errors.As(err, &unconfig) {
+			noConfig++
+			if unconfigurable == nil {
+				unconfigurable = unconfig
+			}
+			why = append(why, inst.Instance+": minion config: "+unconfig.Why)
+			continue
+		}
+		if err != nil {
+			s.logger.Warn("prepare a build request", zap.String("build_id", b.BuildID.String()), zap.Error(err))
+			release()
+			return
+		}
+		if reason != "" {
+			why = append(why, inst.Instance+": "+reason)
+			continue
+		}
+		schemaID, err := s.registry.KeepBuildSchema(ctx, b.ModuleName, schema)
+		if err != nil {
+			s.logger.Warn("keep a build schema", zap.String("build_id", b.BuildID.String()), zap.Error(err))
+			release()
+			return
+		}
+		// Encoded once: the message carries these bytes and the build keeps
+		// them, so what its JSON tab shows is what the factory got.
+		payload, err := json.Marshal(req)
+		if err != nil {
+			s.logger.Warn("encode a build request", zap.String("build_id", b.BuildID.String()), zap.Error(err))
+			release()
+			return
+		}
+		ok, err := s.repos.Builds.MarkBuilding(ctx, b.BuildID, inst.Instance, inst.Version, schemaID, deadline, req.Artifact.MaxSize, string(payload), s.now())
 		if err != nil || !ok {
 			return // cancelled meanwhile
 		}
-		if s.offerTo(ctx, b, inst, payload) {
+		answer, reason := s.offerTo(ctx, b, inst, payload)
+		switch answer {
+		case offerTaken:
+			s.waitingWhy.Delete(b.BuildID)
 			return
+		case offerRefused:
+			refusal = &refused{inst: inst, schemaID: schemaID, payload: payload, req: req}
+			why = append(why, fmt.Sprintf("%s refused it: %s", inst.Instance, reason))
+		case offerMissed:
+			missed = true
 		}
 		// Not taken there: back in the queue with its queue deadline (b is
 		// the build as claimed), unless the instance already reported a
@@ -181,18 +244,108 @@ func (s *Service) offer(ctx context.Context, b *models.Build) {
 			return
 		}
 	}
+	switch {
+	case refusal != nil && !missed:
+		// Every instance that could have built it said no: none will. It
+		// fails on the last that refused it, with the request refused.
+		s.waitingWhy.Delete(b.BuildID)
+		r := refusal
+		ok, err := s.repos.Builds.MarkBuilding(ctx, b.BuildID, r.inst.Instance, r.inst.Version, r.schemaID, deadline, r.req.Artifact.MaxSize, string(r.payload), s.now())
+		if err != nil || !ok {
+			return
+		}
+		b.State = models.BuildStateBuilding
+		s.fail(ctx, b, models.BuildErrorRefused, fmt.Sprintf("no %q factory instance took the build: %s", b.ModuleName, strings.Join(why, "; ")))
+		return
+	case noConfig == len(insts):
+		// No instance's schema makes its minion config: the channels'
+		// schemas moved on since it was made, and no retry brings them back.
+		s.waitingWhy.Delete(b.BuildID)
+		s.fail(ctx, b, models.BuildErrorMinionConfig, unconfigurable.Why)
+		return
+	}
+	if len(why) > 0 {
+		// Said if it times out waiting: an instance that can build it may
+		// yet register (another release of the factory starting).
+		s.waitingWhy.Store(b.BuildID, strings.Join(why, "; "))
+	}
 	release()
 }
 
+// refused is an instance's refusal of a build: the request it refused.
+type refused struct {
+	inst     models.Module
+	schemaID string
+	payload  []byte
+	req      protocol.BuildRequest
+}
+
+// waitForPinned handles a build whose pinned instance is not among those
+// that can take it: one that now declares another schema version never
+// will, and the build fails (schema_changed); one that is not running may
+// come back, and the build waits, saying so if it times out.
+func (s *Service) waitForPinned(ctx context.Context, b *models.Build) {
+	m, err := s.registry.FindByInstance(ctx, b.PinnedInstance)
+	if err == nil && m.Status == models.ModuleStatusRegistered && m.Build.Current() && m.Build.Version != b.SchemaVersion {
+		s.waitingWhy.Delete(b.BuildID)
+		s.fail(ctx, b, models.BuildErrorSchemaChanged, fmt.Sprintf(
+			"instance %s now declares build schema version %d, not %d: build again", b.PinnedInstance, m.Build.Version, b.SchemaVersion))
+		return
+	}
+	s.waitingWhy.Store(b.BuildID, fmt.Sprintf("the instance asked for, %s, is not running", b.PinnedInstance))
+}
+
+// fitRequest is base made for an instance of schema (its minion config,
+// for a factory that asks for one), and why that instance cannot build it
+// ("" when it can): what its own check of the request would say. An
+// *Unconfigurable error: no minion config can be made for it.
+func (s *Service) fitRequest(ctx context.Context, base protocol.BuildRequest, schema protocol.BuildSchema) (protocol.BuildRequest, string, error) {
+	req, err := s.configure(ctx, base, schema)
+	if err != nil {
+		return req, "", err
+	}
+	check := req
+	if t, ok := schema.Target(req.Target); ok && check.Crypto == nil && protocol.IsFactoryCodec(schema.TargetCodec(t).Suite) {
+		// The factory makes its suite's keys as the build is offered: the
+		// request then carries them.
+		check.Crypto = &protocol.BuildCrypto{Suite: schema.TargetCodec(t).Suite}
+	}
+	if p := protocol.ValidateBuildRequest(schema, check); p != nil {
+		return req, describeProblems(p), nil
+	}
+	return req, "", nil
+}
+
+// describeProblems is a request check's problems in one line, by key.
+func describeProblems(p map[string]string) string {
+	parts := make([]string, 0, len(p))
+	for _, k := range slices.Sorted(maps.Keys(p)) {
+		parts = append(parts, k+": "+p[k])
+	}
+	return strings.Join(parts, ", ")
+}
+
+// offerAnswer is how an instance answered a build offer.
+type offerAnswer int
+
+const (
+	// offerTaken: it builds it.
+	offerTaken offerAnswer = iota
+	// offerMissed: busy, unreachable, or an answer that is not one: it may
+	// take it later.
+	offerMissed
+	// offerRefused: it said it will not build it.
+	offerRefused
+)
+
 // offerTo offers a build marked BUILDING on inst there, payload being its
-// factory.build request as the build keeps it. False when inst did not take
-// it: busy, unreachable, or an answer that is not an acceptance. A refusal
-// fails the build, and counts as taken (nothing more to do).
-func (s *Service) offerTo(ctx context.Context, b *models.Build, inst models.Module, payload json.RawMessage) bool {
+// factory.build request as the build keeps it: how the instance answered,
+// and its reason for a refusal.
+func (s *Service) offerTo(ctx context.Context, b *models.Build, inst models.Module, payload json.RawMessage) (offerAnswer, string) {
 	rep, err := s.rpc.Call(ctx, inst.RPCQueue, protocol.TypeFactoryBuild, payload, s.cfg.CallTimeout)
 	if err != nil {
 		s.logger.Debug("factory did not answer a build offer", zap.String("instance", inst.Instance), zap.Error(err))
-		return false
+		return offerMissed, ""
 	}
 	if rep.Status != protocol.StatusOK {
 		code, msg := protocol.CodeInternalError, "no reason given"
@@ -200,20 +353,20 @@ func (s *Service) offerTo(ctx context.Context, b *models.Build, inst models.Modu
 			code, msg = rep.Error.Code, rep.Error.Message
 		}
 		if code == protocol.CodeBusy {
-			return false
+			return offerMissed, ""
 		}
-		b.State = models.BuildStateBuilding
-		s.fail(ctx, b, models.BuildErrorRefused, fmt.Sprintf("factory instance %s refused the build: %s: %s", inst.Instance, code, msg))
-		return true
+		s.logger.Info("factory refused a build", zap.String("build_id", b.BuildID.String()), zap.String("instance", inst.Instance),
+			zap.String("code", code), zap.String("reason", msg))
+		return offerRefused, code + ": " + msg
 	}
 	var accepted protocol.BuildReply
 	if json.Unmarshal(rep.Payload, &accepted) != nil || !accepted.Accepted || accepted.BuildID != b.BuildID.String() {
-		return false
+		return offerMissed, ""
 	}
 	s.setPlan(ctx, b.BuildID, inst.Instance, accepted.Steps)
 	s.logger.Info("build started", zap.String("build_id", b.BuildID.String()), zap.String("instance", inst.Instance),
 		zap.Int("steps", len(accepted.Steps)))
-	return true
+	return offerTaken, ""
 }
 
 // setPlan stores the plan an instance accepted a build with. Without a valid
@@ -235,15 +388,12 @@ func (s *Service) setPlan(ctx context.Context, buildID uuid.UUID, instance strin
 
 // factoryCrypto makes sure a build of its factory's own suite has its keys:
 // the factory makes them over its link (docs: Codecs, Keys), before the
-// build is offered. False while it cannot (no link, no answer): the build
-// waits in the queue, and fails at its deadline.
-func (s *Service) factoryCrypto(ctx context.Context, b *models.Build) bool {
+// build is offered, by schema, the schema of the instances it is offered
+// to. False while it cannot (no link, no answer): the build waits in the
+// queue, and fails at its deadline.
+func (s *Service) factoryCrypto(ctx context.Context, b *models.Build, schema *protocol.BuildSchema) bool {
 	if b.Crypto != nil || b.Codec == nil {
 		return true
-	}
-	schema, err := s.schema(ctx, b.ModuleName)
-	if err != nil || schema == nil {
-		return false
 	}
 	t, ok := schema.Target(b.Target)
 	if !ok {
@@ -289,6 +439,33 @@ func (s *Service) factoryCrypto(ctx context.Context, b *models.Build) bool {
 // credential it carries; for a factory that asks for one, with its minion
 // config (minion_config.go).
 func (s *Service) request(ctx context.Context, b *models.Build, deadline time.Time, schema *protocol.BuildSchema) (protocol.BuildRequest, map[string]int64, error) {
+	req, revs, err := s.baseRequest(ctx, b, deadline)
+	if err != nil || schema == nil {
+		return req, revs, err
+	}
+	req, err = s.configure(ctx, req, *schema)
+	return req, revs, err
+}
+
+// configure is req for a factory of schema: with its minion config, for one
+// that asks for one (minion_config.go).
+func (s *Service) configure(ctx context.Context, req protocol.BuildRequest, schema protocol.BuildSchema) (protocol.BuildRequest, error) {
+	req.MinionConfig = nil
+	if !schema.MinionConfig {
+		return req, nil
+	}
+	cfg, err := s.minionConfig(ctx, schema, req)
+	if err != nil {
+		return req, err
+	}
+	req.MinionConfig = cfg
+	return req, nil
+}
+
+// baseRequest is the factory.build request of b whatever schema it is for
+// (no minion config): with links (links.go) good until a minute past
+// deadline, and the revision of each credential it carries.
+func (s *Service) baseRequest(ctx context.Context, b *models.Build, deadline time.Time) (protocol.BuildRequest, map[string]int64, error) {
 	expires := deadline.Add(time.Minute)
 	req := protocol.BuildRequest{
 		BuildID: b.BuildID.String(), Target: b.Target, Platform: b.Platform,
@@ -330,12 +507,6 @@ func (s *Service) request(ctx context.Context, b *models.Build, deadline time.Ti
 		}
 	}
 	req.Artifact = protocol.ArtifactUpload{UploadURL: s.links.Sign(ArtifactPath(b.BuildID), expires), MaxSize: s.cfg.ArtifactMaxSize}
-	if schema != nil && schema.MinionConfig {
-		var err error
-		if req.MinionConfig, err = s.minionConfig(ctx, *schema, req); err != nil {
-			return req, revs, err
-		}
-	}
 	return req, revs, nil
 }
 

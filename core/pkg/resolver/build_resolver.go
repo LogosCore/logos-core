@@ -112,7 +112,12 @@ func (r *buildResolver) FactoryKinds(ctx context.Context) ([]*model.FactoryKind,
 	}
 	out := make([]*model.FactoryKind, len(kinds))
 	for i, k := range kinds {
-		out[i] = &model.FactoryKind{ModuleName: k.ModuleName, Schema: toBuildSchemaModel(&k.Schema), Instances: k.Instances, Icon: k.Icon, IconLight: k.IconLight}
+		insts := make([]*model.FactoryInstance, len(k.Instances))
+		for j, inst := range k.Instances {
+			insts[j] = &model.FactoryInstance{Instance: inst.Instance, Version: inst.Version, Dev: inst.Dev, Schema: toBuildSchemaModel(&inst.Schema),
+				SchemaVersion: inst.SchemaVersion, Current: inst.Current, Commands: inst.Commands}
+		}
+		out[i] = &model.FactoryKind{ModuleName: k.ModuleName, Schema: toBuildSchemaModel(&k.Schema), Instances: insts, Icon: k.Icon, IconLight: k.IconLight}
 	}
 	return out, nil
 }
@@ -251,6 +256,9 @@ func (r *buildResolver) CreateBuild(ctx context.Context, operationID string, inp
 	in.Compression = input.Compression
 	in.UniqueErrorCodes = input.UniqueErrorCodes
 	in.NewPersistedSession = input.NewPersistedSession != nil && *input.NewPersistedSession
+	if input.Instance != nil {
+		in.Instance = *input.Instance
+	}
 	if input.PersistedSession != nil {
 		sid, err := uuid.Parse(*input.PersistedSession)
 		if err != nil {
@@ -508,7 +516,7 @@ func toBuildModel(b *models.Build) *model.Build {
 		ID: b.BuildID.String(), OperationID: b.OperationID.String(), Description: b.Description, ModuleName: b.ModuleName, Target: b.Target,
 		Platform: b.Platform, SchemaVersion: b.SchemaVersion, Values: copyMap(b.Values),
 		Connections: b.Connections.Items, State: b.State,
-		Instance: strPtr(b.Instance), FactoryVersion: strPtr(b.FactoryVersion), Request: strPtr(b.Request),
+		PinnedInstance: strPtr(b.PinnedInstance), Instance: strPtr(b.Instance), FactoryVersion: strPtr(b.FactoryVersion), Request: strPtr(b.Request),
 		Commands: orEmpty(b.Commands), Stages: []*model.BuildStage{}, Warnings: orEmpty(b.Warnings),
 		Log: strPtr(b.Log), CreatedBy: toActorModel(b.CreatedBy),
 		CreatedAt: b.CreatedAt.Format(time.RFC3339), StartedAt: timePtr(b.StartedAt), FinishedAt: timePtr(b.FinishedAt),

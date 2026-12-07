@@ -76,12 +76,17 @@ type Build struct {
 	// Description is what the build is for: the operators' note, core's own,
 	// never in the build request. Empty for a build made before it was
 	// required.
-	Description   string           `bson:"description,omitempty" json:"description,omitempty"`
-	Target        string           `bson:"target" json:"target"`
-	Platform      string           `bson:"platform" json:"platform"`
-	SchemaVersion int              `bson:"schema_version" json:"schema_version"`
-	Values        JSONMap          `bson:"values" json:"values"`
-	Connections   BuildConnections `bson:"connections" json:"connections"`
+	Description   string `bson:"description,omitempty" json:"description,omitempty"`
+	Target        string `bson:"target" json:"target"`
+	Platform      string `bson:"platform" json:"platform"`
+	SchemaVersion int    `bson:"schema_version" json:"schema_version"`
+	// SchemaID names the build schema of the instance that took the build
+	// (repository build_schemas), as it declared it then: what the
+	// minion's code follows, so its sessions' commands are that schema's
+	// whatever the kind's instances declare later. Empty while queued.
+	SchemaID    string           `bson:"schema_id,omitempty" json:"schema_id,omitempty"`
+	Values      JSONMap          `bson:"values" json:"values"`
+	Connections BuildConnections `bson:"connections" json:"connections"`
 	// ConnectionDescriptions are the operators' notes on the connections, by
 	// position ("" for none). Core's own: kept out of Connections, which is
 	// what the factory gets, so a note never ends up in an artifact.
@@ -142,6 +147,13 @@ type Build struct {
 	SearchText string `bson:"search_text" json:"-"`
 
 	State string `bson:"state" json:"state"`
+	// PinnedInstance is the factory instance the operator asked to build it:
+	// core offers it there alone. Empty: any instance of its kind (Auto).
+	PinnedInstance string `bson:"pinned_instance,omitempty" json:"pinned_instance,omitempty"`
+	// PinnedDev says PinnedInstance was a development instance when the
+	// build was made: the factory work of its sessions goes there alone
+	// (FactoryWorkOn), and they follow its schema whole (SessionSchemaOf).
+	PinnedDev bool `bson:"pinned_dev,omitempty" json:"pinned_dev,omitempty"`
 	// Instance is the factory instance building it (set when it accepted).
 	Instance       string `bson:"instance,omitempty" json:"instance,omitempty"`
 	FactoryVersion string `bson:"factory_version,omitempty" json:"factory_version,omitempty"`
@@ -380,4 +392,15 @@ func (b *Build) DrawnErrorCodes() []protocol.BuildErrorCode {
 		}
 	}
 	return out
+}
+
+// FactoryWorkOn says whether instance m of b's factory kind takes the
+// factory's own work for b's sessions (factory commands, composite
+// commands' calls): for a build pinned to a development instance, that
+// instance alone; for any other, every instance but a development one.
+func FactoryWorkOn(b *Build, m Module) bool {
+	if b.PinnedDev {
+		return m.Instance == b.PinnedInstance
+	}
+	return !m.Dev
 }

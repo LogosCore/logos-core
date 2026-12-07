@@ -218,15 +218,35 @@ type FactoryKind {
   # The kind, e.g. "bob".
   moduleName: String!
   schema: BuildSchema!
-  # Registered instances declaring the current schema version; a build needs
-  # one.
-  instances: Int!
+  # Its registered instances, by id: an Auto build needs one declaring the
+  # schema's version (current) that is not a development instance (dev); a
+  # build may name any (BuildInput.instance), and follows its schema.
+  instances: [FactoryInstance!]!
   # The SVG icon the kind's latest registration that sent one carried (see
   # Module.icon); empty when none did, and the UI shows the default.
   icon: String!
   # That registration's icon for light themes (see Module.iconLight); empty
   # when it sent none.
   iconLight: String!
+}
+
+# A registered instance of a factory kind, as a build may name it.
+type FactoryInstance {
+  instance: String!
+  # The factory's version, e.g. "v0.56.0" ("dev" for a development build).
+  version: String!
+  # A development instance: it builds only what is pinned to it, never an
+  # Auto build.
+  dev: Boolean!
+  # The build schema it declares: what a build pinned to it follows.
+  schema: BuildSchema!
+  # That schema's version.
+  schemaVersion: Int!
+  # It declares the kind's current schema version: a build can go to it.
+  current: Boolean!
+  # The commands its schema declares, by id: a build with one it lacks
+  # cannot go to it.
+  commands: [String!]!
 }
 
 # A file uploaded for a build's file fields.
@@ -318,6 +338,11 @@ input BuildInput {
   # errorCodesPerBuild; null: on there. Off: the minion exits with the
   # declared codes.
   uniqueErrorCodes: Boolean
+  # The factory instance to build it, one of the kind's running instances
+  # (FactoryKind.instances): the build follows its schema, core offers it
+  # there alone, and it waits while that one does not run. null: any
+  # instance that is not a development one (Auto), by the kind's schema.
+  instance: String
 }
 
 # One stage of a build's pipeline: core's queue, then the factory's steps
@@ -425,6 +450,8 @@ type Build {
   persistedSession: ID
   # QUEUED | BUILDING | SUCCEEDED | FAILED | CANCELLED
   state: String!
+  # The factory instance the build was asked to go to; null: any (Auto).
+  pinnedInstance: String
   # The factory instance building it.
   instance: String
   factoryVersion: String

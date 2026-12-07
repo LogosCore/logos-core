@@ -99,6 +99,10 @@ func (f compositeSchemas) LatestBuildSchema(context.Context, string) (*models.Mo
 	return &models.ModuleBuildSchema{BuildSchema: f.sc}, nil
 }
 
+func (f compositeSchemas) SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error) {
+	return f.LatestBuildSchema(ctx, b.ModuleName)
+}
+
 type compositeFiles struct {
 	TaskFiles
 	byID map[uuid.UUID]*models.MinionFile

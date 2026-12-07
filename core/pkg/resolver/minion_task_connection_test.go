@@ -26,6 +26,7 @@ func TestPutConnections(t *testing.T) {
 		channels: fakeChannelSchemas{"http": {Version: 3, Kinds: map[string]protocol.ConnectionKind{protocol.KindReverseCall: {
 			Fields: []protocol.FieldSpec{{Key: "url", Num: 1, Type: protocol.FieldURL, Required: true},
 				{Key: "timeout", Num: 2, Type: protocol.FieldDuration, Default: "30s"}}}}}},
+		builds: fakeTaskBuilds{b: &models.Build{ModuleName: "bob"}},
 		schemas: fakeTaskSchemas{s: &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{Channels: []protocol.BuildChannel{{ModuleName: "http",
 			Kinds: []protocol.BuildKind{{Kind: protocol.KindReverseCall, Fields: []protocol.FieldSpec{
 				{Key: "method", Num: 1, Type: protocol.FieldEnum, Default: "POST",
@@ -84,6 +85,7 @@ func TestPutConnectionsEditPatch(t *testing.T) {
 			protocol.KindReverseCall: {Fields: []protocol.FieldSpec{{Key: "url", Num: 1, Type: protocol.FieldURL, Required: true},
 				{Key: "timeout", Num: 2, Type: protocol.FieldDuration, Default: "30s"}}},
 			protocol.KindReversePersistent: {Fields: []protocol.FieldSpec{{Key: "url", Num: 1, Type: protocol.FieldURL, Required: true}}}}}},
+		builds: fakeTaskBuilds{b: &models.Build{ModuleName: "bob"}},
 		schemas: fakeTaskSchemas{s: &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{Channels: []protocol.BuildChannel{{ModuleName: "http",
 			Kinds: []protocol.BuildKind{{Kind: protocol.KindReverseCall, Fields: []protocol.FieldSpec{
 				{Key: "path_prefix", Num: 2, Type: protocol.FieldString, Default: "/"}}}}}}}}},
@@ -132,6 +134,7 @@ func TestPutConnectionsAdd(t *testing.T) {
 	r := &minionTaskResolver{
 		channels: fakeChannelSchemas{"http": {Version: 3, Kinds: map[string]protocol.ConnectionKind{
 			protocol.KindReverseCall: {Fields: []protocol.FieldSpec{{Key: "url", Num: 1, Type: protocol.FieldURL, Required: true}}}}}},
+		builds:  fakeTaskBuilds{b: &models.Build{ModuleName: "bob"}},
 		schemas: fakeTaskSchemas{s: &models.ModuleBuildSchema{}},
 	}
 	s := &models.MinionSession{ModuleName: "bob", Connections: []models.MinionSessionConnSpec{{Channel: "http", Kind: protocol.KindReverseCall,

@@ -61,6 +61,10 @@ func (f fakeDelegateSchemas) LatestBuildSchema(_ context.Context, name string) (
 	return f[name], nil
 }
 
+func (f fakeDelegateSchemas) SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error) {
+	return f.LatestBuildSchema(ctx, b.ModuleName)
+}
+
 type delegateRig struct {
 	*rig
 	tasks    *delegateTasks

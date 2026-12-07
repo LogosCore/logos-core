@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -301,5 +302,78 @@ func TestBlockUpdates(t *testing.T) {
 	}
 	if f := notBlockedFilter("http-1"); f["status"].(bson.M)["$ne"] != models.ModuleStatusBlocked {
 		t.Errorf("filter = %v", f)
+	}
+}
+
+// A kind's build schema: a registered instance's first, then the highest
+// version, the newest factory version (semver, with or without its "v"; one
+// that is not semver last), the first instance id. Never the most recent
+// registration's for that alone.
+func TestPickBuildSchema(t *testing.T) {
+	row := func(instance, status, version string, schemaVersion int) models.Module {
+		return models.Module{Instance: instance, Status: status, Version: version,
+			Build: &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{Version: schemaVersion}}}
+	}
+	reg, gone := models.ModuleStatusRegistered, models.ModuleStatusDeregistered
+	dev := func(m models.Module) models.Module { m.Dev = true; return m }
+	for name, c := range map[string]struct {
+		rows []models.Module
+		want string
+	}{
+		"newer factory version":       {[]models.Module{row("bob-a", reg, "v0.55.0", 6), row("bob-b", reg, "v0.56.0", 6)}, "bob-b"},
+		"without its v":               {[]models.Module{row("bob-a", reg, "0.56.1", 6), row("bob-b", reg, "v0.56.0", 6)}, "bob-a"},
+		"a numbered one before dev":   {[]models.Module{row("bob-a", reg, "dev", 6), row("bob-b", reg, "v0.1.0", 6)}, "bob-b"},
+		"higher schema version first": {[]models.Module{row("bob-a", reg, "v0.40.0", 7), row("bob-b", reg, "v0.56.0", 6)}, "bob-a"},
+		"registered over stopped":     {[]models.Module{row("bob-a", gone, "v0.60.0", 9), row("bob-b", reg, "v0.56.0", 6)}, "bob-b"},
+		"stopped when none runs":      {[]models.Module{row("bob-a", gone, "v0.55.0", 6), row("bob-b", "dead", "v0.56.0", 6)}, "bob-b"},
+		"a tie: the first id":         {[]models.Module{row("bob-b", reg, "dev", 6), row("bob-a", reg, "dev", 6)}, "bob-a"},
+		"not a development instance":  {[]models.Module{dev(row("bob-dev", reg, "dev", 7)), row("bob-a", reg, "v0.56.0", 6)}, "bob-a"},
+		"a development one alone":     {[]models.Module{dev(row("bob-dev", reg, "dev", 7)), row("bob-a", gone, "v0.56.0", 6)}, "bob-dev"},
+	} {
+		if got := pickBuildSchema(c.rows).Instance; got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+// A session's schema: the minion's commands (with an op) from the schema it
+// was built with, the factory's own (factory commands, composite commands
+// without an op) from the kind's latest.
+func TestSessionSchema(t *testing.T) {
+	built := &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{
+		Commands: []protocol.BuildCommand{
+			{ID: "ls", Op: 4, Params: []protocol.FieldSpec{{Key: "path", Num: 1}}},
+			{ID: "old_plan", Composite: true, Uses: []string{"ls"}},
+			{ID: "grab", Op: 9, Composite: true, Uses: []string{"ls"}},
+		},
+		FactoryCommands: []protocol.FactoryCommand{{ID: "build_info"}},
+	}}
+	latest := &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{
+		Commands: []protocol.BuildCommand{
+			{ID: "ls", Op: 4, Params: []protocol.FieldSpec{{Key: "dir", Num: 1}}},
+			{ID: "screen", Op: 39},
+			{ID: "sweep", Composite: true, Uses: []string{"ls"}},
+		},
+		FactoryCommands: []protocol.FactoryCommand{{ID: "build_info"}, {ID: "session_info"}},
+	}}
+	got := sessionSchema(built, latest)
+	var ids []string
+	for _, c := range got.Commands {
+		ids = append(ids, c.ID)
+	}
+	if strings.Join(ids, " ") != "ls grab sweep" {
+		t.Errorf("commands %v", ids)
+	}
+	if got.Commands[0].Params[0].Key != "path" {
+		t.Errorf("ls is not the minion's: %+v", got.Commands[0])
+	}
+	if len(got.FactoryCommands) != 2 || got.FactoryCommands[1].ID != "session_info" {
+		t.Errorf("factory commands %+v", got.FactoryCommands)
+	}
+	if len(built.Commands) != 3 {
+		t.Errorf("built changed: %+v", built.Commands)
+	}
+	if sessionSchema(built, nil) != built {
+		t.Error("without a latest schema: not the built one")
 	}
 }

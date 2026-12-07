@@ -87,6 +87,7 @@ type Build struct {
 	Codec                  any               `json:"codec,omitempty"`
 	PersistedSession       *string           `json:"persistedSession,omitempty"`
 	State                  string            `json:"state"`
+	PinnedInstance         *string           `json:"pinnedInstance,omitempty"`
 	Instance               *string           `json:"instance,omitempty"`
 	FactoryVersion         *string           `json:"factoryVersion,omitempty"`
 	Request                *string           `json:"request,omitempty"`
@@ -217,6 +218,7 @@ type BuildInput struct {
 	MaxTasks            *int                    `json:"maxTasks,omitempty"`
 	Compression         *bool                   `json:"compression,omitempty"`
 	UniqueErrorCodes    *bool                   `json:"uniqueErrorCodes,omitempty"`
+	Instance            *string                 `json:"instance,omitempty"`
 }
 
 type BuildLog struct {
@@ -662,12 +664,22 @@ type DistributionStrategyProblem struct {
 	Message string  `json:"message"`
 }
 
+type FactoryInstance struct {
+	Instance      string       `json:"instance"`
+	Version       string       `json:"version"`
+	Dev           bool         `json:"dev"`
+	Schema        *BuildSchema `json:"schema"`
+	SchemaVersion int          `json:"schemaVersion"`
+	Current       bool         `json:"current"`
+	Commands      []string     `json:"commands"`
+}
+
 type FactoryKind struct {
-	ModuleName string       `json:"moduleName"`
-	Schema     *BuildSchema `json:"schema"`
-	Instances  int          `json:"instances"`
-	Icon       string       `json:"icon"`
-	IconLight  string       `json:"iconLight"`
+	ModuleName string             `json:"moduleName"`
+	Schema     *BuildSchema       `json:"schema"`
+	Instances  []*FactoryInstance `json:"instances"`
+	Icon       string             `json:"icon"`
+	IconLight  string             `json:"iconLight"`
 }
 
 type FsChange struct {

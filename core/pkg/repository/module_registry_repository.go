@@ -1,9 +1,11 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/logoscore/logos-core/core/pkg/database"
@@ -15,6 +17,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+	"golang.org/x/mod/semver"
 )
 
 const moduleRegistryCollection = "module_registry"
@@ -73,8 +76,12 @@ type IModuleRegistryRepository interface {
 	// LatestConnectionSchemas is LatestConnectionSchema for every channel
 	// kind that declared one, by module name.
 	LatestConnectionSchemas(ctx context.Context) (map[string]*models.ModuleConnectionSchema, error)
-	// LatestBuildSchema returns the build schema of a factory kind, picked
-	// like LatestConnectionSchema. Nil when no instance declared one.
+	// LatestBuildSchema returns the build schema of a factory kind: a
+	// registered instance's when one declared it (any other's only when
+	// none is registered), the highest version, then the newest factory
+	// version (semver), then the first instance id. Never the most recent
+	// registration's for that alone: instances of one kind registering in
+	// turn would swap it. Nil when no instance declared one.
 	LatestBuildSchema(ctx context.Context, moduleName string) (*models.ModuleBuildSchema, error)
 	// LatestIcons returns the icon of each kind of a module type, by module
 	// name: the one its most recent registration that sent an icon carried,
@@ -84,6 +91,18 @@ type IModuleRegistryRepository interface {
 	// LatestBuildSchemas is LatestBuildSchema for every factory kind that
 	// declared one, by module name.
 	LatestBuildSchemas(ctx context.Context) (map[string]*models.ModuleBuildSchema, error)
+	// KeepBuildSchema keeps a build schema as an instance declared it, once
+	// whatever the builds made with it, and returns its id: a hash of it.
+	KeepBuildSchema(ctx context.Context, moduleName string, schema protocol.BuildSchema) (string, error)
+	// SessionSchemaOf is the schema b's sessions follow: the build schema b
+	// was built with (its instance's, as it took it: what the minion's code
+	// follows), else, for a build queued still or kept from before builds
+	// named theirs, its kind's latest; with what the factory's instances
+	// run themselves, its factory commands and its composite commands
+	// without an op, its kind's latest's (sessionSchema), but for a build
+	// pinned to a development instance, which runs them itself. Nil when
+	// there is neither.
+	SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error)
 	// Distributors lists the channel instances that declared distribution
 	// at their latest registration, by instance id: every lifecycle state,
 	// or only registered ones.
@@ -100,6 +119,8 @@ type IModuleRegistryRepository interface {
 
 type moduleRegistryRepository struct {
 	coll database.Collection
+	// schemas are the build schemas builds were built with (build_schemas.go).
+	schemas *buildSchemaStore
 }
 
 func NewModuleRegistryRepository(db database.Database) IModuleRegistryRepository {
@@ -114,7 +135,7 @@ func NewModuleRegistryRepository(db database.Database) IModuleRegistryRepository
 		{Key: []string{"-registered_at", "-_id"}},
 	})
 
-	return &moduleRegistryRepository{coll: coll}
+	return &moduleRegistryRepository{coll: coll, schemas: newBuildSchemaStore(db)}
 }
 
 // --- pure builders (unit-tested without a broker or Mongo) ---
@@ -218,6 +239,11 @@ func takeoverUpdate(reg *models.Module) bson.M {
 		set["distribution"] = reg.Distribution
 	} else {
 		unset["distribution"] = ""
+	}
+	if reg.Dev {
+		set["dev"] = true
+	} else {
+		unset["dev"] = ""
 	}
 	if reg.Icon != "" {
 		set["icon"] = reg.Icon
@@ -465,36 +491,126 @@ func latestIconPerKind(mods []models.Module) map[string]models.ModuleIcon {
 }
 
 func (r *moduleRegistryRepository) LatestBuildSchema(ctx context.Context, moduleName string) (*models.ModuleBuildSchema, error) {
-	var mod models.Module
-	err := r.coll.Find(ctx, bson.M{"module_name": moduleName, "build.schema_version": protocol.BuildSchemaV3}).
-		Sort("-build.version", "-registered_at").
-		Select(bson.M{"build": 1}).
-		One(&mod)
-	if errors.Is(err, qmgo.ErrNoSuchDocuments) {
-		return nil, nil
-	}
+	all, err := r.latestBuildSchemas(ctx, bson.M{"module_name": moduleName})
 	if err != nil {
 		return nil, err
 	}
-	return mod.Build, nil
+	return all[moduleName], nil
 }
 
 func (r *moduleRegistryRepository) LatestBuildSchemas(ctx context.Context) (map[string]*models.ModuleBuildSchema, error) {
+	return r.latestBuildSchemas(ctx, bson.M{})
+}
+
+// latestBuildSchemas picks each kind's schema (pickBuildSchema) among the
+// instances filter lets through: few rows, so picked here.
+func (r *moduleRegistryRepository) latestBuildSchemas(ctx context.Context, filter bson.M) (map[string]*models.ModuleBuildSchema, error) {
+	filter["build.schema_version"] = protocol.BuildSchemaV3
 	var mods []models.Module
-	err := r.coll.Find(ctx, bson.M{"build.schema_version": protocol.BuildSchemaV3}).
-		Sort("module_name", "-build.version", "-registered_at").
-		Select(bson.M{"module_name": 1, "build": 1}).
+	err := r.coll.Find(ctx, filter).
+		Select(bson.M{"module_name": 1, "instance": 1, "version": 1, "status": 1, "dev": 1, "build": 1}).
 		All(&mods)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]*models.ModuleBuildSchema{}
-	for i := range mods {
-		if _, seen := out[mods[i].Name]; !seen && mods[i].Build != nil {
-			out[mods[i].Name] = mods[i].Build
+	byName := map[string][]models.Module{}
+	for _, m := range mods {
+		if m.Build != nil {
+			byName[m.Name] = append(byName[m.Name], m)
 		}
 	}
+	out := make(map[string]*models.ModuleBuildSchema, len(byName))
+	for name, rows := range byName {
+		out[name] = pickBuildSchema(rows).Build
+	}
 	return out, nil
+}
+
+// pickBuildSchema is the instance whose build schema is its kind's, of
+// rows (one kind's, at least one): a registered one first, then one that is
+// not a development instance (its schema is what is being made), then the
+// highest schema version, the newest factory version (semver: one that is
+// not, like "dev", after every one that is), the first instance id.
+func pickBuildSchema(rows []models.Module) models.Module {
+	return slices.MinFunc(rows, func(a, b models.Module) int {
+		return cmp.Or(
+			-cmp.Compare(boolRank(a.Status == models.ModuleStatusRegistered), boolRank(b.Status == models.ModuleStatusRegistered)),
+			cmp.Compare(boolRank(a.Dev), boolRank(b.Dev)),
+			-cmp.Compare(a.Build.Version, b.Build.Version),
+			-semver.Compare(canonicalVersion(a.Version), canonicalVersion(b.Version)),
+			cmp.Compare(a.Instance, b.Instance),
+		)
+	})
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// canonicalVersion is a module's version as x/mod/semver reads it: with
+// its "v" ("0.56.0" and "v0.56.0" alike); "" for one that is no semver.
+func canonicalVersion(v string) string {
+	if !strings.HasPrefix(v, "v") {
+		v = "v" + v
+	}
+	if !semver.IsValid(v) {
+		return ""
+	}
+	return v
+}
+
+func (r *moduleRegistryRepository) KeepBuildSchema(ctx context.Context, moduleName string, schema protocol.BuildSchema) (string, error) {
+	return r.schemas.keep(ctx, moduleName, schema)
+}
+
+func (r *moduleRegistryRepository) SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error) {
+	latest, err := r.LatestBuildSchema(ctx, b.ModuleName)
+	if err != nil {
+		return nil, err
+	}
+	if b.SchemaID == "" {
+		return latest, nil
+	}
+	built, err := r.schemas.find(ctx, b.SchemaID)
+	if err != nil {
+		return nil, err
+	}
+	if built == nil {
+		return latest, nil
+	}
+	if b.PinnedDev {
+		// Its factory work runs on its development instance alone
+		// (models.FactoryWorkOn): that instance's schema, whole.
+		return built, nil
+	}
+	return sessionSchema(built, latest), nil
+}
+
+// sessionSchema is built, the schema a minion was built with, with what
+// its factory's instances run themselves as latest, its kind's latest
+// schema, declares it: factory commands and composite commands without an
+// op (an instance plans them; the minion runs only their subtasks, its own
+// commands). Its commands with an op, its channels, targets and the rest
+// stay built's: the minion's code follows them. Without latest (no
+// instance declares a schema any more): built.
+func sessionSchema(built, latest *models.ModuleBuildSchema) *models.ModuleBuildSchema {
+	if latest == nil {
+		return built
+	}
+	planned := func(c protocol.BuildCommand) bool { return c.Composite && !c.HasOp() }
+	out := built.BuildSchema
+	out.FactoryCommands = slices.Clone(latest.FactoryCommands)
+	out.Commands = slices.DeleteFunc(slices.Clone(built.Commands), planned)
+	for _, c := range latest.Commands {
+		// One the minion has under that id stays its own.
+		if planned(c) && !slices.ContainsFunc(out.Commands, func(o protocol.BuildCommand) bool { return o.ID == c.ID }) {
+			out.Commands = append(out.Commands, c)
+		}
+	}
+	return &models.ModuleBuildSchema{BuildSchema: out}
 }
 
 // distributorsFilter matches the channel instances that declared
