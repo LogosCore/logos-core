@@ -74,8 +74,15 @@ func (s *Service) packItem(session *models.MinionSession, item cbor.RawMessage) 
 	return out
 }
 
-// tunnelDataKey is the stream a tunnel_data item is of.
+// tunnelDataKey is the stream a tunnel_data item is of: read where core's
+// encoder writes it (tunnelDataHead), without decoding the item, which
+// carries up to 64 KiB; decoded when it is written otherwise.
 func tunnelDataKey(session uuid.UUID, item cbor.RawMessage) (tunnelPackKey, bool) {
+	if task, stream, ok := tunnelDataHead(item); ok {
+		key := tunnelPackKey{session: session, stream: stream}
+		copy(key.task[:], task)
+		return key, true
+	}
 	var head struct {
 		Task   []byte `cbor:"1,keyasint"`
 		Stream uint64 `cbor:"2,keyasint"`
@@ -86,6 +93,38 @@ func tunnelDataKey(session uuid.UUID, item cbor.RawMessage) (tunnelPackKey, bool
 	key := tunnelPackKey{session: session, stream: head.Stream}
 	copy(key.task[:], head.Task)
 	return key, true
+}
+
+// tunnelDataHead reads a tunnel_data's task and stream from its first
+// bytes, as core's encoder writes the item: a map whose first keys are 0
+// (t, 23), 1 (the task, 16 bytes) and 2 (the stream, an unsigned
+// integer). False when it is written any other way.
+func tunnelDataHead(item []byte) (task []byte, stream uint64, ok bool) {
+	// A map of up to 23 pairs, t: 23, task: a 16-byte string.
+	if len(item) < 22 || item[0]&0xe0 != 0xa0 || item[0]&0x1f > 23 ||
+		item[1] != 0x00 || item[2] != 0x17 || item[3] != 0x01 || item[4] != 0x50 {
+		return nil, 0, false
+	}
+	task, rest := item[5:21], item[21:]
+	if len(rest) < 2 || rest[0] != 0x02 || rest[1]>>5 != 0 {
+		return nil, 0, false
+	}
+	info, rest := rest[1]&0x1f, rest[2:]
+	if info < 24 {
+		return task, uint64(info), true
+	}
+	if info > 27 {
+		return nil, 0, false
+	}
+	// 24 to 27: the integer in the next 1, 2, 4 or 8 bytes.
+	size := 1 << (info - 24)
+	if len(rest) < size {
+		return nil, 0, false
+	}
+	for _, b := range rest[:size] {
+		stream = stream<<8 | uint64(b)
+	}
+	return task, stream, true
 }
 
 // skipping reports whether an item of size bytes of key's stream goes as it

@@ -1,5 +1,5 @@
 // Package desktops holds a desktop's settings (docs:
-// contracts/minion-messages/tunnels.md, Desktops): what an operator picks
+// contracts/tunnel-fronts.md, Desktops): what an operator picks
 // each time a desktop opens in the web app, by its front, and the guacd
 // params they come to. The task keeps what the tunnel is (its server, its
 // login); a setting is how one session draws it, so each session opened

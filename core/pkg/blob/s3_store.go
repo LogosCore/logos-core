@@ -200,6 +200,59 @@ func (s *S3Store) Get(ctx context.Context, key string) (io.ReadCloser, ObjectInf
 	}, nil
 }
 
+// GetRange streams n bytes of the object from off (n < 0: to its end) in one
+// ranged GET: no Stat before it, as Get makes, and a range that ends where
+// the caller stops reading, so the connection goes back to the pool. An
+// object that is not there fails the first Read.
+func (s *S3Store) GetRange(ctx context.Context, key string, off, n int64) (io.ReadCloser, error) {
+	var opts minio.GetObjectOptions
+	switch {
+	case n == 0:
+		return io.NopCloser(strings.NewReader("")), nil
+	case n > 0:
+		if err := opts.SetRange(off, off+n-1); err != nil {
+			return nil, fmt.Errorf("blob: range of %q: %w", key, err)
+		}
+	case off > 0:
+		if err := opts.SetRange(off, 0); err != nil {
+			return nil, fmt.Errorf("blob: range of %q: %w", key, err)
+		}
+	}
+	obj, err := s.client.GetObject(ctx, s.bucket, key, opts)
+	if err != nil {
+		return nil, fmt.Errorf("blob: get %q: %w", key, err)
+	}
+	return obj, nil
+}
+
+// ListedObject is an object of a listing: its key and size.
+type ListedObject struct {
+	Key  string
+	Size int64
+}
+
+// List is the objects whose keys start with prefix, in key order, after
+// startAfter ("" for from the first), most at most (0: all of them).
+func (s *S3Store) List(ctx context.Context, prefix, startAfter string, most int) ([]ListedObject, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	opts := minio.ListObjectsOptions{Prefix: prefix, Recursive: true, StartAfter: startAfter}
+	if most > 0 {
+		opts.MaxKeys = min(most, 1000)
+	}
+	var out []ListedObject
+	for obj := range s.client.ListObjects(ctx, s.bucket, opts) {
+		if obj.Err != nil {
+			return nil, fmt.Errorf("blob: list %q: %w", prefix, obj.Err)
+		}
+		out = append(out, ListedObject{Key: obj.Key, Size: obj.Size})
+		if most > 0 && len(out) == most {
+			break
+		}
+	}
+	return out, nil
+}
+
 func (s *S3Store) Head(ctx context.Context, key string) (ObjectInfo, error) {
 	stat, err := s.client.StatObject(ctx, s.bucket, key, minio.StatObjectOptions{})
 	if err != nil {

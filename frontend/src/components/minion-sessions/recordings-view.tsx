@@ -45,7 +45,7 @@ import { preloadTerminalRecordingPlayer } from "./terminal-recording-code"
 import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
 
 // A desktop or terminal task's recordings (docs:
-// contracts/minion-messages/tunnels.md, Recordings): each desktop opened in
+// contracts/tunnel-fronts.md, Recordings): each desktop opened in
 // the web app, or each terminal session (the Terminal tab's, or a raw port
 // client's), recorded by core as it went, the latest first, read a page at
 // a time from core, and again as one starts, ends or is deleted (the task's

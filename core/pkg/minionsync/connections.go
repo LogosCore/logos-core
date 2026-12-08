@@ -2,6 +2,7 @@ package minionsync
 
 import (
 	"context"
+	"math"
 	"sync"
 	"time"
 
@@ -292,8 +293,6 @@ type connections struct {
 	// retryWait is how long the next retry of a session's push that did
 	// not get across waits (flights.go).
 	retryWait map[uuid.UUID]time.Duration
-	// sending serializes a session's pushes.
-	sending map[uuid.UUID]*sync.Mutex
 	// flags serialize the writes of sessions' connected flags, by their
 	// id's first byte.
 	flags [256]sync.Mutex
@@ -301,7 +300,7 @@ type connections struct {
 
 func newConnections() *connections {
 	return &connections{bySession: map[uuid.UUID][]connUse{}, scheduled: map[uuid.UUID]*duePush{}, retryAt: map[uuid.UUID]time.Time{},
-		retryWait: map[uuid.UUID]time.Duration{}, sending: map[uuid.UUID]*sync.Mutex{}}
+		retryWait: map[uuid.UUID]time.Duration{}}
 }
 
 // seen records that c carried a message of session at at: it serves the
@@ -396,18 +395,6 @@ func (cs *connections) sessionsOf(c *Conn) []uuid.UUID {
 	return out
 }
 
-func (cs *connections) lock(session uuid.UUID) func() {
-	cs.mu.Lock()
-	m, ok := cs.sending[session]
-	if !ok {
-		m = &sync.Mutex{}
-		cs.sending[session] = m
-	}
-	cs.mu.Unlock()
-	m.Lock()
-	return m.Unlock
-}
-
 // Connected reports whether a persistent connection of the session's own
 // is open: its minion is there.
 func (s *Service) Connected(session uuid.UUID) bool {
@@ -425,19 +412,28 @@ func (s *Service) reachable(session uuid.UUID) bool {
 	return len(s.conns.of(session)) > 0
 }
 
-// WatchTasks makes every change to a task (queued, cancelled, a part taken)
-// news for its session (Nudge); a task going out is not (Sent): a push for
-// it would only send it again while it is on its way.
+// WatchTasks makes every change to a task (queued, cancelled, ended) news
+// for its session (Nudge); a task going out is not (Sent): a push for it
+// would only send it again while it is on its way; nor is what only its
+// console shows (Progress: an ack, a part that does not end it, a file's
+// bytes), which the reply to the minion's message answered already.
 func (s *Service) WatchTasks() func() {
 	return s.bus.Subscribe([]eventbus.Topic{eventbus.TopicMinionTaskChanged}, func(_ context.Context, e eventbus.Event) {
 		p, ok := e.Payload.(eventbus.MinionTaskEventPayload)
-		if !ok || p.Sent {
+		if !ok || !newsForMinion(p) {
 			return
 		}
 		if id, err := uuid.Parse(p.SessionID); err == nil {
 			s.Nudge(id, false)
 		}
 	})
+}
+
+// newsForMinion reports whether a task's change is news for its minion's
+// connections (WatchTasks): not one going out, nor what only its console
+// shows.
+func newsForMinion(p eventbus.MinionTaskEventPayload) bool {
+	return !p.Sent && !p.Progress
 }
 
 // pushSoon pushes to the session after notifyDelay, once for what comes
@@ -512,7 +508,7 @@ func (s *Service) pushNow(ctx context.Context, session uuid.UUID, streams bool) 
 		s.pushWent(session)
 		return
 	}
-	defer s.conns.lock(session)()
+	defer s.exchanges.lock(session)()
 	from, err := s.sender(ctx, session)
 	if err != nil || from.session == nil || from.session.Closed(s.now()) {
 		return
@@ -525,7 +521,9 @@ func (s *Service) pushNow(ctx context.Context, session uuid.UUID, streams bool) 
 				return
 			}
 		}
-		o, err := s.outbox(ctx, from.session, d)
+		// What its items do once the push went (commits.go).
+		octx, commits := withCommits(ctx)
+		o, err := s.outbox(octx, from.session, d)
 		if err != nil {
 			s.logger.Error("minion push: what to send", zap.String("session_id", session.String()), zap.Error(err))
 			return
@@ -536,13 +534,17 @@ func (s *Service) pushNow(ctx context.Context, session uuid.UUID, streams bool) 
 		}
 		sent, err := s.push(ctx, c, from, o.items)
 		if err == nil {
+			commits.went(ctx, o.items[:sent])
 			s.pushWent(session)
 			if sent < len(o.items) {
 				// Its codec wrote part of it: the rest goes by itself.
+				s.tunnelsUnsent(from.session, o.items[sent:])
 				s.retryPush(session, streams)
 			}
 			return
 		}
+		// The tunnels' items it carried go again, in the next try.
+		s.tunnelsUnsent(from.session, o.items)
 		s.logger.Info("minion push failed, trying another connection", zap.String("session_id", session.String()),
 			zap.String("conn", c.ID), zap.Error(err))
 	}
@@ -561,8 +563,10 @@ func (s *Service) room(ctx context.Context, session *models.MinionSession, allow
 	if err != nil {
 		return 0, err
 	}
-	room := int(min(*allowance, uint64(models.MaxMinionTasksPerReply))) - running
-	return max(room, 0), nil
+	// The allowance less what runs, then at most a reply's worth: an
+	// allowance over a reply's cap still leaves room past it.
+	room := int(min(*allowance, uint64(math.MaxInt32))) - running
+	return max(min(room, models.MaxMinionTasksPerReply), 0), nil
 }
 
 // push sends items on c as a message core starts, under the session's id,
@@ -632,6 +636,23 @@ func (s *Service) seenOn(ctx context.Context, via *Conn, session *models.MinionS
 	}
 }
 
+// dropSessionConns forgets every connection serving the session (another
+// process claimed it): none is its own any more, and each closes once it
+// serves no one (closeUnused, or its target's policy).
+func (s *Service) dropSessionConns(ctx context.Context, session uuid.UUID) {
+	conns := s.conns.of(session)
+	if len(conns) == 0 {
+		return
+	}
+	for _, c := range conns {
+		s.conns.drop(session, c)
+		c.disown(session)
+	}
+	s.setConnected(ctx, session)
+	s.logger.Info("minion connections: another process claimed their session", zap.String("session_id", session.String()),
+		zap.Int("connections", len(conns)))
+}
+
 // setConnected records whether a persistent connection of the session's
 // own is open, for the Sessions list's filters
 // (models.MinionSession.Connected): what core holds as it writes, one write
@@ -682,12 +703,18 @@ func (s *Service) KeepAlive(ctx context.Context, c *Conn) {
 			continue
 		}
 		used = true
-		if sid == owner {
+		// The session's own connection says its minion is there; a message
+		// that checked it in lately said so already.
+		if sid == owner && !s.checkInWrites.recent(sid, now, keepAliveEvery) {
 			s.checkInBy(ctx, from, c.Peer)
 		}
 	}
 	s.closeUnused(c, used, now)
 }
+
+// keepAliveEvery is how often a socket's handler calls KeepAlive (the
+// controller's connKeepAlive).
+const keepAliveEvery = 30 * time.Second
 
 // tellClosed tells the minion over c that its session closed (an
 // operation deleted with it), as the reply to its next message would: a

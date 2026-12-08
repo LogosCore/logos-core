@@ -523,7 +523,7 @@ func TestWindowGrows(t *testing.T) {
 func TestWindowGrowsUnderSteadyFlow(t *testing.T) {
 	const rtt = 1240 * time.Millisecond
 	s, st, now := windowRig(t, rtt)
-	st.acked(uint64(st.window)) // the open's room
+	st.acked(uint64(st.window), *now) // the open's room
 	type mark struct {
 		at  time.Time
 		end uint64
@@ -545,7 +545,7 @@ func TestWindowGrowsUnderSteadyFlow(t *testing.T) {
 			st.roomGrew()
 			_ = s.grow(st)
 			if st.ackDue {
-				st.acked(*st.ackItem(*now).Room)
+				st.acked(*st.ackItem(*now).Room, *now)
 				acks = append(acks, mark{now.Add(rtt / 2), st.ackedEnd})
 			}
 		}

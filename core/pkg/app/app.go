@@ -365,6 +365,8 @@ func NewApp() (*App, error) {
 	minionSync.WithTargetChecker(minionTargets, miniontargets.ProblemsText)
 	minionSync.WithChannelSchemas(endpoints)
 	minionSync.WithFactoryLinks(factoryLinks)
+	// A factory's link opening lets go what waited for it.
+	factoryLinks.OnUp(minionSync.FactoryUp)
 	// Composite commands' tasks: their factories decide, over the same RPC
 	// client, which of the session's commands run as their subtasks; the
 	// task resolver queues those (NewRouter gives it the service).

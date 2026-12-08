@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,9 +23,36 @@ import (
 // (Pull). The uploader sets nothing of the pace but its own: core reads its
 // body as the minion takes the chunks. Core hashes the bytes as they come,
 // once each and in order, so the last chunk says the whole's SHA-256.
+//
+// The buffer is in slots of upSlot bytes on a grid from the file's start
+// (the slot of offset o starts at o - o%upSlot), whatever parts the uploader
+// sends: an uploader's part that ends inside a slot leaves it short, and the
+// next part fills it up. So the bytes from any offset are found in one slot,
+// and a chunk is cut from it to the room a reply has: a connection that
+// carries less than a slot, or a reply tunnels share, still gets them.
 
-func upKey(taskID uuid.UUID, off int64) string {
-	return fmt.Sprintf("mupload:%s:%d", taskID, off)
+// upSlot is a slot of the buffer: a chunk's most.
+const upSlot = int64(protocol.MaxChunkData)
+
+func slotOf(off int64) int64 { return off - off%upSlot }
+
+func upKey(taskID uuid.UUID, slot int64) string {
+	return fmt.Sprintf("mupload:%s:%d", taskID, slot)
+}
+
+// upAtKey holds how far the uploader's bytes are in the buffer, for a
+// minion's ask waiting for them to look at without reading a slot.
+func upAtKey(taskID uuid.UUID) string {
+	return fmt.Sprintf("mupload:%s:at", taskID)
+}
+
+// GoneError: the minion asks for bytes core no longer has (it asked for
+// them before, and asks again from before them: restarted, or its file
+// shorter than it said; or they waited in the buffer past its time).
+type GoneError struct{ From int64 }
+
+func (e *GoneError) Error() string {
+	return fmt.Sprintf("core no longer has the bytes from %d", e.From)
 }
 
 // OffsetError: the uploader sent a part from elsewhere than where the
@@ -116,7 +144,7 @@ func (s *Service) Write(ctx context.Context, taskID uuid.UUID, start, total int6
 		}
 	}
 
-	buf := make([]byte, protocol.MaxChunkData)
+	buf := make([]byte, upSlot)
 	lastPublish := s.now()
 	for pos < size {
 		// Room in the window: the minion is not too far behind.
@@ -137,9 +165,18 @@ func (s *Service) Write(ctx context.Context, taskID uuid.UUID, start, total int6
 		}
 		// The minion has all core had: it holds, and these bytes are news.
 		held := pos <= cur.Upload.Acked
-		n, rerr := io.ReadFull(body, buf[:min(int64(len(buf)), size-pos)])
+		// To the end of pos's slot: a slot a part left short is filled up.
+		slot := slotOf(pos)
+		n, rerr := io.ReadFull(body, buf[:min(slot+upSlot, size)-pos])
 		if n > 0 {
-			if err := s.buf.Set(wctx, upKey(taskID, pos), string(buf[:n]), s.cfg.ChunkTTL); err != nil {
+			value := buf[:n]
+			if pos > slot {
+				var err error
+				if value, err = s.fillSlot(wctx, taskID, slot, pos, cur.Upload.Acked, buf[:n]); err != nil {
+					return pos, err
+				}
+			}
+			if err := s.buf.Set(wctx, upKey(taskID, slot), string(value), s.cfg.ChunkTTL); err != nil {
 				return pos, fmt.Errorf("buffer a chunk: %w", err)
 			}
 			h.Write(buf[:n])
@@ -156,6 +193,8 @@ func (s *Service) Write(ctx context.Context, taskID uuid.UUID, start, total int6
 				return pos, err
 			}
 			pos += int64(n)
+			// For the minion's asks that wait for these bytes (awaitChunk).
+			_ = s.buf.Set(wctx, upAtKey(taskID), strconv.FormatInt(pos, 10), s.cfg.ChunkTTL)
 			if held {
 				s.wake(cur)
 			}
@@ -183,16 +222,46 @@ func (s *Service) Write(ctx context.Context, taskID uuid.UUID, start, total int6
 	return pos, nil
 }
 
-// Pull answers a minion asking for its stream's chunk from next: the chunk
-// when the buffer has it (the one before let go), or hold. A chunk not come
-// yet while an uploader is there is waited for, PullWait at most: the
-// minion is faster than the upload, and a hold would idle it a check-in
-// (a second) each time it catches up.
+// fillSlot is slot's bytes with b put at pos: the slot as a part before
+// left it, to pos, then b. A slot gone from the buffer (past its time) is
+// filled with zeros to pos when the minion has those bytes already (acked
+// past them: never read again); else the stream cannot go on.
+func (s *Service) fillSlot(ctx context.Context, taskID uuid.UUID, slot, pos, acked int64, b []byte) ([]byte, error) {
+	have, err := s.buf.Get(ctx, upKey(taskID, slot))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(have)) < pos-slot {
+		if acked < pos {
+			return nil, &GoneError{From: slot + int64(len(have))}
+		}
+		have += string(make([]byte, pos-slot-int64(len(have))))
+	}
+	out := make([]byte, 0, pos-slot+int64(len(b)))
+	out = append(out, have[:pos-slot]...)
+	return append(out, b...), nil
+}
+
+// Pull answers a minion asking for its stream's chunk from next: as much
+// from next as its slot has, the room allows and the uploader recorded (the
+// slots before let go), or hold when the uploader has sent nothing from
+// next yet. A chunk not come yet while an uploader is there is waited for,
+// PullWait at most: the minion is faster than the upload, and a hold would
+// idle it a check-in (a second) each time it catches up. Room is what the
+// reply leaves for the chunk's data and its first's name: nothing when it
+// is none. Bytes core no longer has are a GoneError.
 func (s *Service) Pull(ctx context.Context, t *models.MinionTask, next int64, room int) (*protocol.ChunkItem, *protocol.AckItem, error) {
 	u := t.Upload
+	// The minion has the bytes before next: the slots it is past go, and
+	// the last too once it has the whole.
 	if next > u.Acked {
-		// The minion has the chunk before: no longer needed.
-		_ = s.buf.Del(ctx, upKey(t.TaskID, u.Acked))
+		end := slotOf(next)
+		if u.Sized && next >= u.Size {
+			end += upSlot
+		}
+		for slot := slotOf(u.Acked); slot < end; slot += upSlot {
+			_ = s.buf.Del(ctx, upKey(t.TaskID, slot))
+		}
 	}
 	if u.Sized && next >= u.Size {
 		return nil, nil, nil
@@ -202,29 +271,55 @@ func (s *Service) Pull(ctx context.Context, t *models.MinionTask, next int64, ro
 			t, u = after, after.Upload
 		}
 	}
-	if next < u.Received {
-		data, err := s.buf.Get(ctx, upKey(t.TaskID, next))
+	if next >= u.Received {
+		a := s.upAck(u, next)
+		return nil, &a, nil
+	}
+	slot := slotOf(next)
+	if next == 0 {
+		room -= len(u.Name)
+	}
+	want := min(u.Received-next, int64(max(room, 0)))
+	if want <= 0 {
+		// No room in this reply: the minion asks again.
+		return nil, nil, nil
+	}
+	var piece string
+	if rb, ok := s.buf.(rangeBuffer); ok {
+		// The bytes this chunk carries alone, not the slot's 512 KiB.
+		got, err := rb.GetRange(ctx, upKey(t.TaskID, slot), next-slot, next-slot+want-1)
 		if err != nil {
 			return nil, nil, err
 		}
-		if data != "" && len(data)+512 <= room {
-			c := &protocol.ChunkItem{T: protocol.ItemChunk, Xfer: u.Xfer, Off: uint64(next), Data: []byte(data)}
-			if next == 0 {
-				total := uint64(u.Size)
-				c.Total, c.Task, c.Name = &total, t.TaskID[:], u.Name
-			}
-			if next+int64(len(data)) == u.Size {
-				c.SHA256 = u.SHA256
-			}
-			return c, nil, nil
+		piece = got
+	} else {
+		data, err := s.buf.Get(ctx, upKey(t.TaskID, slot))
+		if err != nil {
+			return nil, nil, err
 		}
-		if data != "" {
-			// No room in this reply: the minion asks again.
-			return nil, nil, nil
+		if slot+int64(len(data)) > next {
+			piece = data[next-slot : min(int64(len(data)), next-slot+want)]
 		}
 	}
-	a := s.upAck(u, next)
-	return nil, &a, nil
+	if piece == "" {
+		return nil, nil, &GoneError{From: next}
+	}
+	c := &protocol.ChunkItem{T: protocol.ItemChunk, Xfer: u.Xfer, Off: uint64(next), Data: []byte(piece)}
+	n := int64(len(piece))
+	if next == 0 {
+		total := uint64(u.Size)
+		c.Total, c.Task, c.Name = &total, t.TaskID[:], u.Name
+	}
+	if next+n == u.Size {
+		c.SHA256 = u.SHA256
+	}
+	return c, nil, nil
+}
+
+// rangeBuffer is a Buffer that reads part of a value (Redis GETRANGE): a
+// chunk cut to a small reply reads its own bytes alone.
+type rangeBuffer interface {
+	GetRange(ctx context.Context, key string, start, end int64) (string, error)
 }
 
 // upAck is what the minion pulling a stream, which has it to at, is told:
@@ -239,8 +334,9 @@ func (s *Service) uploaderAlive(u *models.MinionTaskUpload) bool {
 	return u.Uploader != "" && u.UploaderAt != nil && u.UploaderAt.After(s.now().Add(-s.cfg.ReaderGone))
 }
 
-// awaitChunk waits, PullWait at most, for the chunk from next to come in
-// the buffer: the task as it is then, ok when it came.
+// awaitChunk waits, PullWait at most, for the bytes from next to come in
+// the buffer: the task as it is then, ok when they came. It looks at how
+// far the uploader is (upAtKey), not at the slots.
 func (s *Service) awaitChunk(ctx context.Context, taskID uuid.UUID, next int64) (*models.MinionTask, bool) {
 	deadline := time.Now().Add(s.cfg.PullWait)
 	for time.Now().Before(deadline) {
@@ -249,7 +345,8 @@ func (s *Service) awaitChunk(ctx context.Context, taskID uuid.UUID, next int64) 
 			return nil, false
 		case <-time.After(s.cfg.PullPoll):
 		}
-		if data, err := s.buf.Get(ctx, upKey(taskID, next)); err != nil || data == "" {
+		at, err := s.buf.Get(ctx, upAtKey(taskID))
+		if n, perr := strconv.ParseInt(at, 10, 64); err != nil || perr != nil || n <= next {
 			continue
 		}
 		// Come: the task as it is now (its size, and the SHA-256 when the

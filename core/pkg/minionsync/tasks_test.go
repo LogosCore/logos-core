@@ -3,6 +3,7 @@ package minionsync
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -201,6 +202,17 @@ func (f *fakeTasks) Resumable(_ context.Context, sid uuid.UUID) ([]models.Minion
 		}
 	}
 	return out, nil
+}
+
+func (f *fakeTasks) CancelsSent(_ context.Context, ids []uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.rows {
+		if slices.Contains(ids, f.rows[i].TaskID) {
+			f.rows[i].CancelSends++
+		}
+	}
+	return nil
 }
 
 func (f *fakeTasks) CancelsToSend(_ context.Context, sid uuid.UUID, _ time.Time) ([]models.MinionTask, []models.MinionTask, error) {

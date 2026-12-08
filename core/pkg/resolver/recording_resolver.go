@@ -15,7 +15,7 @@ import (
 )
 
 // The recordings as the web app lists them (docs:
-// contracts/minion-messages/tunnels.md, Recordings): a desktop or terminal
+// contracts/tunnel-fronts.md, Recordings): a desktop or terminal
 // task's, a page at a time, the latest first; one deleted by an operator. Their
 // files: GET /api/v1/recordings/{id} (controller).
 

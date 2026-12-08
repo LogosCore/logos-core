@@ -109,3 +109,34 @@ func TestPackMessageLeavesTunnelData(t *testing.T) {
 		t.Fatal("a tunnel's bytes packed again as the message was sealed")
 	}
 }
+
+// A tunnel_data's stream is read from its first bytes, as core writes it,
+// without decoding the item; one written otherwise is decoded.
+func TestTunnelDataHead(t *testing.T) {
+	task := uuid.New()
+	for _, stream := range []uint64{1, 23, 24, 255, 256, 65535, 65536, 1 << 32, 1<<64 - 1} {
+		item := tunnelData(t, task, stream, []byte("x"))
+		got, n, ok := tunnelDataHead(item)
+		if !ok || n != stream || !bytes.Equal(got, task[:]) {
+			t.Errorf("stream %d: read %d %v", stream, n, ok)
+		}
+		if allocs := testing.AllocsPerRun(10, func() { _, _ = tunnelDataKey(uuid.Nil, item) }); allocs != 0 {
+			t.Errorf("stream %d: %v allocations to find it", stream, allocs)
+		}
+	}
+	// Keys in another order (another encoder's): decoded.
+	other, _ := cbor.Marshal(map[int]any{2: uint64(7), 1: task[:], 0: protocol.ItemTunnelData, 4: []byte("x")})
+	if key, ok := tunnelDataKey(uuid.Nil, other); !ok || key.stream != 7 || key.task != task {
+		t.Fatalf("decoded: %+v %v", key, ok)
+	}
+	for _, bad := range [][]byte{nil, {0xa4}, item0(task)} {
+		if _, _, ok := tunnelDataHead(bad); ok {
+			t.Errorf("read %x", bad)
+		}
+	}
+}
+
+// item0 is a tunnel_data cut short before its stream.
+func item0(task uuid.UUID) []byte {
+	return append([]byte{0xa4, 0x00, 0x17, 0x01, 0x50}, task[:]...)
+}

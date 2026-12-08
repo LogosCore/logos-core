@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fxamacker/cbor/v2"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
@@ -14,12 +13,12 @@ import (
 func TestStreamCountsResendsAndProbes(t *testing.T) {
 	now := time.Now()
 	st := upStream(100, 1000)
-	d := st.dataItem(now, 1<<20, time.Second)
+	d := st.dataItem(now, 1<<20, minPiece, time.Second)
 	st.sent(*d, now)
 	if st.rec.Resends != 0 || st.rec.Probes != 0 {
 		t.Fatalf("a first send counted: resends %d probes %d", st.rec.Resends, st.rec.Probes)
 	}
-	d = st.dataItem(now.Add(time.Second), 1<<20, time.Second)
+	d = st.dataItem(now.Add(time.Second), 1<<20, minPiece, time.Second)
 	if d == nil || d.Off != 0 {
 		t.Fatalf("no send again: %+v", d)
 	}
@@ -30,7 +29,7 @@ func TestStreamCountsResendsAndProbes(t *testing.T) {
 
 	shut := upStream(100, 0)
 	shut.upSentAt = now
-	p := shut.dataItem(now.Add(time.Second), 1<<20, time.Second)
+	p := shut.dataItem(now.Add(time.Second), 1<<20, minPiece, time.Second)
 	if p == nil || len(p.Data) != 1 {
 		t.Fatalf("no probe: %+v", p)
 	}
@@ -55,7 +54,7 @@ func TestStreamCountsCtlResends(t *testing.T) {
 	now := time.Now()
 	st := upStream(0, 0)
 	st.ctlOut = []protocol.TunnelCtlItem{{T: protocol.ItemTunnelCtl, Task: st.t.task[:], Stream: st.id, Seq: 0}}
-	f := &filler{room: 1 << 20, most: 100, add: func(cbor.RawMessage) bool { return true }}
+	f := &filler{room: 1 << 20, most: 100}
 	if !st.putCtls(f, now, time.Second) || st.rec.Resends != 0 {
 		t.Fatalf("its first send: resends %d", st.rec.Resends)
 	}

@@ -138,7 +138,7 @@ func (s *Service) PutFile(ctx context.Context, task uuid.UUID, name string, body
 	if !t.Composing() {
 		return protocol.BuildFile{}, ErrTaskEnded
 	}
-	f, err := s.files.PutFactoryFile(ctx, t.OperationID, t.TaskID, t.IssuedBy, name, io.LimitReader(body, size))
+	f, err := s.files.PutFactoryFileSized(ctx, t.OperationID, t.TaskID, t.IssuedBy, name, io.LimitReader(body, size), size)
 	if err != nil {
 		return protocol.BuildFile{}, err
 	}

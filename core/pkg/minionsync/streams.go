@@ -91,6 +91,19 @@ func (s *Service) WithStreams(streams Streams) *Service {
 	return s
 }
 
+// StreamKnower is a Streams that knows, without a look at the tasks, the
+// transfers of the streams it took lately (minionstreams.Service.Knows):
+// their chunks go to it first.
+type StreamKnower interface {
+	Knows(session uuid.UUID, xfer []byte) bool
+}
+
+// knownStream: xfer is a stream's the streams service knows.
+func (s *Service) knownStream(session *models.MinionSession, xfer []byte) bool {
+	k, ok := s.streams.(StreamKnower)
+	return ok && k.Knows(session.SessionID, xfer)
+}
+
 // streamChunk takes a chunk of a stream; handled false for another's.
 func (s *Service) streamChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem, i int, answered map[string]bool) ([]cbor.RawMessage, bool, error) {
 	if s.streams == nil {

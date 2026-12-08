@@ -751,6 +751,7 @@ func (s *Service) linkTarget(ctx context.Context, c *Conn, session *models.Minio
 	}
 	sid := session.SessionID
 	t.SessionID = &sid
+	s.noTarget.forget(sid)
 	if err := s.saveCall(ctx, t); err != nil {
 		s.logger.Warn("targets: link a session", zap.String("target_id", c.target.String()), zap.Error(err))
 		return

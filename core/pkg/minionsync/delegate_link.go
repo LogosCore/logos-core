@@ -180,13 +180,31 @@ func (s *Service) queueDelegate(ctx context.Context, session *models.MinionSessi
 // late, the deadline gone, its task ended). n is the step's number, given
 // when 0.
 func (s *Service) ask(ctx context.Context, dt *delegateTask, d protocol.DelegateItem, deadline time.Duration, openOf string) protocol.DelegateItem {
-	st := &delegateStep{deadline: deadline, answer: make(chan protocol.DelegateItem, 1), openOf: openOf}
+	failed := func(why string) protocol.DelegateItem {
+		return protocol.DelegateItem{Failure: &protocol.LinkFailure{Kind: protocol.LinkFailOther, Msg: why}}
+	}
 	s.dlg.mu.Lock()
+	if dt.ended {
+		s.dlg.mu.Unlock()
+		return failed(delegateEndedWhy)
+	}
 	if d.N == 0 {
 		dt.nextN++
 		d.N = dt.nextN
 	}
-	st.pieces = d.Pieces(pieceRoom(dt.limit, d))
+	limit := dt.limit
+	s.dlg.mu.Unlock()
+	// Encoded as it is queued, outside the lock.
+	pieces, err := encodePieces(d, limit)
+	if err != nil {
+		return failed(fmt.Sprintf("core cannot write it: %v", err))
+	}
+	st := &delegateStep{pieces: pieces, queuedAt: s.now(), deadline: deadline, answer: make(chan protocol.DelegateItem, 1), openOf: openOf}
+	s.dlg.mu.Lock()
+	if dt.ended {
+		s.dlg.mu.Unlock()
+		return failed(delegateEndedWhy)
+	}
 	dt.steps[d.N] = st
 	session := dt.session
 	s.dlg.mu.Unlock()
@@ -196,9 +214,11 @@ func (s *Service) ask(ctx context.Context, dt *delegateTask, d protocol.Delegate
 		return a
 	case <-ctx.Done():
 		s.dlg.mu.Lock()
-		delete(dt.steps, d.N)
+		if dt.steps[d.N] == st {
+			delete(dt.steps, d.N)
+		}
 		s.dlg.mu.Unlock()
-		return protocol.DelegateItem{Failure: &protocol.LinkFailure{Kind: protocol.LinkFailOther, Msg: "core gave up on it"}}
+		return failed("core gave up on it")
 	}
 }
 

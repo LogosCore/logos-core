@@ -183,3 +183,34 @@ func TestPackMessage(t *testing.T) {
 		}
 	}
 }
+
+// packedErrs answers each packed item that did not unpack as packedErr
+// does, its rooms counted once for the message.
+func TestPackedErrsRooms(t *testing.T) {
+	ok := true
+	big, _ := protocol.MarshalCBOR(protocol.ResultItem{T: protocol.ItemResult, Task: protocol.NewMessageID(), Done: true, OK: &ok,
+		Out: make([]byte, 300<<10)})
+	bad, _ := protocol.MarshalCBOR(protocol.PackedItem{T: protocol.ItemPacked, Alg: protocol.PackDeflate, Data: []byte{0xff, 0xff}})
+	inner, _ := protocol.MarshalCBOR(protocol.ResultItem{T: protocol.ItemResult, Task: protocol.NewMessageID(), Done: true, OK: &ok,
+		Out: bytes.Repeat([]byte{'a'}, 700<<10)})
+	for _, env := range []protocol.MessageEnvelope{protocol.CBOREnvelope, protocol.JSONEnvelope} {
+		tooLarge, packed, err := protocol.PackIn(env, inner)
+		if err != nil || !packed {
+			t.Fatal("not packed", err)
+		}
+		items := []cbor.RawMessage{big, bad, tooLarge, bad}
+		p := newPackedErrs(env, items)
+		for i := 1; i < len(items); i++ {
+			got, err1 := p.at(i)
+			want, err2 := packedErr(env, items, i)
+			if err1 != nil || err2 != nil || !bytes.Equal(got[0], want[0]) {
+				t.Fatalf("%s item %d: %x, want %x", env.Name(), i, got, want)
+			}
+		}
+		var e protocol.ErrItem
+		got, _ := p.at(2)
+		if protocol.UnmarshalCBOR(got[0], &e) != nil || e.Code != protocol.ErrItemTooLarge {
+			t.Fatalf("%s: %+v", env.Name(), e)
+		}
+	}
+}

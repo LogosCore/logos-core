@@ -3,11 +3,14 @@
 // or a screenshot task's picture (screenshots.go), comes in chunks, in
 // order, each acked with how far core has it. Each chunk
 // is kept as an object of its own (staging/<file>/<offset>), so any core pod
-// takes the next one and a resent chunk only writes its object again; when
-// the last comes, the chunks are joined into one object (files/<file>) in
-// the background, checked against the size and SHA-256 the minion said, and
-// dropped. A transfer with no chunk for a day is given up. The files stay in
-// the minion files bucket until their operation is deleted.
+// takes the next one; the chunks of one transfer are taken one at a time
+// (core is one instance: docs, One core instance), so a copy of a chunk sent
+// twice at once, sized for another connection, never writes over the one
+// kept. When the last comes, the chunks are joined into one object
+// (files/<file>) in the background, a few files at a time, checked against
+// the size and SHA-256 the minion said, and dropped. A transfer with no chunk
+// for a day is given up. The files stay in the minion files bucket until
+// their operation is deleted.
 package minionfiles
 
 import (
@@ -32,12 +35,17 @@ import (
 	"go.uber.org/zap"
 )
 
-// Store is the bucket the files and their chunks are kept in.
+// Store is the bucket the files and their chunks are kept in
+// (blob.S3Store).
 type Store interface {
 	Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) error
 	PutStream(ctx context.Context, key string, body io.Reader, contentType string) (int64, error)
 	Get(ctx context.Context, key string) (io.ReadCloser, blob.ObjectInfo, error)
+	// GetRange reads n bytes from off (n < 0: to the end) in one request.
+	GetRange(ctx context.Context, key string, off, n int64) (io.ReadCloser, error)
 	Head(ctx context.Context, key string) (blob.ObjectInfo, error)
+	// List is the objects under prefix, in key order, after startAfter.
+	List(ctx context.Context, prefix, startAfter string, most int) ([]blob.ListedObject, error)
 	Delete(ctx context.Context, key string) error
 }
 
@@ -68,8 +76,12 @@ type Service struct {
 	logger *zap.Logger
 	now    func() time.Time
 
-	// joining are the files this core is joining now.
+	// joining are the files this core is joining now; joins holds a place
+	// for each join under way (joinsAtOnce).
 	joining sync.Map
+	joins   chan struct{}
+	// xfers takes a transfer's chunks one at a time.
+	xfers keyedLocks
 	// thumbs holds a place for each thumbnail being made (a picture is
 	// decoded whole).
 	thumbs chan struct{}
@@ -83,34 +95,49 @@ type Service struct {
 
 func NewService(files repository.IMinionFileRepository, tasks Tasks, store Store, bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
 	return &Service{files: files, tasks: tasks, store: store, bus: bus, cfg: cfg, logger: logger.Named("minionfiles"),
-		now: func() time.Time { return time.Now().UTC() }, thumbs: make(chan struct{}, thumbsAtOnce), changes: newChanges(),
+		now: func() time.Time { return time.Now().UTC() }, thumbs: make(chan struct{}, thumbsAtOnce), joins: make(chan struct{}, joinsAtOnce),
+		changes:  newChanges(),
 		livePoll: livePoll, stop: make(chan struct{})}
 }
 
 func objectKey(fileID uuid.UUID) string { return "files/" + fileID.String() }
 
 func stagingKey(fileID uuid.UUID, off int64) string {
-	return fmt.Sprintf("staging/%s/%020d", fileID, off)
+	return fmt.Sprintf("%s%020d", stagingPrefix(fileID), off)
 }
 
+func stagingPrefix(fileID uuid.UUID) string { return "staging/" + fileID.String() + "/" }
+
+// joinsAtOnce is how many files are joined at once: each join's upload holds
+// a part of the file in memory (up to the store's part size, 16 MiB, for a
+// file of more).
+const joinsAtOnce = 4
+
 // Reply is core's answer to a chunk: how far it has the file, or a problem
-// (an err item's code and message).
+// (an err item's code and message). Pass: the chunk is not a download's
+// (a stream's, minionstreams): Code and Msg are the answer when no other
+// service takes it either.
 type Reply struct {
 	Next int64
 	Code int
 	Msg  string
+	Pass bool
 }
 
 func refuse(code int, msg string) Reply { return Reply{Code: code, Msg: msg} }
 
 // TakeChunk takes one chunk of a transfer under session. A chunk past where
 // the file is (one sent again, or out of order) is not kept: the answer says
-// where to go on from.
+// where to go on from. A chunk of no download (a stream's) passes.
 func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem) (Reply, error) {
+	defer s.xfers.lock(session.SessionID.String() + string(c.Xfer))()
 	f, err := s.files.FindByXfer(ctx, session.SessionID, c.Xfer)
 	if repository.IsNotFound(err) {
 		if c.Off != 0 {
-			return refuse(protocol.ErrItemBadMessage, "no such transfer: send it from 0"), nil
+			// A stream's (minionstreams: one core keeps no copy of), or a
+			// transfer core does not have: unknown_task, as for any item
+			// about a transfer the receiver does not have.
+			return Reply{Pass: true, Code: protocol.ErrItemUnknownTask, Msg: "no such transfer: send it from 0"}, nil
 		}
 		var reply *Reply
 		if f, reply, err = s.begin(ctx, session, c); err != nil || reply != nil {
@@ -145,6 +172,7 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 			return Reply{}, fmt.Errorf("keep a chunk: %w", err)
 		}
 	}
+	before := f.LastChunkAt
 	after, err := s.files.Advance(ctx, f.FileID, off, n, s.now())
 	if repository.IsNotFound(err) {
 		// Raced by the same chunk sent again: where it is now.
@@ -171,9 +199,23 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 			return Reply{}, fmt.Errorf("finish the transfer: %w", err)
 		}
 		s.goJoin(*after)
+		s.publish(after)
+		return Reply{Next: after.Received}, nil
 	}
-	s.publish(after)
+	// Its readers hear of each chunk; its watchers of its first, then once
+	// a second at most while it comes (progressDue).
+	s.changes.notify(after.FileID)
+	if off == 0 || progressDue(before, after.LastChunkAt) {
+		s.publish(after)
+	}
 	return Reply{Next: after.Received}, nil
+}
+
+// progressDue says whether a transfer's progress, last told at the chunk of
+// before, is news again at the chunk of now: once in each second it moves
+// in. A state change is always news.
+func progressDue(before, now time.Time) bool {
+	return before.Unix() != now.Unix()
 }
 
 // begin starts a transfer from its first chunk: for a file_download or a
@@ -193,13 +235,30 @@ func (s *Service) begin(ctx context.Context, session *models.MinionSession, c pr
 		r := refuse(protocol.ErrItemUnknownTask, "no such task under this session")
 		return nil, &r, nil
 	}
+	if t.Result == protocol.ResultFileStream {
+		// A stream's chunk from 0 (minionstreams).
+		r := refuse(protocol.ErrItemBadMessage, "no such stream under this session")
+		r.Pass = true
+		return nil, &r, nil
+	}
 	if !sendsFile(t.Result) {
 		r := refuse(protocol.ErrItemBadMessage, "the task's command does not send a file (result file_download or screenshot)")
+		return nil, &r, nil
+	}
+	if t.Finished() {
+		// Its end ended its transfers (AbortTask): a new one would never be.
+		r := refuse(protocol.ErrItemUnknownTask, "the task ended")
 		return nil, &r, nil
 	}
 	if *c.Total > uint64(s.cfg.MaxSize) {
 		r := refuse(protocol.ErrItemTooLarge, fmt.Sprintf("a file of %d bytes is over core's %d", *c.Total, s.cfg.MaxSize))
 		return nil, &r, nil
+	}
+	// A task has one file coming: a minion that starts it over in another
+	// transfer (restarted, its own state lost) ends the one before, and its
+	// chunks go.
+	if err := s.endTaskFiles(ctx, taskID, models.MinionFileCancelled, "the minion started the file over"); err != nil {
+		return nil, nil, fmt.Errorf("end the task's earlier transfer: %w", err)
 	}
 	f := &models.MinionFile{FileID: uuid.New(), Kind: kindOf(t.Result), OperationID: t.OperationID, SessionID: session.SessionID,
 		TaskID: taskID, Xfer: c.Xfer, Name: c.Name, Total: int64(*c.Total), State: models.MinionFileReceiving, LastChunkAt: s.now()}
@@ -223,45 +282,66 @@ func (s *Service) goJoin(f models.MinionFile) {
 	go func() {
 		defer s.wg.Done()
 		defer s.joining.Delete(f.FileID)
+		s.joins <- struct{}{}
+		defer func() { <-s.joins }()
 		s.join(context.Background(), f)
 	}()
 }
 
+// errPastSize: the chunks hold more than the size the minion said.
+var errPastSize = errors.New("the chunks hold more than the size said")
+
 // join makes the file's object from its chunks, in order, checks it, and
 // drops the chunks. What its first bytes say it is becomes its content type.
+// The object is put with its size known: one upload for a small file, parts
+// of a few MiB for a large one, rather than the store's buffer for an object
+// of unknown size.
 func (s *Service) join(ctx context.Context, f models.MinionFile) {
 	pr, pw := io.Pipe()
 	sum := sha256.New()
 	head := &prefix{max: sniffLen}
+	read := make(chan error, 1)
 	go func() {
 		var off int64
 		for off < f.Total {
-			body, _, err := s.store.Get(ctx, stagingKey(f.FileID, off))
+			body, err := s.store.GetRange(ctx, stagingKey(f.FileID, off), 0, -1)
 			if err != nil {
-				pw.CloseWithError(fmt.Errorf("chunk at %d: %w", off, err))
+				err = fmt.Errorf("chunk at %d: %w", off, err)
+				read <- err
+				pw.CloseWithError(err)
 				return
 			}
-			n, err := io.Copy(io.MultiWriter(pw, sum, head), body)
+			// One byte past the size tells chunks that hold more.
+			n, err := io.Copy(io.MultiWriter(pw, sum, head), io.LimitReader(body, f.Total-off+1))
 			_ = body.Close()
-			if err == nil && n == 0 {
+			switch {
+			case err == nil && n == 0:
 				err = errors.New("empty")
+			case err == nil && off+n > f.Total:
+				err = errPastSize
 			}
 			if err != nil {
-				pw.CloseWithError(fmt.Errorf("chunk at %d: %w", off, err))
+				err = fmt.Errorf("chunk at %d: %w", off, err)
+				read <- err
+				pw.CloseWithError(err)
 				return
 			}
 			off += n
 		}
+		read <- nil
 		_ = pw.Close()
 	}()
-	size, err := s.store.PutStream(ctx, objectKey(f.FileID), pr, "application/octet-stream")
-	_ = pr.Close()
+	err := s.store.Put(ctx, objectKey(f.FileID), pr, f.Total, "application/octet-stream")
+	// A store that took its bytes and stopped reading leaves the rest unread:
+	// the reading ends on the closed pipe.
+	_ = pr.CloseWithError(errPastSize)
+	rerr := <-read
 	var problem string
 	switch {
 	case err != nil:
 		problem = "could not join its chunks: " + err.Error()
-	case size != f.Total:
-		problem = fmt.Sprintf("it is %d bytes, not the %d said", size, f.Total)
+	case rerr != nil:
+		problem = "could not join its chunks: " + rerr.Error()
 	case f.SHA256 != nil && !bytes.Equal(sum.Sum(nil), f.SHA256):
 		problem = "its SHA-256 is not the one the minion said"
 	}
@@ -277,7 +357,7 @@ func (s *Service) join(ctx context.Context, f models.MinionFile) {
 		// (streams.go): the copy's own is kept.
 		after, err = s.files.Move(ctx, f.FileID, []string{models.MinionFileJoining}, models.MinionFileComplete,
 			bson.M{"done_at": now, "content_type": mimetype.Detect(head.b).String(), "sha256": sum.Sum(nil)})
-		s.logger.Info("minion file kept", zap.String("file_id", f.FileID.String()), zap.Int64("size", size))
+		s.logger.Info("minion file kept", zap.String("file_id", f.FileID.String()), zap.Int64("size", f.Total))
 	}
 	if err != nil {
 		s.logger.Error("minion file: record the end", zap.String("file_id", f.FileID.String()), zap.Error(err))
@@ -310,35 +390,42 @@ func (p *prefix) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// dropStaging deletes a file's chunks: as far as it got, each the size it
-// was kept at.
+// dropStaging deletes a file's chunks: every one under its prefix, listed
+// (a thousand to a request), whatever their sizes.
 func (s *Service) dropStaging(ctx context.Context, f models.MinionFile) {
-	var off int64
-	for off < f.Received {
-		info, err := s.store.Head(ctx, stagingKey(f.FileID, off))
-		if err != nil {
-			return
-		}
-		_ = s.store.Delete(ctx, stagingKey(f.FileID, off))
-		if info.ContentLength <= 0 {
-			return
-		}
-		off += info.ContentLength
+	objs, err := s.store.List(ctx, stagingPrefix(f.FileID), "", 0)
+	if err != nil {
+		s.logger.Warn("minion file: list its chunks", zap.String("file_id", f.FileID.String()), zap.Error(err))
+		return
+	}
+	for _, o := range objs {
+		_ = s.store.Delete(ctx, o.Key)
 	}
 }
 
-// AbortTask ends the file of a task that ended without it (stopped, or
-// failed on the way): cancelled, its chunks dropped. Nothing for a file
+// AbortTask ends the files of a task that ended without them (stopped, or
+// failed on the way): cancelled, their chunks dropped. Nothing for a file
 // that ended already, or a task without one.
 func (s *Service) AbortTask(ctx context.Context, taskID uuid.UUID, reason string) error {
-	f, err := s.files.FindByTask(ctx, taskID)
-	if repository.IsNotFound(err) {
-		return nil
-	}
+	return s.endTaskFiles(ctx, taskID, models.MinionFileCancelled, reason)
+}
+
+// endTaskFiles ends every file of the task still coming, its chunks
+// dropped.
+func (s *Service) endTaskFiles(ctx context.Context, taskID uuid.UUID, state, reason string) error {
+	files, err := s.files.ListByTask(ctx, taskID, maxFilesOfTask)
 	if err != nil {
 		return err
 	}
-	return s.end(ctx, *f, models.MinionFileCancelled, reason)
+	for _, f := range files {
+		if f.TaskID != taskID || f.State != models.MinionFileReceiving {
+			continue
+		}
+		if err := s.end(ctx, f, state, reason); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) end(ctx context.Context, f models.MinionFile, state, reason string) error {
@@ -469,4 +556,40 @@ func (s *Service) publish(f *models.MinionFile) {
 	s.bus.Publish(eventbus.NewMinionTaskChangedEvent(eventbus.MinionTaskEventPayload{
 		TaskID: f.TaskID.String(), SessionID: f.SessionID.String(), OperationID: f.OperationID.String(),
 	}))
+}
+
+// keyedLocks are mutexes by key, each kept while someone holds or waits
+// for it.
+type keyedLocks struct {
+	mu sync.Mutex
+	m  map[string]*keyedLock
+}
+
+type keyedLock struct {
+	sync.Mutex
+	users int
+}
+
+// lock takes key's mutex; the func returned lets it go.
+func (k *keyedLocks) lock(key string) func() {
+	k.mu.Lock()
+	if k.m == nil {
+		k.m = map[string]*keyedLock{}
+	}
+	l := k.m[key]
+	if l == nil {
+		l = &keyedLock{}
+		k.m[key] = l
+	}
+	l.users++
+	k.mu.Unlock()
+	l.Lock()
+	return func() {
+		l.Unlock()
+		k.mu.Lock()
+		if l.users--; l.users == 0 {
+			delete(k.m, key)
+		}
+		k.mu.Unlock()
+	}
 }

@@ -12,7 +12,7 @@ import (
 )
 
 // OperationalPort is one of core's operational ports in use
-// (contracts/minion-messages/tunnels.md, Operational ports): the task it
+// (contracts/tunnel-fronts.md, Operational ports): the task it
 // serves, and for what. It goes back to the range when the task ends; a
 // restart opens again the ports of tasks still running.
 type OperationalPort struct {

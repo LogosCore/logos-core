@@ -10,8 +10,8 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
 
-// A terminal's sessions are recorded (docs: contracts/minion-messages/
-// tunnels.md, Recordings): each stream of a terminal task, a web
+// A terminal's sessions are recorded (docs: contracts/tunnel-fronts.md,
+// Recordings): each stream of a terminal task, a web
 // terminal's or a raw port client's, from its open to its end, what the
 // process wrote, what was typed and the terminal's sizes, by
 // TerminalRecordings (recordings.Service). A session it does not record

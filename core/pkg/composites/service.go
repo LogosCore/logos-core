@@ -89,8 +89,8 @@ type Files interface {
 	FileByID(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error)
 	// Open is a kept file's bytes.
 	Open(ctx context.Context, fileID uuid.UUID) (io.ReadCloser, *models.MinionFile, error)
-	// PutFactoryFile keeps a file the factory put for a composite task.
-	PutFactoryFile(ctx context.Context, operationID, forTask, by uuid.UUID, name string, body io.Reader) (*models.MinionFile, error)
+	// PutFactoryFileSized keeps a file of size bytes the factory put for a composite task.
+	PutFactoryFileSized(ctx context.Context, operationID, forTask, by uuid.UUID, name string, body io.Reader, size int64) (*models.MinionFile, error)
 	// DropTaskFile drops a task file, bytes and all.
 	DropTaskFile(ctx context.Context, fileID uuid.UUID) error
 	// TakeFiles makes the files task from got to's as well (a finish that

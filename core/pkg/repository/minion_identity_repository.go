@@ -20,7 +20,8 @@ const minionIdentityCollection = "minion_session_identities"
 // IMinionIdentityRepository keeps sessions' identity histories
 // (models.MinionIdentityEvent).
 type IMinionIdentityRepository interface {
-	// Add keeps a change of the process's or the session's identity.
+	// Add keeps a change of the process's or the session's identity: a
+	// session's newest MaxSessionIdentities.
 	Add(ctx context.Context, e *models.MinionIdentityEvent) error
 	// PutTask keeps who a task ran as: one entry a task, the last said.
 	PutTask(ctx context.Context, e *models.MinionIdentityEvent) error
@@ -49,7 +50,26 @@ func NewMinionIdentityRepository(db database.Database) IMinionIdentityRepository
 }
 
 func (r *minionIdentityRepository) Add(ctx context.Context, e *models.MinionIdentityEvent) error {
-	_, err := r.coll.InsertOne(ctx, e)
+	if _, err := r.coll.InsertOne(ctx, e); err != nil {
+		return err
+	}
+	if e.Scope != models.IdentityScopeSession {
+		return nil
+	}
+	// The session's newest MaxSessionIdentities changes are kept: a minion
+	// that changes who it runs as without end does not grow its history
+	// without end.
+	filter := bson.M{"session_id": e.SessionID, "scope": models.IdentityScopeSession}
+	var kept []models.MinionIdentityEvent
+	if err := r.coll.Find(ctx, filter).Sort("-at", "-event_id").Skip(int64(models.MaxSessionIdentities - 1)).Limit(1).
+		Select(bson.M{"at": 1, "event_id": 1}).All(&kept); err != nil || len(kept) == 0 {
+		return err
+	}
+	last := kept[0]
+	_, err := r.coll.RemoveAll(ctx, bson.M{"session_id": e.SessionID, "scope": models.IdentityScopeSession, "$or": bson.A{
+		bson.M{"at": bson.M{"$lt": last.At}},
+		bson.M{"at": last.At, "event_id": bson.M{"$lt": last.EventID}},
+	}})
 	return err
 }
 

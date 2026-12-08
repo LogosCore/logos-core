@@ -11,7 +11,7 @@ import (
 )
 
 // A desktop the web app opens is guacd's connection to the task's port
-// (docs: contracts/minion-messages/tunnels.md, Desktops), whose address
+// (docs: contracts/tunnel-fronts.md, Desktops), whose address
 // says nothing of who opened it. The desktop's handler names guacd's
 // connections for it before guacd connects (DesktopClient): the operator,
 // as a web terminal's stream says them ("web: alice").

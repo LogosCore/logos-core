@@ -79,3 +79,7 @@ type MinionIdentityEvent struct {
 	// TaskID: the task (scope task), or the task that made it (session).
 	TaskID *uuid.UUID `bson:"task_id,omitempty" json:"task_id,omitempty"`
 }
+
+// MaxSessionIdentities caps a session's identity changes kept (its
+// IdentityScopeSession entries): the newest.
+const MaxSessionIdentities = 1000

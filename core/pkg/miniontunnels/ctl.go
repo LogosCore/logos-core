@@ -108,7 +108,7 @@ func (s *Service) takeCtl(session uuid.UUID, c protocol.TunnelCtlItem) ([]cbor.R
 	if !st.opened || c.Seq > st.ctlIn {
 		return nil, nil
 	}
-	st.ackDue = true
+	st.ackDue, st.heardAt = true, s.now()
 	defer s.wake(st.t.session)
 	if c.Seq < st.ctlIn {
 		return nil, nil

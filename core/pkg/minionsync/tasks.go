@@ -64,7 +64,7 @@ func (s *Service) takeAck(ctx context.Context, session *models.MinionSession, ra
 		// a delegate task core queued calls the targets that wait for it).
 		for _, id := range ids {
 			s.bus.Publish(eventbus.NewMinionTaskChangedEvent(eventbus.MinionTaskEventPayload{TaskID: id.String(),
-				SessionID: session.SessionID.String(), OperationID: session.OperationID.String()}))
+				SessionID: session.SessionID.String(), OperationID: session.OperationID.String(), Progress: true}))
 		}
 	}
 	if ack.Xfer != nil {
@@ -157,7 +157,13 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 				s.media.Start(ctx, task, named)
 			}
 		}
-		s.publishTask(task)
+		if res.Done {
+			s.publishTask(task)
+		} else {
+			// A part that does not end it: news for its console; its resume
+			// went with the reply.
+			s.publishProgress(task)
+		}
 		if res.Done {
 			if s.media != nil && task.Result == protocol.ResultMediaStream {
 				s.media.End(task.TaskID, task.State)
@@ -237,25 +243,37 @@ func (s *Service) resumes(ctx context.Context, session *models.MinionSession) ([
 
 // cancels are the cancel items a reply carries: one for each task an
 // operator asked to stop that is not over.
-func (s *Service) cancels(ctx context.Context, session *models.MinionSession) ([]cbor.RawMessage, error) {
+func (s *Service) cancels(ctx context.Context, session *models.MinionSession) ([]cbor.RawMessage, []uuid.UUID, error) {
 	send, gaveUp, err := s.tasks.CancelsToSend(ctx, session.SessionID, s.now())
 	if err != nil {
-		return nil, fmt.Errorf("cancels to send: %w", err)
+		return nil, nil, fmt.Errorf("cancels to send: %w", err)
 	}
 	for i := range gaveUp {
 		s.publishTask(&gaveUp[i])
 	}
 	items := make([]cbor.RawMessage, 0, len(send))
+	ids := make([]uuid.UUID, 0, len(send))
 	for _, t := range send {
 		// With where the task stands, when the minion said: one that keeps
 		// nothing ends the task from there.
 		item, err := protocol.MarshalCBOR(protocol.CancelItem{T: protocol.ItemCancel, Task: t.TaskID[:], Ctx: cancelCtx(t)})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		items = append(items, item)
+		items, ids = append(items, item), append(ids, t.TaskID)
 	}
-	return items, nil
+	return items, ids, nil
+}
+
+// cancelsWent counts the cancels of ids as sent, once their message went
+// and once a round trip (tries): toward a never acked task's give-up.
+func (s *Service) cancelsWent(ctx context.Context, session uuid.UUID, ids []uuid.UUID) {
+	if len(ids) == 0 || !s.tries.count(session, "cancel", s.now()) {
+		return
+	}
+	if err := s.tasks.CancelsSent(ctx, ids); err != nil {
+		s.logger.Warn("minion tasks: count the cancels sent", zap.String("session_id", session.String()), zap.Error(err))
+	}
 }
 
 // cancelCtx is the ctx a task's cancel carries: its parts' newest, else its
@@ -311,6 +329,14 @@ func readGetTasks(raw cbor.RawMessage) (protocol.GetTasksItem, error) {
 func (s *Service) publishTask(t *models.MinionTask) {
 	s.bus.Publish(eventbus.NewMinionTaskChangedEvent(eventbus.MinionTaskEventPayload{
 		TaskID: t.TaskID.String(), SessionID: t.SessionID.String(), OperationID: t.OperationID.String(),
+	}))
+}
+
+// publishProgress says t moved on in a way only its console shows (a
+// part, a transfer's bytes): no push for it (WatchTasks).
+func (s *Service) publishProgress(t *models.MinionTask) {
+	s.bus.Publish(eventbus.NewMinionTaskChangedEvent(eventbus.MinionTaskEventPayload{
+		TaskID: t.TaskID.String(), SessionID: t.SessionID.String(), OperationID: t.OperationID.String(), Progress: true,
 	}))
 }
 

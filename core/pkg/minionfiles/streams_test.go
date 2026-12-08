@@ -122,7 +122,7 @@ func TestStreamCopyGivenUp(t *testing.T) {
 	if o, _ := files.FindByID(ctx, old.FileID); o.State != models.MinionFileCancelled {
 		t.Fatalf("started over, the earlier copy: %+v", o)
 	}
-	if n, _ := files.FindByXfer(ctx, session.SessionID, first.Xfer); n == nil || n.State != models.MinionFileReceiving {
+	if n, _ := files.FindByXfer(ctx, session.SessionID, copyXfer(first.Xfer)); n == nil || n.State != models.MinionFileReceiving {
 		t.Fatalf("started over, the new copy: %+v", n)
 	}
 }

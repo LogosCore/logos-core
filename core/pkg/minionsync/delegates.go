@@ -29,7 +29,8 @@ import (
 // delegate items to the delegate, a delegated sync a sync call's. A
 // delegate's state is in memory, as a tunnel's streams are: a restart
 // loses it, its connections close, and the delegate's items about them
-// get a close back.
+// get a close back. What core sends a delegate is encoded as it is queued,
+// so that a message's items are only picked under the lock.
 
 // DelegateSchemas reads the build schema a build was built with: what its
 // delegate commands serve. Satisfied by the module registry.
@@ -62,33 +63,112 @@ const (
 	// delegateGrace is how long past a step's deadline core waits for its
 	// answer.
 	delegateGrace = 30 * time.Second
+	// delegateCloseWait is how long core sends a close again while the
+	// delegate does not answer it: then it is forgotten.
+	delegateCloseWait = time.Minute
 	// delegatePieceAge is how long pieces of a frame wait for the rest: a
 	// lost piece is never sent again.
 	delegatePieceAge = 2 * time.Minute
 	// delegateTick is how often core looks at its delegates: their
 	// presence, steps overdue, stop_idle.
 	delegateTick = 5 * time.Second
+	// delegateLoadEvery is every how many looks core also loads the
+	// delegate tasks that run and that it does not hold (nothing went
+	// through them since it started), at most delegateLoadMost of them:
+	// their stop_idle runs from then.
+	delegateLoadEvery = 12
+	delegateLoadMost  = 1000
 	// delegateKeepAlive is how often a delegated connection checks its
 	// session in, as an open socket does.
 	delegateKeepAlive = 30 * time.Second
 	// delegateHeld caps the frames being joined from a delegate task's
 	// pieces; delegateQueued what waits to go to it (past it, frames are
-	// dropped: they are messages, which their minions send again).
+	// not taken: the push fails, and goes again by core's own rules).
 	delegateHeld   = 8 << 20
 	delegateQueued = 16 << 20
+	// delegateConnsMost caps the connections open through one delegate
+	// task: one more is closed at once.
+	delegateConnsMost = 1024
+	// delegateUnknownFor is how long core remembers that a session runs no
+	// such delegate task (an item about one gets its close without a read
+	// of the task), and delegateUnknownMost how many it remembers.
+	delegateUnknownFor  = time.Minute
+	delegateUnknownMost = 4096
+	// delegateEpochShift places each load's step numbers (the task's epoch,
+	// NextDelegateEpoch) apart: a load numbers 2^32 steps before it would
+	// reach the next one's.
+	delegateEpochShift = 32
 )
 
 // delegates are the delegate tasks core knows of now, by task id.
 type delegates struct {
 	mu    sync.Mutex
 	tasks map[uuid.UUID]*delegateTask
+	// bySession are the same tasks by their session: a message of a
+	// session's looks only at its own.
+	bySession map[uuid.UUID]map[uuid.UUID]*delegateTask
 	// awaited are delegate tasks core queued itself: once their minion has
 	// one, the targets that wait for it are called.
 	awaited map[uuid.UUID]uuid.UUID
+	// unknown are the tasks a session runs no delegate task of, as core
+	// found, until when it believes so.
+	unknown map[sessionTask]time.Time
 }
 
+// sessionTask is a task of a session's.
+type sessionTask struct{ session, task uuid.UUID }
+
 func newDelegates() *delegates {
-	return &delegates{tasks: map[uuid.UUID]*delegateTask{}, awaited: map[uuid.UUID]uuid.UUID{}}
+	return &delegates{tasks: map[uuid.UUID]*delegateTask{}, bySession: map[uuid.UUID]map[uuid.UUID]*delegateTask{},
+		awaited: map[uuid.UUID]uuid.UUID{}, unknown: map[sessionTask]time.Time{}}
+}
+
+// holdLocked holds dt, by its id and its session.
+func (d *delegates) holdLocked(dt *delegateTask) {
+	d.tasks[dt.id] = dt
+	m := d.bySession[dt.session]
+	if m == nil {
+		m = map[uuid.UUID]*delegateTask{}
+		d.bySession[dt.session] = m
+	}
+	m[dt.id] = dt
+}
+
+// dropLocked forgets dt.
+func (d *delegates) dropLocked(dt *delegateTask) {
+	delete(d.tasks, dt.id)
+	if m := d.bySession[dt.session]; m != nil {
+		delete(m, dt.id)
+		if len(m) == 0 {
+			delete(d.bySession, dt.session)
+		}
+	}
+}
+
+// unknownLocked reports whether core found lately that k runs no delegate
+// task.
+func (d *delegates) unknownLocked(k sessionTask, now time.Time) bool {
+	until, ok := d.unknown[k]
+	if ok && !now.Before(until) {
+		delete(d.unknown, k)
+		return false
+	}
+	return ok
+}
+
+// forgetLocked remembers for a while that k runs no delegate task.
+func (d *delegates) forgetLocked(k sessionTask, now time.Time) {
+	if len(d.unknown) >= delegateUnknownMost {
+		for u, until := range d.unknown {
+			if !now.Before(until) {
+				delete(d.unknown, u)
+			}
+		}
+		if len(d.unknown) >= delegateUnknownMost {
+			clear(d.unknown)
+		}
+	}
+	d.unknown[k] = now.Add(delegateUnknownFor)
 }
 
 // delegateTask is a delegate's task and what goes through it.
@@ -102,15 +182,16 @@ type delegateTask struct {
 	limit int
 	// usedAt is when an item last went through, either way.
 	usedAt time.Time
-	// nextN numbers what core starts (a delegate task's calls and opens).
+	// nextN numbers what core starts (a delegate task's calls and opens),
+	// from the base of the task's epoch.
 	nextN uint64
 	// steps are calls and opens waiting for their answers, by n; closing
 	// the connections core asked closed, waiting for the delegate's close.
 	steps   map[uint64]*delegateStep
 	closing map[uint64]*delegateStep
-	// out are frames and replies to go, once each, in order; queued their
-	// bytes.
-	out    []protocol.DelegateItem
+	// out are frames and replies to go, once each, in order, encoded;
+	// queued the bytes of their frames.
+	out    []delegateOut
 	queued int
 	join   protocol.DelegateJoiner
 	// conns are the connections through it, by n; seq the next number of
@@ -119,6 +200,16 @@ type delegateTask struct {
 	seq      map[uint64]uint64
 	carried  uint64
 	stopping bool
+	// ended: the task ended in core (endDelegateTask). What took it before
+	// then adds nothing to it: no connection, step or frame.
+	ended bool
+}
+
+// delegateOut is an item for a delegate, encoded, and how many bytes of a
+// frame it carries.
+type delegateOut struct {
+	item  cbor.RawMessage
+	frame int
 }
 
 // delegateConn is a connection through a delegate.
@@ -132,7 +223,14 @@ type delegateConn struct {
 
 // delegateStep is a call, an open or a close core waits to have answered.
 type delegateStep struct {
-	pieces    []protocol.DelegateItem
+	// pieces are the step's items; next the first of them still to go
+	// this round: a step goes in as many messages as its pieces take.
+	pieces []delegateOut
+	next   int
+	// queuedAt is when core queued it; sentAt when its last piece last
+	// went; firstSent when its first piece first went, from which its
+	// deadline counts.
+	queuedAt  time.Time
 	sentAt    time.Time
 	firstSent time.Time
 	deadline  time.Duration
@@ -140,6 +238,21 @@ type delegateStep struct {
 	// openOf is an open's channel kind: the connection its answer opens is
 	// made as the answer is taken, before any frame over it.
 	openOf string
+}
+
+// encodePieces is d as the items that carry it in messages of limit, each
+// encoded.
+func encodePieces(d protocol.DelegateItem, limit int) ([]delegateOut, error) {
+	pieces := d.Pieces(pieceRoom(limit, d))
+	out := make([]delegateOut, 0, len(pieces))
+	for _, p := range pieces {
+		raw, err := protocol.MarshalCBOR(p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, delegateOut{item: raw, frame: len(p.Frame)})
+	}
+	return out, nil
 }
 
 // delegateInstance is the instance a delegate task's connections and opens
@@ -233,10 +346,14 @@ func (s *Service) withPath(ctx context.Context, c repository.MinionSessionCheckI
 
 // delegateTaskOf is the delegate task id of session, loaded when core
 // does not hold it yet; nil when it is none (not the session's, not a
-// delegate's, ended or ending).
+// delegate's, ended or ending). A delegate task's load takes the task's
+// next epoch (NextDelegateEpoch), which its step numbers start from: a
+// core that starts again never numbers a step as one before.
 func (s *Service) delegateTaskOf(ctx context.Context, session *models.MinionSession, id uuid.UUID) (*delegateTask, error) {
+	key, now := sessionTask{session: session.SessionID, task: id}, s.now()
 	s.dlg.mu.Lock()
 	dt := s.dlg.tasks[id]
+	unknown := dt == nil && s.dlg.unknownLocked(key, now)
 	s.dlg.mu.Unlock()
 	if dt != nil {
 		if dt.session != session.SessionID || dt.stopping {
@@ -244,26 +361,47 @@ func (s *Service) delegateTaskOf(ctx context.Context, session *models.MinionSess
 		}
 		return dt, nil
 	}
-	if s.tasks == nil || s.delegateSchemas == nil {
+	if unknown || s.tasks == nil || s.delegateSchemas == nil {
+		return nil, nil
+	}
+	// none: the session runs no such task, which core remembers a while.
+	none := func() (*delegateTask, error) {
+		s.dlg.mu.Lock()
+		s.dlg.forgetLocked(key, now)
+		s.dlg.mu.Unlock()
 		return nil, nil
 	}
 	t, err := s.tasks.FindByTaskID(ctx, id)
 	switch {
 	case repository.IsNotFound(err):
-		return nil, nil
+		return none()
 	case err != nil:
 		return nil, fmt.Errorf("load a delegate task: %w", err)
 	case t.SessionID != session.SessionID || !protocol.IsDelegateAction(t.Action) || t.Finished() || t.CancelRequestedAt != nil:
-		return nil, nil
+		return none()
 	}
 	cmd, err := s.delegateCommand(ctx, session, t.Command)
-	if err != nil || cmd == nil {
+	if err != nil {
 		return nil, err
 	}
+	if cmd == nil {
+		return none()
+	}
+	var base uint64
+	if t.Action == protocol.ActionDelegate {
+		// Core numbers this task's steps: from its epoch's base.
+		epoch, err := s.tasks.NextDelegateEpoch(ctx, id)
+		switch {
+		case repository.IsNotFound(err):
+			return none()
+		case err != nil:
+			return nil, fmt.Errorf("load a delegate task: %w", err)
+		}
+		base = (max(epoch, 1) - 1) << delegateEpochShift
+	}
 	stopIdle := delegateStopIdle(t.Action, t.Args[protocol.ParamStopIdle])
-	now := s.now()
 	dt = &delegateTask{id: id, session: session.SessionID, operation: session.OperationID, action: t.Action, command: t.Command,
-		serves: cmd.Serves, stopIdle: stopIdle, limit: planLimit(session), usedAt: now,
+		serves: cmd.Serves, stopIdle: stopIdle, limit: planLimit(session), usedAt: now, nextN: base,
 		steps: map[uint64]*delegateStep{}, closing: map[uint64]*delegateStep{}, conns: map[uint64]*delegateConn{},
 		seq: map[uint64]uint64{}, join: protocol.DelegateJoiner{MaxHeld: delegateHeld}}
 	s.dlg.mu.Lock()
@@ -271,7 +409,7 @@ func (s *Service) delegateTaskOf(ctx context.Context, session *models.MinionSess
 	if had := s.dlg.tasks[id]; had != nil {
 		return had, nil
 	}
-	s.dlg.tasks[id] = dt
+	s.dlg.holdLocked(dt)
 	return dt, nil
 }
 
@@ -394,7 +532,7 @@ func (s *Service) takeDelegate(ctx context.Context, session *models.MinionSessio
 		}
 		s.delegateAnswer(dt, d)
 	case protocol.DelegateClose:
-		s.delegateClosed(ctx, dt, d.N)
+		s.delegateClosed(ctx, dt, d)
 	}
 	return nil, nil
 }
@@ -459,32 +597,63 @@ func (s *Service) delegateSync(ctx context.Context, session *models.MinionSessio
 }
 
 // delegateFrame takes a frame over a connection through the delegate: a
-// reverse one's first opens it.
+// reverse one's first, once whole, opens it.
 func (s *Service) delegateFrame(ctx context.Context, session *models.MinionSession, dt *delegateTask, d protocol.DelegateItem, i int) ([]cbor.RawMessage, error) {
 	s.dlg.mu.Lock()
-	dc := dt.conns[d.N]
+	dc, ended := dt.conns[d.N], dt.ended
 	s.dlg.mu.Unlock()
+	if ended {
+		return delegateCloseOf(d, protocol.DelegateTaskEnded, "the delegate task ended")
+	}
+	var sv protocol.ChannelVersions
 	if dc == nil {
 		if dt.action != protocol.ActionReverseDelegate || d.Serve == 0 {
 			return delegateCloseOf(d, protocol.DelegateNoConnection, "no such connection")
 		}
-		sv, ok := dt.served(d.Serve, protocol.KindReversePersistent)
-		if !ok {
+		var ok bool
+		if sv, ok = dt.served(d.Serve, protocol.KindReversePersistent); !ok {
 			return errItem(protocol.ErrItemBadMessage, fmt.Sprintf("serve %d is no reverse-persistent kind of the task's command", d.Serve), i)
 		}
-		dc = s.newDelegateConn(dt, d.N, sv.ModuleName, protocol.KindReversePersistent, peerOf(d.Peer))
 	}
 	frame, done := s.joined(dt, d)
 	if !done {
 		return nil, nil
 	}
+	opening := dc == nil
+	if opening {
+		// A reverse connection's first frame, whole: the connection opens
+		// with it.
+		var why string
+		if dc, why = s.newDelegateConn(dt, d.N, sv.ModuleName, protocol.KindReversePersistent, peerOf(d.Peer)); dc == nil {
+			reason := protocol.DelegateClosed
+			if why == delegateEndedWhy {
+				reason = protocol.DelegateTaskEnded
+			}
+			return delegateCloseOf(d, reason, why)
+		}
+	}
 	id, _ := uuid.FromBytes(d.ID)
 	dctx := ViaChannel(throughDelegate(ctx, session, dt), dc.module)
 	reply, err := s.Exchange(dctx, dc.conn, id.String(), dc.conn.Peer, frame)
+	s.dlg.mu.Lock()
+	kept := !dt.ended && dt.conns[d.N] == dc
+	s.dlg.mu.Unlock()
+	if !kept {
+		// Closed while its frame was taken (its task ended, or a close
+		// came): what the frame made of it (its session's connection) goes
+		// with it.
+		s.Closed(ctx, dc.conn)
+		return nil, nil
+	}
 	switch {
 	case errors.Is(err, ErrUnopened), errors.Is(err, ErrReplayed):
-		// As over a socket: nothing to tell the minion.
+		// As over a socket: nothing to tell the minion. A connection this
+		// frame was to open carries nothing: it closes at once rather than
+		// waiting to be found unused.
 		s.logger.Debug("delegates: a frame not taken", zap.String("task_id", dt.id.String()), zap.Error(err))
+		if opening && dc.conn.ownerOf() == uuid.Nil {
+			dc.conn.closeBecause("its first frame does not open")
+		}
 	case err != nil:
 		s.logger.Error("delegates: a delegated frame", zap.String("task_id", dt.id.String()), zap.Error(err))
 	case reply != nil:
@@ -495,10 +664,14 @@ func (s *Service) delegateFrame(ctx context.Context, session *models.MinionSessi
 	return nil, nil
 }
 
+// delegateEndedWhy is why no connection opens through a task that ended.
+const delegateEndedWhy = "the delegate task ended"
+
 // newDelegateConn is connection n through dt, of a channel kind it serves,
 // from peer: a Conn whose frames go to the delegate as delegate items, and
-// whose close asks the delegate to close it.
-func (s *Service) newDelegateConn(dt *delegateTask, n uint64, module, kind, peer string) *delegateConn {
+// whose close asks the delegate to close it. nil, and why, when dt takes
+// no more: it ended, or carries delegateConnsMost connections.
+func (s *Service) newDelegateConn(dt *delegateTask, n uint64, module, kind, peer string) (*delegateConn, string) {
 	task := dt.id
 	var c *Conn
 	c = NewConn(fmt.Sprintf("delegate:%s:%d", task, n), kind, delegateInstance(task), peer,
@@ -507,26 +680,43 @@ func (s *Service) newDelegateConn(dt *delegateTask, n uint64, module, kind, peer
 	now := s.now()
 	dc := &delegateConn{conn: c, module: module, kind: kind, openedAt: now, keptAt: now}
 	s.dlg.mu.Lock()
+	switch {
+	case dt.ended:
+		s.dlg.mu.Unlock()
+		return nil, delegateEndedWhy
+	case dt.conns[n] == nil && len(dt.conns) >= delegateConnsMost:
+		s.dlg.mu.Unlock()
+		s.logger.Info("delegates: a connection past the most a delegate task carries, closed", zap.String("task_id", task.String()), zap.Uint64("n", n))
+		return nil, fmt.Sprintf("the delegate task carries %d connections at most", delegateConnsMost)
+	}
 	dt.conns[n] = dc
 	s.dlg.mu.Unlock()
 	s.logger.Info("delegates: a connection opened through a delegate", zap.String("task_id", task.String()), zap.Uint64("n", n),
 		zap.String("module", module), zap.String("kind", kind))
-	return dc
+	return dc, ""
 }
 
-// delegateSend queues a frame of connection n of task for its delegate.
+// errDelegateGone: a frame for a delegated connection core no longer has,
+// or that its delegate's queue does not take.
+var errDelegateGone = errors.New("the delegated connection is gone")
+
+// delegateSend queues a frame of connection n of task for its delegate: an
+// error when the connection is gone, or the delegate's queue is full (the
+// push fails, and goes again by core's own rules).
 func (s *Service) delegateSend(task uuid.UUID, n uint64, f protocol.ConnFrame) error {
 	s.dlg.mu.Lock()
 	dt := s.dlg.tasks[task]
 	if dt == nil || dt.conns[n] == nil {
 		s.dlg.mu.Unlock()
-		return errors.New("the delegated connection is gone")
+		return errDelegateGone
 	}
 	seq := dt.seq[n]
 	dt.seq[n] = seq + 1
 	s.dlg.mu.Unlock()
-	s.delegateQueue(dt, protocol.DelegateItem{T: protocol.ItemDelegate, Task: task[:], Step: protocol.DelegateFrame, N: n, Seq: seq,
-		ID: f.ID, Frame: f.Data})
+	if !s.delegateQueue(dt, protocol.DelegateItem{T: protocol.ItemDelegate, Task: task[:], Step: protocol.DelegateFrame, N: n, Seq: seq,
+		ID: f.ID, Frame: f.Data}) {
+		return fmt.Errorf("%w: its delegate's queue is full", errDelegateGone)
+	}
 	return nil
 }
 
@@ -542,29 +732,79 @@ func (s *Service) closeDelegateConn(task uuid.UUID, n uint64, c *Conn) {
 	delete(dt.conns, n)
 	delete(dt.seq, n)
 	dt.join.Drop(n)
-	item := protocol.DelegateItem{T: protocol.ItemDelegate, Task: task[:], Step: protocol.DelegateClose, N: n, Reason: protocol.DelegateClosed}
-	dt.closing[n] = &delegateStep{pieces: []protocol.DelegateItem{item}}
-	session := dt.session
 	s.dlg.mu.Unlock()
-	s.wake(session)
+	s.askClose(dt, n)
 	go s.Closed(context.Background(), c)
 }
 
-// delegateClosed is the delegate's word that connection n ended (or its
-// answer to core's close).
-func (s *Service) delegateClosed(ctx context.Context, dt *delegateTask, n uint64) {
+// askClose asks dt's delegate to close connection n, until it says it did
+// or delegateCloseWait passed.
+func (s *Service) askClose(dt *delegateTask, n uint64) {
+	item, err := protocol.MarshalCBOR(protocol.DelegateItem{T: protocol.ItemDelegate, Task: dt.id[:], Step: protocol.DelegateClose,
+		N: n, Reason: protocol.DelegateClosed})
+	if err != nil {
+		return
+	}
+	s.dlg.mu.Lock()
+	if dt.ended {
+		s.dlg.mu.Unlock()
+		return
+	}
+	dt.closing[n] = &delegateStep{pieces: []delegateOut{{item: item}}, queuedAt: s.now()}
+	session := dt.session
+	s.dlg.mu.Unlock()
+	s.wake(session)
+}
+
+// delegateClosed is the delegate's close of n: the connection ended (or
+// its answer to core's close), or, for a call or an open waiting for its
+// answer, that it does not take it, which fails it. Reason 3 says the
+// delegate runs no such task: it ends in core, and core asks the minion
+// to stop it.
+func (s *Service) delegateClosed(ctx context.Context, dt *delegateTask, d protocol.DelegateItem) {
+	n := d.N
 	s.dlg.mu.Lock()
 	dc := dt.conns[n]
+	st := dt.steps[n]
 	delete(dt.conns, n)
 	delete(dt.seq, n)
 	delete(dt.closing, n)
+	delete(dt.steps, n)
 	dt.join.Drop(n)
 	s.dlg.mu.Unlock()
+	if st != nil {
+		why := "the delegate closed it: " + protocol.DelegateCloseName(d.Reason)
+		if d.Msg != "" {
+			why += ": " + d.Msg
+		}
+		failStep(st, protocol.LinkFailOther, why)
+	}
 	if dc != nil {
 		s.logger.Info("delegates: a connection through a delegate ended", zap.String("task_id", dt.id.String()), zap.Uint64("n", n))
 		dc.conn.end()
 		s.Closed(ctx, dc.conn)
 	}
+	if d.Reason == protocol.DelegateTaskEnded {
+		s.delegateGone(ctx, dt)
+	}
+}
+
+// delegateGone ends dt, which its delegate says it does not run: in core,
+// and as a task, which core asks its minion to stop (the minion's
+// unknown_task ends it).
+func (s *Service) delegateGone(ctx context.Context, dt *delegateTask) {
+	s.endDelegateTask(ctx, dt.id, "the delegate runs no such task")
+	if s.tasks == nil {
+		return
+	}
+	t, err := s.tasks.RequestCancelWhy(ctx, dt.id, s.now(), "stopped by core: its minion says it runs no such delegate task")
+	if err != nil {
+		if !repository.IsNotFound(err) {
+			s.logger.Warn("delegates: stop a task its delegate does not run", zap.String("task_id", dt.id.String()), zap.Error(err))
+		}
+		return
+	}
+	s.publishTask(t)
 }
 
 // delegateAnswer gives a call's or an open's answer to what waits for it.
@@ -583,8 +823,13 @@ func (s *Service) delegateAnswer(dt *delegateTask, d protocol.DelegateItem) {
 		// it would be, so the minion's first frame over it, in this message
 		// or the next, finds it.
 		instance := delegateInstance(dt.id)
-		dc := s.newDelegateConn(dt, d.N, st.openOf, protocol.KindBindPersistent, peerOf(d.Peer))
-		if _, _, ok := s.OpenedFor(instance, d.N); !ok || !s.ForTarget(dc.conn, instance, d.N) {
+		dc, why := s.newDelegateConn(dt, d.N, st.openOf, protocol.KindBindPersistent, peerOf(d.Peer))
+		if dc == nil {
+			// Core cannot carry it: the delegate closes it, and the open
+			// fails.
+			s.askClose(dt, d.N)
+			d.Failure = &protocol.LinkFailure{Kind: protocol.LinkFailOther, Msg: why}
+		} else if _, _, ok := s.OpenedFor(instance, d.N); !ok || !s.ForTarget(dc.conn, instance, d.N) {
 			dc.conn.closeBecause("its open no longer waits for it")
 		}
 	}
@@ -597,20 +842,33 @@ func (s *Service) delegateAnswer(dt *delegateTask, d protocol.DelegateItem) {
 }
 
 // delegateQueue queues d for dt's delegate, in pieces its messages carry,
-// and wakes it.
-func (s *Service) delegateQueue(dt *delegateTask, d protocol.DelegateItem) {
+// and wakes it: false when dt takes no more (it ended, or what waits for
+// it is past delegateQueued).
+func (s *Service) delegateQueue(dt *delegateTask, d protocol.DelegateItem) bool {
 	s.dlg.mu.Lock()
-	if dt.queued+len(d.Frame) > delegateQueued {
+	if dt.ended || dt.queued+len(d.Frame) > delegateQueued {
+		ended := dt.ended
 		s.dlg.mu.Unlock()
-		s.logger.Info("delegates: too much waits for a delegate, a frame dropped", zap.String("task_id", dt.id.String()))
-		return
+		if !ended {
+			s.logger.Info("delegates: too much waits for a delegate, a frame not taken", zap.String("task_id", dt.id.String()))
+		}
+		return false
 	}
-	pieces := d.Pieces(pieceRoom(dt.limit, d))
-	dt.out = append(dt.out, pieces...)
+	limit := dt.limit
 	dt.queued += len(d.Frame)
+	s.dlg.mu.Unlock()
+	out, err := encodePieces(d, limit)
+	s.dlg.mu.Lock()
+	if err != nil || dt.ended {
+		dt.queued -= len(d.Frame)
+		s.dlg.mu.Unlock()
+		return false
+	}
+	dt.out = append(dt.out, out...)
 	session := dt.session
 	s.dlg.mu.Unlock()
 	s.wake(session)
+	return true
 }
 
 // pieceRoom is how many bytes of a frame an item like d carries in a
@@ -638,70 +896,66 @@ func (s *Service) wake(session uuid.UUID) {
 
 // delegateItems adds what goes to session's delegate tasks through add,
 // within most items: core's closes and steps (again while unanswered),
-// then frames and replies in order. polls says something waits for the
-// delegate that a polling one should come back for soon.
-func (s *Service) delegateItems(session uuid.UUID, most int, add func(cbor.RawMessage) bool) (added int, polls bool) {
+// then frames and replies in order. A step goes in as many messages as its
+// pieces take, and one that does not fit leaves the room to the frames.
+// polls says something waits for the delegate that a polling one should
+// come back for soon; more, that some of it did not fit: a polling one
+// comes back at once.
+func (s *Service) delegateItems(session uuid.UUID, most int, add func(cbor.RawMessage) bool) (added int, polls, more bool) {
 	s.dlg.mu.Lock()
 	defer s.dlg.mu.Unlock()
+	held := s.dlg.bySession[session]
+	if len(held) == 0 {
+		return 0, false, false
+	}
 	now := s.now()
-	var tasks []*delegateTask
-	for _, dt := range s.dlg.tasks {
-		if dt.session == session {
-			tasks = append(tasks, dt)
-		}
+	tasks := make([]*delegateTask, 0, len(held))
+	for _, dt := range held {
+		tasks = append(tasks, dt)
 	}
 	slices.SortFunc(tasks, func(a, b *delegateTask) int { return strings.Compare(a.id.String(), b.id.String()) })
-	put := func(d protocol.DelegateItem) bool {
-		if added >= most {
-			return false
-		}
-		item, err := protocol.MarshalCBOR(d)
-		if err != nil || !add(item) {
+	put := func(item cbor.RawMessage) bool {
+		if added >= most || !add(item) {
 			return false
 		}
 		added++
 		return true
 	}
-	// due sends st's pieces when it was never sent, or not lately.
-	due := func(st *delegateStep) bool {
-		if !st.sentAt.IsZero() && now.Sub(st.sentAt) < delegateResend {
+	// send puts what of st is due: the rest of its pieces when some went
+	// this round, all of them when it never went or not lately. false when
+	// a piece did not fit: the rest goes in the next message.
+	send := func(st *delegateStep) bool {
+		if st.next == 0 && !st.sentAt.IsZero() && now.Sub(st.sentAt) < delegateResend {
 			return true
 		}
-		for _, p := range st.pieces {
-			if !put(p) {
+		for st.next < len(st.pieces) {
+			if !put(st.pieces[st.next].item) {
 				return false
 			}
+			if st.firstSent.IsZero() {
+				st.firstSent = now
+			}
+			st.next++
 		}
-		st.sentAt = now
-		if st.firstSent.IsZero() {
-			st.firstSent = now
-		}
+		st.next, st.sentAt = 0, now
 		return true
 	}
-	full := false
 	for _, dt := range tasks {
 		for _, n := range sortedKeys(dt.closing) {
-			if full = !due(dt.closing[n]); full {
-				break
-			}
+			more = !send(dt.closing[n]) || more
 		}
 		for _, n := range sortedKeys(dt.steps) {
-			if full || !due(dt.steps[n]) {
-				full = true
-				break
-			}
+			more = !send(dt.steps[n]) || more
 		}
-		for !full && len(dt.out) > 0 {
-			if !put(dt.out[0]) {
-				full = true
-				break
-			}
-			dt.queued -= len(dt.out[0].Frame)
+		for len(dt.out) > 0 && put(dt.out[0].item) {
+			dt.queued -= dt.out[0].frame
+			dt.out[0] = delegateOut{}
 			dt.out = dt.out[1:]
 		}
+		more = more || len(dt.out) > 0
 		polls = polls || len(dt.out) > 0 || len(dt.steps) > 0 || len(dt.closing) > 0
 	}
-	return added, polls
+	return added, polls, more
 }
 
 func sortedKeys[V any](m map[uint64]V) []uint64 {
@@ -793,22 +1047,31 @@ func (s *Service) callDelegated(ctx context.Context, session uuid.UUID) {
 }
 
 // endDelegateTask forgets a delegate task: its connections close, and what
-// waits for its delegate's answer fails.
+// waits for its delegate's answer fails. It is marked ended under the lock,
+// so what took it before adds nothing to it after; items about it get
+// their close for a while without a read of the task.
 func (s *Service) endDelegateTask(ctx context.Context, id uuid.UUID, why string) {
 	s.dlg.mu.Lock()
 	dt := s.dlg.tasks[id]
-	delete(s.dlg.tasks, id)
 	delete(s.dlg.awaited, id)
-	s.dlg.mu.Unlock()
 	if dt == nil {
+		s.dlg.mu.Unlock()
 		return
 	}
+	s.dlg.dropLocked(dt)
+	s.dlg.forgetLocked(sessionTask{session: dt.session, task: id}, s.now())
+	dt.ended = true
+	steps, conns := dt.steps, dt.conns
+	dt.steps, dt.conns, dt.closing, dt.seq = map[uint64]*delegateStep{}, map[uint64]*delegateConn{}, map[uint64]*delegateStep{}, map[uint64]uint64{}
+	dt.out, dt.queued = nil, 0
+	dt.join = protocol.DelegateJoiner{MaxHeld: delegateHeld}
+	s.dlg.mu.Unlock()
 	s.logger.Info("delegates: a delegate task ended", zap.String("task_id", id.String()), zap.String("why", why),
-		zap.Int("connections", len(dt.conns)))
-	for _, st := range dt.steps {
+		zap.Int("connections", len(conns)))
+	for _, st := range steps {
 		failStep(st, protocol.LinkFailOther, why)
 	}
-	for _, dc := range dt.conns {
+	for _, dc := range conns {
 		dc.conn.end()
 		s.Closed(ctx, dc.conn)
 	}
@@ -826,22 +1089,62 @@ func failStep(st *delegateStep, kind int, why string) {
 }
 
 // RunDelegates looks at the delegates now and then, until ctx ends: their
-// pieces that never completed, the steps no answer came for, a delegate
-// gone lost (its connections close), its connections' check-ins, and a task
-// idle past its stop_idle.
+// pieces that never completed, the steps no answer came for, the closes
+// never answered, a delegate gone lost (its connections close), its
+// connections' check-ins, and a task idle past its stop_idle. At its start
+// and every delegateLoadEvery looks it loads the delegate tasks that run
+// and that core does not hold, so that their stop_idle runs too.
 func (s *Service) RunDelegates(ctx context.Context) {
 	if s.delegateSchemas == nil {
 		return
 	}
+	s.loadDelegates(ctx)
 	t := time.NewTicker(delegateTick)
 	defer t.Stop()
-	for {
+	for looks := 1; ; looks++ {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
 		s.lookAtDelegates(ctx)
+		if looks%delegateLoadEvery == 0 {
+			s.loadDelegates(ctx)
+		}
+	}
+}
+
+// loadDelegates loads the delegate tasks that run with a stop_idle and
+// that core does not hold: nothing went through them since core started,
+// or ever. Their idle time counts from then.
+func (s *Service) loadDelegates(ctx context.Context) {
+	if s.tasks == nil {
+		return
+	}
+	ts, err := s.tasks.RunningDelegateTasks(ctx, delegateLoadMost)
+	if err != nil {
+		s.logger.Warn("delegates: the delegate tasks that run", zap.Error(err))
+		return
+	}
+	now := s.now()
+	for i := range ts {
+		t := &ts[i]
+		if delegateStopIdle(t.Action, t.Args[protocol.ParamStopIdle]) <= 0 {
+			continue
+		}
+		s.dlg.mu.Lock()
+		_, held := s.dlg.tasks[t.TaskID]
+		s.dlg.mu.Unlock()
+		if held {
+			continue
+		}
+		session, err := s.sessions.FindBySessionID(ctx, t.SessionID)
+		if err != nil || session.Closed(now) {
+			continue
+		}
+		if _, err := s.delegateTaskOf(ctx, session, t.TaskID); err != nil {
+			s.logger.Warn("delegates: load a delegate task", zap.String("task_id", t.TaskID.String()), zap.Error(err))
+		}
 	}
 }
 
@@ -879,17 +1182,26 @@ func (s *Service) lookAtDelegates(ctx context.Context) {
 				failStep(st, protocol.LinkFailTimeout, "the delegate did not answer in time")
 			}
 		}
+		for n, st := range dt.closing {
+			if now.Sub(st.queuedAt) >= delegateCloseWait {
+				// Never answered: the delegate has it no more, or will
+				// answer an item about it with a close of its own.
+				delete(dt.closing, n)
+			}
+		}
 		for n, dc := range dt.conns {
 			switch {
 			case lost:
 				delete(dt.conns, n)
+				delete(dt.seq, n)
+				dt.join.Drop(n)
 				gone = append(gone, dc)
 			case reached && now.Sub(dc.keptAt) >= delegateKeepAlive:
 				dc.keptAt = now
 				keep = append(keep, dc)
 			}
 		}
-		if dt.stopIdle > 0 && !dt.stopping && len(dt.conns) == 0 && len(dt.steps) == 0 && now.Sub(dt.usedAt) >= dt.stopIdle {
+		if dt.stopIdle > 0 && !dt.stopping && !dt.ended && len(dt.conns) == 0 && len(dt.steps) == 0 && now.Sub(dt.usedAt) >= dt.stopIdle {
 			dt.stopping, idle = true, true
 		}
 		s.dlg.mu.Unlock()

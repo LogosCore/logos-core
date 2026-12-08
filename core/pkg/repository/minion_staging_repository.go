@@ -30,6 +30,9 @@ type IMinionStagingRepository interface {
 	BeginHello(ctx context.Context, tempID uuid.UUID, at time.Time) (first bool, served *uuid.UUID, err error)
 	// Served records the session the entry's hello opened.
 	Served(ctx context.Context, tempID, sessionID uuid.UUID) error
+	// HelloFailed lets go of a hello begun that opened no session (core
+	// failed it): the hello sent again begins anew.
+	HelloFailed(ctx context.Context, tempID uuid.UUID) error
 }
 
 type minionStagingRepository struct{ coll database.Collection }
@@ -68,6 +71,10 @@ func (r *minionStagingRepository) BeginHello(ctx context.Context, tempID uuid.UU
 		return false, nil, err
 	}
 	return false, s.SessionID, nil
+}
+
+func (r *minionStagingRepository) HelloFailed(ctx context.Context, tempID uuid.UUID) error {
+	return r.coll.UpdateOne(ctx, bson.M{"temp_id": tempID, "session_id": bson.M{"$exists": false}}, bson.M{"$unset": bson.M{"hello_at": ""}})
 }
 
 func (r *minionStagingRepository) Served(ctx context.Context, tempID, sessionID uuid.UUID) error {

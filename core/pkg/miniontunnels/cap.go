@@ -86,6 +86,29 @@ func (t *tunnel) tookIn(n int, now time.Time) {
 	}
 }
 
+// capCount counts the minion's bytes of the stream up to end against its
+// tunnel's cap, once each: as an ack grants room (end, the window's end),
+// so the room of every stream's acks comes from one bucket, and as bytes
+// come past what was granted (a stream's first room, the default, no ack
+// gave). Under s.mu.
+func (st *stream) capCount(end uint64, now time.Time) {
+	if st.t.cap <= 0 || end <= st.capEnd {
+		return
+	}
+	st.t.tookIn(int(min(end-st.capEnd, math.MaxInt32)), now)
+	st.capEnd = end
+}
+
+// capRefund gives the tunnel's cap back the room it counted for st that
+// the minion did not use, as st goes. Under s.mu.
+func (t *tunnel) capRefund(st *stream) {
+	if t.cap <= 0 || st.capEnd <= st.downNext {
+		return
+	}
+	t.in.tokens = min(t.in.tokens+float64(st.capEnd-st.downNext), float64(max(t.cap, capBurst)))
+	st.capEnd = st.downNext
+}
+
 // inAllows: a datagram of n bytes from the minion fits the cap (taken
 // from it when it does); under s.mu.
 func (t *tunnel) inAllows(n int, now time.Time) bool {
@@ -140,6 +163,8 @@ func (s *Service) SetCap(ctx context.Context, task uuid.UUID, limit int64) error
 		if st.capHeld {
 			st.capHeld, st.ackDue = false, true
 		}
+		// What its acks granted before is not the new cap's to count.
+		st.capEnd = max(st.downNext, st.ackedEnd)
 	}
 	reverse, vpn, session := t.reverse, t.vpn != nil, t.session
 	s.mu.Unlock()

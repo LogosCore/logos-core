@@ -67,6 +67,12 @@ func (r *redisCache) IsEnabled() bool {
 	return r.cacheEnabled
 }
 
+// GetRange is the bytes start to end (both in) of the string at key: ""
+// for a key that is not there, or a range past its end.
+func (r *redisCache) GetRange(ctx context.Context, key string, start, end int64) (string, error) {
+	return r.client.GetRange(ctx, key, start, end).Result()
+}
+
 func (r *redisCache) Get(ctx context.Context, key string) (string, error) {
 	return r.client.Get(ctx, key).Result()
 }

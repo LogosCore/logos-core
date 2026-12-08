@@ -10,7 +10,7 @@ import (
 
 // Recording is the recording of one desktop a desktop task's tunnel drew
 // in the web app, or of one terminal session of a terminal task (docs:
-// contracts/minion-messages/tunnels.md, Recordings): who opened it and
+// contracts/tunnel-fronts.md, Recordings): who opened it and
 // when, what it opened with, how far it came and how it ended. What it
 // recorded is in the recordings bucket (DESKTOP_RECORDING_BUCKET, named
 // when desktops alone were recorded, as this collection is), in parts as

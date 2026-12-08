@@ -137,8 +137,14 @@ func TestIntegrationCompositeOwnOpEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range models.MinionCancelGiveUp + 1 {
-		if _, _, err := repo.CancelsToSend(ctx, session, now); err != nil {
+		send, _, err := repo.CancelsToSend(ctx, session, now)
+		if err != nil {
 			t.Fatal(err)
+		}
+		for _, c := range send {
+			if err := repo.CancelsSent(ctx, []uuid.UUID{c.TaskID}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	after, err = repo.FindByTaskID(ctx, task.TaskID)

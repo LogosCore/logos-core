@@ -122,8 +122,34 @@ func (r *Recorder) Frame(track, ts uint64, key bool, payload []byte) {
 		r.mediaBegun[track] = true
 	}
 	at := max(0, int64(min(ts, 1<<62))-r.mediaBase)
-	r.keep(appendFrame(nil, frame{track: track, ts: uint64(at), key: key, payload: payload}))
+	r.keepFrame(frame{track: track, ts: uint64(at), key: key, payload: payload})
 	r.mediaLast = max(r.mediaLast, at)
+}
+
+// keepFrame is keep for a media frame, written straight into buf: its
+// payload copied once. Called with mu held.
+func (r *Recorder) keepFrame(f frame) {
+	n := uvarintLen(f.track) + uvarintLen(f.ts) + 1 + uvarintLen(uint64(len(f.payload))) + len(f.payload)
+	if len(r.buf)+r.held+n > r.s.cfg.MaxHeld {
+		r.lost += int64(n)
+		return
+	}
+	r.buf = appendFrame(r.buf, f)
+	if len(r.buf) >= r.s.cfg.PartMax {
+		select {
+		case r.full <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// uvarintLen is how many bytes binary.AppendUvarint writes for v.
+func uvarintLen(v uint64) int {
+	n := 1
+	for ; v >= 0x80; v >>= 7 {
+		n++
+	}
+	return n
 }
 
 // Length is how long a media recording is so far, ms: its frames' time.

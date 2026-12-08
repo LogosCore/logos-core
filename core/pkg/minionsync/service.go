@@ -56,9 +56,15 @@ const replayKeyPrefix = "minion:msg:"
 // the minion. A larger one, or one seen again later, is refused as a
 // replay.
 const (
-	replyKeep      = 10 * time.Minute
-	replyKeepMax   = 64 << 10
-	replyKeyPrefix = "minion:reply:"
+	replyKeep    = 10 * time.Minute
+	replyKeepMax = 64 << 10
+	// replyKeepTunnels is how long a reply carrying a tunnel's bytes is
+	// kept (keepFor).
+	replyKeepTunnels = 30 * time.Second
+	replyKeyPrefix   = "minion:reply:"
+	// unwrittenKeyPrefix keeps a reply core made but did not write
+	// (keepUnwritten).
+	unwrittenKeyPrefix = "minion:unwritten:"
 	// replyNone is kept for a message core had nothing to say to.
 	replyNone = "-"
 )
@@ -198,6 +204,19 @@ type Service struct {
 	// composites runs composite commands' tasks; nil: no reply waits for a
 	// factory's decision.
 	composites Composites
+	// exchanges serialize what core does for one id (locks.go): the
+	// messages sent under it and the pushes to its session, one at a time,
+	// so two messages of one minion never take one task's parts, acks or
+	// outbox at once.
+	exchanges *keyLocks
+	// tries count what core sends until the minion answers once a round
+	// trip (commits.go).
+	tries *tries
+	// noTarget are sessions Nudge found no bind target for (outbox.go).
+	noTarget *noTargets
+	// checkInWrites are the sessions' check-ins written lately
+	// (checkin_writes.go).
+	checkInWrites *checkInWrites
 }
 
 // Composites is what a reply asks of the composite commands' tasks
@@ -222,7 +241,7 @@ func NewService(builds Builds, stagings repository.IMinionStagingRepository, ses
 	s := &Service{builds: builds, stagings: stagings, sessions: sessions, reservations: reservations, cache: c, bus: bus,
 		logger: logger.Named("minionsync"), now: func() time.Time { return time.Now().UTC() },
 		conns: newConnections(), binds: newBinds(), persist: newPersistent(), reacks: newReacks(), answers: newAnswers(),
-		dlg: newDelegates()}
+		dlg: newDelegates(), exchanges: newKeyLocks(), tries: newTries(), noTarget: newNoTargets(), checkInWrites: newCheckInWrites()}
 	// Through the service's bus as it is then: a test may give it another.
 	s.checkIns = newCheckInEvents(func(e eventbus.Event) { s.bus.Publish(e) }, checkInEvery)
 	return s
@@ -242,6 +261,8 @@ func (s *Service) Handle(ctx context.Context, id, peer string, frame []byte) ([]
 // what core has to say back goes as a message of its own, and it gets no
 // reply.
 func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, frame []byte) ([]byte, error) {
+	// failed: handling the message failed before its items were taken.
+	var failed bool
 	if via != nil {
 		via.touch(s.now())
 	}
@@ -249,6 +270,18 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 	if err != nil {
 		return nil, ErrUnopened
 	}
+	// One message of an id at a time, and none while core pushes to its
+	// session: the session is read after the one before is written. A
+	// delegate's message carrying one under an id it holds already (a loop,
+	// refused below) does not wait for itself.
+	ctx, release, err := s.exchanges.lockIn(ctx, sentUnder)
+	if err != nil {
+		s.logger.Info("minion message: its id stayed held by other work", zap.String("id", id), zap.Error(err))
+		return nil, ErrUnopened
+	}
+	defer release()
+	// What the reply's items do once it went (commits.go).
+	ctx, commits := withCommits(ctx)
 	from, err := s.sender(ctx, sentUnder)
 	if err != nil {
 		return nil, err
@@ -300,19 +333,30 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 			return nil, ErrUnopened
 		}
 	} else {
-		fresh, err := s.cache.SetNX(ctx, replayKeyPrefix+hex.EncodeToString(msg.ID), "1", replayWindow)
+		key := replayKeyPrefix + hex.EncodeToString(msg.ID)
+		fresh, err := s.cache.SetNX(ctx, key, "1", replayWindow)
 		switch {
 		case err != nil:
 			s.logger.Warn("minion replay check failed, handling the message anyway", zap.Error(err))
 		case !fresh:
 			// Sent again: the reply it got, while core keeps it (its reply
-			// was lost on the way); a replay otherwise.
-			if reply, kept := s.keptReply(ctx, msg.ID); kept {
-				s.logger.Info("minion message sent again: the reply it got", zap.String("id", id))
-				return reply, nil
+			// was lost on the way); a replay otherwise. A copy that came
+			// while the first was handled waited for it (exchanges).
+			if reply, kept, err := s.keptReply(ctx, from, sentUnder, msg.ID); kept {
+				s.logger.Info("minion message sent again: the reply it got", zap.String("id", id), zap.Error(err))
+				return reply, err
 			}
 			s.logger.Info("minion message replayed, refused", zap.String("id", id))
 			return nil, ErrReplayed
+		default:
+			// Handled from here: a failure of core's own before its items are
+			// taken leaves the id free, and the same message sent again is
+			// handled (docs: Wire Format, Freshness and replay).
+			defer func() {
+				if failed {
+					s.forgetID(ctx, key)
+				}
+			}()
 		}
 	}
 
@@ -350,6 +394,7 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 		if via != nil {
 			// Its socket is no longer the session's: the process starts
 			// over, and its new session is the socket's.
+			s.conns.drop(from.session.SessionID, via)
 			via.disown(from.session.SessionID)
 		}
 	case from.session != nil && from.session.Closed(s.now()):
@@ -373,6 +418,7 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 		items, err = s.underBuild(ctx, from, peer, msg)
 	}
 	if err != nil {
+		failed = true
 		return nil, err
 	}
 	if via != nil && from.session == nil {
@@ -392,7 +438,14 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 			return nil, nil
 		}
 		sent, err := s.push(ctx, via, from, items)
-		if err != nil || sent < len(items) {
+		if err == nil {
+			commits.went(ctx, items[:sent])
+		} else {
+			sent = 0
+		}
+		if sent < len(items) {
+			// The tunnels' items that did not go go again (tunnels.go).
+			s.tunnelsUnsent(from.session, items[sent:])
 			s.retryPush(from.session.SessionID, false)
 		}
 		return nil, err
@@ -401,10 +454,32 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 	// connection socket a request always gets its reply, empty or not, so
 	// the minion knows its message arrived.
 	if len(items) == 0 && via == nil {
-		s.keepReply(ctx, msg.ID, nil)
+		s.keepReply(ctx, msg.ID, nil, replyKeep)
 		return nil, nil
 	}
-	sealed, sent, err := s.writeMessage(ctx, from, sentUnder, protocol.CoreMessage{V: protocol.MinionMessageV3, Re: msg.ID, Items: items})
+	reply := protocol.CoreMessage{V: protocol.MinionMessageV3, Re: msg.ID, Items: items}
+	sealed, sent, err := s.writeMessage(ctx, from, sentUnder, reply)
+	if err == nil && sent < len(items) && via == nil && sent > 0 {
+		// Through a call, the rest waits for the minion's next message: a
+		// poll brings it at once rather than on its schedule.
+		if poll, pErr := pollItem(0); pErr == nil {
+			withPoll := protocol.CoreMessage{V: protocol.MinionMessageV3, Re: msg.ID, Items: append(slices.Clip(items[:sent]), poll)}
+			if again, n, wErr := s.writeMessage(ctx, from, sentUnder, withPoll); wErr == nil && n == len(withPoll.Items) {
+				sealed = again
+			}
+		}
+	}
+	if err != nil {
+		// Its items were taken: the reply is kept as core made it, and the
+		// same message sent again gets it written then (a factory that did
+		// not answer may by then).
+		s.keepUnwritten(ctx, reply)
+		sent = 0
+	}
+	if sent < len(items) {
+		// The tunnels' items that did not go go again by themselves.
+		s.tunnelsUnsent(from.session, items[sent:])
+	}
 	if via != nil && from.session != nil {
 		// Over a socket, the tasks the reply does not carry are not on
 		// their way over it (flights.go): the minion sends again when none
@@ -424,14 +499,15 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 		return nil, ErrUnopened
 	}
 	if err == nil {
-		s.keepReply(ctx, msg.ID, sealed)
+		commits.went(ctx, items[:sent])
+		s.keepReply(ctx, msg.ID, sealed, keepFor(items[:sent]))
 	}
 	return sealed, err
 }
 
 // keepReply keeps the reply to the minion's message id (nil: none) for
-// replyKeep, when it is small enough: the message sent again gets it.
-func (s *Service) keepReply(ctx context.Context, id, sealed []byte) {
+// keep, when it is small enough: the message sent again gets it.
+func (s *Service) keepReply(ctx context.Context, id, sealed []byte, keep time.Duration) {
 	if len(sealed) > replyKeepMax {
 		return
 	}
@@ -439,22 +515,75 @@ func (s *Service) keepReply(ctx context.Context, id, sealed []byte) {
 	if sealed != nil {
 		value = string(sealed)
 	}
-	if err := s.cache.Set(ctx, replyKeyPrefix+hex.EncodeToString(id), value, replyKeep); err != nil {
+	if err := s.cache.Set(ctx, replyKeyPrefix+hex.EncodeToString(id), value, keep); err != nil {
 		s.logger.Debug("minion message: keep its reply", zap.Error(err))
 	}
 }
 
-// keptReply is the reply core gave the minion's message id, while it keeps
-// it: kept false when it does not.
-func (s *Service) keptReply(ctx context.Context, id []byte) ([]byte, bool) {
-	v, err := s.cache.Get(ctx, replyKeyPrefix+hex.EncodeToString(id))
-	switch {
-	case err != nil || v == "":
-		return nil, false
-	case v == replyNone:
-		return nil, true
+// keepFor is how long the reply carrying items is kept: replyKeep, but
+// replyKeepTunnels for one that carries a tunnel's bytes, which its
+// offsets send again anyway: a busy tunnel's replies are not held ten
+// minutes over. Sent again later, its message is a replay, as one whose
+// reply was too large to keep.
+func keepFor(items []cbor.RawMessage) time.Duration {
+	for _, it := range items {
+		if protocol.ItemType(it) == protocol.ItemTunnelData {
+			return replyKeepTunnels
+		}
 	}
-	return []byte(v), true
+	return replyKeep
+}
+
+// keepUnwritten keeps the reply core made for a message whose reply it
+// could not write (its factory's codec did not answer, or the reply did not
+// fit): the message sent again gets it written then, rather than its items
+// taken again (a hello under its build id would open a second session).
+func (s *Service) keepUnwritten(ctx context.Context, reply protocol.CoreMessage) {
+	plain, err := protocol.MarshalCBOR(reply)
+	if err != nil || len(plain) > replyKeepMax {
+		return
+	}
+	if err := s.cache.Set(ctx, unwrittenKeyPrefix+hex.EncodeToString(reply.Re), string(plain), replyKeep); err != nil {
+		s.logger.Debug("minion message: keep its unwritten reply", zap.Error(err))
+	}
+}
+
+// keptReply is the reply core gave the minion's message id, while it keeps
+// it: kept false when it does not. One core made but could not write is
+// written now, for from under id.
+func (s *Service) keptReply(ctx context.Context, from *sender, id uuid.UUID, msgID []byte) ([]byte, bool, error) {
+	// A miss reads as "": nothing kept.
+	switch v, _ := s.cache.Get(ctx, replyKeyPrefix+hex.EncodeToString(msgID)); v {
+	case "":
+	case replyNone:
+		return nil, true, nil
+	default:
+		return []byte(v), true, nil
+	}
+	unwritten, _ := s.cache.Get(ctx, unwrittenKeyPrefix+hex.EncodeToString(msgID))
+	var reply protocol.CoreMessage
+	if kept := unwritten != "" && protocol.UnmarshalCBOR([]byte(unwritten), &reply) == nil; !kept {
+		return nil, false, nil
+	}
+	sealed, sent, err := s.writeMessage(ctx, from, id, reply)
+	if err != nil {
+		if errors.Is(err, ErrCodec) {
+			err = ErrUnopened
+		}
+		return nil, true, err
+	}
+	s.keepReply(ctx, msgID, sealed, keepFor(reply.Items[:sent]))
+	return sealed, true, nil
+}
+
+// forgetID lets go of a message id core took but failed to handle: the
+// same message sent again is handled.
+func (s *Service) forgetID(ctx context.Context, key string) {
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.cache.Del(dctx, key); err != nil {
+		s.logger.Warn("minion message: let go of a message id it failed to handle", zap.Error(err))
+	}
 }
 
 // seenOnHello records that via serves the session a hello_response among
@@ -600,6 +729,13 @@ func (s *Service) openSession(ctx context.Context, from *sender, peer string, ra
 		}
 	}
 	items, err := s.helloSession(ctx, from, peer, hello)
+	if err != nil && from.staging != nil {
+		// No session came of it: the hello sent again begins anew, rather
+		// than being told for ten minutes that one is under way.
+		if rErr := s.stagings.HelloFailed(context.WithoutCancel(ctx), from.staging.TempID); rErr != nil {
+			s.logger.Warn("minion staging: let go of a failed hello", zap.String("temp_id", from.staging.TempID.String()), zap.Error(rErr))
+		}
+	}
 	if err == nil && from.staging != nil {
 		if sid, ok := helloSessionID(items); ok {
 			if err := s.stagings.Served(ctx, from.staging.TempID, sid); err != nil {
@@ -729,11 +865,16 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	if sess.AddressPicked && slices.Contains(hello.AddrStrings(), sess.Address) {
 		address, picked = sess.Address, true
 	}
+	// The new process's connections: the ones its hello says, else its
+	// build's (docs: Sessions, Connections); the earlier process's go.
+	own := s.ownConns(ctx, hello.Connections)
+	count := len(connsOf(b, own))
 	err = s.sessions.Claim(ctx, sid, repository.MinionSessionClaim{
 		At: now, BuildID: b.BuildID, BuildDescription: b.Description, ModuleName: b.ModuleName, Target: b.Target,
 		Platform: b.Platform, Staged: from.staging != nil, Crypto: from.crypto, Hello: models.MinionHelloFrom(hello).KeepingRoundtrip(sess.Hello),
 		Address: address, AddressPicked: picked, Sleep: sleepOf(hello), MaxTasks: models.MaxTasksOf(hello),
 		MaxTasksSettable: b.MaxTasks != nil, Compression: b.Compression, Envelope: b.Envelope, Codec: b.Codec,
+		Connections: own, ConnCount: count,
 	})
 	if repository.IsNotFound(err) {
 		return refuse("the session closed meanwhile")
@@ -741,20 +882,15 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	if err != nil {
 		return nil, false, fmt.Errorf("claim the session: %w", err)
 	}
-	// The minion's own connections: the claim's when it says them (they
-	// replace the session's), else the ones the session kept, else the
-	// build's.
-	own := sess.Connections
-	if said := s.ownConns(ctx, hello.Connections); said != nil {
-		own = said
-		if err := s.sessions.SetConnections(ctx, sid, own); err != nil {
-			return nil, false, fmt.Errorf("claim the session: %w", err)
-		}
-	}
+	// The earlier holder's sockets no longer serve the session: what core
+	// pushes goes to the new process (its keys), a reack first, and the
+	// earlier one, speaking again, is told session_replaced.
+	s.dropSessionConns(ctx, sid)
 	// The connection the claim came through: the one it names, else the
-	// one that carried it when only one fits.
+	// one that carried it when only one fits; a place past the new
+	// connections (the earlier process's) goes.
 	c := helloPlace(hello, from, own)
-	if c > 0 {
+	if c > 0 || sess.Conn > count {
 		conn := connOf(b, own, c)
 		if err := s.sessions.SetConn(ctx, sid, conn, nil); err != nil {
 			return nil, false, fmt.Errorf("claim the session: %w", err)
@@ -816,6 +952,9 @@ func (s *Service) claimReserved(ctx context.Context, from *sender, peer string, 
 // the answers to the message's items, what the outbox has for the minion: a
 // get_tasks gets the tasks waiting (outbox.go).
 func (s *Service) underSession(ctx context.Context, session *models.MinionSession, peer string, msg protocol.MinionMessage, via *Conn, p path) ([]cbor.RawMessage, error) {
+	// A round trip: what core sends until the minion answers counts a try
+	// again (commits.go).
+	s.tries.heardFrom(session.SessionID, s.now())
 	// A schedule the message says (a sleep_update, or a rehello's) takes
 	// effect with this check-in: the last one that reads.
 	var said *models.MinionSessionSleep
@@ -835,8 +974,13 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 	if schedule == nil {
 		schedule = session.Sleep
 	}
-	if err := s.sessions.CheckIn(ctx, session.SessionID, s.withPath(ctx, checkIn(s.now(), peer, said, schedule, session.ConnKind), session)); err != nil {
-		return nil, fmt.Errorf("check in: %w", err)
+	// Written at once when it changes anything but the time; a busy
+	// session's every few seconds (checkin_writes.go).
+	if c := s.withPath(ctx, checkIn(s.now(), peer, said, schedule, session.ConnKind), session); s.checkInWrites.due(session, &c) {
+		if err := s.sessions.CheckIn(ctx, session.SessionID, c); err != nil {
+			s.checkInWrites.forget(session.SessionID)
+			return nil, fmt.Errorf("check in: %w", err)
+		}
 	}
 	var items []cbor.RawMessage
 	var wantTasks bool
@@ -847,6 +991,9 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 	answered := map[string]bool{}
 	// The composite tasks a result in it ended a subtask, or the own op, of.
 	var composed []uuid.UUID
+	// What packed items that did not unpack are answered (packing.go):
+	// the rooms counted once a message.
+	var perr *packedErrs
 	for i, raw := range msg.Items {
 		var out []cbor.RawMessage
 		var err error
@@ -899,7 +1046,10 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 			if c == 0 && p != pathCall {
 				c = s.carrierPlaceOf(ctx, session, via)
 			}
-			if c > 0 && (c != session.Conn || replaced) {
+			// A place past connections it says now is no longer one: not
+			// said, until it says one.
+			stale := replaced && c == 0 && session.Conn > len(session.Connections)
+			if (c > 0 && (c != session.Conn || replaced)) || stale {
 				conn := s.sessionConn(ctx, session, c)
 				if err = s.sessions.SetConn(ctx, session.SessionID, conn, nil); err != nil {
 					return nil, fmt.Errorf("rehello: %w", err)
@@ -1029,7 +1179,10 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 			out, err = s.takeMedia(ctx, session, raw, i)
 		case protocol.ItemPacked:
 			// One that did not unpack (Exchange took the rest in place).
-			out, err = packedErr(unpackEnvelope(session), msg.Items, i)
+			if perr == nil {
+				perr = newPackedErrs(unpackEnvelope(session), msg.Items)
+			}
+			out, err = perr.at(i)
 		default:
 			out, err = errItem(protocol.ErrItemUnknownItem, "not taken under a session yet", i)
 		}
@@ -1037,8 +1190,9 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 			return nil, err
 		}
 		// An err about an item that said a ctx carries it back: a minion
-		// that keeps nothing finds there what to end or clean up.
-		items = append(items, echoCtx(out, i, protocol.ItemCtx(raw))...)
+		// that keeps nothing finds there what to end or clean up. Read only
+		// when an err answers it: a chunk's whole data is not copied for it.
+		items = append(items, echoCtxOf(out, i, func() []byte { return protocol.ItemCtx(raw) })...)
 	}
 	// The message's feedback: kept, its counts on the session, which the
 	// update published below carries to the Sessions table.
@@ -1137,6 +1291,9 @@ func (s *Service) takeConnectionUpdate(ctx context.Context, session *models.Mini
 		return errItem(protocol.ErrItemBadMessage, "the connection_update does not read", i)
 	}
 	err := u.Validate()
+	if err == nil && len(u.Connections) > helloConnsMax {
+		err = fmt.Errorf("connection_update: %d connections at most", helloConnsMax)
+	}
 	if err == nil {
 		err = s.checkConns(ctx, "connection_update", u.Connections)
 	}
@@ -1404,9 +1561,14 @@ func checkIn(now time.Time, peer string, said, schedule *models.MinionSessionSle
 // echoCtx gives each err in out about item i the ctx that item said, when
 // it said one and the err has none.
 func echoCtx(out []cbor.RawMessage, i int, ctx []byte) []cbor.RawMessage {
-	if ctx == nil {
-		return out
-	}
+	return echoCtxOf(out, i, func() []byte { return ctx })
+}
+
+// echoCtxOf is echoCtx with the item's ctx read by itemCtx, once, only when
+// an err about the item is there.
+func echoCtxOf(out []cbor.RawMessage, i int, itemCtx func() []byte) []cbor.RawMessage {
+	var ctx []byte
+	read := false
 	for j, raw := range out {
 		if protocol.ItemType(raw) != protocol.ItemErr {
 			continue
@@ -1414,6 +1576,12 @@ func echoCtx(out []cbor.RawMessage, i int, ctx []byte) []cbor.RawMessage {
 		var e protocol.ErrItem
 		if protocol.UnmarshalCBOR(raw, &e) != nil || e.Item == nil || *e.Item != i || e.Ctx != nil {
 			continue
+		}
+		if !read {
+			ctx, read = itemCtx(), true
+		}
+		if ctx == nil {
+			return out
 		}
 		e.Ctx = ctx
 		if b, err := protocol.MarshalCBOR(e); err == nil {
@@ -1423,13 +1591,43 @@ func echoCtx(out []cbor.RawMessage, i int, ctx []byte) []cbor.RawMessage {
 	return out
 }
 
+// Limits of a hello core keeps (docs: Sessions, Hello): what it says is
+// kept on the session, read with every message of its minion. Far past
+// any host's, they keep a minion from making that read large.
+const (
+	helloTextMax  = 4 << 10
+	helloXMax     = 64 << 10
+	helloAddrsMax = 1024
+	helloConnsMax = 256
+)
+
 // readHello reads and checks a hello.
 func readHello(raw cbor.RawMessage) (protocol.HelloItem, error) {
 	var hello protocol.HelloItem
 	if err := protocol.UnmarshalCBOR(raw, &hello); err != nil {
 		return hello, errors.New("the hello does not read")
 	}
-	return hello, hello.Validate()
+	if err := hello.Validate(); err != nil {
+		return hello, err
+	}
+	for name, v := range map[string]string{"host": hello.Host, "user": hello.User, "domain": hello.Domain, "proc": hello.Proc,
+		"version": hello.Version, "os": hello.OS, "arch": hello.Arch, "machine id": hello.MachineValue} {
+		if len(v) > helloTextMax {
+			return hello, fmt.Errorf("hello: %s is %d bytes at most", name, helloTextMax)
+		}
+	}
+	switch {
+	case len(hello.Addrs) > helloAddrsMax:
+		return hello, fmt.Errorf("hello: %d addresses at most", helloAddrsMax)
+	case len(hello.Connections) > helloConnsMax:
+		return hello, fmt.Errorf("hello: %d connections at most", helloConnsMax)
+	}
+	if len(hello.X) > 0 {
+		if x, err := protocol.MarshalCBOR(hello.X); err != nil || len(x) > helloXMax {
+			return hello, fmt.Errorf("hello: x is %d bytes at most", helloXMax)
+		}
+	}
+	return hello, nil
 }
 
 func helloResponse(sid uuid.UUID) ([]cbor.RawMessage, error) {
@@ -1449,7 +1647,11 @@ func sessionPayload(s *models.MinionSession) eventbus.MinionSessionEventPayload 
 // not open: a deleted build's minions open no new sessions.
 func (s *Service) sender(ctx context.Context, id uuid.UUID) (*sender, error) {
 	from := &sender{}
-	session, err := s.sessions.FindBySessionID(ctx, id)
+	find := s.sessions.FindBySessionID
+	if m, ok := s.sessions.(sessionsForMessages); ok {
+		find = m.FindForMessage
+	}
+	session, err := find(ctx, id)
 	switch {
 	case err == nil:
 		from.session, from.crypto = session, session.Crypto
@@ -1485,6 +1687,12 @@ func (s *Service) sender(ctx context.Context, id uuid.UUID) (*sender, error) {
 	}
 	from.setCodec(b.Envelope, b.ModuleName, b.Codec, b.BuildID)
 	return from, from.readKeys()
+}
+
+// sessionsForMessages is a session repository that reads a session without
+// what handling a message never reads (repository FindForMessage).
+type sessionsForMessages interface {
+	FindForMessage(ctx context.Context, sessionID uuid.UUID) (*models.MinionSession, error)
 }
 
 // openReplaced opens a frame under a session with the keys earlier holders

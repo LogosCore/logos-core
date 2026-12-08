@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
@@ -73,7 +74,7 @@ func (s *Service) takeUp(rec *models.MinionListener) *tunnel {
 		Purpose: models.OperationalPurposeReverse, Host: rec.Host, HostPort: rec.HostPort, Streams: rec.Streams, Opened: rec.Opened,
 		Up: rec.Up, Down: rec.Down, MaxStreams: rec.MaxStreams, Timeout: rec.Timeout, StopIdle: rec.StopIdle, Cap: rec.Cap}, nil, true)
 	t.reverse, t.bind, t.listen, t.bound, t.reverseUDP = true, rec.Bind, rec.Listen, rec.Bound, rec.UDP
-	t.front = rec.Front
+	t.front, t.seenKept = rec.Front, rec.Streams
 	s.mu.Lock()
 	s.tunnels[rec.TaskID] = t
 	s.mu.Unlock()
@@ -191,23 +192,21 @@ func (s *Service) takeOpen(session uuid.UUID, it protocol.TunnelItem) ([]cbor.Ra
 		t.opened++
 		t.replies = append(t.replies, protocol.TunnelReplyItem{T: protocol.ItemTunnelReply, Task: t.task[:], Stream: it.Stream, Result: refuse})
 		s.wake(t.session)
-		s.done.Add(1)
-		go func() {
-			defer s.done.Done()
-			s.seen(t.task, it.Stream)
-		}()
+		s.keepSeenSoon(t)
 		return nil, nil
 	}
+	now := s.now()
 	st := &stream{t: t, id: it.Stream, done: make(chan struct{}), upSignal: make(chan struct{}, 1), downSignal: make(chan struct{}, 1),
-		window: downWindow,
+		window: downWindow, heardAt: now,
 		rec: models.MinionTunnelStream{TaskID: t.task, Stream: it.Stream, Client: net.JoinHostPort(it.Host, strconv.FormatUint(it.Port, 10)),
-			Host: t.fwdHost, Port: t.fwdPort, OpenedAt: s.now()}}
+			Host: t.fwdHost, Port: t.fwdPort, OpenedAt: now}}
 	if it.UDP {
 		st.udp, st.rec.UDP, st.srcHost, st.srcPort = &assoc{}, true, it.Host, int(it.Port)
 	}
 	st.rec.SearchText = models.TunnelStreamSearchText(&st.rec)
-	t.streams[it.Stream] = st
+	t.addStream(st)
 	t.opened++
+	t.active = now
 	t.streamsChanged(s.now())
 	t.changed = true
 	s.done.Add(1)
@@ -244,11 +243,7 @@ func (s *Service) refuseOpen(session uuid.UUID, it protocol.TunnelItem, why erro
 	t.replies = append(t.replies, protocol.TunnelReplyItem{T: protocol.ItemTunnelReply, Task: t.task[:], Stream: it.Stream,
 		Result: protocol.TunnelUnsupported})
 	s.wake(t.session)
-	s.done.Add(1)
-	go func() {
-		defer s.done.Done()
-		s.seen(t.task, it.Stream)
-	}()
+	s.keepSeenSoon(t)
 	return nil, nil
 }
 
@@ -260,7 +255,7 @@ func (s *Service) refuseOpen(session uuid.UUID, it protocol.TunnelItem, why erro
 func (s *Service) connectUDP(st *stream) {
 	defer s.done.Done()
 	t := st.t
-	s.seen(t.task, st.id)
+	s.keepSeen(t, st.id)
 	ctx, cancel := context.WithTimeout(context.Background(), t.connectWait)
 	go func() {
 		select {
@@ -317,7 +312,7 @@ func (s *Service) connectUDP(st *stream) {
 			s.mu.Unlock()
 			return
 		}
-		if st.queueDatagram(st.srcHost, st.srcPort, buf[:n]) {
+		if st.queueDatagram(st.srcHost, st.srcPort, buf[:n], s.now()) {
 			st.lastActive = s.now()
 		}
 		s.mu.Unlock()
@@ -341,6 +336,7 @@ func (s *Service) takeReverseDatagram(st *stream, d protocol.TunnelDatagramItem)
 	st.t.down += int64(len(d.Data))
 	st.t.changed = true
 	st.lastActive = s.now()
+	st.t.active = st.lastActive
 	s.mu.Unlock()
 	_, _ = c.Write(d.Data)
 }
@@ -360,7 +356,8 @@ func (s *Service) endIdleUDP() {
 		if !t.reverseUDP {
 			continue
 		}
-		for _, st := range t.sorted() {
+		// Cloned: a stream dropped leaves the list.
+		for _, st := range slices.Clone(t.sorted()) {
 			if st.udp == nil || !st.opened || now.Sub(st.lastActive) < s.cfg.UDPIdle {
 				continue
 			}
@@ -372,14 +369,58 @@ func (s *Service) endIdleUDP() {
 	}
 }
 
-// seen keeps the highest stream number the task's minion has opened, so a
-// tunnel for one that went is never connected again, a restart's neither.
-func (s *Service) seen(task uuid.UUID, n uint64) {
+// keepSeen has the highest stream number the task's minion has opened
+// kept, n at least, before it returns, so a tunnel for one that went is
+// never connected again, a restart's neither. One write at a time, of the
+// highest number so far: the streams that came meanwhile wait for it, and
+// one write keeps them all (a burst of a minion's connections costs a
+// write or two, not one each). False when the write failed.
+func (s *Service) keepSeen(t *tunnel, n uint64) bool {
+	t.seenMu.Lock()
+	defer t.seenMu.Unlock()
+	s.mu.Lock()
+	kept, last := t.seenKept, t.last
+	s.mu.Unlock()
+	if kept >= n || kept >= last {
+		return true
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := s.listeners.SeenStream(ctx, task, n); err != nil && !repository.IsNotFound(err) {
-		s.logger.Warn("tunnels: keep a reverse port forward's last stream", zap.String("task_id", task.String()), zap.Error(err))
+	if err := s.listeners.SeenStream(ctx, t.task, last); err != nil && !repository.IsNotFound(err) {
+		s.logger.Warn("tunnels: keep a reverse port forward's last stream", zap.String("task_id", t.task.String()), zap.Error(err))
+		return false
 	}
+	s.mu.Lock()
+	t.seenKept = max(t.seenKept, last)
+	s.mu.Unlock()
+	return true
+}
+
+// keepSeenSoon has the tunnel's highest stream number kept without
+// waiting for it (a refused stream's: nothing waits on it), one goroutine
+// at a time for any number of them. Under s.mu.
+func (s *Service) keepSeenSoon(t *tunnel) {
+	if t.seenQueued {
+		return
+	}
+	t.seenQueued = true
+	s.done.Add(1)
+	go func() {
+		defer s.done.Done()
+		for {
+			s.mu.Lock()
+			last := t.last
+			s.mu.Unlock()
+			ok := s.keepSeen(t, last)
+			s.mu.Lock()
+			if !ok || t.seenKept >= t.last || t.closing {
+				t.seenQueued = false
+				s.mu.Unlock()
+				return
+			}
+			s.mu.Unlock()
+		}
+	}()
 }
 
 // connect connects a reverse port forward's stream to its destination
@@ -389,7 +430,7 @@ func (s *Service) seen(task uuid.UUID, n uint64) {
 func (s *Service) connect(st *stream, room uint64) {
 	defer s.done.Done()
 	t := st.t
-	s.seen(t.task, st.id)
+	s.keepSeen(t, st.id)
 	ctx, cancel := context.WithTimeout(context.Background(), t.connectWait)
 	defer cancel()
 	go func() {

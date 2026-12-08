@@ -31,25 +31,57 @@ var ErrNoTaskFile = errors.New("no such task file in this operation: upload it a
 // PutTaskFile keeps a file an operator uploads, streamed from body, of at
 // most MaxSize bytes.
 func (s *Service) PutTaskFile(ctx context.Context, operationID, by uuid.UUID, name string, body io.Reader) (*models.MinionFile, error) {
-	return s.putTaskFile(ctx, operationID, by, uuid.Nil, name, body)
+	return s.putTaskFile(ctx, operationID, by, uuid.Nil, name, body, -1)
+}
+
+// PutTaskFileSized is PutTaskFile for a body of size bytes (its
+// Content-Length): one over MaxSize is refused before any of it is kept,
+// and the store takes it with its size known (one upload for a small
+// file, rather than the buffer of an upload of unknown size). A body that
+// is not size bytes fails.
+func (s *Service) PutTaskFileSized(ctx context.Context, operationID, by uuid.UUID, name string, body io.Reader, size int64) (*models.MinionFile, error) {
+	return s.putTaskFile(ctx, operationID, by, uuid.Nil, name, body, size)
 }
 
 // PutFactoryFile keeps a file a composite task's factory puts for it (docs:
 // contracts/task-outsourcing, Files): a task file of the task's operation,
 // kept while the task, or a subtask that names it, has not ended.
 func (s *Service) PutFactoryFile(ctx context.Context, operationID, forTask, by uuid.UUID, name string, body io.Reader) (*models.MinionFile, error) {
-	return s.putTaskFile(ctx, operationID, by, forTask, name, body)
+	return s.putTaskFile(ctx, operationID, by, forTask, name, body, -1)
 }
 
-func (s *Service) putTaskFile(ctx context.Context, operationID, by, forTask uuid.UUID, name string, body io.Reader) (*models.MinionFile, error) {
+// PutFactoryFileSized is PutFactoryFile for a body of size bytes, as
+// PutTaskFileSized.
+func (s *Service) PutFactoryFileSized(ctx context.Context, operationID, forTask, by uuid.UUID, name string, body io.Reader, size int64) (*models.MinionFile, error) {
+	return s.putTaskFile(ctx, operationID, by, forTask, name, body, size)
+}
+
+// errShortBody: a body of a size said ended before it.
+var errShortBody = errors.New("the file ended before its size")
+
+func (s *Service) putTaskFile(ctx context.Context, operationID, by, forTask uuid.UUID, name string, body io.Reader, known int64) (*models.MinionFile, error) {
+	if known > s.cfg.MaxSize {
+		return nil, ErrTooLarge
+	}
 	id := uuid.New()
 	sum := sha256.New()
 	head := &prefix{max: sniffLen}
-	// One byte past the max tells a file over it.
-	limited := &io.LimitedReader{R: body, N: s.cfg.MaxSize + 1}
-	size, err := s.store.PutStream(ctx, objectKey(id), io.TeeReader(limited, io.MultiWriter(sum, head)), "application/octet-stream")
-	if err == nil && size > s.cfg.MaxSize {
-		err = ErrTooLarge
+	var size int64
+	var err error
+	if known >= 0 {
+		size = known
+		counted := &countReader{r: io.TeeReader(io.LimitReader(body, known), io.MultiWriter(sum, head))}
+		err = s.store.Put(ctx, objectKey(id), counted, known, "application/octet-stream")
+		if err == nil && counted.n != known {
+			err = errShortBody
+		}
+	} else {
+		// One byte past the max tells a file over it.
+		limited := &io.LimitedReader{R: body, N: s.cfg.MaxSize + 1}
+		size, err = s.store.PutStream(ctx, objectKey(id), io.TeeReader(limited, io.MultiWriter(sum, head)), "application/octet-stream")
+		if err == nil && size > s.cfg.MaxSize {
+			err = ErrTooLarge
+		}
 	}
 	if err != nil {
 		_ = s.store.Delete(ctx, objectKey(id))
@@ -84,21 +116,14 @@ func (s *Service) TaskFile(ctx context.Context, operationID uuid.UUID, id string
 	return f, err
 }
 
-// ReadChunk is n bytes of a kept file from off (fewer at its end).
+// ReadChunk is n bytes of a kept file from off (fewer at its end): one
+// ranged read of just them.
 func (s *Service) ReadChunk(ctx context.Context, fileID uuid.UUID, off int64, n int) ([]byte, error) {
-	body, _, err := s.store.Get(ctx, objectKey(fileID))
+	body, err := s.store.GetRange(ctx, objectKey(fileID), off, int64(n))
 	if err != nil {
 		return nil, err
 	}
 	defer body.Close()
-	if sk, ok := body.(io.Seeker); ok {
-		_, err = sk.Seek(off, io.SeekStart)
-	} else {
-		_, err = io.CopyN(io.Discard, body, off)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read from %d: %w", off, err)
-	}
 	buf := make([]byte, n)
 	got, err := io.ReadFull(body, buf)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
@@ -215,4 +240,16 @@ func (s *Service) AdoptFactoryFiles(ctx context.Context, task *models.MinionTask
 	}
 	_, err := s.files.AdoptForTask(ctx, ids, task.TaskID, task.SessionID)
 	return err
+}
+
+// countReader counts the bytes read through it.
+type countReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
 }

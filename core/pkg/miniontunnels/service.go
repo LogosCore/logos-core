@@ -61,10 +61,17 @@ type Config struct {
 	// event about one have been dropped.
 	Sweep time.Duration
 	// IdlePoll is how soon a minion that polls, with a stream open and
-	// nothing under way, comes back; TaskPoll, with a tunnel task and no
-	// stream.
-	IdlePoll time.Duration
-	TaskPoll time.Duration
+	// nothing under way, comes back while bytes went within IdleQuiet;
+	// twice as long for each IdleQuiet more with none, to IdlePollMax.
+	// TaskPoll, with a tunnel task and no stream.
+	IdlePoll    time.Duration
+	IdleQuiet   time.Duration
+	IdlePollMax time.Duration
+	TaskPoll    time.Duration
+	// GiveUp resets a stream core has waited on that long with nothing of
+	// it heard from the minion (its bytes unacked, an open unanswered, a
+	// control): the minion is gone, or lost it. 0: never.
+	GiveUp time.Duration
 	// Tell is how often a tunnel's change is said, at most, while its
 	// streams come, go and carry bytes: its task's view and the Ports page
 	// follow.
@@ -82,9 +89,14 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{HandshakeWait: 10 * time.Second, ConnectSlack: 30 * time.Second, ResendAfter: 5 * time.Second,
 		UDPIdle: protocol.TunnelUDPIdle + time.Minute,
-		Sweep:   15 * time.Second, IdlePoll: 250 * time.Millisecond, TaskPoll: time.Second, Tell: time.Second,
-		VPNGrace: protocol.VPNLinkGrace}
+		Sweep:   15 * time.Second, IdlePoll: 250 * time.Millisecond, IdleQuiet: 5 * time.Second, IdlePollMax: time.Second,
+		TaskPoll: time.Second, GiveUp: StreamGiveUp, Tell: time.Second, VPNGrace: protocol.VPNLinkGrace}
 }
+
+// StreamGiveUp is how long core waits on a stream with nothing of it heard
+// from the minion before it resets it, as TCP gives up a connection whose
+// sends go unacknowledged about as long.
+const StreamGiveUp = 15 * time.Minute
 
 // Tasks is what the service reads and keeps of tasks (the minion task
 // repository).
@@ -637,6 +649,7 @@ func (s *Service) sweep() {
 			s.check(context.Background(), id)
 		}
 		s.endIdleUDP()
+		s.giveUp()
 		s.vpnSweep(context.Background())
 		s.keepBytes(context.Background(), nil)
 	}

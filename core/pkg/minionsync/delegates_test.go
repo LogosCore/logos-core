@@ -27,6 +27,41 @@ import (
 type delegateTasks struct {
 	*fakeTasks
 	cancelled []uuid.UUID
+	// epochs are the tasks' delegate epochs; finds counts the tasks read.
+	epochs map[uuid.UUID]uint64
+	finds  int
+}
+
+func (f *delegateTasks) FindByTaskID(ctx context.Context, id uuid.UUID) (*models.MinionTask, error) {
+	f.mu.Lock()
+	f.finds++
+	f.mu.Unlock()
+	return f.fakeTasks.FindByTaskID(ctx, id)
+}
+
+func (f *delegateTasks) NextDelegateEpoch(_ context.Context, id uuid.UUID) (uint64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.find(id) == nil {
+		return 0, repository.ErrNotFound
+	}
+	if f.epochs == nil {
+		f.epochs = map[uuid.UUID]uint64{}
+	}
+	f.epochs[id]++
+	return f.epochs[id], nil
+}
+
+func (f *delegateTasks) RunningDelegateTasks(_ context.Context, limit int) ([]models.MinionTask, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []models.MinionTask
+	for _, t := range f.rows {
+		if protocol.IsDelegateAction(t.Action) && !t.Finished() && t.AckedAt != nil && t.CancelRequestedAt == nil && len(out) < limit {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 func (f *delegateTasks) Insert(_ context.Context, t *models.MinionTask) error {

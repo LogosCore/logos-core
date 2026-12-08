@@ -26,6 +26,16 @@ type fakeTunnels struct {
 	room, most int
 	mu         sync.Mutex
 	seeds      []time.Duration
+	// unsent are the items given back (Unsent), by type.
+	unsent []int
+}
+
+func (f *fakeTunnels) Unsent(_ uuid.UUID, items []cbor.RawMessage) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, it := range items {
+		f.unsent = append(f.unsent, protocol.ItemType(it))
+	}
 }
 
 func (f *fakeTunnels) SeedRTT(_ uuid.UUID, d time.Duration) {
@@ -259,5 +269,24 @@ func TestTunnelTaskAckSeedsTheRoundTrip(t *testing.T) {
 	tunnels.mu.Unlock()
 	if len(seeds) != 1 || seeds[0] < 50*time.Millisecond || seeds[0] > 5*time.Second {
 		t.Fatalf("seeds %v: not the tunnel task's push to its ack alone", seeds)
+	}
+}
+
+// What a message did not get across goes back to the tunnels, the session's
+// packed items unpacked first; what is not a tunnel's is passed over.
+func TestTunnelsUnsentUnpacks(t *testing.T) {
+	r, sid, tunnels := tunnelRig(t)
+	session := &models.MinionSession{SessionID: sid, Compression: protocol.CompressionDeflate}
+	task := uuid.New()
+	text := bytes.Repeat([]byte("total 48\ndrwxr-xr-x 2 root root 4096 bin\n"), 40)
+	packed, ok, err := protocol.Pack(tunnelData(t, task, 1, text))
+	if err != nil || !ok {
+		t.Fatalf("packed: %v %v", ok, err)
+	}
+	cancel, _ := protocol.MarshalCBOR(protocol.CancelItem{T: protocol.ItemCancel, Task: task[:]})
+	closeIt, _ := protocol.MarshalCBOR(protocol.TunnelCloseItem{T: protocol.ItemTunnelClose, Task: task[:], Stream: 2, Reason: protocol.TunnelCloseReset})
+	r.svc.tunnelsUnsent(session, []cbor.RawMessage{cancel, packed, closeIt})
+	if len(tunnels.unsent) != 2 || tunnels.unsent[0] != protocol.ItemTunnelData || tunnels.unsent[1] != protocol.ItemTunnelClose {
+		t.Fatalf("given back %v", tunnels.unsent)
 	}
 }

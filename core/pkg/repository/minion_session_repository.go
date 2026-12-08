@@ -223,6 +223,17 @@ func (r *minionSessionRepository) FindBySessionID(ctx context.Context, sessionID
 	return &s, nil
 }
 
+// FindForMessage is FindBySessionID without what handling a minion's
+// message never reads (the addresses it came from, its moves between
+// connections, its restarts): read once a message, it stays small.
+func (r *minionSessionRepository) FindForMessage(ctx context.Context, sessionID uuid.UUID) (*models.MinionSession, error) {
+	var s models.MinionSession
+	if err := r.coll.Find(ctx, bson.M{"session_id": sessionID}).Select(bson.M{"peers": 0, "conn_changes": 0, "restarts": 0}).One(&s); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
 // MinionSessionCheckIn is what a check-in records.
 type MinionSessionCheckIn struct {
 	At time.Time
@@ -243,6 +254,19 @@ type MinionSessionCheckIn struct {
 	Path     bool
 	Via      []models.MinionSessionVia
 	ViaSince time.Time
+	// Count is how many messages from Peer this check-in records (one,
+	// or those check-ins left unwritten since the last: minionsync writes
+	// a busy session's at most every few seconds); 0 is one.
+	Count int
+}
+
+// ignoreNotFound is err, but none for a miss: an update of a session gone or
+// closed changes nothing.
+func ignoreNotFound(err error) error {
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 func (r *minionSessionRepository) CheckIn(ctx context.Context, sessionID uuid.UUID, c MinionSessionCheckIn) error {
@@ -269,14 +293,17 @@ func (r *minionSessionRepository) CheckIn(ctx context.Context, sessionID uuid.UU
 	case c.Path:
 		unset = append(unset, "via", "via_since")
 	}
+	// An open session's: one closed meanwhile keeps its purge (a check-in
+	// racing its close would take it away, and keep it for ever).
+	filter := bson.M{"session_id": sessionID, "closed_at": nil}
 	if c.Peer == "" {
 		u := bson.M{}
 		for _, k := range unset {
 			u[k] = ""
 		}
-		return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, withRev(bson.M{"$set": set, "$unset": u}))
+		return ignoreNotFound(r.coll.UpdateOne(ctx, filter, withRev(bson.M{"$set": set, "$unset": u})))
 	}
-	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, checkInPipeline(c.At, c.Peer, set, unset))
+	return ignoreNotFound(r.coll.UpdateOne(ctx, filter, checkInPipeline(c.At, c.Peer, c.Count, set, unset)))
 }
 
 // checkInPipeline is CheckIn's update with a peer address, in one write,
@@ -284,10 +311,11 @@ func (r *minionSessionRepository) CheckIn(ctx context.Context, sessionID uuid.UU
 //
 //	old   = the peers entry for peer, if any
 //	peers = slice(sort(peers without it + {peer, old.first_seen ?? at, at,
-//	        old.count+1}, by last_seen desc), MaxSessionPeers)
+//	        old.count+count}, by last_seen desc), MaxSessionPeers)
 //
 // The address goes in through $literal, as a client's value must.
-func checkInPipeline(at time.Time, peer string, set bson.M, unset []string) bson.A {
+func checkInPipeline(at time.Time, peer string, count int, set bson.M, unset []string) bson.A {
+	count = max(count, 1)
 	lit := bson.M{"$literal": peer}
 	byAddress := func(op string) bson.M {
 		return bson.M{"$filter": bson.M{"input": "$$cur", "cond": bson.M{op: bson.A{"$$this.address", lit}}}}
@@ -304,7 +332,7 @@ func checkInPipeline(at time.Time, peer string, set bson.M, unset []string) bson
 							"address":    lit,
 							"first_seen": bson.M{"$ifNull": bson.A{"$$old.first_seen", at}},
 							"last_seen":  at,
-							"count":      bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$$old.count", 0}}, 1}},
+							"count":      bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$$old.count", 0}}, count}},
 						}}}},
 						"sortBy": bson.M{"last_seen": -1},
 					}},
@@ -482,6 +510,11 @@ type MinionSessionClaim struct {
 	// Envelope and Codec are the claiming build's (models.Build).
 	Envelope string
 	Codec    *protocol.BuildCodec
+	// Connections are the claiming process's own, when its hello says them;
+	// nil: its build's. ConnCount is how many it has either way: the earlier
+	// process's list and count go.
+	Connections []models.MinionSessionConnSpec
+	ConnCount   int
 }
 
 func (r *minionSessionRepository) SetArchived(ctx context.Context, sessionID uuid.UUID, archived bool) error {
@@ -753,7 +786,14 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 		}}
 	}
 	restart := models.MinionSessionRestart{At: c.At, PID: c.Hello.PID, Host: c.Hello.Host, BuildID: c.BuildID}
+	var conns, connsAt any = "$$REMOVE", "$$REMOVE"
+	if c.Connections != nil {
+		conns, connsAt = lit(c.Connections), c.At
+	}
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID, "closed_at": nil}, bson.A{bson.M{"$set": bson.M{
+		"connections":        conns,
+		"connections_at":     connsAt,
+		"conn_count":         c.ConnCount,
 		"replaced_keys":      prepend("replaced_keys", bson.M{"crypto": "$crypto", "at": c.At}, models.MaxSessionReplacedKeys),
 		"restarts":           prepend("restarts", lit(restart), models.MaxSessionRestarts),
 		"restart_count":      bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$restart_count", 0}}, 1}},

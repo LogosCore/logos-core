@@ -158,8 +158,10 @@ func TestIntegrationMinionTasks(t *testing.T) {
 	if task.OutSize != models.MaxMinionTaskOutput || !task.OutTruncated {
 		t.Fatalf("capped: size %d truncated %v", task.OutSize, task.OutTruncated)
 	}
+	// A part that keeps nothing past the budget is not kept: its marks
+	// alone go on the task.
 	task, _, _ = repo.AddResult(ctx, session, ids[0], MinionTaskResult{Seq: 1, Data: cborData(t, map[string]any{"n": 1}), At: t0})
-	if task.DataSize != 0 || !task.DataTruncated || task.Parts != 2 {
+	if task.DataSize != 0 || !task.DataTruncated || task.Parts != 1 {
 		t.Fatalf("data past the cap: %+v", task)
 	}
 
@@ -193,8 +195,13 @@ func TestIntegrationMinionTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < models.MinionCancelGiveUp; i++ {
-		if s, g, _ := repo.CancelsToSend(ctx, session, t0); len(s) != 1 || len(g) != 0 {
+		s, g, _ := repo.CancelsToSend(ctx, session, t0)
+		if len(s) != 1 || len(g) != 0 {
 			t.Fatalf("round %d: send %d gave up %d", i, len(s), len(g))
+		}
+		// Counted once the cancel went (minionsync).
+		if err := repo.CancelsSent(ctx, []uuid.UUID{s[0].TaskID}); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if s, g, _ := repo.CancelsToSend(ctx, session, t0); len(s) != 0 || len(g) != 1 || g[0].TaskID != ids[2] {

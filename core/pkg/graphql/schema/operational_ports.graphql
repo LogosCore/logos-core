@@ -1,5 +1,5 @@
 # One of core's operational ports in use (docs:
-# contracts/minion-messages/tunnels.md, Operational ports): a tunnel task's
+# contracts/tunnel-fronts.md, Operational ports): a tunnel task's
 # SOCKS proxy, until its task ends.
 type OperationalPort {
   # The task's id: a port serves one task.

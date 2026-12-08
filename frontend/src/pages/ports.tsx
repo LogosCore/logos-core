@@ -16,7 +16,7 @@ import { useScopedOperation } from "@/hooks/use-scoped-operation"
  * The ports in use of the scoped operation, or with none scoped of every
  * operation the user is a member of, each row saying its operation (as
  * Findings without an operation) (docs:
- * contracts/minion-messages/tunnels.md): core's operational ports, which
+ * contracts/tunnel-fronts.md): core's operational ports, which
  * its tunnel tasks' SOCKS proxies and port forwards listen on, and the
  * ports its reverse port forwards' minions listen on, each until its task
  * ends; and its VPN tunnels (docs: contracts/vpn-front), which take no

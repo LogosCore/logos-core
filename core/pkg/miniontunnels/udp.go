@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"time"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
@@ -118,7 +119,7 @@ func (s *Service) relay(t *tunnel, pc net.PacketConn) {
 		}
 		s.mu.Lock()
 		st := t.assocOf(ua)
-		queued := st != nil && st.queueDatagram(host, port, data)
+		queued := st != nil && st.queueDatagram(host, port, data, s.now())
 		s.mu.Unlock()
 		if queued {
 			s.wake(t.session)
@@ -153,7 +154,7 @@ func (t *tunnel) assocOf(addr *net.UDPAddr) *stream {
 
 // queueDatagram queues a tool's datagram for the minion: false when it is
 // dropped (its queue full, a destination that does not read).
-func (st *stream) queueDatagram(host string, port int, data []byte) bool {
+func (st *stream) queueDatagram(host string, port int, data []byte, now time.Time) bool {
 	a := st.udp
 	d := protocol.TunnelDatagramItem{T: protocol.ItemTunnelDatagram, Task: st.t.task[:], Stream: st.id, Seq: a.seq, Host: host,
 		Port: uint64(port), Data: bytes.Clone(data)}
@@ -165,7 +166,7 @@ func (st *stream) queueDatagram(host string, port int, data []byte) bool {
 	a.outBytes += len(data)
 	st.upBytes += int64(len(data))
 	st.t.up += int64(len(data))
-	st.t.changed = true
+	st.t.changed, st.t.active = true, now
 	return true
 }
 
@@ -195,6 +196,7 @@ func (s *Service) takeDatagram(session uuid.UUID, d protocol.TunnelDatagramItem)
 	if st.leg != nil {
 		// A VPN client's: it goes to the client, within the cap.
 		if a := st.udp; a != nil && st.opened && a.in.take(d.Seq) && st.t.inAllows(len(d.Data), s.now()) {
+			st.t.active = s.now()
 			s.vpnDatagram(st, d)
 		}
 		s.mu.Unlock()
@@ -208,7 +210,7 @@ func (s *Service) takeDatagram(session uuid.UUID, d protocol.TunnelDatagramItem)
 	pkt, to, pc := datagram(d.Host, int(d.Port), d.Data), a.from, st.t.relay
 	st.downBytes += int64(len(d.Data))
 	st.t.down += int64(len(d.Data))
-	st.t.changed = true
+	st.t.changed, st.t.active = true, s.now()
 	s.mu.Unlock()
 	_, _ = pc.WriteTo(pkt, to)
 	return nil, nil

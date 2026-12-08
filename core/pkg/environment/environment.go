@@ -114,7 +114,7 @@ type EnvironmentSettings struct {
 	MinionTaskEventsMax int64
 
 	// DesktopRecordingBucket keeps the desktops' and the terminals' recordings
-	// (contracts/minion-messages/tunnels.md, Recordings).
+	// (contracts/tunnel-fronts.md, Recordings).
 	DesktopRecordingBucket string
 
 	// Operation files (the Files page): the files operators keep in an
@@ -126,7 +126,7 @@ type EnvironmentSettings struct {
 	// request's body, the ciphertext.
 	ChannelSyncMaxSize int64
 
-	// Operational ports (contracts/minion-messages/tunnels.md): the ports
+	// Operational ports (contracts/tunnel-fronts.md): the ports
 	// core may listen on for operators, a SOCKS proxy of a tunnel task
 	// each, sorted; none (the default): no tunnel opens.
 	OperationalPorts []int
@@ -142,7 +142,7 @@ type EnvironmentSettings struct {
 	VPNClientDir string
 	// Guacd is guacd's address (host:port): Apache Guacamole's proxy
 	// daemon, which draws the desktop fronts (docs:
-	// contracts/minion-messages/tunnels.md, Desktops). Empty, the default:
+	// contracts/tunnel-fronts.md, Desktops). Empty, the default:
 	// core offers no desktop front.
 	Guacd string
 	// GuacencURL is the encoder that makes a video of each desktop's

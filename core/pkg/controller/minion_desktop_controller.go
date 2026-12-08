@@ -59,7 +59,7 @@ type DesktopConfig struct {
 }
 
 // MinionDesktopController serves the web app's desktops (docs:
-// contracts/minion-messages/tunnels.md, Desktops): a WebSocket for each,
+// contracts/tunnel-fronts.md, Desktops): a WebSocket for each,
 // a session in guacd with the task's server, through the task's port.
 type MinionDesktopController struct {
 	ports    DesktopPorts

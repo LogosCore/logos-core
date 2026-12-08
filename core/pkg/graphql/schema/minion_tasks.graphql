@@ -573,7 +573,7 @@ type MinionFileStringPage {
 
 # The recording of one desktop a desktop task's tunnel drew in the web app,
 # or of one terminal session of a terminal task (docs:
-# contracts/minion-messages/tunnels.md, Recordings), recorded as it goes.
+# contracts/tunnel-fronts.md, Recordings), recorded as it goes.
 # A desktop's: what it showed, and the operator's mouse and keys (a
 # view-only one's has none), in Guacamole's format. A terminal's: what the
 # process wrote, what was typed, and the terminal's sizes, as an asciicast

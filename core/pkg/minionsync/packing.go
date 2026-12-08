@@ -84,9 +84,16 @@ func packMessage(session *models.MinionSession, items []cbor.RawMessage) []cbor.
 
 // packedErr answers item i of items, a packed item the minion sent that
 // did not unpack in env (protocol.UnpackItemsIn left it): too_large past
-// the room its message had left, bad_message otherwise.
+// the room its message had left, bad_message otherwise. A message's items
+// are answered with packedErrs, which counts the rooms once.
 func packedErr(env protocol.MessageEnvelope, items []cbor.RawMessage, i int) ([]cbor.RawMessage, error) {
-	_, err := protocol.UnpackIn(env, items[i], protocol.UnpackRoomIn(env, items, i))
+	return packedErrIn(env, items[i], protocol.UnpackRoomIn(env, items, i), i)
+}
+
+// packedErrIn answers item, the message's item i, a packed item that did
+// not unpack in env within room (packedErr).
+func packedErrIn(env protocol.MessageEnvelope, item cbor.RawMessage, room, i int) ([]cbor.RawMessage, error) {
+	_, err := protocol.UnpackIn(env, item, room)
 	if errors.Is(err, protocol.ErrPackedTooLarge) {
 		return errItem(protocol.ErrItemTooLarge, err.Error(), i)
 	}
@@ -95,4 +102,38 @@ func packedErr(env protocol.MessageEnvelope, items []cbor.RawMessage, i int) ([]
 		msg = err.Error()
 	}
 	return errItem(protocol.ErrItemBadMessage, msg, i)
+}
+
+// packedErrs answers the packed items of one message that did not unpack
+// (packedErr), each in the room the items before it left, those rooms
+// counted once for the message, the first time one is answered: counting
+// them for each anew (protocol.UnpackRoomIn) writes every item before it
+// in the envelope again, which under JSON is a conversion of each.
+type packedErrs struct {
+	env   protocol.MessageEnvelope
+	items []cbor.RawMessage
+	rooms []int
+}
+
+func newPackedErrs(env protocol.MessageEnvelope, items []cbor.RawMessage) *packedErrs {
+	return &packedErrs{env: env, items: items}
+}
+
+// at answers item i.
+func (p *packedErrs) at(i int) ([]cbor.RawMessage, error) {
+	if p.rooms == nil {
+		p.rooms = make([]int, len(p.items))
+		room := protocol.MaxMinionMessageSize
+		for j, it := range p.items {
+			p.rooms[j] = room
+			// As the protocol counts an item: as the envelope writes it,
+			// else its CBOR.
+			if w, err := p.env.WriteItem(it); err == nil {
+				room -= len(w)
+			} else {
+				room -= len(it)
+			}
+		}
+	}
+	return packedErrIn(p.env, p.items[i], p.rooms[i], i)
 }

@@ -499,3 +499,27 @@ func TestStreamKeeper(t *testing.T) {
 		t.Fatalf("kept %d of %d bytes, chunks at %v", k.n, len(body), k.offs)
 	}
 }
+
+// A downloader that goes leaves none of its generation's chunks in the
+// buffer: the next one reads a generation of its own.
+func TestStreamDetachDropsChunks(t *testing.T) {
+	s, tasks, session, body, xfer := setup(t, 4*protocol.MaxChunkData)
+	a := announce(t, s, tasks, session, body, xfer)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		_, _ = s.Read(ctx, tasks.t.TaskID, 0, int64(len(body)), func([]byte) error { <-ctx.Done(); return ctx.Err() })
+		close(done)
+	}()
+	waitFor(t, "downloader", func() bool { return tasks.get().Stream.Reader != "" })
+	minion(t, s, session, body, xfer, a, 2)
+	cancel()
+	<-done
+	buf := s.buf.(*memBuf)
+	buf.mu.Lock()
+	n := len(buf.m)
+	buf.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d chunks left in the buffer", n)
+	}
+}

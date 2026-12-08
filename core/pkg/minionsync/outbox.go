@@ -3,6 +3,7 @@ package minionsync
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
@@ -96,6 +97,9 @@ type outcome struct {
 	// (a step, the rest of a frame, a frame): a minion that polls comes
 	// back soon.
 	delegatePolls bool
+	// delegateMore: some of what waits for a delegate task did not fit
+	// this message: a minion that polls comes back at once.
+	delegateMore bool
 	// composePolls: a factory decides about a composite task of the
 	// session's: what its decision queues goes soon (docs: Task
 	// Outsourcing, Mechanics by connection kind).
@@ -108,6 +112,8 @@ type outcome struct {
 // all: the sooner of its streams' and its tunnels'.
 func (o outcome) pollWithin() (time.Duration, bool) {
 	switch {
+	case o.delegateMore:
+		return 0, true
 	case (o.delegatePolls || o.composePolls) && o.tunnelPolls:
 		return min(pollSoon, o.tunnelPoll), true
 	case o.delegatePolls || o.composePolls:
@@ -177,25 +183,34 @@ func (s *Service) outbox(ctx context.Context, session *models.MinionSession, d d
 		o.items = append(o.items, item)
 		return true
 	}
-	cancels, err := s.cancels(ctx, session)
+	sid := session.SessionID
+	// What an item does once its message went (commits.go): the outbox only
+	// puts it in.
+	last := func() cbor.RawMessage { return o.items[len(o.items)-1] }
+	cancels, cancelIDs, err := s.cancels(ctx, session)
 	if err != nil {
 		return o, err
 	}
-	for _, c := range cancels {
+	var cancelled []uuid.UUID
+	for i, c := range cancels {
 		if !add(c) {
 			break
 		}
 		o.fresh = true
+		cancelled = append(cancelled, cancelIDs[i])
+	}
+	if len(cancelled) > 0 {
+		commitOn(ctx, last(), func(ctx context.Context) { s.cancelsWent(ctx, sid, cancelled) })
 	}
 	// Which of the tasks core thinks it runs the minion still has, when
 	// core asks (reacks.go): those it lost end, and take no more of its
-	// room.
-	reack, asked, err := s.reackItem(session.SessionID, room)
+	// room. Asked once a message carrying it went.
+	reack, asked, err := s.reackItem(sid, room)
 	if err != nil {
 		return o, err
 	}
 	if reack != nil && add(reack) {
-		s.reacked(session.SessionID, asked)
+		commitOn(ctx, last(), func(context.Context) { s.reacked(sid, asked) })
 		o.fresh = true
 	}
 	// A limit sent with MaxTasksTries messages and never answered: the
@@ -210,12 +225,18 @@ func (s *Service) outbox(ctx context.Context, session *models.MinionSession, d d
 		}
 		if add(item) {
 			o.fresh = true
-			// Counted: a minion that does not take it is not sent it for
-			// ever (models.MaxTasksTries).
-			if err := s.sessions.MaxTasksSent(ctx, session.SessionID); err != nil {
-				return o, fmt.Errorf("count a max_tasks: %w", err)
-			}
-			session.MaxTasksSends++
+			// Counted once it went, once a round trip: a minion that does
+			// not take it is not sent it for ever (models.MaxTasksTries).
+			commitOn(ctx, last(), func(ctx context.Context) {
+				if !s.tries.count(sid, "max_tasks", s.now()) {
+					return
+				}
+				if err := s.sessions.MaxTasksSent(ctx, sid); err != nil {
+					s.logger.Warn("minion: count a max_tasks", zap.String("session_id", sid.String()), zap.Error(err))
+					return
+				}
+				session.MaxTasksSends++
+			})
 		}
 	}
 	// An operator's ask for the minion's hello (rehello.go): in every
@@ -230,10 +251,16 @@ func (s *Service) outbox(ctx context.Context, session *models.MinionSession, d d
 		}
 		if add(item) {
 			o.fresh = true
-			if err := s.sessions.RehelloSent(ctx, session.SessionID); err != nil {
-				return o, fmt.Errorf("count a rehello: %w", err)
-			}
-			session.RehelloSends++
+			commitOn(ctx, last(), func(ctx context.Context) {
+				if !s.tries.count(sid, "rehello", s.now()) {
+					return
+				}
+				if err := s.sessions.RehelloSent(ctx, sid); err != nil {
+					s.logger.Warn("minion: count a rehello", zap.String("session_id", sid.String()), zap.Error(err))
+					return
+				}
+				session.RehelloSends++
+			})
 		}
 	}
 	if d.resumes {
@@ -271,9 +298,9 @@ func (s *Service) outbox(ctx context.Context, session *models.MinionSession, d d
 	// before its own tasks (delegates.go).
 	if s.delegateSchemas != nil {
 		most := protocol.MaxMinionMessageItems - d.count - len(o.items)
-		added, polls := s.delegateItems(session.SessionID, max(most, 0), add)
+		added, polls, more := s.delegateItems(session.SessionID, max(most, 0), add)
 		o.fresh = o.fresh || added > 0
-		o.delegatePolls = polls
+		o.delegatePolls, o.delegateMore = polls, more
 	}
 	if d.tasks > 0 {
 		fresh, err := s.taskItems(ctx, session, d.tasks, d.conn, add)
@@ -324,6 +351,16 @@ func (s *Service) taskItems(ctx context.Context, session *models.MinionSession, 
 			}
 			continue
 		}
+		// As the session's envelope writes it: JSON grows some args past
+		// any estimate (a control character six times over), and cannot
+		// write some at all. Such a task would fail every message it went
+		// in; it ends instead.
+		if why := s.unwritable(session, item); why != "" {
+			if err := s.failUnsendable(ctx, session, t, why); err != nil {
+				return false, err
+			}
+			continue
+		}
 		var undo func()
 		if conn != nil {
 			// A tunnel task going out the first time: its ack's round
@@ -370,9 +407,45 @@ func taskItem(t *models.MinionTask) (cbor.RawMessage, error) {
 	return item, nil
 }
 
+// unwritable says why session's envelope cannot carry item in any message
+// of its connection: "" when it can. Only core's envelopes other than CBOR
+// are measured here (CBOR is what planLimit counts, and a factory's own
+// envelope is its to write).
+func (s *Service) unwritable(session *models.MinionSession, item cbor.RawMessage) string {
+	env, core := sessionEnvelope(session)
+	if !core || env.Name() == protocol.CBOREnvelope.Name() {
+		return ""
+	}
+	written, err := env.WriteItem(item)
+	if err != nil {
+		return fmt.Sprintf("its %s envelope cannot carry it: %v", env.Name(), err)
+	}
+	if most := writtenLimit(session) - messageOverhead; len(written)+itemOverhead > most {
+		return fmt.Sprintf("too large for the connection: the task is %d bytes as %s, its messages carry %d", len(written), env.Name(), most)
+	}
+	return ""
+}
+
+// writtenLimit is the largest message as the session's envelope writes it:
+// the connection's limit, less what its factory's suite may add (n × growth
+// / 100 + overhead).
+func writtenLimit(session *models.MinionSession) int {
+	limit := session.MessageLimit()
+	if c := session.Codec; c != nil && c.Growth > 0 {
+		limit = (limit - c.Overhead) * 100 / c.Growth
+	}
+	return max(limit, 0)
+}
+
 // tooLarge ends a task no message of the session's connection can carry.
 func (s *Service) tooLarge(ctx context.Context, session *models.MinionSession, t *models.MinionTask, size int) error {
 	why := fmt.Sprintf("too large for the connection: the task is %d bytes, its messages carry %d", size, planLimit(session))
+	return s.failUnsendable(ctx, session, t, why)
+}
+
+// failUnsendable ends a task no message of the session can carry, saying
+// why.
+func (s *Service) failUnsendable(ctx context.Context, session *models.MinionSession, t *models.MinionTask, why string) error {
 	after, err := s.tasks.FailUndelivered(ctx, session.SessionID, t.TaskID, why, s.now())
 	if err != nil {
 		if repository.IsNotFound(err) {
@@ -380,8 +453,7 @@ func (s *Service) tooLarge(ctx context.Context, session *models.MinionSession, t
 		}
 		return fmt.Errorf("fail a task too large to send: %w", err)
 	}
-	s.logger.Info("minion task too large for its session's connection", zap.String("task_id", t.TaskID.String()),
-		zap.Int("size", size), zap.Int("limit", planLimit(session)))
+	s.logger.Info("minion task its session's connection cannot carry", zap.String("task_id", t.TaskID.String()), zap.String("why", why))
 	s.publishTask(after)
 	return nil
 }
@@ -399,11 +471,16 @@ func (s *Service) Nudge(session uuid.UUID, streams bool) {
 		s.pushSoon(session, streams)
 		return
 	}
-	if s.targets == nil {
+	if s.targets == nil || s.noTarget.has(session, s.now()) {
 		return
 	}
 	t, err := s.targets.FindBySessionID(context.Background(), session)
 	if err != nil {
+		if repository.IsNotFound(err) {
+			// A minion that starts its exchanges has no target: its nudges
+			// (a tunnel's, many a second) look it up once a while.
+			s.noTarget.add(session, s.now())
+		}
 		return
 	}
 	if streams {
@@ -411,6 +488,48 @@ func (s *Service) Nudge(session uuid.UUID, streams bool) {
 	} else {
 		s.callSoon(t.TargetID, bindNews, bindCoalesce)
 	}
+}
+
+// noTargets are sessions found to have no bind target, for a moment
+// (noTargetFor): Nudge does not look them up again meanwhile. A session a
+// target links to leaves it at once (forget).
+type noTargets struct {
+	mu    sync.Mutex
+	at    map[uuid.UUID]time.Time
+	swept time.Time
+}
+
+// noTargetFor is how long a session found with no target is taken to have
+// none.
+const noTargetFor = 10 * time.Second
+
+func newNoTargets() *noTargets { return &noTargets{at: map[uuid.UUID]time.Time{}} }
+
+func (n *noTargets) has(session uuid.UUID, now time.Time) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	at, ok := n.at[session]
+	return ok && now.Sub(at) < noTargetFor
+}
+
+func (n *noTargets) add(session uuid.UUID, now time.Time) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if now.Sub(n.swept) > noTargetFor {
+		for k, at := range n.at {
+			if now.Sub(at) >= noTargetFor {
+				delete(n.at, k)
+			}
+		}
+		n.swept = now
+	}
+	n.at[session] = now
+}
+
+func (n *noTargets) forget(session uuid.UUID) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	delete(n.at, session)
 }
 
 // WakeStreams: a stream the session's minion holds may go on (a downloader

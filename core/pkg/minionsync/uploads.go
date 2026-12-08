@@ -3,9 +3,11 @@ package minionsync
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/fxamacker/cbor/v2"
+	"github.com/logoscore/logos-core/core/pkg/minionstreams"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -34,7 +36,8 @@ type pull struct {
 const chunkOverhead = 512
 
 // minChunk is the least worth sending: less room than that, and the ack
-// is answered in the next reply.
+// is answered in the next reply. A connection whose messages have less
+// room than that for a chunk sends what they have (least).
 const minChunk = 4 << 10
 
 // serveUploads answers the pulls with chunks, in room bytes: what the
@@ -43,7 +46,8 @@ func (s *Service) serveUploads(ctx context.Context, session *models.MinionSessio
 	var out []cbor.RawMessage
 	for _, p := range pulls {
 		// The chunk carries the pull's ctx back: its room too.
-		item, err := s.serveUpload(ctx, session, p, room-chunkOverhead-len(p.ctx))
+		least := max(min(minChunk, roomFor(planLimit(session), nil)-chunkOverhead-len(p.ctx)), 1)
+		item, err := s.serveUpload(ctx, session, p, room-chunkOverhead-len(p.ctx), least)
 		if err != nil {
 			return nil, err
 		}
@@ -55,9 +59,10 @@ func (s *Service) serveUploads(ctx context.Context, session *models.MinionSessio
 	return out, nil
 }
 
-// serveUpload answers one pull: a chunk of at most room bytes, an err, or
-// nothing when there is no room.
-func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession, p pull, room int) ([]cbor.RawMessage, error) {
+// serveUpload answers one pull: a chunk of at most room bytes (least at
+// least, or the rest of what there is), an err, or nothing when there is no
+// room.
+func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession, p pull, room, least int) ([]cbor.RawMessage, error) {
 	t, err := s.tasks.FindByUploadXfer(ctx, session.SessionID, p.xfer)
 	if repository.IsNotFound(err) {
 		return errItem(protocol.ErrItemUnknownTask, "no task of this session sends a file in that transfer", p.i)
@@ -84,12 +89,18 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 		return errItem(protocol.ErrItemUnknownItem, "no files are sent", p.i)
 	}
 	next := int64(p.next)
-	if next != up.Acked || up.FirstAckAt == nil {
-		after, err := s.tasks.UploadAcked(ctx, t.TaskID, next, s.now())
+	// How far the minion has the file: never back (a minion that asks from
+	// before is served, if core still has the bytes, or refused).
+	if next > up.Acked || up.FirstAckAt == nil {
+		now := s.now()
+		after, err := s.tasks.UploadAcked(ctx, t.TaskID, next, now)
 		if err != nil {
 			return nil, fmt.Errorf("record the upload's progress: %w", err)
 		}
-		s.publishTask(after)
+		// News: its first ask, its last, and once a second at most between.
+		if up.FirstAckAt == nil || (up.Size > 0 && next >= up.Size) || up.LastAckAt == nil || up.LastAckAt.Unix() != now.Unix() {
+			s.publishProgress(after)
+		}
 	}
 	if up.Stream && p.ctx != nil && !bytes.Equal(p.ctx, up.Ctx) {
 		// Kept for the acks core sends it unasked: its uploader's bytes came.
@@ -101,8 +112,16 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 	if up.Stream {
 		// From the uploader's buffer: the chunk, or hold (minionstreams).
 		c, a, err := s.streams.Pull(ctx, t, next, room)
+		var gone *minionstreams.GoneError
+		if errors.As(err, &gone) {
+			return errItem(protocol.ErrItemBadMessage, gone.Error(), p.i)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("a stream's chunk: %w", err)
+		}
+		if c != nil && len(c.Data) < least && len(c.Data)+len(c.Name) >= room {
+			// Cut short by the room: it goes whole enough in the next reply.
+			c = nil
 		}
 		var item []byte
 		switch {
@@ -121,7 +140,7 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 		return []cbor.RawMessage{item}, nil
 	}
 	n := min(protocol.MaxChunkData, room, int(up.Size-next))
-	if next == up.Size || n < min(minChunk, int(up.Size-next)) {
+	if next == up.Size || n < min(least, int(up.Size-next)) {
 		// All there (the minion checks it and ends the task), or no room.
 		return nil, nil
 	}

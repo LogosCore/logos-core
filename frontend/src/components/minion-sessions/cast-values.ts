@@ -1,6 +1,6 @@
 import type { TypedLine } from "./recording-values"
 
-// A terminal's recording (docs: contracts/minion-messages/tunnels.md,
+// A terminal's recording (docs: contracts/tunnel-fronts.md,
 // Recordings), an asciicast v2 as core keeps it: a JSON header line (the
 // terminal's size, when it began, a title), then an event a line,
 // [seconds, code, data]: "o" what the process wrote, "i" what was typed,

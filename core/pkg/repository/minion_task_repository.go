@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -114,6 +115,12 @@ type IMinionTaskRepository interface {
 	// OpenOfCommand returns the session's tasks of a command that have not
 	// ended (core's own: a max_tasks waiting for the minion).
 	OpenOfCommand(ctx context.Context, sessionID uuid.UUID, command string) ([]models.MinionTask, error)
+	// NextDelegateEpoch counts one more load of a delegate task and returns
+	// the count, from 1 (minion_task_repository_delegates.go).
+	NextDelegateEpoch(ctx context.Context, taskID uuid.UUID) (uint64, error)
+	// RunningDelegateTasks are the delegate tasks their minions have, not
+	// ended nor asked to stop, of every session, at most limit.
+	RunningDelegateTasks(ctx context.Context, limit int) ([]models.MinionTask, error)
 	// CountRunning counts a session's tasks its minion has and has not
 	// ended: acknowledged, or with a result, and not finished. Tasks sent
 	// and not acknowledged are not counted: ForDelivery sends them again,
@@ -159,9 +166,12 @@ type IMinionTaskRepository interface {
 	SetArg(ctx context.Context, taskID uuid.UUID, key string, value any) error
 	TunnelOf(ctx context.Context, taskID uuid.UUID) (*models.MinionTaskTunnel, error)
 	// CancelsToSend returns the session's tasks an operator asked to stop
-	// that are not over, and counts a cancel sent for each; one never acked
-	// that has had MinionCancelGiveUp is counted cancelled instead.
+	// that are not over; one never acked that has had MinionCancelGiveUp
+	// cancels sent (CancelsSent) is counted cancelled instead.
 	CancelsToSend(ctx context.Context, sessionID uuid.UUID, at time.Time) (send, gaveUp []models.MinionTask, err error)
+	// CancelsSent counts a cancel of each of the tasks as sent: one that
+	// got across, once a round trip (minionsync), toward the give-up.
+	CancelsSent(ctx context.Context, taskIDs []uuid.UUID) error
 	// CountCancelling counts the session's tasks an operator asked to stop
 	// that are not over: CancelsToSend's, read only.
 	CountCancelling(ctx context.Context, sessionID uuid.UUID) (int, error)
@@ -295,6 +305,9 @@ func NewMinionTaskRepository(db database.Database) IMinionTaskRepository {
 		{Key: []string{"factory.offer_at"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 		{Key: []string{"factory.instance"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 		{Key: []string{"factory.files"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
+		// The delegate tasks core loads to watch their stop_idle
+		// (RunningDelegateTasks, every minute): tasks of an action alone.
+		{Key: []string{"action", "state"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 		// The scheduled tasks whose time came (ScheduledDue): the tasks ever
 		// queued with a time alone.
 		{Key: []string{"state", "scheduled_at"}, IndexOptions: new(options.IndexOptions).
@@ -534,13 +547,21 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 		// Its own op never went out: its minion has none of it.
 		return &t, false, ErrMinionTaskEnded
 	}
-	if late && (t.DoneSeq == nil || res.Seq >= *t.DoneSeq) {
+	// Core ended it on its own word (EndedByCore): the minion's parts still
+	// come, and its done part says how it ended.
+	provisional := late && t.EndedByCore && t.DoneSeq == nil && t.Composite == nil
+	if provisional && res.Done {
+		late = false
+	}
+	if late && !provisional && (t.DoneSeq == nil || res.Seq >= *t.DoneSeq) {
 		return &t, false, ErrMinionTaskEnded
 	}
 
 	// Output and data share one budget: past it, output is cut and data
 	// (whole or none: a CBOR map is not cut) dropped.
-	room := max(int64(models.MaxMinionTaskOutput)-t.OutSize-t.DataSize, 0)
+	// Each part kept costs PartCost besides its bytes: a minion's empty
+	// parts do not pile up without end.
+	room := max(int64(models.MaxMinionTaskOutput)-t.OutSize-t.DataSize-int64(t.Parts)*models.PartCost, 0)
 	out, data := res.Out, res.Data
 	var namedErr error
 	if len(data) > 0 && res.Named != nil {
@@ -590,15 +611,28 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 		}
 	}
 
-	part := models.MinionTaskPart{TaskID: taskID, Seq: res.Seq, Out: out, DataCBOR: data, At: res.At}
-	if latest {
-		part.DataCBOR = nil
-	}
-	if _, err := r.parts.InsertOne(ctx, &part); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
-			return &t, false, nil
+	// Past the budget, a part that keeps nothing (no done, no ctx to go on
+	// from) is not kept as a document: its counts and marks alone go on
+	// the task.
+	keep := !(room == 0 && len(out) == 0 && len(data) == 0 && !res.Done && res.Ctx == nil)
+	if keep {
+		part := models.MinionTaskPart{TaskID: taskID, Seq: res.Seq, Out: out, DataCBOR: data, At: res.At, Pending: true}
+		if latest {
+			part.DataCBOR = nil
 		}
-		return nil, false, err
+		if _, err := r.parts.InsertOne(ctx, &part); err != nil {
+			if !mongo.IsDuplicateKeyError(err) {
+				return nil, false, err
+			}
+			// Kept already: taken, unless its task update failed then
+			// (pending), which goes now; the task's applied seqs keep it
+			// from going twice.
+			var had models.MinionTaskPart
+			found := r.parts.Find(ctx, bson.M{"task_id": taskID, "seq": res.Seq}).One(&had) == nil
+			if !found || !had.Pending {
+				return &t, false, nil
+			}
+		}
 	}
 
 	set := bson.M{}
@@ -649,16 +683,24 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 			set["state"] = models.MinionTaskFailed
 		}
 	}
-	inc := bson.M{"parts": 1, "out_size": len(out), "data_size": len(data), "rev": 1}
+	inc := bson.M{"out_size": len(out), "data_size": len(data), "rev": 1}
+	if keep {
+		inc["parts"] = 1
+	}
 	if len(data) > 0 {
 		inc["data_parts"] = 1
 	}
 	if latest {
 		delete(inc, "data_size")
-		// The newest by seq: a late part does not take an earlier one back.
-		if t.LatestDataSeq == nil || res.Seq > *t.LatestDataSeq {
+		// The newest by seq: a late part does not take an earlier one back,
+		// and one whose data was cut leaves the last whole one.
+		if !dataCut && (t.LatestDataSeq == nil || res.Seq > *t.LatestDataSeq) {
 			set["latest_data"], set["latest_data_seq"], set["data_size"] = data, res.Seq, len(data)
 		}
+	}
+	if provisional && res.Done {
+		// The minion's own end replaces the one core gave it.
+		set["ended_by_core"] = false
 	}
 	update := bson.M{"$inc": inc}
 	if res.Done && !late && t.OwnOpOut() {
@@ -683,11 +725,46 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 	if len(set) > 0 {
 		update["$set"] = set
 	}
+	// The part's seq among the newest applied: taken once (a part kept
+	// whose task update failed comes again).
+	push, _ := update["$push"].(bson.M)
+	if push == nil {
+		push = bson.M{}
+	}
+	push["applied"] = bson.M{"$each": bson.A{res.Seq}, "$slice": -models.AppliedParts}
+	update["$push"] = push
+	filter := bson.M{"task_id": taskID, "applied": bson.M{"$ne": res.Seq}}
+	if !late {
+		// Not ended by a part since it was read (two parts taken at once):
+		// a part that is not done does not open it again.
+		filter["done_seq"] = bson.M{"$exists": false}
+	}
 	var after models.MinionTask
-	err := r.tasks.Find(ctx, bson.M{"task_id": taskID}).Apply(qmgo.Change{Update: update, ReturnNew: true}, &after)
+	err := r.tasks.Find(ctx, filter).Apply(qmgo.Change{Update: update, ReturnNew: true}, &after)
+	if IsNotFound(err) {
+		if err := r.tasks.Find(ctx, bson.M{"task_id": taskID}).One(&after); err != nil {
+			return nil, false, err
+		}
+		switch {
+		case slices.Contains(after.Applied, res.Seq):
+			// Applied already: its part's mark was what failed.
+			r.partApplied(ctx, taskID, res.Seq, keep)
+			return &after, false, nil
+		case res.Done:
+			// Another done part ended it meanwhile.
+			return &after, false, ErrMinionTaskEnded
+		}
+		// Ended meanwhile: taken as a late part, its counts alone.
+		for _, k := range []string{"state", "acked_at", "as", "started_at", "resume_ctx", "resume_seq"} {
+			delete(set, k)
+		}
+		delete(filter, "done_seq")
+		err = r.tasks.Find(ctx, filter).Apply(qmgo.Change{Update: update, ReturnNew: true}, &after)
+	}
 	if err != nil {
 		return nil, false, err
 	}
+	r.partApplied(ctx, taskID, res.Seq, keep)
 	if res.Taken != nil && len(whole) > 0 && namedErr == nil {
 		if err := res.Taken(&after, whole); err != nil {
 			return nil, false, err
@@ -698,6 +775,15 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 		}
 	}
 	return &after, true, nil
+}
+
+// partApplied marks a part kept (keep) as taken by its task: no longer
+// pending.
+func (r *minionTaskRepository) partApplied(ctx context.Context, taskID uuid.UUID, seq uint64, keep bool) {
+	if !keep {
+		return
+	}
+	_ = r.parts.UpdateOne(ctx, bson.M{"task_id": taskID, "seq": seq}, bson.M{"$unset": bson.M{"pending": ""}})
 }
 
 func (r *minionTaskRepository) RequestCancel(ctx context.Context, taskID uuid.UUID, at time.Time) (*models.MinionTask, error) {
@@ -776,7 +862,7 @@ func (r *minionTaskRepository) CancelsToSend(ctx context.Context, sessionID uuid
 			// Never acked, cancelled again and again: it most likely never
 			// reached the minion.
 			filter := bson.M{"task_id": t.TaskID, "state": models.MinionTaskSent, "acked_at": bson.M{"$exists": false}}
-			update := bson.M{"$set": bson.M{"state": models.MinionTaskCancelled, "done_at": at}, "$inc": bumpRev}
+			update := bson.M{"$set": bson.M{"state": models.MinionTaskCancelled, "done_at": at, "ended_by_core": true}, "$inc": bumpRev}
 			if t.OwnOpOut() {
 				// A composite task's own op: the op ends, not the task.
 				update = ownOpEnded(models.MinionComposeOwnEnd{State: string(protocol.EndCancelled), At: at}, at, t.TaskID)
@@ -793,16 +879,15 @@ func (r *minionTaskRepository) CancelsToSend(ctx context.Context, sessionID uuid
 		}
 		send = append(send, t)
 	}
-	if len(send) > 0 {
-		ids := make([]uuid.UUID, len(send))
-		for i, t := range send {
-			ids[i] = t.TaskID
-		}
-		if _, err := r.tasks.UpdateAll(ctx, bson.M{"task_id": bson.M{"$in": uuidsIn(ids)}}, bson.M{"$inc": bson.M{"cancel_sends": 1, "rev": 1}}); err != nil {
-			return nil, nil, err
-		}
-	}
 	return send, gaveUp, nil
+}
+
+func (r *minionTaskRepository) CancelsSent(ctx context.Context, taskIDs []uuid.UUID) error {
+	if len(taskIDs) == 0 {
+		return nil
+	}
+	_, err := r.tasks.UpdateAll(ctx, bson.M{"task_id": bson.M{"$in": uuidsIn(taskIDs)}}, bson.M{"$inc": bson.M{"cancel_sends": 1, "rev": 1}})
+	return err
 }
 
 func (r *minionTaskRepository) EndUnknown(ctx context.Context, sessionID, taskID uuid.UUID, why string, at time.Time) (*models.MinionTask, error) {
@@ -830,7 +915,7 @@ func (r *minionTaskRepository) EndUnknown(ctx context.Context, sessionID, taskID
 		Update: []bson.M{{"$set": bson.M{
 			"state": bson.M{"$cond": bson.A{bson.M{"$gt": bson.A{"$cancel_requested_at", nil}},
 				models.MinionTaskCancelled, models.MinionTaskFailed}},
-			"done_at": at, "ok": false, "err": why,
+			"done_at": at, "ok": false, "err": why, "ended_by_core": true,
 			"rev": bson.M{"$add": bson.A{"$rev", 1}},
 		}}},
 		ReturnNew: true,
@@ -1011,7 +1096,10 @@ func (r *minionTaskRepository) UploadAcked(ctx context.Context, taskID uuid.UUID
 	var after models.MinionTask
 	err := r.tasks.Find(ctx, bson.M{"task_id": taskID, "upload": bson.M{"$exists": true}}).Apply(qmgo.Change{
 		Update: bson.M{
-			"$set": bson.M{"upload.acked": next, "upload.last_ack_at": at},
+			"$set": bson.M{"upload.last_ack_at": at},
+			// How far the minion has the file never goes back, whatever
+			// order two asks are taken in.
+			"$max": bson.M{"upload.acked": next},
 			// The first ask sets it; later ones are later.
 			"$min": bson.M{"upload.first_ack_at": at},
 			"$inc": bumpRev,

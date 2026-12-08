@@ -27,6 +27,11 @@ type Tunnels interface {
 	// to its ack, for its tunnels to wait for an ack by before their
 	// streams measure one.
 	SeedRTT(session uuid.UUID, d time.Duration)
+	// Unsent gives back the session's tunnel items a message did not get
+	// across (its push or call failed, its codec wrote part of it), as
+	// Fill handed them out, unpacked: what they carried goes again in the
+	// next message, at once.
+	Unsent(session uuid.UUID, items []cbor.RawMessage)
 }
 
 // tunnelDelay is how long a push of tunnel items waits for more: a burst of
@@ -44,6 +49,34 @@ func (s *Service) WithTunnels(t Tunnels) *Service {
 // Waker). A persistent connection gets them at once, a bind-call page with
 // a call; a minion that polls with its next message.
 func (s *Service) WakeTunnels(session uuid.UUID) { s.wake(session) }
+
+// tunnelsUnsent gives the tunnels back their items among items, a message
+// for session's minion that did not get across (a push or a call that
+// failed, the part of a message its codec did not write): unpacked as the
+// session's envelope packed them, the rest passed over. Every path that
+// sends the outbox's items calls it with what did not go.
+func (s *Service) tunnelsUnsent(session *models.MinionSession, items []cbor.RawMessage) {
+	if s.tunnels == nil || session == nil || len(items) == 0 {
+		return
+	}
+	env := unpackEnvelope(session)
+	var back []cbor.RawMessage
+	for _, it := range items {
+		if protocol.ItemType(it) == protocol.ItemPacked {
+			inner, err := protocol.UnpackIn(env, it, protocol.MaxMinionMessageSize)
+			if err != nil {
+				continue
+			}
+			it = inner
+		}
+		if protocol.ItemType(it) >= protocol.ItemTunnel && protocol.ItemType(it) <= protocol.ItemTunnelCtl {
+			back = append(back, it)
+		}
+	}
+	if len(back) > 0 {
+		s.tunnels.Unsent(session.SessionID, back)
+	}
+}
 
 // takeTunnel takes one of the minion's tunnel items.
 func (s *Service) takeTunnel(ctx context.Context, session *models.MinionSession, raw cbor.RawMessage, i int) ([]cbor.RawMessage, error) {

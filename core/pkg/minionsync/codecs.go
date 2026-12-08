@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
@@ -13,6 +14,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/factorylink"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
@@ -53,6 +55,11 @@ var ErrCodec = errors.New("the build's codec")
 // errOutgrew: the message, written, is past what the connection carries or
 // the factory declared: core sends it again with fewer items.
 var errOutgrew = errors.New("the message outgrew its room")
+
+// errUnwritable: core's envelope has no form for something the message
+// holds (in JSON an integer past ±(2^53 − 1), a float that is not finite):
+// core sends it again with fewer items, as for errOutgrew.
+var errUnwritable = errors.New("the message has no form in its envelope")
 
 // setCodec gives the sender its build's codec: the suite of its keys, the
 // envelope, and the factory that translates either, with its declaration.
@@ -130,9 +137,18 @@ func (s *Service) readMessage(ctx context.Context, from *sender, id uuid.UUID, p
 		}
 		return a.Data, nil
 	}
+	// The factory's suite has no check core runs first: frames under an id
+	// that keep failing to open are refused without a call for a while.
+	if !openLimits.allow(id, s.now()) {
+		return nil, fmt.Errorf("%w: frames under the id keep failing to open: refused without a call for a while", ErrCodec)
+	}
 	keys := s.candidates(from)
 	a, err := s.codecCall(ctx, from, protocol.FactoryCall{Type: protocol.FactoryInbound, ID: id[:], Data: payload,
 		Layers: from.codec.Layers(), Keys: keys})
+	if failed := new(*factorylink.Failed); errors.As(err, failed) &&
+		((*failed).Kind == protocol.CodecFailNotOpened || (*failed).Kind == protocol.CodecFailNotMessage) {
+		openLimits.failed(id, s.now())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -148,24 +164,76 @@ func (s *Service) readMessage(ctx context.Context, from *sender, id uuid.UUID, p
 // writeMessage is msg as the payload core sends under id: its items packed
 // where the build packs, written by the build's envelope, sealed by its
 // suite. Planned within the connection, it is checked as it is written: a
-// message past the connection (or past what its factory declared) goes
-// with half its items, the rest waiting for the next; sent is how many of
-// msg's items went.
+// message past the connection (or past what its factory declared, or
+// holding what its envelope cannot write) goes with half its items, the
+// rest waiting for the next. A task that cannot go even alone ends failed,
+// saying why, and the items after it go on: it would otherwise fail every
+// message it is in. sent is how many of msg's items went, or ended so.
 func (s *Service) writeMessage(ctx context.Context, from *sender, id uuid.UUID, msg protocol.CoreMessage) (payload []byte, sent int, err error) {
-	items := msg.Items
+	all := msg.Items
+	ended := 0
+	items := all
 	for {
 		msg.Items = packMessage(from.session, items)
 		payload, err = s.writeOnce(ctx, from, id, msg)
-		if !errors.Is(err, errOutgrew) || len(items) <= 1 {
-			if errors.Is(err, errOutgrew) {
-				err = fmt.Errorf("%w: %v", ErrCodec, err)
-			}
-			return payload, len(items), err
+		fewer := errors.Is(err, errOutgrew) || errors.Is(err, errUnwritable)
+		switch {
+		case fewer && len(items) > 1:
+			s.logger.Warn("minion message: not written whole, sent again with half its items", zap.String("id", id.String()),
+				zap.Int("items", len(items)), zap.Error(err))
+			items = items[:len(items)/2]
+			continue
+		case fewer && len(items) == 1 && s.endUnwritable(ctx, from, items[0], err):
+			ended++
+			items = all[ended:]
+			continue
+		case fewer:
+			err = fmt.Errorf("%w: %v", ErrCodec, err)
 		}
-		s.logger.Warn("minion message: written past its room, sent again with half its items", zap.String("id", id.String()),
-			zap.Int("items", len(items)), zap.Error(err))
-		items = items[:len(items)/2]
+		return payload, ended + len(items), err
 	}
+}
+
+// endUnwritable ends the task item stands for (packed or not) failed: no
+// message of the session's connection can carry it, why says how it did
+// not go. False for an item that is not a task, or one it could not end.
+func (s *Service) endUnwritable(ctx context.Context, from *sender, item cbor.RawMessage, why error) bool {
+	if from.session == nil || s.tasks == nil {
+		return false
+	}
+	if protocol.ItemType(item) == protocol.ItemPacked {
+		inner, err := protocol.UnpackIn(unpackEnvelope(from.session), item, protocol.MaxMinionMessageSize)
+		if err != nil {
+			return false
+		}
+		item = inner
+	}
+	var t protocol.TaskItem
+	if protocol.ItemType(item) != protocol.ItemTask || protocol.UnmarshalCBOR(item, &t) != nil {
+		return false
+	}
+	taskID, err := uuid.FromBytes(t.Task)
+	if err != nil {
+		return false
+	}
+	detail := fmt.Sprintf("cannot be written in the build's envelope (%s): %v", from.codec.Envelope, why)
+	if errors.Is(why, errOutgrew) {
+		detail = fmt.Sprintf("too large for the connection: %v", why)
+	}
+	after, err := s.tasks.FailUndelivered(ctx, from.session.SessionID, taskID, detail, s.now())
+	switch {
+	case repository.IsNotFound(err):
+		// Not waiting to go any more (acknowledged, cancelled): it is not
+		// sent.
+		return true
+	case err != nil:
+		s.logger.Warn("minion task: end one that cannot be written", zap.String("task_id", taskID.String()), zap.Error(err))
+		return false
+	}
+	s.logger.Info("minion task cannot be written for its session's connection: ended", zap.String("task_id", taskID.String()),
+		zap.String("why", detail))
+	s.publishTask(after)
+	return true
 }
 
 // writeOnce writes msg once (writeMessage).
@@ -182,10 +250,17 @@ func (s *Service) writeOnce(ctx context.Context, from *sender, id uuid.UUID, msg
 	form := asCBOR
 	if coreEnv {
 		if form, err = env.WriteMessage(asCBOR); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %v", errUnwritable, err)
 		}
-		if len(form) > limit {
-			return nil, fmt.Errorf("%w: %d bytes as %s, the connection carries %d", errOutgrew, len(form), env.Name(), limit)
+		// Under a factory's suite, what core's envelope writes grows by
+		// what the factory declared: it keeps to the share of the
+		// connection that leaves (planLimit's).
+		room := limit
+		if from.suiteIsFactorys() && from.decl != nil && from.decl.Growth > 0 {
+			room = max((limit-from.decl.Overhead)*100/from.decl.Growth, 0)
+		}
+		if len(form) > room {
+			return nil, fmt.Errorf("%w: %d bytes as %s, the connection leaves it %d", errOutgrew, len(form), env.Name(), room)
 		}
 	}
 	if !from.codec.Translated() {
@@ -202,6 +277,10 @@ func (s *Service) writeOnce(ctx context.Context, from *sender, id uuid.UUID, msg
 	if bound := from.decl.Bound(len(form)); len(a.Data) > bound {
 		return nil, fmt.Errorf("%w: the factory wrote %d bytes of %d, its declaration bounds them to %d", errOutgrew, len(a.Data),
 			len(form), bound)
+	}
+	if len(a.Data) > limit {
+		// Within its declaration, and still past the connection.
+		return nil, fmt.Errorf("%w: the factory wrote %d bytes, the connection carries %d", errOutgrew, len(a.Data), limit)
 	}
 	if from.suiteIsFactorys() {
 		return a.Data, nil
@@ -237,6 +316,7 @@ func (s *Service) codecCall(ctx context.Context, from *sender, c protocol.Factor
 // codecAnswers records whether the factory that translates session's codec
 // answers: since when it does not, cleared once it does.
 func (s *Service) codecAnswers(ctx context.Context, session *models.MinionSession, answers bool) {
+	codecWaits.note(session.ModuleName, session.SessionID, !answers)
 	if answers == (session.CodecDownSince == nil) {
 		return
 	}
@@ -322,4 +402,128 @@ func unpackEnvelope(session *models.MinionSession) protocol.MessageEnvelope {
 		return env
 	}
 	return protocol.CBOREnvelope
+}
+
+// FactoryUp is what core does when an instance of module opens its factory
+// link (factorylink.Hub.OnUp): the sessions whose messages waited for the
+// factory go now, rather than when their retries come round. Pushes over a
+// persistent connection go at once (their retry's wait let go); a bind
+// target is called as its retry would be (what failed was sent before, so
+// it is no news).
+func (s *Service) FactoryUp(module string) {
+	for _, session := range codecWaits.take(module) {
+		if s.reachable(session) {
+			s.pushWent(session)
+			s.Nudge(session, true)
+			continue
+		}
+		if s.targets == nil {
+			continue
+		}
+		if t, err := s.targets.FindBySessionID(context.Background(), session); err == nil {
+			s.callSoon(t.TargetID, bindScheduled, bindWakeDelay)
+		}
+	}
+}
+
+// codecWaits are the sessions whose factory did not answer, by module:
+// FactoryUp nudges them once the factory's link opens.
+var codecWaits = &codecWaiting{byModule: map[string]map[uuid.UUID]struct{}{}}
+
+type codecWaiting struct {
+	mu       sync.Mutex
+	byModule map[string]map[uuid.UUID]struct{}
+}
+
+// note records whether session's factory, module, answers: waits true
+// while it does not.
+func (w *codecWaiting) note(module string, session uuid.UUID, waits bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	set := w.byModule[module]
+	switch {
+	case waits && set == nil:
+		w.byModule[module] = map[uuid.UUID]struct{}{session: {}}
+	case waits:
+		set[session] = struct{}{}
+	case set != nil:
+		delete(set, session)
+		if len(set) == 0 {
+			delete(w.byModule, module)
+		}
+	}
+}
+
+// take is the sessions waiting for module's factory, forgotten.
+func (w *codecWaiting) take(module string) []uuid.UUID {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make([]uuid.UUID, 0, len(w.byModule[module]))
+	for id := range w.byModule[module] {
+		out = append(out, id)
+	}
+	delete(w.byModule, module)
+	return out
+}
+
+// Frames under one id that do not open through a factory's suite: each
+// costs a call to the factory, and a factory's suite has no check core
+// runs before it. An id has openBurst such calls, and one more every
+// openRefill; past them a frame under it is refused without a call until
+// the next is due. A frame that opens costs none.
+const (
+	openBurst  = 8
+	openRefill = 2 * time.Second
+	// openIDs bounds the ids kept.
+	openIDs = 4096
+)
+
+var openLimits = &openFails{ids: map[uuid.UUID]openBucket{}}
+
+type openFails struct {
+	mu  sync.Mutex
+	ids map[uuid.UUID]openBucket
+}
+
+// openBucket is an id's calls left (tokens) at at.
+type openBucket struct {
+	tokens float64
+	at     time.Time
+}
+
+func (b openBucket) level(now time.Time) float64 {
+	return min(openBurst, b.tokens+float64(now.Sub(b.at))/float64(openRefill))
+}
+
+// allow reports whether a frame under id may cost a factory call now.
+func (o *openFails) allow(id uuid.UUID, now time.Time) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	b, ok := o.ids[id]
+	return !ok || b.level(now) >= 1
+}
+
+// failed records a frame under id that did not open.
+func (o *openFails) failed(id uuid.UUID, now time.Time) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	level := float64(openBurst)
+	if b, ok := o.ids[id]; ok {
+		level = b.level(now)
+	} else if len(o.ids) >= openIDs {
+		// Those back to their full allowance say nothing: let them go,
+		// and any one if none is.
+		for other, b := range o.ids {
+			if b.level(now) >= openBurst {
+				delete(o.ids, other)
+			}
+		}
+		for other := range o.ids {
+			if len(o.ids) < openIDs {
+				break
+			}
+			delete(o.ids, other)
+		}
+	}
+	o.ids[id] = openBucket{tokens: max(level-1, 0), at: now}
 }

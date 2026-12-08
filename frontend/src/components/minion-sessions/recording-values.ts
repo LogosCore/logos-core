@@ -5,7 +5,7 @@ import { trackText, type MediaTrack } from "./media-stream"
 import type { Tone } from "./tunnel-values"
 
 // A desktop or terminal task's recordings, as the Recordings tab shows them
-// (docs: contracts/minion-messages/tunnels.md, Recordings): each desktop
+// (docs: contracts/tunnel-fronts.md, Recordings): each desktop
 // opened in the web app, or each terminal session, recorded by core as it
 // went. A desktop's plays in Guacamole's own player, what was typed read
 // from its key events; a terminal's (an asciicast) in xterm.js, as the

@@ -76,6 +76,10 @@ type liveReader struct {
 	cur  io.ReadCloser
 	end  int64
 	from int64
+	// fresh: nothing was read yet of the piece cur reads, which is read
+	// without a look at the store first (a ranged read): one dropped
+	// meanwhile (a chunk, the file joined) is opened again, once.
+	fresh, again bool
 }
 
 func (r *liveReader) Read(p []byte) (int, error) {
@@ -87,8 +91,17 @@ func (r *liveReader) Read(p []byte) (int, error) {
 			if err := r.open(); err != nil {
 				return 0, err
 			}
+			r.fresh = true
 		}
 		n, err := r.cur.Read(p[:min(int64(len(p)), r.end-r.off)])
+		if n == 0 && err != nil && !errors.Is(err, io.EOF) && r.fresh && !r.again {
+			r.again = true
+			r.closeCur()
+			continue
+		}
+		if n > 0 {
+			r.fresh, r.again = false, false
+		}
 		r.off += int64(n)
 		if r.off >= r.end || errors.Is(err, io.EOF) {
 			short := r.off < r.end
@@ -166,12 +179,8 @@ func (r *liveReader) open() error {
 }
 
 func (r *liveReader) openKept(f *models.MinionFile) error {
-	body, _, err := r.s.store.Get(r.ctx, objectKey(f.FileID))
+	body, err := r.s.store.GetRange(r.ctx, objectKey(f.FileID), r.off, f.Total-r.off)
 	if err != nil {
-		return err
-	}
-	if err := skipTo(body, r.off); err != nil {
-		_ = body.Close()
 		return err
 	}
 	r.cur, r.end = body, f.Total
@@ -193,12 +202,8 @@ func (r *liveReader) openChunk() error {
 			r.from += info.ContentLength
 			continue
 		}
-		body, _, err := r.s.store.Get(r.ctx, stagingKey(r.id, r.from))
+		body, err := r.s.store.GetRange(r.ctx, stagingKey(r.id, r.from), r.off-r.from, r.from+info.ContentLength-r.off)
 		if err != nil {
-			return err
-		}
-		if err := skipTo(body, r.off-r.from); err != nil {
-			_ = body.Close()
 			return err
 		}
 		r.cur, r.end = body, r.from+info.ContentLength

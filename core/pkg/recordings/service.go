@@ -1,5 +1,5 @@
 // Package recordings keeps the desktops' and the terminals' recordings
-// (docs: contracts/minion-messages/tunnels.md, Recordings). Each desktop
+// (docs: contracts/tunnel-fronts.md, Recordings). Each desktop
 // core relays for the web app (controller: minion_desktop_controller.go)
 // is recorded as it goes, in the format guacd's own recordings have, which
 // Guacamole's player plays (desktop.go); each terminal session of a

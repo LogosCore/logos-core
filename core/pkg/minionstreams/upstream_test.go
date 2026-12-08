@@ -190,3 +190,102 @@ func TestUpstreamPullWaits(t *testing.T) {
 		t.Fatalf("waited for the last chunk: %+v %+v", c, a)
 	}
 }
+
+// pullRoom plays the minion as pullAll does, each reply leaving room bytes
+// for the chunk: it reports how many chunks it took.
+func pullRoom(s *Service, tasks *memTasks, want, room int) ([]byte, int, error) {
+	var got bytes.Buffer
+	var sum []byte
+	chunks := 0
+	for tries := 0; got.Len() < want; tries++ {
+		if tries > 200000 {
+			return nil, chunks, fmt.Errorf("stuck at %d", got.Len())
+		}
+		cur := tasks.get()
+		c, a, err := s.Pull(context.Background(), &cur, int64(got.Len()), room)
+		if err != nil {
+			return nil, chunks, err
+		}
+		tasks.mu.Lock()
+		tasks.t.Upload.Acked = int64(got.Len())
+		tasks.mu.Unlock()
+		if c == nil {
+			if a == nil || !a.Hold {
+				return nil, chunks, fmt.Errorf("neither a chunk nor hold at %d: %+v", got.Len(), a)
+			}
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		if len(c.Data) > room || c.Off != uint64(got.Len()) {
+			return nil, chunks, fmt.Errorf("a chunk of %d at %d, room %d", len(c.Data), c.Off, room)
+		}
+		chunks++
+		got.Write(c.Data)
+		if c.SHA256 != nil {
+			sum = c.SHA256
+		}
+	}
+	whole := sha256.Sum256(got.Bytes())
+	if !bytes.Equal(sum, whole[:]) {
+		return nil, chunks, fmt.Errorf("the last chunk's sha256 %x, the bytes' %x", sum, whole)
+	}
+	return got.Bytes(), chunks, nil
+}
+
+// A reply with less room than a chunk of the buffer gets the bytes cut to
+// it: a connection that carries little, or a reply tunnels share, still
+// takes the stream. The uploader's parts may end anywhere.
+func TestUpstreamSmallRoom(t *testing.T) {
+	for _, room := range []int{300 << 10, 64 << 10, 900} {
+		s, tasks, body := setupUp(t, 2*protocol.MaxChunkData+333)
+		s.cfg.Window = 64 * protocol.MaxChunkData
+		id := tasks.t.TaskID
+		done := make(chan error, 1)
+		go func() {
+			// Three parts, the first ending inside a slot.
+			cut1, cut2 := 70_000, protocol.MaxChunkData+90_000
+			if _, err := s.Write(context.Background(), id, 0, int64(len(body)), bytes.NewReader(body[:cut1])); err != nil {
+				done <- err
+				return
+			}
+			if _, err := s.Write(context.Background(), id, int64(cut1), -1, bytes.NewReader(body[cut1:cut2])); err != nil {
+				done <- err
+				return
+			}
+			_, err := s.Write(context.Background(), id, int64(cut2), -1, bytes.NewReader(body[cut2:]))
+			done <- err
+		}()
+		got, n, err := pullRoom(s, tasks, len(body), room)
+		if werr := <-done; werr != nil || err != nil || !bytes.Equal(got, body) {
+			t.Fatalf("room %d: write %v, pull %v after %d chunks", room, werr, err, n)
+		}
+	}
+}
+
+// A minion asking again from before what core still has (restarted, its
+// temporary file shorter) is told core no longer has those bytes, rather
+// than an ack to ask again.
+func TestUpstreamAskFromGone(t *testing.T) {
+	s, tasks, body := setupUp(t, 2*protocol.MaxChunkData)
+	go func() {
+		_, _ = s.Write(context.Background(), tasks.t.TaskID, 0, int64(len(body)), bytes.NewReader(body))
+	}()
+	waitFor(t, "both chunks", func() bool { return tasks.get().Upload.Received == int64(len(body)) })
+	cur := tasks.get()
+	if c, _, _ := s.Pull(context.Background(), &cur, 0, protocol.MaxMinionMessageSize); c == nil {
+		t.Fatal("no first chunk")
+	}
+	tasks.mu.Lock()
+	tasks.t.Upload.Acked = int64(protocol.MaxChunkData)
+	tasks.mu.Unlock()
+	cur.Upload.Acked = 0
+	if c, _, _ := s.Pull(context.Background(), &cur, int64(protocol.MaxChunkData), protocol.MaxMinionMessageSize); c == nil {
+		t.Fatal("no second chunk")
+	}
+	cur = tasks.get()
+	c, a, err := s.Pull(context.Background(), &cur, 0, protocol.MaxMinionMessageSize)
+	var gone *GoneError
+	if c != nil || a != nil || !errors.As(err, &gone) || gone.From != 0 {
+		t.Fatalf("asked from 0 again: %+v %+v %v", c, a, err)
+	}
+}

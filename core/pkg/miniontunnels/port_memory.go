@@ -11,8 +11,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// Port memory (docs: contracts/minion-messages/tunnels, Operational
-// ports): what core took each port for. A tunnel that names no port gets
+// Port memory (docs: contracts/tunnel-fronts.md, Operational ports): what core took each port for. A tunnel that names no port gets
 // one its session took before, the one it last took for the same use (the
 // purpose and the target: models.OperationalPortTarget), then for the same
 // purpose, then for any; a session with none free gets one of the ports

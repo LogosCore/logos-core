@@ -6,7 +6,9 @@ import (
 	"errors"
 	"github.com/logoscore/logos-core/core/pkg/recordings"
 	"github.com/logoscore/logos-core/core/pkg/recordings/recordingstest"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -433,23 +435,110 @@ func TestFramesInParts(t *testing.T) {
 	}
 }
 
-// Past partialMax of frames waiting for parts, the oldest go.
+// Past partialsMost frames waiting for parts, or partialMax of what they
+// hold, the oldest go: a part counts its own bytes, not its frame's size.
 func TestFramesInPartsBounded(t *testing.T) {
 	g := newRig(t, nil)
 	g.start()
 	_, v, _ := g.s.Watch(context.Background(), g.task.TaskID)
-	const size = 4 << 20
-	for ts := range uint64(5) {
-		g.part(1, ts, size, 0, 1)
+	for ts := range uint64(partialsMost + 1) {
+		g.part(1, ts, 4<<20, 0, 1)
 	}
-	g.s.mu.Lock()
-	n, bytes := len(g.s.streams[g.task.TaskID].partials), g.s.streams[g.task.TaskID].partialBytes
-	g.s.mu.Unlock()
-	if n != partialMax/size || bytes != partialMax {
-		t.Fatalf("%d waiting, %d bytes", n, bytes)
+	waiting := func() (int, int) {
+		g.s.mu.Lock()
+		defer g.s.mu.Unlock()
+		st := g.s.streams[g.task.TaskID]
+		return len(st.partials), st.partialBytes
+	}
+	if n, b := waiting(); n != partialsMost || b != partialsMost*(partialOverhead+1+partOverhead) {
+		t.Fatalf("%d waiting, %d bytes", n, b)
 	}
 	if st, _ := v.Stats(); st.DroppedByCore != 1 {
 		t.Fatalf("stats %+v", st)
+	}
+
+	// Parts of 3 MiB each: the sixth goes past 16 MiB, and the oldest go.
+	g = newRig(t, nil)
+	g.start()
+	_, v, _ = g.s.Watch(context.Background(), g.task.TaskID)
+	for ts := range uint64(6) {
+		g.part(1, ts, 4<<20, 0, 3<<20)
+	}
+	if n, b := waiting(); n != 5 || b > partialMax {
+		t.Fatalf("%d waiting, %d bytes", n, b)
+	}
+	if st, _ := v.Stats(); st.DroppedByCore != 1 {
+		t.Fatalf("stats %+v", st)
+	}
+}
+
+// Parts that overlap: the one that overlaps adds nothing, and the frame
+// goes on only once its bytes are all in, never with a gap.
+func TestFramesInPartsOverlap(t *testing.T) {
+	g := newRig(t, nil)
+	g.start()
+	_, v, _ := g.s.Watch(context.Background(), g.task.TaskID)
+	g.part(1, 100, 200, 0, 150)
+	g.part(1, 100, 200, 10, 50)
+	if f := got(v); len(f) != 0 {
+		t.Fatalf("a frame with a gap went on: %v", f)
+	}
+	g.part(1, 100, 200, 120, 80) // overlaps the first
+	if f := got(v); len(f) != 0 {
+		t.Fatalf("an overlapping part made it whole: %v", f)
+	}
+	g.part(1, 100, 200, 150, 50)
+	frames := drain(v)
+	if len(frames) != 1 {
+		t.Fatalf("%d frames", len(frames))
+	}
+	for i, b := range frames[0][13:] {
+		if b != byte(i) {
+			t.Fatalf("byte %d is %d", i, b)
+		}
+	}
+	// In reverse order and in the middle first: whole all the same.
+	g.part(1, 300, 30, 20, 10)
+	g.part(1, 300, 30, 0, 10)
+	g.part(1, 300, 30, 10, 10)
+	if f := got(v); !eq(f, "1@300") {
+		t.Fatalf("frames %v", f)
+	}
+}
+
+// A flood of parts of tiny frames is bounded by their number, and each
+// part is found without a scan: the lock is held briefly however many came.
+func TestFramesInPartsFlood(t *testing.T) {
+	g := newRig(t, nil)
+	g.start()
+	start := time.Now()
+	for i := range 40000 {
+		g.s.Frame(context.Background(), g.task.SessionID, protocol.MediaItem{T: protocol.ItemMedia, Task: g.task.TaskID[:], Track: 1,
+			TS: uint64(i), Payload: []byte{1}, Size: 2}, g.now)
+	}
+	took := time.Since(start)
+	g.s.mu.Lock()
+	n := len(g.s.streams[g.task.TaskID].partials)
+	g.s.mu.Unlock()
+	if n != partialsMost || took > 2*time.Second {
+		t.Fatalf("%d waiting after %s", n, took)
+	}
+}
+
+// A part that says a large frame holds its own bytes, not the frame's.
+func TestFramesInPartsLazy(t *testing.T) {
+	g := newRig(t, nil)
+	g.start()
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range 500 {
+		g.s.Frame(context.Background(), g.task.SessionID, protocol.MediaItem{T: protocol.ItemMedia, Task: g.task.TaskID[:], Track: 1,
+			TS: uint64(i), Payload: []byte{1}, Size: protocol.MaxMediaPayload}, g.now)
+	}
+	runtime.ReadMemStats(&after)
+	if mib := (after.TotalAlloc - before.TotalAlloc) >> 20; mib > 64 {
+		t.Fatalf("500 one-byte parts allocated %d MiB", mib)
 	}
 }
 
@@ -462,5 +551,57 @@ func drain(v *Viewer) [][]byte {
 		default:
 			return out
 		}
+	}
+}
+
+// countTasks counts the task reads.
+type countTasks struct {
+	*fakeTasks
+	finds atomic.Int64
+}
+
+func (c *countTasks) FindByTaskID(ctx context.Context, id uuid.UUID) (*models.MinionTask, error) {
+	c.finds.Add(1)
+	return c.fakeTasks.FindByTaskID(ctx, id)
+}
+
+// Frames of no open stream (its task ended, or none at all) are dropped
+// with a look at the tasks now and then, not one for each.
+func TestFramesOfNoStream(t *testing.T) {
+	g := newRig(t, nil)
+	ct := &countTasks{fakeTasks: g.tasks}
+	g.s.tasks = ct
+	g.start()
+	g.s.End(g.task.TaskID, models.MinionTaskDone)
+	g.tasks.mu.Lock()
+	g.tasks.tasks[g.task.TaskID].State = models.MinionTaskDone
+	g.tasks.mu.Unlock()
+	bogus := uuid.New()
+	for i := range 1000 {
+		g.frame(1, uint64(i), true, 100)
+		g.s.Frame(context.Background(), g.task.SessionID, protocol.MediaItem{T: protocol.ItemMedia, Task: bogus[:], Track: 1, TS: uint64(i),
+			Payload: []byte{1}}, g.now)
+	}
+	if n := ct.finds.Load(); n != 2 {
+		t.Fatalf("2000 frames of no stream: %d task reads", n)
+	}
+	// Later, they are looked at again; a stream opened meanwhile takes its
+	// frames at once.
+	g.now = g.now.Add(noneFor)
+	g.frame(1, 1000, true, 100)
+	if n := ct.finds.Load(); n != 3 {
+		t.Fatalf("after %s: %d task reads", noneFor, n)
+	}
+	other := &models.MinionTask{TaskID: bogus, SessionID: g.task.SessionID, Result: protocol.ResultMediaStream, State: models.MinionTaskRunning}
+	head, _ := protocol.ResultData(protocol.MediaStream{Tracks: tracks})
+	g.s.Start(context.Background(), other, head)
+	_, v, err := g.s.Watch(context.Background(), bogus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.s.Frame(context.Background(), g.task.SessionID, protocol.MediaItem{T: protocol.ItemMedia, Task: bogus[:], Track: 1, TS: 5,
+		Key: true, Payload: []byte{1}}, g.now)
+	if f := got(v); len(f) != 1 {
+		t.Fatalf("the opened stream's frame: %v", f)
 	}
 }

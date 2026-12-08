@@ -1090,7 +1090,7 @@ func (s *Service) takeLegDatagram(g *vpnLeg, d protocol.TunnelDatagramItem) {
 	} else if d.Port == 0 {
 		return
 	}
-	if st.queueDatagram(addr.String(), int(d.Port), d.Data) {
+	if st.queueDatagram(addr.String(), int(d.Port), d.Data, s.now()) {
 		g.c.up += int64(len(d.Data))
 		g.lastActive, st.lastActive = s.now(), s.now()
 		s.wake(st.t.session)

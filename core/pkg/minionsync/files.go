@@ -41,7 +41,10 @@ func (s *Service) WithFiles(files Files) *Service {
 // (streams.go), answered[xfer] then set, or a download's. The ack that
 // answers it echoes its ctx (protocol.MaxTransferCtx): a minion that keeps
 // nothing between messages (a bind-call page) finds there what it needs to
-// send the next chunk.
+// send the next chunk. A download's chunk goes to the files service alone;
+// the streams service has a stream's announcement, the chunks of a stream
+// it knows, and those the files service passes on (a stream's it did not
+// know: core restarted).
 func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, raw cbor.RawMessage, i int, answered map[string]bool) ([]cbor.RawMessage, error) {
 	var c protocol.ChunkItem
 	if protocol.UnmarshalCBOR(raw, &c) != nil {
@@ -50,15 +53,26 @@ func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, 
 	if err := c.Validate(); err != nil {
 		return errItem(protocol.ErrItemBadMessage, err.Error(), i)
 	}
-	if out, handled, err := s.streamChunk(ctx, session, c, i, answered); handled || err != nil {
-		return out, err
+	announce := c.Off == 0 && len(c.Data) == 0 && c.Total != nil && c.Task != nil
+	if announce || s.knownStream(session, c.Xfer) {
+		if out, handled, err := s.streamChunk(ctx, session, c, i, answered); handled || err != nil {
+			return out, err
+		}
 	}
 	if s.files == nil {
+		if out, handled, err := s.streamChunk(ctx, session, c, i, answered); handled || err != nil {
+			return out, err
+		}
 		return errItem(protocol.ErrItemUnknownItem, "no files are taken", i)
 	}
 	reply, err := s.files.TakeChunk(ctx, session, c)
 	if err != nil {
 		return nil, fmt.Errorf("take a chunk: %w", err)
+	}
+	if reply.Pass {
+		if out, handled, err := s.streamChunk(ctx, session, c, i, answered); handled || err != nil {
+			return out, err
+		}
 	}
 	if reply.Code != 0 {
 		return errItem(reply.Code, reply.Msg, i)

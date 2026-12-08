@@ -107,6 +107,14 @@ type MinionTask struct {
 	ResumeCtx   []byte  `bson:"resume_ctx,omitempty" json:"-"`
 	ResumeSeq   *uint64 `bson:"resume_seq,omitempty" json:"-"`
 	CancelSends int     `bson:"cancel_sends,omitempty" json:"cancel_sends,omitempty"`
+	// EndedByCore: core ended the task on its own word, not the minion's
+	// (its minion said it does not have it, or a cancel never answered): a
+	// done part that comes after still says how it ended.
+	EndedByCore bool `bson:"ended_by_core,omitempty" json:"-"`
+	// Applied are the seqs of the newest parts whose counts the task took
+	// (AppliedParts of them): a part kept whose task update failed is taken
+	// once when it comes again.
+	Applied []uint64 `bson:"applied,omitempty" json:"-"`
 
 	// What the last part said: OK, the process's Exit code, Err.
 	OK   *bool  `bson:"ok,omitempty" json:"ok,omitempty"`
@@ -574,4 +582,15 @@ type MinionTaskPart struct {
 	// JSON: read, never written.
 	Data JSONMap   `bson:"data,omitempty" json:"data,omitempty"`
 	At   time.Time `bson:"at" json:"at"`
+	// Pending: kept, its task not updated yet; the part come again updates
+	// it (repository AddResult).
+	Pending bool `bson:"pending,omitempty" json:"-"`
 }
+
+// AppliedParts is how many of the newest parts' seqs a task keeps
+// (MinionTask.Applied).
+const AppliedParts = 64
+
+// PartCost is what each part kept takes of a task's output budget besides
+// its bytes: a part that keeps nothing still costs one.
+const PartCost = 64

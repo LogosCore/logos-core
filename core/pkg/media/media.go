@@ -67,6 +67,10 @@ type Service struct {
 
 	mu      sync.Mutex
 	streams map[uuid.UUID]*stream
+	// none are the tasks lately found to have no stream to open (ended,
+	// not a media stream, none at all), until when: their frames are
+	// dropped without a look at the tasks each.
+	none map[uuid.UUID]time.Time
 	// cutting: one recording cut at a time.
 	cutting sync.Mutex
 	stop    chan struct{}
@@ -75,7 +79,29 @@ type Service struct {
 
 func New(tasks Tasks, rec Recordings, stopped Stopped, cfg Config, logger *zap.Logger) *Service {
 	return &Service{tasks: tasks, rec: rec, stopped: stopped, cfg: cfg, logger: logger.Named("media"), now: time.Now,
-		streams: map[uuid.UUID]*stream{}, stop: make(chan struct{})}
+		streams: map[uuid.UUID]*stream{}, none: map[uuid.UUID]time.Time{}, stop: make(chan struct{})}
+}
+
+// noneFor is how long a task found to have no stream is not looked at
+// again for a frame; noneMost how many such are kept.
+const (
+	noneFor  = 10 * time.Second
+	noneMost = 4096
+)
+
+// noStream notes a task found to have no stream. Called with s.mu held.
+func (s *Service) noStream(taskID uuid.UUID, now time.Time) {
+	if len(s.none) >= noneMost {
+		for id, until := range s.none {
+			if !now.Before(until) {
+				delete(s.none, id)
+			}
+		}
+		if len(s.none) >= noneMost {
+			clear(s.none)
+		}
+	}
+	s.none[taskID] = now.Add(noneFor)
 }
 
 // stream is a task's media stream while it runs.
@@ -109,29 +135,58 @@ type stream struct {
 	// last is when its last frame came (its start, before any).
 	last time.Time
 	// partials are the frames whose parts came only in part, the oldest
-	// first; partialBytes their sizes'.
+	// first, found by track and time (partialAt); partialBytes what they
+	// hold (partial.cost).
 	partials     []*partial
+	partialAt    map[partialKey]*partial
 	partialBytes int
 }
 
-// partial is a frame whose parts are coming: its bytes as they came, by
-// offset.
+// partialKey finds a frame in parts: its track and time.
+type partialKey struct{ track, ts uint64 }
+
+// partial is a frame whose parts are coming: the parts as they came, and
+// the runs of the frame they cover, in order and joined where they meet
+// (so a frame whose parts come in order is one run). The frame's buffer is
+// made only once it is whole: a part that says a large frame holds no more
+// than its own bytes.
 type partial struct {
 	track, ts uint64
 	key       bool
-	buf       []byte
-	// got are the bytes in; seen the offsets of the parts in (a part comes
-	// once: one again adds nothing).
-	got   int
-	seen  map[uint64]bool
-	first time.Time
+	size      int
+	parts     []framePart
+	covered   []span
+	got       int
+	first     time.Time
+}
+
+type framePart struct {
+	off  int
+	data []byte
+}
+
+// span is a run of a frame's bytes, [from, to).
+type span struct{ from, to int }
+
+// cost is what a frame in parts counts against partialMax: its parts'
+// bytes, and what holding it and them takes besides.
+func (p *partial) cost() int {
+	return partialOverhead + p.got + len(p.parts)*partOverhead
 }
 
 // partialWait is how long a frame waits for its other parts; partialMax
-// how many bytes of a stream's frames in parts wait at most.
+// what a stream's frames in parts hold at most (cost), and partialsMost
+// how many of them; framePartsMost how many parts a frame comes in at most
+// (a frame of 4 MiB in parts of 1 KiB, a message of the least a connection
+// carries, is 4096). partialOverhead and partOverhead are what a frame in
+// parts and each part hold besides their bytes.
 const (
-	partialWait = 10 * time.Second
-	partialMax  = 16 << 20
+	partialWait     = 10 * time.Second
+	partialMax      = 16 << 20
+	partialsMost    = 64
+	framePartsMost  = 8192
+	partialOverhead = 512
+	partOverhead    = 64
 )
 
 // anchorSpan is how long a stream's clock is looked at for where it
@@ -182,7 +237,7 @@ func (s *Service) open(ctx context.Context, t *models.MinionTask, head protocol.
 	}
 	now := s.now()
 	st := &stream{task: *t, head: head, viewers: map[*Viewer]struct{}{}, watched: now, skip: map[uint64]bool{}, filled: now,
-		windowStart: now, idle: time.Hour, last: now}
+		windowStart: now, idle: time.Hour, last: now, partialAt: map[partialKey]*partial{}}
 	if d, ok := argDuration(t.Args[protocol.ParamStopIdle]); ok {
 		st.idle = d
 	}
@@ -190,6 +245,7 @@ func (s *Service) open(ctx context.Context, t *models.MinionTask, head protocol.
 		st.cap, st.tokens = c, float64(c)
 	}
 	s.streams[t.TaskID] = st
+	delete(s.none, t.TaskID)
 	s.mu.Unlock()
 	if s.rec != nil {
 		r := s.rec.Begin(context.WithoutCancel(ctx), recordings.Beginning{TaskID: t.TaskID, Front: models.RecordingFrontMedia,
@@ -268,10 +324,17 @@ func (s *Service) Frame(ctx context.Context, session uuid.UUID, m protocol.Media
 	}
 	s.mu.Lock()
 	st, ok := s.streams[taskID]
+	none := !ok && at.Before(s.none[taskID])
 	s.mu.Unlock()
+	if none {
+		return
+	}
 	if !ok {
 		if st = s.resume(ctx, session, taskID); st == nil {
 			s.logger.Debug("A media frame of no stream, dropped", zap.String("task_id", taskID.String()))
+			s.mu.Lock()
+			s.noStream(taskID, at)
+			s.mu.Unlock()
 			return
 		}
 	}
@@ -334,37 +397,117 @@ func (s *Service) Frame(ctx context.Context, session uuid.UUID, m protocol.Media
 	}
 }
 
-// assemble puts a part in its frame: the frame, whole, once its last part
-// came; false until then. Called with s.mu held.
+// assemble puts a part in its frame: the frame, whole, once its parts
+// cover it; false until then. A part that overlaps one in (sent again, or
+// cut otherwise) adds nothing; a frame in more parts than framePartsMost is
+// dropped, as is one of the same time a part says another size of. Called
+// with s.mu held.
 func (st *stream) assemble(m protocol.MediaItem, at time.Time) (protocol.MediaItem, bool) {
-	var p *partial
-	for _, q := range st.partials {
-		if q.track == m.Track && q.ts == m.TS && uint64(len(q.buf)) == m.Size {
-			p = q
-			break
-		}
+	k := partialKey{m.Track, m.TS}
+	p := st.partialAt[k]
+	if p != nil && p.size != int(m.Size) {
+		// Another frame of that time: the one before will not be whole.
+		st.dropPartials(func(q *partial) bool { return q == p })
+		p = nil
 	}
 	if p == nil {
-		// Room for it: the oldest waiting go.
-		for len(st.partials) > 0 && st.partialBytes+int(m.Size) > partialMax {
-			oldest := st.partials[0]
-			st.dropPartials(func(q *partial) bool { return q == oldest })
-		}
-		p = &partial{track: m.Track, ts: m.TS, key: m.Key, buf: make([]byte, m.Size), seen: map[uint64]bool{}, first: at}
+		p = &partial{track: m.Track, ts: m.TS, key: m.Key, size: int(m.Size), first: at}
+		st.makeRoom(p, p.cost())
 		st.partials = append(st.partials, p)
-		st.partialBytes += len(p.buf)
+		st.partialAt[k] = p
+		st.partialBytes += p.cost()
 	}
-	if p.seen[m.Offset] {
+	off, end := int(m.Offset), int(m.Offset)+len(m.Payload)
+	i, ok := p.place(off, end)
+	if !ok {
 		return protocol.MediaItem{}, false
 	}
-	p.seen[m.Offset] = true
-	p.got += copy(p.buf[m.Offset:], m.Payload)
-	if p.got < len(p.buf) {
+	if len(p.parts) >= framePartsMost {
+		st.dropPartials(func(q *partial) bool { return q == p })
 		return protocol.MediaItem{}, false
 	}
+	st.makeRoom(p, len(m.Payload)+partOverhead)
+	if st.partialAt[k] != p {
+		// It was the oldest, and over the bound alone.
+		return protocol.MediaItem{}, false
+	}
+	p.cover(i, off, end)
+	// The payload is the item's own (decoded for it): kept, not copied.
+	p.parts = append(p.parts, framePart{off: off, data: m.Payload})
+	p.got += len(m.Payload)
+	st.partialBytes += len(m.Payload) + partOverhead
+	if p.got < p.size {
+		return protocol.MediaItem{}, false
+	}
+	st.removePartial(p)
+	buf := make([]byte, p.size)
+	for _, q := range p.parts {
+		copy(buf[q.off:], q.data)
+	}
+	return protocol.MediaItem{T: protocol.ItemMedia, Task: m.Task, Track: p.track, TS: p.ts, Key: p.key, Payload: buf}, true
+}
+
+// place is where the run [off, end) goes among the covered runs: false when
+// it overlaps one.
+func (p *partial) place(off, end int) (int, bool) {
+	i, _ := slices.BinarySearchFunc(p.covered, off, func(s span, off int) int { return s.from - off })
+	if i > 0 && p.covered[i-1].to > off {
+		return 0, false
+	}
+	if i < len(p.covered) && p.covered[i].from < end {
+		return 0, false
+	}
+	return i, true
+}
+
+// cover adds the run [off, end) at i (place's), joined to the runs it
+// meets.
+func (p *partial) cover(i, off, end int) {
+	joinPrev := i > 0 && p.covered[i-1].to == off
+	joinNext := i < len(p.covered) && p.covered[i].from == end
+	switch {
+	case joinPrev && joinNext:
+		p.covered[i-1].to = p.covered[i].to
+		p.covered = slices.Delete(p.covered, i, i+1)
+	case joinPrev:
+		p.covered[i-1].to = end
+	case joinNext:
+		p.covered[i].from = off
+	default:
+		p.covered = slices.Insert(p.covered, i, span{off, end})
+	}
+}
+
+// makeRoom drops the oldest frames in parts but keep until need more fits
+// within partialMax and partialsMost; keep too, last, when it alone is
+// over. Called with s.mu held.
+func (st *stream) makeRoom(keep *partial, need int) {
+	for len(st.partials) > 0 {
+		_, kept := st.partialAt[partialKey{keep.track, keep.ts}]
+		count := len(st.partials)
+		if !kept {
+			count++
+		}
+		if st.partialBytes+need <= partialMax && count <= partialsMost {
+			return
+		}
+		oldest := st.partials[0]
+		if oldest == keep {
+			if len(st.partials) == 1 {
+				st.dropPartials(func(q *partial) bool { return q == keep })
+				return
+			}
+			oldest = st.partials[1]
+		}
+		st.dropPartials(func(q *partial) bool { return q == oldest })
+	}
+}
+
+// removePartial takes a frame in parts out, whole. Called with s.mu held.
+func (st *stream) removePartial(p *partial) {
 	st.partials = slices.DeleteFunc(st.partials, func(q *partial) bool { return q == p })
-	st.partialBytes -= len(p.buf)
-	return protocol.MediaItem{T: protocol.ItemMedia, Task: m.Task, Track: p.track, TS: p.ts, Key: p.key, Payload: p.buf}, true
+	delete(st.partialAt, partialKey{p.track, p.ts})
+	st.partialBytes -= p.cost()
 }
 
 // dropPartials drops the frames in parts drop says, counting each as
@@ -374,7 +517,8 @@ func (st *stream) dropPartials(drop func(*partial) bool) {
 		if !drop(p) {
 			return false
 		}
-		st.partialBytes -= len(p.buf)
+		delete(st.partialAt, partialKey{p.track, p.ts})
+		st.partialBytes -= p.cost()
 		st.stats.DroppedByCore++
 		return true
 	})

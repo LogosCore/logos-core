@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,6 +25,8 @@ import (
 type memStore struct {
 	mu      sync.Mutex
 	objects map[string][]byte
+	// gets and ranges count the reads: whole (with a Stat) and ranged.
+	gets, ranges int
 }
 
 func (m *memStore) Put(_ context.Context, key string, body io.Reader, _ int64, _ string) error {
@@ -45,6 +48,7 @@ func (m *memStore) PutStream(ctx context.Context, key string, body io.Reader, ct
 func (m *memStore) Get(_ context.Context, key string) (io.ReadCloser, blob.ObjectInfo, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.gets++
 	b, ok := m.objects[key]
 	if !ok {
 		return nil, blob.ObjectInfo{}, io.ErrUnexpectedEOF
@@ -52,9 +56,47 @@ func (m *memStore) Get(_ context.Context, key string) (io.ReadCloser, blob.Objec
 	return io.NopCloser(bytes.NewReader(b)), blob.ObjectInfo{ContentLength: int64(len(b))}, nil
 }
 
-func (m *memStore) Head(ctx context.Context, key string) (blob.ObjectInfo, error) {
-	_, info, err := m.Get(ctx, key)
-	return info, err
+func (m *memStore) GetRange(_ context.Context, key string, off, n int64) (io.ReadCloser, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ranges++
+	b, ok := m.objects[key]
+	if !ok {
+		// As a ranged read: the object's absence fails the first Read.
+		return io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF)), nil
+	}
+	off = min(off, int64(len(b)))
+	end := int64(len(b))
+	if n >= 0 {
+		end = min(end, off+n)
+	}
+	return io.NopCloser(bytes.NewReader(b[off:end])), nil
+}
+
+func (m *memStore) List(_ context.Context, prefix, after string, most int) ([]blob.ListedObject, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []blob.ListedObject
+	for k, b := range m.objects {
+		if strings.HasPrefix(k, prefix) && k > after {
+			out = append(out, blob.ListedObject{Key: k, Size: int64(len(b))})
+		}
+	}
+	slices.SortFunc(out, func(a, b blob.ListedObject) int { return strings.Compare(a.Key, b.Key) })
+	if most > 0 && len(out) > most {
+		out = out[:most]
+	}
+	return out, nil
+}
+
+func (m *memStore) Head(_ context.Context, key string) (blob.ObjectInfo, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b, ok := m.objects[key]
+	if !ok {
+		return blob.ObjectInfo{}, io.ErrUnexpectedEOF
+	}
+	return blob.ObjectInfo{ContentLength: int64(len(b))}, nil
 }
 
 func (m *memStore) Delete(_ context.Context, key string) error {
@@ -114,8 +156,27 @@ func (m *memFiles) FindByXfer(_ context.Context, s uuid.UUID, x []byte) (*models
 	return m.find(func(f *models.MinionFile) bool { return f.SessionID == s && bytes.Equal(f.Xfer, x) })
 }
 
-func (m *memFiles) FindByTask(_ context.Context, t uuid.UUID) (*models.MinionFile, error) {
-	return m.find(func(f *models.MinionFile) bool { return f.TaskID == t })
+// FindByTask is the task's newest file, as the repository's.
+func (m *memFiles) FindByTask(ctx context.Context, t uuid.UUID) (*models.MinionFile, error) {
+	all, _ := m.ListByTask(ctx, t, 1000)
+	if len(all) == 0 {
+		return nil, repository.ErrNotFound
+	}
+	return &all[len(all)-1], nil
+}
+
+// ListByTask is the task's files, oldest first.
+func (m *memFiles) ListByTask(_ context.Context, t uuid.UUID, limit int64) ([]models.MinionFile, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []models.MinionFile
+	for _, f := range m.files {
+		if f.TaskID == t {
+			out = append(out, *f)
+		}
+	}
+	slices.SortFunc(out, func(a, b models.MinionFile) int { return a.CreateAt.Compare(b.CreateAt) })
+	return out[:min(int64(len(out)), limit)], nil
 }
 
 func (m *memFiles) Advance(_ context.Context, id uuid.UUID, off, n int64, at time.Time) (*models.MinionFile, error) {
@@ -374,7 +435,10 @@ func TestTransferRefused(t *testing.T) {
 	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Total: &small, Task: other[:]}); r.Code != protocol.ErrItemUnknownTask {
 		t.Fatalf("another task: %+v", r)
 	}
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Off: 4, Data: []byte("x")}); r.Code != protocol.ErrItemBadMessage {
+	// A chunk from past 0 of no transfer: passed on (a stream's, maybe), and
+	// unknown_task when no one takes it, as the wire format says of an item
+	// about a transfer the receiver does not have.
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Off: 4, Data: []byte("x")}); r.Code != protocol.ErrItemUnknownTask || !r.Pass {
 		t.Fatalf("no transfer: %+v", r)
 	}
 

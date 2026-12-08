@@ -1,4 +1,4 @@
-// A desktop task's desktop (docs: contracts/minion-messages/tunnels.md,
+// A desktop task's desktop (docs: contracts/tunnel-fronts.md,
 // Desktops): core draws it through its guacd, over a WebSocket speaking
 // Guacamole's protocol (GET /api/v1/minion-tasks/{id}/desktop), which the
 // vendored Guacamole client reads. What is said of it, and how it is

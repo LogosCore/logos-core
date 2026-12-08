@@ -30,7 +30,7 @@ type RecordingFiles interface {
 }
 
 // RecordingController serves the recordings' files (docs:
-// contracts/minion-messages/tunnels.md, Recordings).
+// contracts/tunnel-fronts.md, Recordings).
 type RecordingController struct {
 	recs   RecordingFiles
 	opRepo gqlctx.OperationFinder

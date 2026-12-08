@@ -64,6 +64,13 @@ type tunnel struct {
 	acked   bool
 	closing bool
 	streams map[uint64]*stream
+	// list is the same streams by number (addStream, removeStream): what
+	// each message's Fill walks, with no sort.
+	list []*stream
+	// active is when bytes last went either way, or a stream opened: a
+	// minion that polls comes back sooner while its tunnels are busy
+	// (idlePoll).
+	active time.Time
 	// numbering: streams being given a number, counted against
 	// maxStreams.
 	numbering int
@@ -123,6 +130,13 @@ type tunnel struct {
 	opened, keptOpened uint64
 	up, down           int64
 	keptUp, keptDown   int64
+	// A reverse port forward's: seenKept is the highest of the minion's
+	// stream numbers its listener kept (keepSeen), one write at a time
+	// (seenMu) for any number of streams; seenQueued, a write is on its way
+	// for refused ones.
+	seenMu     sync.Mutex
+	seenKept   uint64
+	seenQueued bool
 	// cap is its bandwidth cap, bytes a second each way (0: none); out and
 	// in what it may still send the minion, and let it send (cap.go);
 	// capWake: a wake is set for when the cap lets it go on.
@@ -180,14 +194,37 @@ func (t *tunnel) everyClient() []net.Conn {
 	return out
 }
 
-// sorted is the tunnel's streams by number.
+// sorted is the tunnel's streams by number: its list, made again from its
+// streams should the two differ. The caller does not keep it past a change.
 func (t *tunnel) sorted() []*stream {
-	out := make([]*stream, 0, len(t.streams))
-	for _, st := range t.streams {
-		out = append(out, st)
+	if len(t.list) != len(t.streams) {
+		t.list = t.list[:0]
+		for _, st := range t.streams {
+			t.list = append(t.list, st)
+		}
+		slices.SortFunc(t.list, func(a, b *stream) int { return compareUint(a.id, b.id) })
 	}
-	slices.SortFunc(out, func(a, b *stream) int { return compareUint(a.id, b.id) })
-	return out
+	return t.list
+}
+
+// addStream puts st among the tunnel's streams, in its place by number
+// (most often the end: numbers grow).
+func (t *tunnel) addStream(st *stream) {
+	t.streams[st.id] = st
+	if len(t.list) != len(t.streams)-1 {
+		t.sorted()
+		return
+	}
+	i, _ := slices.BinarySearchFunc(t.list, st.id, func(a *stream, id uint64) int { return compareUint(a.id, id) })
+	t.list = slices.Insert(t.list, i, st)
+}
+
+// removeStream takes st from the tunnel's streams.
+func (t *tunnel) removeStream(st *stream) {
+	delete(t.streams, st.id)
+	if i, ok := slices.BinarySearchFunc(t.list, st.id, func(a *stream, id uint64) int { return compareUint(a.id, id) }); ok {
+		t.list = slices.Delete(t.list, i, i+1)
+	}
 }
 
 func compareUint(a, b uint64) int {
@@ -225,6 +262,13 @@ type stream struct {
 	capHeld  bool
 	growAt   time.Time
 	growFrom uint64
+	// capEnd: how far into the minion's bytes the tunnel's cap has counted,
+	// as acks grant room and as bytes come past it (capCount).
+	capEnd uint64
+	// heardAt is when the minion last said something of the stream (its
+	// reply, bytes, an ack, a control), or when it was opened: one waited
+	// on that long with nothing heard is given up (giveUp).
+	heardAt time.Time
 	// rttEnd and rttAt: a round trip being measured, the offset whose ack
 	// ends it and when its bytes went (zero: none).
 	rttEnd uint64
@@ -582,8 +626,10 @@ func (s *Service) newStream(t *tunnel, c net.Conn, req request, early bool) (*st
 		st.upLimit = protocol.DefaultTunnelRoom
 	}
 	st.rec.SearchText = models.TunnelStreamSearchText(&st.rec)
-	t.streams[id] = st
+	st.heardAt = st.rec.OpenedAt
+	t.addStream(st)
 	t.opened++
+	t.active = st.rec.OpenedAt
 	t.streamsChanged(s.now())
 	t.last, t.changed, t.counted = max(t.last, id), true, true
 	s.wake(t.session)
@@ -628,6 +674,7 @@ func (s *Service) readClient(st *stream) {
 			st.upBytes += int64(k)
 			st.t.up += int64(k)
 			st.t.changed = true
+			st.t.active = s.now()
 		}
 		switch {
 		case errors.Is(err, io.EOF):
@@ -777,7 +824,9 @@ func (s *Service) drop(st *stream, end string, reset bool) {
 	}
 	st.gone = true
 	close(st.done)
-	delete(st.t.streams, st.id)
+	st.t.removeStream(st)
+	// Room the cap counted that the minion will not use now goes back.
+	st.t.capRefund(st)
 	st.rec.WindowUp, st.rec.WindowDown = st.windows()
 	st.shrink()
 	st.t.streamsChanged(s.now())
@@ -822,17 +871,41 @@ func (s *Service) logEnded(rec *models.MinionTunnelStream) {
 // false: no tunnel of the session's runs. When something is to go again
 // unasked (an open, bytes the minion did not ack), it has the session
 // woken then.
+//
+// The items are chosen under s.mu and handed to add after it: add packs
+// them (the outbox's), which costs far more than choosing them, and other
+// tunnels go on meanwhile. Each counts at its size unpacked, which packing
+// never grows; one add takes no more goes back (Unsent).
 func (s *Service) Fill(ctx context.Context, session uuid.UUID, room, most int, add func(cbor.RawMessage) bool) (added int, poll time.Duration, polls bool) {
 	s.checkAcks(ctx, session)
+	items, poll, polls := s.fill(session, room, most)
+	for i, item := range items {
+		if !add(item) {
+			s.Unsent(session, items[i:])
+			poll = min(poll, s.cfg.IdlePoll)
+			break
+		}
+		added++
+	}
+	return added, poll, polls
+}
+
+// fill chooses the items of Fill, under s.mu.
+func (s *Service) fill(session uuid.UUID, room, most int) (items []cbor.RawMessage, poll time.Duration, polls bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tunnels := s.ofSession(session)
 	if len(tunnels) == 0 {
-		return 0, 0, false
+		return nil, 0, false
 	}
 	now := s.now()
 	resend := s.resendAfter(session)
-	f := &filler{room: room, most: most, add: add}
+	f := &filler{room: room, most: most}
+	// The least piece of a stream's bytes worth its place while the stream
+	// has more: minPiece, or half of what this message has for tunnels when
+	// that is less, so a connection whose messages carry less than minPiece
+	// still carries its streams.
+	least := min(minPiece, max(f.dataRoom()/2, 1))
 	work := false
 	for _, t := range tunnels {
 		// A reply before the stream's bytes, and before a close of it.
@@ -845,7 +918,11 @@ func (s *Service) Fill(ctx context.Context, session uuid.UUID, room, most int, a
 			work = true
 		}
 	}
-	var open []*stream
+	total := 0
+	for _, t := range tunnels {
+		total += len(t.sorted())
+	}
+	open := make([]*stream, 0, total)
 	for _, t := range tunnels {
 		for _, st := range t.sorted() {
 			if st.opened {
@@ -869,7 +946,7 @@ func (s *Service) Fill(ctx context.Context, session uuid.UUID, room, most int, a
 	for _, st := range open {
 		if st.opened && st.ackDue {
 			if a := st.ackItem(now); f.put(a) {
-				st.acked(*a.Room)
+				st.acked(*a.Room, now)
 			}
 			if st.capHeld {
 				// No room for the cap: another ack once it allows.
@@ -912,11 +989,11 @@ func (s *Service) Fill(ctx context.Context, session uuid.UUID, room, most int, a
 					break
 				}
 				allows := t.outAllows(now)
-				if allows < minPiece {
+				if allows < least {
 					// Over the tunnel's cap: its bytes wait.
 					s.capLater(t, now)
 				}
-				d := st.dataItem(now, min(f.dataRoom(), allows), resend)
+				d := st.dataItem(now, min(f.dataRoom(), allows), least, resend)
 				if d == nil {
 					continue
 				}
@@ -935,12 +1012,12 @@ func (s *Service) Fill(ctx context.Context, session uuid.UUID, room, most int, a
 	for _, t := range tunnels {
 		pending = pending || len(t.closes) > 0 || len(t.replies) > 0
 		allows := t.outAllows(now)
-		for _, st := range t.streams {
+		for _, st := range t.sorted() {
 			early := st.early && !st.opened && !st.openSent.IsZero() && st.rec.Result == nil
 			pending = pending || (!t.reverse && t.acked && !st.opened && st.openDue(now, resend)) ||
 				(st.opened && st.udp != nil && len(st.udp.out) > 0) ||
 				(st.opened && st.udp == nil && st.ackDue) || st.ctlDue(now, resend) ||
-				((st.opened || early) && st.udp == nil && allows >= minPiece && st.dataItem(now, protocol.MaxTunnelData, resend) != nil)
+				((st.opened || early) && st.udp == nil && allows >= least && st.dataReady(now, protocol.MaxTunnelData, least, resend))
 			if at := st.dueAt(resend); !at.IsZero() && (due.IsZero() || at.Before(due)) {
 				due = at
 			}
@@ -954,14 +1031,42 @@ func (s *Service) Fill(ctx context.Context, session uuid.UUID, room, most int, a
 		s.wakeAt(session, due)
 	}
 	switch {
-	case pending || work:
+	case work:
+		// Items went: the minion's answer, and what is left, at once.
 		poll = 0
-	case len(open) > 0:
+	case pending:
+		// Something waits that this message had no room for (its answers
+		// took it): soon, never at once, so a reply that carries nothing
+		// of the tunnels does not have the minion come straight back.
 		poll = s.cfg.IdlePoll
+	case len(open) > 0:
+		poll = s.idlePoll(tunnels, now)
 	default:
 		poll = s.cfg.TaskPoll
 	}
-	return f.n, poll, true
+	return f.out, poll, true
+}
+
+// idlePoll is how soon a minion that polls, its tunnels with a stream open
+// and nothing under way, comes back: cfg.IdlePoll while bytes went either
+// way (or a stream opened) within cfg.IdleQuiet, then twice as long for
+// each IdleQuiet more with none, to cfg.IdlePollMax. The first bytes after
+// the quiet wait for that check-in; then it is fast again. Under s.mu.
+func (s *Service) idlePoll(tunnels []*tunnel, now time.Time) time.Duration {
+	var last time.Time
+	for _, t := range tunnels {
+		if t.active.After(last) {
+			last = t.active
+		}
+	}
+	poll := s.cfg.IdlePoll
+	if poll <= 0 || s.cfg.IdleQuiet <= 0 || s.cfg.IdlePollMax <= poll {
+		return poll
+	}
+	for quiet := now.Sub(last); quiet >= s.cfg.IdleQuiet && poll < s.cfg.IdlePollMax; quiet -= s.cfg.IdleQuiet {
+		poll *= 2
+	}
+	return min(poll, s.cfg.IdlePollMax)
 }
 
 // checkAcks reads the tasks of the session's tunnels the minion may not
@@ -1004,10 +1109,10 @@ func compareBytes(a, b []byte) int {
 	return len(a) - len(b)
 }
 
-// filler is one message's room for tunnel items.
+// filler is one message's room for tunnel items, and the items chosen.
 type filler struct {
 	room, most, n int
-	add           func(cbor.RawMessage) bool
+	out           []cbor.RawMessage
 }
 
 // put adds v's item when it fits.
@@ -1016,9 +1121,10 @@ func (f *filler) put(v any) bool {
 		return false
 	}
 	item, err := protocol.MarshalCBOR(v)
-	if err != nil || len(item)+itemOverhead > f.room || !f.add(item) {
+	if err != nil || len(item)+itemOverhead > f.room {
 		return false
 	}
+	f.out = append(f.out, item)
 	f.room -= len(item) + itemOverhead
 	f.n++
 	return true
@@ -1073,22 +1179,45 @@ func (st *stream) ackItem(now time.Time) protocol.TunnelAckItem {
 	return protocol.TunnelAckItem{T: protocol.ItemTunnelAck, Task: st.t.task[:], Stream: st.id, Next: st.downNext, Room: &room, Ctl: st.ctlIn}
 }
 
-// acked notes the ack went: the window's end as it said.
-func (st *stream) acked(room uint64) {
+// acked notes the ack went: the window's end as it said, which the
+// tunnel's cap counts now (capCount).
+func (st *stream) acked(room uint64, now time.Time) {
 	st.ackDue = false
 	st.ackedEnd = st.downNext + room
+	st.capCount(st.ackedEnd, now)
 }
 
 // dataItem is the stream's next tunnel_data in room bytes: what was not
 // sent (from the ack again, once a send went unacked too long), up to the
 // minion's room, then its eof once every byte went (the eof needs no
-// room); nil for nothing, or too little room. A window shut that long with
-// bytes waiting gets a probe, one byte past it, as TCP probes a zero
-// window: the ack that gave room may have been lost, and the minion's
-// answer to the probe says its room again.
-func (st *stream) dataItem(now time.Time, room int, resend time.Duration) *protocol.TunnelDataItem {
-	if st.upDone || room <= 0 {
+// room); nil for nothing, or too little room: a piece smaller than least
+// while the stream has more waits for a message with more room. A window
+// shut that long with bytes waiting gets a probe, one byte past it, as TCP
+// probes a zero window: the ack that gave room may have been lost, and the
+// minion's answer to the probe says its room again.
+func (st *stream) dataItem(now time.Time, room, least int, resend time.Duration) *protocol.TunnelDataItem {
+	off, n, eof, ok := st.dataSpan(now, room, least, resend)
+	if !ok {
 		return nil
+	}
+	d := protocol.TunnelDataItem{T: protocol.ItemTunnelData, Task: st.t.task[:], Stream: st.id, Off: off, EOF: eof}
+	if n > 0 {
+		from := int(off - st.upBase)
+		d.Data = st.up[from : from+n]
+	}
+	return &d
+}
+
+// dataReady reports whether dataItem has an item, making none.
+func (st *stream) dataReady(now time.Time, room, least int, resend time.Duration) bool {
+	_, _, _, ok := st.dataSpan(now, room, least, resend)
+	return ok
+}
+
+// dataSpan is what dataItem carries: from off, n bytes, and the eof.
+func (st *stream) dataSpan(now time.Time, room, least int, resend time.Duration) (off uint64, n int, eof, ok bool) {
+	if st.upDone || room <= 0 {
+		return 0, 0, false, false
 	}
 	end := st.upBase + uint64(len(st.up))
 	sent := st.upSent
@@ -1096,30 +1225,24 @@ func (st *stream) dataItem(now time.Time, room int, resend time.Duration) *proto
 	if sent > st.upBase && quiet {
 		sent = st.upBase
 	}
-	n := 0
 	if limit := min(end, st.upLimit); sent < limit {
 		n = int(limit - sent)
 	}
 	// sent past end: the eof went already.
-	eof := st.upEOF && sent <= end && sent+uint64(n) == end
+	eof = st.upEOF && sent <= end && sent+uint64(n) == end
 	if n == 0 && !eof {
 		if sent >= end || !quiet {
-			return nil
+			return 0, 0, false, false
 		}
 		n = 1
 	}
 	if most := min(room, protocol.MaxTunnelData); n > most {
-		if most < minPiece {
-			return nil
+		if most < least {
+			return 0, 0, false, false
 		}
 		n, eof = most, false
 	}
-	from := int(sent - st.upBase)
-	d := protocol.TunnelDataItem{T: protocol.ItemTunnelData, Task: st.t.task[:], Stream: st.id, Off: sent, EOF: eof}
-	if n > 0 {
-		d.Data = st.up[from : from+n]
-	}
-	return &d
+	return sent, n, eof, true
 }
 
 // sent notes d went: a probe (one byte past the minion's room), or a send
@@ -1260,6 +1383,7 @@ func (s *Service) takeReply(session uuid.UUID, r protocol.TunnelReplyItem) ([]cb
 	if st.t.reverse || st.opened || st.rec.Result != nil {
 		return nil, nil
 	}
+	st.heardAt = s.now()
 	result := r.Result
 	st.rec.Result, st.rec.Bound, st.rec.Msg = &result, r.Bound, r.Msg
 	if st.kind == protocol.TunnelKindProcess && r.Result == protocol.TunnelOpen {
@@ -1279,8 +1403,10 @@ func (s *Service) takeReply(session uuid.UUID, r protocol.TunnelReplyItem) ([]cb
 
 // takeData takes the minion's bytes at core's next, within the room core
 // gave. One ahead of next (an earlier one late, or lost) is kept within
-// the room, and taken once the bytes before it come; what core has already
-// is acked again and dropped.
+// the room, once, and taken once the bytes before it come; what core has
+// already is acked again and dropped. A reverse port forward's stream
+// takes the minion's bytes while core connects it too, within the default
+// room: they go to the destination once it is connected (the ack goes then).
 func (s *Service) takeData(session uuid.UUID, d protocol.TunnelDataItem) ([]cbor.RawMessage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1288,16 +1414,20 @@ func (s *Service) takeData(session uuid.UUID, d protocol.TunnelDataItem) ([]cbor
 	if st == nil {
 		return closeItem(d.Task, d.Stream, reason)
 	}
-	if !st.opened {
+	connecting := st.t.reverse && st.udp == nil && st.rec.Result == nil
+	if !st.opened && !connecting {
 		return nil, nil
 	}
-	st.ackDue = true
+	now := s.now()
+	st.ackDue, st.heardAt = true, now
 	switch {
 	case st.downEOF || d.End() <= st.downNext:
 		return nil, nil
 	case d.Off > st.downNext:
-		// Its bytes within the room (its eof needs none).
-		if d.Off+uint64(len(d.Data)) <= st.downNext+uint64(max(st.window-len(st.down), 0)) && st.aheadBytes+len(d.Data) <= st.window {
+		// Its bytes within the room (its eof needs none), unless an item
+		// kept already holds them (the minion sent it again).
+		held := slices.ContainsFunc(st.ahead, func(a protocol.TunnelDataItem) bool { return a.Off <= d.Off && a.End() >= d.End() })
+		if !held && d.Off+uint64(len(d.Data)) <= st.downNext+uint64(max(st.window-len(st.down), 0)) && st.aheadBytes+len(d.Data) <= st.window {
 			d.Data = slices.Clone(d.Data)
 			st.ahead = append(st.ahead, d)
 			st.aheadBytes += len(d.Data)
@@ -1324,7 +1454,10 @@ func (s *Service) takeData(session uuid.UUID, d protocol.TunnelDataItem) ([]cbor
 		}
 		st.ahead = kept
 	}
-	st.t.tookIn(int(st.downNext-before), s.now())
+	if st.downNext > before {
+		st.t.active = now
+	}
+	st.capCount(st.downNext, now)
 	signal(st.downSignal)
 	return nil, nil
 }
@@ -1361,6 +1494,7 @@ func (s *Service) takeAck(session uuid.UUID, a protocol.TunnelAckItem) ([]cbor.R
 	if st == nil {
 		return closeItem(a.Task, a.Stream, reason)
 	}
+	st.heardAt = s.now()
 	if st.ctlAcked(a.Ctl) && st.upDone {
 		// Its last ctl acked: it may be over.
 		s.doneIfOver(st)

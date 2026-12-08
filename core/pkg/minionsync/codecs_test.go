@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/factorylink"
 	"github.com/logoscore/logos-core/core/pkg/models"
@@ -487,4 +488,226 @@ func slicesEqual(a, b []int) bool {
 		}
 	}
 	return true
+}
+
+// A task no message of a JSON session's connection can carry, or with a
+// value JSON does not hold, ends failed saying why; the check-in is
+// answered, and the task queued after it goes.
+func TestJSONUnwritableTaskEnded(t *testing.T) {
+	list := make([]string, 300)
+	for i := range list {
+		list[i] = string(rune('a' + i%26))
+	}
+	for name, args := range map[string]protocol.Args{
+		"too large as JSON": {1: list},
+		"int past 2^53":     {1: int64(1<<53 + 1)},
+		"string map {$b}":   {1: map[string]string{"$b": "x"}},
+	} {
+		r := newCodecRig(t, protocol.CryptoAES256CBCHMACSHA256, protocol.EnvelopeJSON)
+		tasks := &fakeTasks{results: map[uuid.UUID][]repository.MinionTaskResult{}}
+		r.svc.WithTasks(tasks)
+		sid := r.hello(t)
+		r.sessionRow(t, sid).ConnMaxMessage = 1024
+		bad, _ := protocol.MarshalCBOR(args)
+		good, _ := protocol.MarshalCBOR(protocol.Args{1: "whoami"})
+		tasks.rows = append(tasks.rows,
+			models.MinionTask{TaskID: uuid.New(), SessionID: sid, OperationID: r.build.OperationID, Command: "shell", Op: 11,
+				WireArgs: bad, State: models.MinionTaskQueued},
+			models.MinionTask{TaskID: uuid.New(), SessionID: sid, OperationID: r.build.OperationID, Command: "shell", Op: 11,
+				WireArgs: good, State: models.MinionTaskQueued})
+		reply, err := r.svc.Handle(context.Background(), sid.String(), "", r.write(t, sid, nil, protocol.GetTasksItem{T: protocol.ItemGetTasks}))
+		if err != nil {
+			t.Fatalf("%s: the check-in failed: %v", name, err)
+		}
+		if st := tasks.rows[0].State; st != models.MinionTaskFailed || tasks.rows[0].Err == "" {
+			t.Fatalf("%s: the task is %s (%q)", name, st, tasks.rows[0].Err)
+		}
+		msg, _ := r.read(t, sid, nil, reply)
+		var got []uuid.UUID
+		for _, it := range msg.Items {
+			if protocol.ItemType(it) == protocol.ItemPacked {
+				it, _ = protocol.UnpackIn(protocol.JSONEnvelope, it, protocol.MaxMinionMessageSize)
+			}
+			var task protocol.TaskItem
+			if protocol.ItemType(it) == protocol.ItemTask && protocol.UnmarshalCBOR(it, &task) == nil {
+				got = append(got, uuid.UUID(task.Task))
+			}
+		}
+		if len(got) != 1 || got[0] != tasks.rows[1].TaskID {
+			t.Fatalf("%s: the reply carries %v", name, got)
+		}
+	}
+}
+
+// growFactory is the toy factory, its outbound bytes padded to all its
+// declaration allows (n × growth / 100 + overhead) once on.
+type growFactory struct {
+	toyFactory
+	decl protocol.BuildCodec
+	on   bool
+}
+
+func (f *growFactory) Call(ctx context.Context, module string, c protocol.FactoryCall, timeout time.Duration) (protocol.FactoryAnswerFrame, error) {
+	a, err := f.toyFactory.Call(ctx, module, c, timeout)
+	if err == nil && f.on && c.Type == protocol.FactoryOutbound {
+		if pad := f.decl.Bound(len(c.Data)) - len(a.Data); pad > 0 {
+			a.Data = append(a.Data, make([]byte, pad)...)
+		}
+	}
+	return a, err
+}
+
+// Core's JSON under a factory's suite keeps to the share of the connection
+// the suite's declared growth leaves: the payload stays within it.
+func TestFactorySuiteJSONKeepsToConnection(t *testing.T) {
+	r := newCodecRig(t, toySuite, protocol.EnvelopeJSON)
+	f := &growFactory{decl: *r.build.Codec}
+	r.svc.WithFactoryLinks(f)
+	tasks := &fakeTasks{results: map[uuid.UUID][]repository.MinionTaskResult{}}
+	r.svc.WithTasks(tasks)
+	sid := r.hello(t)
+	f.on = true
+	r.sessionRow(t, sid).ConnMaxMessage = 1024
+	for range 8 {
+		// Control characters: six bytes each in JSON, one in CBOR.
+		wire, _ := protocol.MarshalCBOR(protocol.Args{1: strings.Repeat("\x01", 40)})
+		tasks.rows = append(tasks.rows, models.MinionTask{TaskID: uuid.New(), SessionID: sid, OperationID: r.build.OperationID,
+			Command: "shell", Op: 11, WireArgs: wire, State: models.MinionTaskQueued})
+	}
+	reply, err := r.svc.Handle(context.Background(), sid.String(), "", r.write(t, sid, r.key, protocol.GetTasksItem{T: protocol.ItemGetTasks}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reply) > 1024 {
+		t.Fatalf("a payload of %d bytes over a connection of 1024", len(reply))
+	}
+}
+
+// Frames under one id that keep failing to open through a factory's suite
+// cost a factory call each only within a small allowance; then one more
+// every openRefill.
+func TestFactorySuiteOpenLimit(t *testing.T) {
+	r := newCodecRig(t, toySuite, protocol.EnvelopeCBOR)
+	sid := r.hello(t)
+	now := time.Now().UTC()
+	r.svc.now = func() time.Time { return now }
+	before := r.factory.count(protocol.FactoryInbound)
+	for range openBurst + 4 {
+		if _, err := r.svc.Handle(context.Background(), sid.String(), "", []byte("not a frame of the suite")); !errors.Is(err, ErrUnopened) {
+			t.Fatal(err)
+		}
+	}
+	if n := r.factory.count(protocol.FactoryInbound) - before; n != openBurst {
+		t.Fatalf("%d factory calls for %d frames that do not open", n, openBurst+4)
+	}
+	// One more is due after openRefill: the minion's own message goes.
+	now = now.Add(openRefill)
+	if _, err := r.svc.Handle(context.Background(), sid.String(), "", r.write(t, sid, r.key, protocol.GetTasksItem{T: protocol.ItemGetTasks})); err != nil {
+		t.Fatalf("the minion's message after the refill: %v", err)
+	}
+}
+
+// passFactory translates an envelope of its own that is CBOR as it is; its
+// inbound calls go unanswered while inDown.
+type passFactory struct {
+	mu     sync.Mutex
+	inDown bool
+	calls  int
+}
+
+func (f *passFactory) Call(_ context.Context, _ string, c protocol.FactoryCall, _ time.Duration) (protocol.FactoryAnswerFrame, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if c.Type == protocol.FactoryInbound && f.inDown {
+		return protocol.FactoryAnswerFrame{}, factorylink.ErrNoAnswer
+	}
+	return protocol.FactoryAnswerFrame{Data: c.Data}, nil
+}
+
+func (f *passFactory) setInDown(down bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.inDown = down
+}
+
+// A bind page's answer its factory does not read: the target is not marked
+// not the minion (it is called again), and once the factory's link opens
+// the session's target is called at once.
+func TestBindAnswerFactoryDown(t *testing.T) {
+	b := newBindRig(t, true)
+	f := &passFactory{}
+	b.build.ModuleName, b.build.Envelope = "acme-pass", "acme-pass.cbor"
+	b.build.Codec = &protocol.BuildCodec{Growth: 100, Timeout: "2s"}
+	b.svc.WithFactoryLinks(f)
+	tg, err := b.svc.CheckTarget(context.Background(), b.target)
+	if err != nil || tg.State != models.TargetConnected || tg.SessionID == nil {
+		t.Fatalf("first call: %+v, %v", tg, err)
+	}
+	f.mu.Lock()
+	translated := f.calls > 0
+	f.mu.Unlock()
+	if !translated {
+		// A bind-call target's calls are written with the build's codec.
+		t.Fatal("the first call did not go through the build's factory")
+	}
+	sid := *tg.SessionID
+	f.setInDown(true)
+	b.tasks.mu.Lock()
+	b.tasks.rows = append(b.tasks.rows, models.MinionTask{TaskID: uuid.New(), SessionID: sid, OperationID: b.build.OperationID,
+		State: models.MinionTaskQueued, Op: 3})
+	b.tasks.mu.Unlock()
+	b.svc.callTarget(context.Background(), b.target, bindNews)
+	if tg := b.get(t); tg.State != models.TargetUnreachable || tg.NextCallAt == nil || !strings.Contains(tg.StateDetail, "factory") {
+		t.Fatalf("after an answer its factory did not read: %s %q, next %v", tg.State, tg.StateDetail, tg.NextCallAt)
+	}
+	f.setInDown(false)
+	calls := b.page.callCount()
+	b.svc.FactoryUp("acme-pass")
+	deadline := time.Now().Add(5 * time.Second)
+	for b.page.callCount() == calls {
+		if time.Now().After(deadline) {
+			t.Fatal("the target was not called once its factory's link opened")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for time.Now().Before(deadline) {
+		if tg := b.get(t); tg.State == models.TargetConnected {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("target %s after the factory came back", b.get(t).State)
+}
+
+// writeMessage itself, whatever planned the message: a task that cannot be
+// written even alone ends failed, and the items after it go.
+func TestWriteMessageEndsUnwritableTask(t *testing.T) {
+	r := newCodecRig(t, protocol.CryptoAES256CBCHMACSHA256, protocol.EnvelopeJSON)
+	tasks := &fakeTasks{results: map[uuid.UUID][]repository.MinionTaskResult{}}
+	r.svc.WithTasks(tasks)
+	sid := r.hello(t)
+	bad, good := uuid.New(), uuid.New()
+	for _, id := range []uuid.UUID{bad, good} {
+		tasks.rows = append(tasks.rows, models.MinionTask{TaskID: id, SessionID: sid, OperationID: r.build.OperationID, Op: 11,
+			State: models.MinionTaskSent})
+	}
+	badItem, _ := protocol.MarshalCBOR(protocol.TaskItem{T: protocol.ItemTask, Task: bad[:], Cmd: 11, Args: protocol.Args{1: int64(1<<53 + 1)}})
+	goodItem, _ := protocol.MarshalCBOR(protocol.TaskItem{T: protocol.ItemTask, Task: good[:], Cmd: 11, Args: protocol.Args{1: "id"}})
+	from, err := r.svc.sender(context.Background(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, sent, err := r.svc.writeMessage(context.Background(), from, sid, protocol.CoreMessage{V: protocol.MinionMessageV3,
+		Re: protocol.NewMessageID(), Items: []cbor.RawMessage{badItem, goodItem}})
+	if err != nil || sent != 2 {
+		t.Fatalf("sent %d, %v", sent, err)
+	}
+	if tasks.rows[0].State != models.MinionTaskFailed || !strings.Contains(tasks.rows[0].Err, "json") {
+		t.Fatalf("the task that cannot be written: %s %q", tasks.rows[0].State, tasks.rows[0].Err)
+	}
+	msg, _ := r.read(t, sid, nil, payload)
+	if len(msg.Items) != 1 || !bytes.Contains(msg.Items[0], good[:]) {
+		t.Fatalf("the message carries %d items", len(msg.Items))
+	}
 }

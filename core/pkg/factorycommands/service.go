@@ -92,8 +92,8 @@ type Links interface {
 type Files interface {
 	FileByID(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error)
 	Open(ctx context.Context, fileID uuid.UUID) (io.ReadCloser, *models.MinionFile, error)
-	// PutFactoryFile keeps a file the factory puts for a task.
-	PutFactoryFile(ctx context.Context, operationID, forTask, by uuid.UUID, name string, body io.Reader) (*models.MinionFile, error)
+	// PutFactoryFileSized keeps a file of size bytes the factory puts for a task.
+	PutFactoryFileSized(ctx context.Context, operationID, forTask, by uuid.UUID, name string, body io.Reader, size int64) (*models.MinionFile, error)
 	// DropTaskFile drops a task file now, bytes and all.
 	DropTaskFile(ctx context.Context, fileID uuid.UUID) error
 	// ReleaseTaskFile drops a task file once no task that has not ended

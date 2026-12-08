@@ -577,7 +577,7 @@ func (f *files) Open(_ context.Context, id uuid.UUID) (io.ReadCloser, *models.Mi
 	return io.NopCloser(bytes.NewReader(f.bytes[id])), &c, nil
 }
 
-func (f *files) PutFactoryFile(_ context.Context, op, forTask, by uuid.UUID, name string, body io.Reader) (*models.MinionFile, error) {
+func (f *files) PutFactoryFileSized(_ context.Context, op, forTask, by uuid.UUID, name string, body io.Reader, _ int64) (*models.MinionFile, error) {
 	b, err := io.ReadAll(body)
 	if err != nil {
 		return nil, err

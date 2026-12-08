@@ -1,5 +1,5 @@
 // Package guacd speaks to guacd, Apache Guacamole's proxy daemon (docs:
-// contracts/minion-messages/tunnels.md, Desktops). Core opens a desktop's
+// contracts/tunnel-fronts.md, Desktops). Core opens a desktop's
 // session there (Open: select, args, size, audio, video, image, name,
 // connect, ready: no timezone, the operator's own, which its params say
 // instead), then relays it: guacd's instructions to the web app's

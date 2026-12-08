@@ -18,6 +18,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/channellink"
 	"github.com/logoscore/logos-core/core/pkg/credentialrefs"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/factorylink"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -246,25 +247,18 @@ const bindWakeDelay = 100 * time.Millisecond
 // binds are the targets being called, and the calls waiting.
 type binds struct {
 	mu      sync.Mutex
-	locks   map[uuid.UUID]*sync.Mutex
+	locks   *keyLocks
 	waiting map[waitKey]bool
 }
 
 func newBinds() *binds {
-	return &binds{locks: map[uuid.UUID]*sync.Mutex{}, waiting: map[waitKey]bool{}}
+	return &binds{locks: newKeyLocks(), waiting: map[waitKey]bool{}}
 }
 
-// lock serializes a target's calls: one at a time.
+// lock serializes a target's calls: one at a time. A target's lock lives
+// while it is held or waited for (locks.go).
 func (b *binds) lock(target uuid.UUID) func() {
-	b.mu.Lock()
-	m, ok := b.locks[target]
-	if !ok {
-		m = &sync.Mutex{}
-		b.locks[target] = m
-	}
-	b.mu.Unlock()
-	m.Lock()
-	return m.Unlock
+	return b.locks.lock(target)
 }
 
 // TargetChecker says why a target's values no longer fit its channel's
@@ -517,6 +511,8 @@ func (s *Service) firstCall(ctx context.Context, t *models.MinionTarget) error {
 	// A hello through the target is of its connection, when it says none
 	// (a minion an agentless channel acts as knows no build).
 	from := &sender{build: b, crypto: *b.Crypto, place: t.Conn}
+	// Written and read with the build's codec, as a minion's own messages are.
+	from.setCodec(b.Envelope, b.ModuleName, b.Codec, b.BuildID)
 	if err := from.readKeys(); err != nil {
 		return s.saveCall(ctx, s.stateOnly(t, models.TargetRefused, "core does not implement the build's crypto"))
 	}
@@ -574,6 +570,7 @@ func (s *Service) firstCall(ctx context.Context, t *models.MinionTarget) error {
 		return fmt.Errorf("load the session its hello opened: %w", err)
 	}
 	t.SessionID = &sid
+	s.noTarget.forget(sid)
 	s.allowanceOf(t, msg)
 	// The minion answered core's own call: core holds the session's id, so
 	// nothing can lose it (as a hello_response can a minion's), and the call
@@ -599,7 +596,7 @@ func (s *Service) firstCall(ctx context.Context, t *models.MinionTarget) error {
 		if err != nil || done {
 			return err
 		}
-		return s.callWhileWorkRemains(ctx, t, session, conn, from, back)
+		return s.callWhileWorkRemains(ctx, t, session, conn, from, back, nil)
 	}
 	// What waits already goes at once.
 	return s.sessionCalls(ctx, t, session, bindNews)
@@ -612,14 +609,15 @@ func (s *Service) sessionCalls(ctx context.Context, t *models.MinionTarget, sess
 	if err != nil || done {
 		return err
 	}
-	items, fresh, going, err := s.bindItems(ctx, t, session)
+	cctx, commits := withCommits(ctx)
+	items, fresh, going, err := s.bindItems(cctx, t, session)
 	if err != nil {
 		return err
 	}
 	if (why == bindNews && !fresh) || (why == bindWake && !going) {
 		return nil
 	}
-	return s.callWhileWorkRemains(ctx, t, session, conn, from, items)
+	return s.callWhileWorkRemains(ctx, t, session, conn, from, items, commits)
 }
 
 // sessionSender is what calls under session go through and with: t's build
@@ -634,6 +632,7 @@ func (s *Service) sessionSender(ctx context.Context, t *models.MinionTarget, ses
 		return nil, nil, false, fmt.Errorf("load the build: %w", err)
 	}
 	from := &sender{session: session, crypto: session.Crypto}
+	from.setCodec(session.Envelope, session.ModuleName, session.Codec, session.BuildID)
 	if err := from.readKeys(); err != nil {
 		return nil, nil, true, s.saveCall(ctx, s.stateOnly(t, models.TargetRefused, "core does not implement the session's crypto"))
 	}
@@ -643,19 +642,26 @@ func (s *Service) sessionSender(ctx context.Context, t *models.MinionTarget, ses
 // callWhileWorkRemains calls the minion under its session with items, and
 // again at once with what core has to say back, while there is any and the
 // calls move things on; no count bounds them, as a file takes a call a
-// chunk.
+// chunk. commits are what items do once they went (commits.go): a call the
+// page answered carried them; nil, they did it as they were made.
 func (s *Service) callWhileWorkRemains(ctx context.Context, t *models.MinionTarget, session *models.MinionSession,
-	conn *protocol.BuildConnection, from *sender, items []cbor.RawMessage) error {
+	conn *protocol.BuildConnection, from *sender, items []cbor.RawMessage, commits *commits) error {
 	var last []cbor.RawMessage
 	for {
 		answer, done, err := s.exchange(ctx, t, conn, from, session.SessionID, items)
 		if err != nil || done {
+			// The call did not go: its tunnels' items go again.
+			s.tunnelsUnsent(session, items)
 			return err
 		}
+		commits.went(ctx, items[:answer.sent])
+		s.tunnelsUnsent(session, items[answer.sent:])
 		msg := answer.msg
 		last = items
 		nameUnknownTasks(msg, items)
-		if items, err = s.underSession(answer.ctx(ctx, t), session, answer.peer, *msg, nil, pathCall); err != nil {
+		var actx context.Context
+		actx, commits = withCommits(answer.ctx(ctx, t))
+		if items, err = s.underSession(actx, session, answer.peer, *msg, nil, pathCall); err != nil {
 			return err
 		}
 		s.allowanceOf(t, msg)
@@ -730,6 +736,9 @@ type callAnswer struct {
 	msg  *protocol.MinionMessage
 	peer string
 	via  []models.MinionSessionVia
+	// sent is how many of the call's items its message carried (its codec
+	// may write part of it).
+	sent int
 }
 
 // ctx is ctx for what a's message says, which came a's way.
@@ -747,7 +756,7 @@ func (a *callAnswer) ctx(ctx context.Context, t *models.MinionTarget) context.Co
 func (s *Service) exchange(ctx context.Context, t *models.MinionTarget, conn *protocol.BuildConnection,
 	from *sender, id uuid.UUID, items []cbor.RawMessage) (*callAnswer, bool, error) {
 	msgID := protocol.NewMessageID()
-	sealed, _, err := s.writeMessage(ctx, from, id, protocol.CoreMessage{V: protocol.MinionMessageV3, ID: msgID, Items: items,
+	sealed, sent, err := s.writeMessage(ctx, from, id, protocol.CoreMessage{V: protocol.MinionMessageV3, ID: msgID, Items: items,
 		At: unixNow(s.now())})
 	if err != nil {
 		return nil, false, err
@@ -813,6 +822,11 @@ func (s *Service) exchange(ctx context.Context, t *models.MinionTarget, conn *pr
 		return nil, true, s.saveCall(ctx, s.answered(t, models.TargetNotTheMinion, "an answer under another id"))
 	}
 	opened, err := s.readMessage(ctx, from, id, a.Data)
+	if err != nil && factorylink.Down(err) {
+		// Its factory did not read it: nothing says it is not the minion.
+		// Called again on its schedule, or when the factory's link opens.
+		return nil, true, s.saveCall(ctx, s.failed(t, models.TargetUnreachable, "its factory did not read the answer: "+err.Error()))
+	}
 	if err != nil {
 		return nil, true, s.saveCall(ctx, s.answered(t, models.TargetNotTheMinion, notTheMinion(a.Status, nil)+": an answer that does not open"))
 	}
@@ -832,7 +846,7 @@ func (s *Service) exchange(ctx context.Context, t *models.MinionTarget, conn *pr
 				"the minion refused the call as stale: its clock is far from core's ("+e.Msg+")"))
 		}
 	}
-	answer := &callAnswer{msg: &msg, peer: peerAddress(a.Peer)}
+	answer := &callAnswer{msg: &msg, peer: peerAddress(a.Peer), sent: sent}
 	if dl, ok := link.(*delegateLink); ok {
 		answer.via = dl.via
 	}

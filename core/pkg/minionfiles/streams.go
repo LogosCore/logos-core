@@ -24,7 +24,12 @@ import (
 // again (a download resumed from earlier) adds only what the copy lacks;
 // one past its end (resumed from further on) or a staging that fails ends
 // the copy. Nothing here fails the stream: the downloader gets the file
-// either way.
+// either way. A copy is kept under its stream's xfer marked (copyXfer), so a
+// stream's chunk is never taken for a download's (TakeChunk).
+
+// copyXfer is the xfer a stream's copy is kept under: the stream's, after a
+// byte no minion's 16-byte xfer has.
+func copyXfer(xfer []byte) []byte { return append([]byte{'s'}, xfer...) }
 
 // KeepStream starts the copy of the file a stream task's minion announced
 // (c: its first chunk, without data): none for a file over MaxSize. The
@@ -41,7 +46,7 @@ func (s *Service) KeepStream(ctx context.Context, session *models.MinionSession,
 		return
 	}
 	if old, err := s.files.FindByTask(ctx, t.TaskID); err == nil {
-		if bytes.Equal(old.Xfer, c.Xfer) {
+		if bytes.Equal(old.Xfer, copyXfer(c.Xfer)) {
 			return
 		}
 		if err := s.end(ctx, *old, models.MinionFileCancelled, "the stream started over"); err != nil {
@@ -49,7 +54,7 @@ func (s *Service) KeepStream(ctx context.Context, session *models.MinionSession,
 		}
 	}
 	f := &models.MinionFile{FileID: uuid.New(), OperationID: t.OperationID, SessionID: session.SessionID, TaskID: t.TaskID,
-		Xfer: c.Xfer, Name: c.Name, Total: total, State: models.MinionFileReceiving, LastChunkAt: s.now()}
+		Xfer: copyXfer(c.Xfer), Name: c.Name, Total: total, State: models.MinionFileReceiving, LastChunkAt: s.now()}
 	if err := s.files.Insert(ctx, f); err != nil {
 		if !mongo.IsDuplicateKeyError(err) {
 			log.Warn("minion stream copy: start", zap.Error(err))
@@ -69,7 +74,8 @@ func (s *Service) KeepStream(ctx context.Context, session *models.MinionSession,
 // StreamChunk adds a chunk core took for a stream's downloader to the
 // stream's copy, if core keeps one.
 func (s *Service) StreamChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem) {
-	f, err := s.files.FindByXfer(ctx, session.SessionID, c.Xfer)
+	defer s.xfers.lock(session.SessionID.String() + string(copyXfer(c.Xfer)))()
+	f, err := s.files.FindByXfer(ctx, session.SessionID, copyXfer(c.Xfer))
 	if err != nil || f.State != models.MinionFileReceiving {
 		// Not kept (over the cap), or the copy ended.
 		return
@@ -101,7 +107,10 @@ func (s *Service) StreamChunk(ctx context.Context, session *models.MinionSession
 		s.finishCopy(ctx, *after, c.SHA256)
 		return
 	}
-	s.publish(after)
+	s.changes.notify(after.FileID)
+	if off == 0 || progressDue(f.LastChunkAt, after.LastChunkAt) {
+		s.publish(after)
+	}
 }
 
 // finishCopy joins a copy all of whose bytes came, checked against the

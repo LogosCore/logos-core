@@ -111,13 +111,18 @@ type Service struct {
 	// full are the streams (by xfer) the minion was told to hold because
 	// the downloader's window was full: the downloader taking a chunk wakes
 	// the minion once (core is one instance: docs, One core instance).
-	full   sync.Map
-	key    []byte
-	cfg    Config
-	logger *zap.Logger
-	now    func() time.Time
-	stop   chan struct{}
-	done   chan struct{}
+	full sync.Map
+	// known are the transfers of the streams this core took a chunk of
+	// lately, by session and xfer, with when: their chunks come here first
+	// (Knows), not by way of the files service.
+	knownMu sync.Mutex
+	known   map[string]time.Time
+	key     []byte
+	cfg     Config
+	logger  *zap.Logger
+	now     func() time.Time
+	stop    chan struct{}
+	done    chan struct{}
 }
 
 // NewService: key signs the links streams download from.
@@ -152,7 +157,47 @@ func (s *Service) wake(t *models.MinionTask) {
 
 func NewService(tasks Tasks, buf Buffer, bus eventbus.IEventBus, key []byte, cfg Config, logger *zap.Logger) *Service {
 	return &Service{tasks: tasks, buf: buf, bus: bus, key: key, cfg: cfg, logger: logger.Named("minionstreams"),
-		now: func() time.Time { return time.Now().UTC() }, stop: make(chan struct{}), done: make(chan struct{})}
+		now: func() time.Time { return time.Now().UTC() }, stop: make(chan struct{}), done: make(chan struct{}), known: map[string]time.Time{}}
+}
+
+// knownFor is how long a stream's transfer is known after its last chunk,
+// and knownMost how many are, before the oldest are forgotten.
+const (
+	knownFor  = time.Hour
+	knownMost = 4096
+)
+
+// Knows reports whether xfer is the transfer of a stream of session this
+// core took lately: a hint, no more (a stream it does not know is found in
+// the tasks all the same).
+func (s *Service) Knows(session uuid.UUID, xfer []byte) bool {
+	s.knownMu.Lock()
+	defer s.knownMu.Unlock()
+	_, ok := s.known[session.String()+string(xfer)]
+	return ok
+}
+
+// remember notes a stream's transfer (forget: its task ended).
+func (s *Service) remember(session uuid.UUID, xfer []byte, forget bool) {
+	key := session.String() + string(xfer)
+	s.knownMu.Lock()
+	defer s.knownMu.Unlock()
+	if forget {
+		delete(s.known, key)
+		return
+	}
+	now := s.now()
+	if _, ok := s.known[key]; !ok && len(s.known) >= knownMost {
+		for k, at := range s.known {
+			if now.Sub(at) > knownFor {
+				delete(s.known, k)
+			}
+		}
+		if len(s.known) >= knownMost {
+			clear(s.known)
+		}
+	}
+	s.known[key] = now
 }
 
 func chunkKey(taskID uuid.UUID, gen, off int64) string {
@@ -217,6 +262,7 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 		}
 		s.logger.Info("minion stream announced", zap.String("task_id", taskID.String()), zap.String("name", c.Name),
 			zap.Uint64("size", *c.Total))
+		s.remember(session.SessionID, c.Xfer, false)
 		if s.keeper != nil {
 			s.keeper.KeepStream(ctx, session, after, c)
 		}
@@ -232,8 +278,10 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 		return Reply{}, true, err
 	}
 	if t.Finished() {
+		s.remember(session.SessionID, c.Xfer, true)
 		return Reply{Code: protocol.ErrItemUnknownTask, Msg: "the stream's task ended"}, true, nil
 	}
+	s.remember(session.SessionID, c.Xfer, false)
 	st := t.Stream
 	off, n := int64(c.Off), int64(len(c.Data))
 	if off+n > st.Size {
@@ -340,6 +388,9 @@ func (s *Service) Read(ctx context.Context, taskID uuid.UUID, from, end int64, w
 		// Its own context may be over: let go regardless.
 		dctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		// Its chunks not read go: a downloader that comes next reads from
+		// a generation of its own.
+		s.dropChunks(dctx, taskID, gen, pos)
 		_ = s.tasks.StreamDetach(dctx, taskID, gen, s.now())
 		s.full.Delete(string(t.Stream.Xfer))
 		if after, err := s.tasks.FindByTaskID(dctx, taskID); err == nil {
@@ -404,6 +455,26 @@ func (s *Service) Read(ctx context.Context, taskID uuid.UUID, from, end int64, w
 	}
 	return pos, nil
 }
+
+// dropChunks lets go of a generation's chunks from pos: those the minion
+// sent and no one read, a window's at most, each found where the one
+// before ends.
+func (s *Service) dropChunks(ctx context.Context, taskID uuid.UUID, gen, pos int64) {
+	for range s.cfg.Window/minDropChunk + 1 {
+		key := chunkKey(taskID, gen, pos)
+		data, err := s.buf.Get(ctx, key)
+		if err != nil || data == "" {
+			return
+		}
+		_ = s.buf.Del(ctx, key)
+		pos += int64(len(data))
+	}
+}
+
+// minDropChunk bounds how many chunks dropChunks looks for: a window of
+// them, each this long at least (a minion's chunks are as long as its
+// messages have room for).
+const minDropChunk = 1 << 10
 
 // Link is a signed path for downloading a stream without a session: valid
 // while the stream lasts, and LinkTTL at most.

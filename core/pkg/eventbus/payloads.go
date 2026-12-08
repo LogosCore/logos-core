@@ -307,6 +307,10 @@ type MinionTaskEventPayload struct {
 	// for the console, none for the minion's connections (minionsync's
 	// WatchTasks does not push for it).
 	Sent bool
+	// Progress: the task moved on in a way only its console shows (the
+	// minion acked it, a part that does not end it, a file's bytes): no
+	// news for the minion's connections either (WatchTasks).
+	Progress bool
 }
 
 func NewMinionTaskChangedEvent(p MinionTaskEventPayload) Event {

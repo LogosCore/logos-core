@@ -4,7 +4,7 @@ import { useMinionDesktopSettings } from "@/graphql/hooks/minion-tasks"
 import { desktopName, type DesktopSettings } from "./desktop-values"
 
 // What a desktop opens with, picked each time one opens (docs:
-// contracts/minion-messages/tunnels.md, Desktops): its front's settings,
+// contracts/tunnel-fronts.md, Desktops): its front's settings,
 // as core defines them, each at its default until changed. The tunnel
 // keeps its server and its login; Reconnect opens another session with
 // the settings the last one had. Mounted closed, it reads the settings

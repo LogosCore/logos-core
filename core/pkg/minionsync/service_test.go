@@ -61,6 +61,15 @@ func (f *fakeStagings) BeginHello(_ context.Context, id uuid.UUID, at time.Time)
 	return false, nil, qmgo.ErrNoSuchDocuments
 }
 
+func (f *fakeStagings) HelloFailed(_ context.Context, id uuid.UUID) error {
+	for i := range f.rows {
+		if f.rows[i].TempID == id && f.rows[i].SessionID == nil {
+			f.rows[i].HelloAt = nil
+		}
+	}
+	return nil
+}
+
 func (f *fakeStagings) Served(_ context.Context, id, sid uuid.UUID) error {
 	for i := range f.rows {
 		if f.rows[i].TempID == id {
@@ -231,6 +240,7 @@ func (f *fakeSessions) Claim(_ context.Context, id uuid.UUID, c repository.Minio
 		r.Sleep, r.LateAt, r.LostAt = c.Sleep, nil, nil
 		r.MaxTasks, r.MaxTasksSettable, r.MaxTasksSends = c.MaxTasks, c.MaxTasksSettable, 0
 		r.RehelloAt, r.RehelloSends = nil, 0
+		r.Connections, r.ConnCount = c.Connections, c.ConnCount
 		return nil
 	}
 	return qmgo.ErrNoSuchDocuments
@@ -389,7 +399,15 @@ func (f *fakeCache) IncrWithTTL(context.Context, string, time.Duration) (int64, 
 func (f *fakeCache) SetWithTags(context.Context, string, interface{}, []string, time.Duration) error {
 	return nil
 }
-func (f *fakeCache) Del(context.Context, ...string) error                  { return nil }
+func (f *fakeCache) Del(_ context.Context, keys ...string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, k := range keys {
+		delete(f.seen, k)
+		delete(f.values, k)
+	}
+	return nil
+}
 func (f *fakeCache) InvalidateCache(context.Context, string, string) error { return nil }
 func (f *fakeCache) Close() error                                          { return nil }
 func (f *fakeCache) IsEnabled() bool                                       { return true }
