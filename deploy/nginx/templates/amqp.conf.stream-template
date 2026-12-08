@@ -3,8 +3,13 @@
 # HTTPS has, so a module trusts both alike), and the connection goes on as
 # plain AMQP to core's RabbitMQ on its private network. LOGOS_AMQP=off
 # leaves the port closed (25-logos-front.sh removes this server).
-upstream logos_amqp {
-    server ${LOGOS_AMQP};
+#
+# Its name is looked up per connection, with the container's own DNS server
+# (25-logos-front.sh writes the resolver from /etc/resolv.conf): a front
+# whose RabbitMQ is not there, or not yet, still starts, and only AMQP fails.
+include /etc/nginx/logos-amqp-resolver.conf;
+map $server_port $logos_amqp {
+    default ${LOGOS_AMQP};
 }
 
 server {
@@ -13,7 +18,7 @@ server {
     ssl_certificate_key /etc/nginx/logos-certs/tls.key;
     ssl_protocols       TLSv1.2 TLSv1.3;
     ssl_session_cache   shared:amqp_tls:1m;
-    proxy_pass logos_amqp;
+    proxy_pass $logos_amqp;
     proxy_connect_timeout 10s;
     # A connection lives as long as its module's session: AMQP heartbeats
     # (a minute at most, RabbitMQ's default) keep it from going quiet.

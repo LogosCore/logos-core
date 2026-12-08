@@ -15,7 +15,15 @@ if [ "${LOGOS_AMQP:-}" = off ]; then
   rm -f /etc/nginx/stream-conf.d/amqp.conf
   echo "logos-nginx: AMQP over TLS off (LOGOS_AMQP=off)"
 else
-  echo "logos-nginx: AMQP over TLS on 5671, to ${LOGOS_AMQP}"
+  # The DNS server the container has: RabbitMQ's name is looked up as each
+  # connection comes (an IPv6 one in brackets).
+  ns=$(awk '/^nameserver/ { print $2; exit }' /etc/resolv.conf)
+  case "$ns" in
+    "") ns=127.0.0.11 ;;
+    *:*) ns="[$ns]" ;;
+  esac
+  echo "resolver $ns valid=30s;" > /etc/nginx/logos-amqp-resolver.conf
+  echo "logos-nginx: AMQP over TLS on 5671, to ${LOGOS_AMQP} (names from $ns)"
 fi
 
 # The certificate: the one mounted (LOGOS_TLS_CERT, LOGOS_TLS_KEY), else

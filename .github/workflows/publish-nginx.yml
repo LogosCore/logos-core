@@ -37,10 +37,14 @@ jobs:
       - name: Check the configuration
         run: |
           docker build -t logos-nginx:check ./deploy/nginx
+          # RabbitMQ (LOGOS_AMQP) needs no stand-in: its name is looked up
+          # per connection. Once with AMQP over TLS off as well.
           for mode in serve redirect; do
-            docker run --rm --add-host core:127.0.0.1 --add-host frontend:127.0.0.1 --add-host hocuspocus:127.0.0.1 \
-              -e LOGOS_HTTP=$mode --entrypoint sh logos-nginx:check \
-              -c '/docker-entrypoint.d/20-envsubst-on-templates.sh && /docker-entrypoint.d/25-logos-front.sh && nginx -t'
+            for amqp in rabbitmq:5672 off; do
+              docker run --rm --add-host core:127.0.0.1 --add-host frontend:127.0.0.1 --add-host hocuspocus:127.0.0.1 \
+                -e LOGOS_HTTP=$mode -e LOGOS_AMQP=$amqp --entrypoint sh logos-nginx:check \
+                -c '/docker-entrypoint.d/20-envsubst-on-templates.sh && /docker-entrypoint.d/25-logos-front.sh && nginx -t'
+            done
           done
 
       - name: Set up Docker Buildx
