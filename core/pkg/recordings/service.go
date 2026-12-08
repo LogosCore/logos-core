@@ -102,6 +102,8 @@ type Service struct {
 	// encoder makes desktops' recordings videos (WithEncoder); nil: none
 	// is converted.
 	encoder Encoder
+	// convertNow wakes the conversions: a recording ended (wakeConverter).
+	convertNow chan struct{}
 	// mapping: one audio map made at a time (audiomap.go).
 	mapping sync.Mutex
 }
@@ -121,7 +123,8 @@ const goneFor = 10 * time.Minute
 func NewService(repo repository.IRecordingRepository, tasks Tasks, store Store, bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
 	return &Service{repo: repo, tasks: tasks, store: store, bus: bus, cfg: cfg, logger: logger.Named("recordings"),
 		now: func() time.Time { return time.Now().UTC() }, clock: time.Now,
-		active: map[uuid.UUID]*Recorder{}, gone: map[uuid.UUID]time.Time{}, stop: make(chan struct{})}
+		active: map[uuid.UUID]*Recorder{}, gone: map[uuid.UUID]time.Time{}, stop: make(chan struct{}),
+		convertNow: make(chan struct{}, 1)}
 }
 
 func partKey(id uuid.UUID, n int) string { return fmt.Sprintf("parts/%s/%06d", id, n) }

@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
 // fakeEncoder answers as guacenc-worker would, keeping what it was sent.
@@ -185,5 +187,80 @@ func TestConvertFailures(t *testing.T) {
 	g2.saved(t, models.RecordingFormatGuac, g2.clock.now())
 	if err := g2.svc.ConvertNext(ctx); !errors.Is(err, errNoneToConvert) {
 		t.Fatalf("no encoder: %v", err)
+	}
+}
+
+// heard is a bus that keeps, at each task change published, what a viewer
+// reading the recording then would see of its video.
+type heard struct {
+	eventbus.NopEventBus
+	t     *testing.T
+	g     *rig
+	id    uuid.UUID
+	video []string
+}
+
+func (h *heard) Publish(e eventbus.Event) {
+	if e.Topic != eventbus.TopicMinionTaskChanged {
+		return
+	}
+	r, err := h.g.repo.FindByID(context.Background(), h.id)
+	if err != nil {
+		h.video = append(h.video, "gone")
+		return
+	}
+	h.video = append(h.video, r.Video)
+}
+
+// The web app hears each step of a recording's video: its encoding begun,
+// then its video, or that it waits again (the encoder failed on it, or was
+// away).
+func TestConvertTold(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		err  error
+		want []string
+	}{
+		{"made", nil, []string{models.RecordingVideoConverting, models.RecordingVideoConverted}},
+		{"refused", &Refusal{Msg: "bad"}, []string{models.RecordingVideoConverting, ""}},
+		{"away", ErrEncoderAway, []string{models.RecordingVideoConverting, ""}},
+	} {
+		g := newRig(testConfig())
+		g.svc.WithEncoder(&fakeEncoder{err: c.err})
+		h := &heard{t: t, g: g, id: g.saved(t, models.RecordingFormatGuac, g.clock.now())}
+		g.svc.bus = h
+		_ = g.svc.ConvertNext(ctx)
+		if !slices.Equal(h.video, c.want) {
+			t.Fatalf("%s: heard %q, want %q", c.name, h.video, c.want)
+		}
+	}
+}
+
+// A recording that ends wakes the conversions: its video is made then, not
+// at their next look; a terminal's (never one) does not.
+func TestConvertWokenByAnEnd(t *testing.T) {
+	g := newRig(testConfig())
+	woken := func() bool {
+		select {
+		case <-g.svc.convertNow:
+			return true
+		default:
+			return false
+		}
+	}
+	ctx := context.Background()
+	media := g.svc.Begin(ctx, Beginning{TaskID: g.task.TaskID, Front: models.RecordingFrontMedia,
+		Tracks: []protocol.MediaTrack{{ID: 1, Kind: protocol.MediaAudio, Codec: protocol.CodecOpus, Channels: 1}}})
+	media.Frame(1, 0, true, []byte("opus"))
+	media.End(models.RecordingEndTaskEnded)
+	if !woken() {
+		t.Fatal("a media stream's recording ended: the conversions not woken")
+	}
+	term := g.svc.Begin(ctx, Beginning{TaskID: g.task.TaskID, Front: protocol.FrontTerminal})
+	term.Output([]byte("hello"))
+	term.End(models.RecordingEndClosed)
+	if woken() {
+		t.Fatal("a terminal's recording woke the conversions")
 	}
 }

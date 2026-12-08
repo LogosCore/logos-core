@@ -282,6 +282,10 @@ func (r *Recorder) loop() {
 			if err == nil {
 				r.s.publish(t)
 			}
+			if set["state"] == models.RecordingStateSaved && size > 0 && r.rec.FileFormat() != models.RecordingFormatAsciicast {
+				// Its video now, not at the converter's next look.
+				r.s.wakeConverter()
+			}
 			r.s.logger.Info("A recording ended", zap.String("recording_id", id.String()), zap.String("front", r.rec.Front),
 				zap.String("end", set["end"].(string)), zap.Int("parts", parts), zap.Int64("size", size), zap.Int64("lost", lost+dropped))
 			return

@@ -198,7 +198,8 @@ const convertTries = 5
 const convertLease = 6 * time.Hour
 
 // convertLoop converts recordings while there are any, then looks again
-// every ConvertEvery; an encoder away pauses it, the pauses growing.
+// every ConvertEvery, and as one ends; an encoder away pauses it, the
+// pauses growing (a recording ending does not cut them short).
 func (s *Service) convertLoop() {
 	defer s.wg.Done()
 	away := 0
@@ -217,10 +218,15 @@ func (s *Service) convertLoop() {
 		default:
 			s.logger.Warn("A recording's video", zap.Error(err))
 		}
+		woken := s.convertNow
+		if away > 0 {
+			woken = nil
+		}
 		select {
 		case <-s.stop:
 			return
 		case <-time.After(wait):
+		case <-woken:
 		}
 	}
 }
@@ -246,6 +252,8 @@ func (s *Service) ConvertNext(ctx context.Context) error {
 		return errNoneToConvert
 	}
 	log := s.logger.With(zap.String("recording_id", rec.RecordingID.String()))
+	// Its list says it is being encoded.
+	s.changed(ctx, rec.TaskID)
 	err = s.convert(ctx, rec)
 	var refusal *Refusal
 	switch {
@@ -273,11 +281,32 @@ func (s *Service) ConvertNext(ctx context.Context) error {
 }
 
 // release lets a recording go that did not become a video: set, its lease
-// ended.
+// ended, its list told.
 func (s *Service) release(ctx context.Context, rec *models.Recording, set bson.M) {
 	set["video_lease"] = nil
-	if err := s.repo.Save(ctx, rec.RecordingID, set); err != nil && !repository.IsNotFound(err) {
-		s.logger.Warn("A recording's video: say how it went", zap.String("recording_id", rec.RecordingID.String()), zap.Error(err))
+	if err := s.repo.Save(ctx, rec.RecordingID, set); err != nil {
+		if !repository.IsNotFound(err) {
+			s.logger.Warn("A recording's video: say how it went", zap.String("recording_id", rec.RecordingID.String()), zap.Error(err))
+		}
+		return
+	}
+	s.changed(ctx, rec.TaskID)
+}
+
+// changed tells a task's viewers its recordings changed (one became a
+// video, or is being made one): its revision moved, they read them again.
+func (s *Service) changed(ctx context.Context, taskID uuid.UUID) {
+	if t, err := s.tasks.AddRecording(ctx, taskID, 0, 0); err == nil {
+		s.publish(t)
+	}
+}
+
+// wakeConverter has the conversions look now (a recording ended), not at
+// their next ConvertEvery.
+func (s *Service) wakeConverter() {
+	select {
+	case s.convertNow <- struct{}{}:
+	default:
 	}
 }
 
@@ -324,9 +353,7 @@ func (s *Service) convert(ctx context.Context, rec *models.Recording) error {
 	}
 	_ = s.dropParts(ctx, *rec)
 	rec.Video, rec.VideoSize, rec.Parts = models.RecordingVideoConverted, int64(len(video)), 0
-	if t, err := s.tasks.AddRecording(ctx, rec.TaskID, 0, 0); err == nil {
-		s.publish(t)
-	}
+	s.changed(ctx, rec.TaskID)
 	return nil
 }
 
@@ -411,9 +438,7 @@ func (s *Service) convertMedia(ctx context.Context, rec *models.Recording) error
 		}
 		s.mapping.Unlock()
 	}
-	if t, err := s.tasks.AddRecording(ctx, rec.TaskID, 0, 0); err == nil {
-		s.publish(t)
-	}
+	s.changed(ctx, rec.TaskID)
 	return nil
 }
 
