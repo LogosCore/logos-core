@@ -20,7 +20,10 @@ COPY 25-logos-front.sh /docker-entrypoint.d/25-logos-front.sh
 # certificate (Connect a machine's lines): LOGOS_TLS_PIN, auto (when no
 # authority the image knows signs it), always or never. Extra server-level
 # configuration: *.conf files in /etc/nginx/logos-extra.
+# LOGOS_AMQP: where core's RabbitMQ listens, host:port, for AMQP over TLS
+# on 5671 (modules on another host); off closes the port.
 ENV LOGOS_BACKEND=core:8002 \
+    LOGOS_AMQP=rabbitmq:5672 \
     LOGOS_FRONTEND=frontend:80 \
     LOGOS_HOCUSPOCUS=hocuspocus:1234 \
     LOGOS_SERVER_NAME=_ \
@@ -28,4 +31,4 @@ ENV LOGOS_BACKEND=core:8002 \
     LOGOS_TLS_PIN=auto \
     NGINX_ENVSUBST_FILTER=^LOGOS_
 
-EXPOSE 80 443
+EXPOSE 80 443 5671

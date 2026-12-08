@@ -177,8 +177,10 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
       RABBITMQ_ERLANG_COOKIE: ${RABBITMQ_ERLANG_COOKIE}
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      # The host alone: modules on another host come over TLS to the front
+      # (nginx, 5671).
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -204,7 +206,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
       MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE}
     ports:
-      - "27018:27017"
+      - "127.0.0.1:27018:27017"
     volumes:
       - mongodb_data:/data/db
     healthcheck:
@@ -227,7 +229,7 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -321,7 +323,7 @@ services:
     # SEAWEEDFS_S3_ENDPOINT points host tooling at localhost:8333, and
     # `make test-integration` takes it at its word.
     ports:
-      - "8333:8333"
+      - "127.0.0.1:8333:8333"
     depends_on:
       - seaweedfs-filer
     networks:
@@ -452,6 +454,8 @@ services:
       # browser entry point.
       - "8080:80"
       - "8443:443"
+      # AMQP over TLS for modules on another host (LOGOS_AMQP=off closes it).
+      - "5671:5671"
     environment:
       LOGOS_BACKEND: core-dev:8002
       LOGOS_FRONTEND: frontend-dev:5173

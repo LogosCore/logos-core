@@ -9,6 +9,15 @@ case "${LOGOS_HTTP:-serve}" in
   *) echo "logos-nginx: LOGOS_HTTP is serve or redirect, not ${LOGOS_HTTP}" >&2; exit 1 ;;
 esac
 
+# AMQP over TLS on 5671 (stream-conf.d/amqp.conf, from its template):
+# LOGOS_AMQP=off leaves the port closed.
+if [ "${LOGOS_AMQP:-}" = off ]; then
+  rm -f /etc/nginx/stream-conf.d/amqp.conf
+  echo "logos-nginx: AMQP over TLS off (LOGOS_AMQP=off)"
+else
+  echo "logos-nginx: AMQP over TLS on 5671, to ${LOGOS_AMQP}"
+fi
+
 # The certificate: the one mounted (LOGOS_TLS_CERT, LOGOS_TLS_KEY), else
 # the one made before (a volume on /etc/nginx/logos-certs keeps it), else
 # a new self-signed one, for LOGOS_SERVER_NAME and localhost, ten years.
