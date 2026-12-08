@@ -41,6 +41,7 @@ func NewChannelLinkController(gate RegistrationGate, hub LinkHub) IChannelLinkCo
 //	@Description	A channel instance opens one: a WebSocket over which core asks it to call bind minions, and it answers each request by its id.
 //	@Tags			Channels
 //	@Param			Logos-Channel-Instance	header	string	true	"The channel's registered instance id"
+//	@Param			Logos-Link-Secret	header	string	true	"The link secret core gave the instance in its latest register reply"
 //	@Success		101
 //	@Failure		400	{object}	responses.ErrorResponse
 //	@Failure		403	{object}	responses.ErrorResponse	"instance is not a registered channel that carries minions (one that declared a minion connection schema)"
@@ -62,6 +63,14 @@ func (ctrl *channelLinkController) Link(c *gin.Context) {
 	}
 	if !registered {
 		log.Info("channel link: rejected unregistered instance", zap.String("instance", instance))
+		c.JSON(http.StatusForbidden, responses.ErrChannelNotRegistered)
+		return
+	}
+	if !reg.Admits(c.GetHeader(protocol.HeaderLinkSecret)) {
+		// Its id names a channel, not whoever sends it: the secret core gave
+		// the instance as it registered proves it is that channel. Refused
+		// as an unknown instance is: nothing said of the instance.
+		log.Info("channel link: rejected a request without the instance's link secret", zap.String("instance", instance))
 		c.JSON(http.StatusForbidden, responses.ErrChannelNotRegistered)
 		return
 	}

@@ -39,6 +39,9 @@ func dataPlaneRequest(r http.Handler, method, path, instance string, h http.Head
 	}
 	if instance != "" {
 		req.Header.Set(protocol.HeaderChannelInstance, instance)
+		if req.Header.Get(protocol.HeaderLinkSecret) == "" {
+			req.Header.Set(protocol.HeaderLinkSecret, testLinkSecret)
+		}
 	}
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
@@ -77,8 +80,20 @@ func TestDataPlaneSocketsRefuse(t *testing.T) {
 	}
 	r := gin.New()
 	r.GET("/channel/link", NewChannelLinkController(registeredGate(), &recordingHub{done: make(chan struct{})}).Link)
+	r.GET("/channel/connection", NewChannelController(registeredGate(), &fakeMinions{}, zap.NewNop(), 1<<20).Connection)
 	if w := dataPlaneRequest(r, http.MethodGet, "/channel/link", "", nil); w.Code != http.StatusBadRequest {
 		t.Errorf("no instance: %d, want 400", w.Code)
+	}
+	// A registered instance's id without its link secret: refused as an
+	// unknown instance, before any upgrade.
+	wrong := http.Header{}
+	wrong.Set(protocol.HeaderLinkSecret, "guessed")
+	wrong.Set(protocol.HeaderConnectionKind, protocol.KindReversePersistent)
+	for _, path := range []string{"/channel/link", "/channel/connection"} {
+		if w := dataPlaneRequest(r, http.MethodGet, path, "http-1", wrong); w.Code != http.StatusForbidden ||
+			!strings.Contains(w.Body.String(), "not registered") {
+			t.Errorf("%s with another secret: %d %s", path, w.Code, w.Body.String())
+		}
 	}
 }
 
@@ -94,6 +109,7 @@ func TestChannelLinkServesCarrier(t *testing.T) {
 
 	h := http.Header{}
 	h.Set(protocol.HeaderChannelInstance, "http-1")
+	h.Set(protocol.HeaderLinkSecret, testLinkSecret)
 	ws, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/channel/link", h)
 	if err != nil {
 		t.Fatal(err)

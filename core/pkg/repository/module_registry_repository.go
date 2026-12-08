@@ -204,6 +204,9 @@ func takeoverUpdate(reg *models.Module) bson.M {
 		"registered_at":    reg.RegisteredAt,
 		"applied_revision": reg.AppliedRevision,
 	}
+	if len(reg.LinkSecretHashes) > 0 {
+		set["link_secret_hashes"] = reg.LinkSecretHashes
+	}
 	unset := bson.M{
 		"deregistered_at":   "",
 		"deregister_reason": "",

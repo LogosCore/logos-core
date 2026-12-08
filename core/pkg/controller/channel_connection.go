@@ -50,6 +50,7 @@ var connUpgrader = websocket.Upgrader{
 //	@Description	A channel opens one per persistent minion connection: a WebSocket whose binary frames carry the connection's messages both ways.
 //	@Tags			Channels
 //	@Param			Logos-Channel-Instance	header	string	true	"The channel's registered instance id"
+//	@Param			Logos-Link-Secret	header	string	true	"The link secret core gave the instance in its latest register reply"
 //	@Param			Logos-Connection-Kind	header	string	true	"reverse-persistent or bind-persistent"
 //	@Param			Logos-Open-Request		header	string	false	"bind-persistent: the control link's open it answers"
 //	@Param			Logos-Peer-Address		header	string	false	"The minion's address, as the channel saw it"
@@ -88,6 +89,14 @@ func (ctrl *channelController) Connection(c *gin.Context) {
 	}
 	if !registered {
 		log.Info("channel connection: rejected unregistered instance", zap.String("instance", instance))
+		c.JSON(http.StatusForbidden, responses.ErrChannelNotRegistered)
+		return
+	}
+	if !reg.Admits(c.GetHeader(protocol.HeaderLinkSecret)) {
+		// Its id names a channel, not whoever sends it: the secret core gave
+		// the instance as it registered proves it is that channel. Refused
+		// as an unknown instance is: nothing said of the instance.
+		log.Info("channel connection: rejected a request without the instance's link secret", zap.String("instance", instance))
 		c.JSON(http.StatusForbidden, responses.ErrChannelNotRegistered)
 		return
 	}

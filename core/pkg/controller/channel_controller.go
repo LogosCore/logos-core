@@ -101,6 +101,7 @@ var traceParentPattern = regexp.MustCompile(`^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{
 //	@Param			Logos-Message-Id		header	string	true	"Unique per request, a lowercase UUID"
 //	@Param			Logos-Build-Id			header	string	true	"The build id, a lowercase UUID"
 //	@Param			Logos-Channel-Instance	header	string	true	"The sending channel's registered instance id"
+//	@Param			Logos-Link-Secret	header	string	true	"The link secret core gave the instance in its latest register reply"
 //	@Param			traceparent				header	string	false	"W3C Trace Context"
 //	@Param			request					body	string	true	"The minion's ciphertext"	format(binary)
 //	@Success		200
@@ -140,10 +141,10 @@ func (ctrl *channelController) Sync(c *gin.Context) {
 	// Registration gate: reject data-plane traffic from channels that have not
 	// registered over the AMQP control plane, or that carry no minions.
 	// Checked before the body is read, so a refused sender never costs an
-	// upload. This is a registration check, not authentication — the
-	// instance id is self-asserted; cryptographic channel auth is a separate
-	// follow-up. A registry read failure fails closed (503) rather than
-	// admitting unverified senders.
+	// upload. The instance id names the channel; the link secret core gave it
+	// as it registered over the broker proves the request is that channel's
+	// (docs: contracts/module-lifecycle, The link secret). A registry read
+	// failure fails closed (503) rather than admitting unverified senders.
 	reg, registered, err := ctrl.gate.Registration(ctx, in.ChannelInstance)
 	if err != nil {
 		log.Warn("channel sync: registration check failed, rejecting",
@@ -154,6 +155,14 @@ func (ctrl *channelController) Sync(c *gin.Context) {
 	if !registered {
 		log.Info("channel sync: rejected unregistered instance",
 			zap.String("instance", in.ChannelInstance))
+		c.JSON(http.StatusForbidden, responses.ErrChannelNotRegistered)
+		return
+	}
+	if !reg.Admits(c.GetHeader(protocol.HeaderLinkSecret)) {
+		// Its id names a channel, not whoever sends it: the secret core gave
+		// the instance as it registered proves it is that channel. Refused
+		// as an unknown instance is: nothing said of the instance.
+		log.Info("channel sync: rejected a request without the instance's link secret", zap.String("instance", in.ChannelInstance))
 		c.JSON(http.StatusForbidden, responses.ErrChannelNotRegistered)
 		return
 	}

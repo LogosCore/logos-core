@@ -182,6 +182,13 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "The link secret core gave the instance in its latest register reply",
+                        "name": "Logos-Link-Secret",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
                         "description": "reverse-persistent or bind-persistent",
                         "name": "Logos-Connection-Kind",
                         "in": "header",
@@ -297,6 +304,13 @@ const docTemplate = `{
                         "name": "Logos-Channel-Instance",
                         "in": "header",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The link secret core gave the instance in its latest register reply",
+                        "name": "Logos-Link-Secret",
+                        "in": "header",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -356,6 +370,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "The sending channel's registered instance id",
                         "name": "Logos-Channel-Instance",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The link secret core gave the instance in its latest register reply",
+                        "name": "Logos-Link-Secret",
                         "in": "header",
                         "required": true
                     },
@@ -641,6 +662,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "The factory's registered instance id",
                         "name": "Logos-Factory-Instance",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The link secret core gave the instance in its latest register reply",
+                        "name": "Logos-Link-Secret",
                         "in": "header",
                         "required": true
                     }
@@ -1479,6 +1507,29 @@ const docTemplate = `{
                 "responses": {}
             }
         },
+        "/minion-tasks/{id}/media": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Minion tasks"
+                ],
+                "summary": "Watch a media stream task",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Task ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {}
+            }
+        },
         "/minion-tasks/{id}/output": {
             "get": {
                 "security": [
@@ -1503,6 +1554,45 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {}
+            }
+        },
+        "/minion-tasks/{id}/table.csv": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Minion tasks"
+                ],
+                "summary": "Download a table task's table as CSV",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Task ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "404": {
+                        "description": "no such task, or its result is not a table",
+                        "schema": {
+                            "$ref": "#/definitions/responses.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "its data does not fit table",
+                        "schema": {
+                            "$ref": "#/definitions/responses.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/minion-tasks/{id}/terminal": {

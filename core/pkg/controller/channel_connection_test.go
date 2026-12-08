@@ -53,6 +53,7 @@ func TestConnectionSlowHandlingIsNotSilence(t *testing.T) {
 
 	h := http.Header{}
 	h.Set(protocol.HeaderChannelInstance, "http-1")
+	h.Set(protocol.HeaderLinkSecret, testLinkSecret)
 	h.Set(protocol.HeaderConnectionKind, protocol.KindReversePersistent)
 	ws, resp, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(srv.URL, "http")+"/channel/connection", h)
 	if err != nil {

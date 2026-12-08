@@ -49,6 +49,7 @@ func NewFactoryLinkController(gate RegistrationGate, instances FactoryInstances,
 //	@Description	A factory instance that translates its minions' suite or envelope opens one: a WebSocket over which core asks it to read and write its minions' messages and make its suite's keys, and it answers each request by its id.
 //	@Tags			Factories
 //	@Param			Logos-Factory-Instance	header	string	true	"The factory's registered instance id"
+//	@Param			Logos-Link-Secret	header	string	true	"The link secret core gave the instance in its latest register reply"
 //	@Success		101
 //	@Failure		400	{object}	responses.ErrorResponse
 //	@Failure		403	{object}	responses.ErrorResponse	"instance is not a registered factory"
@@ -62,9 +63,12 @@ func (ctrl *factoryLinkController) Link(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid input: %s is required", protocol.HeaderFactoryInstance))
 		return
 	}
-	registered, err := ctrl.gate.IsRegistered(ctx, instance)
+	reg, registered, err := ctrl.gate.Registration(ctx, instance)
 	var module string
-	if err == nil && registered {
+	if err == nil && registered && reg.Admits(c.Request.Header.Get(protocol.HeaderLinkSecret)) {
+		// Its id names a factory, not whoever sends it: the secret core gave
+		// the instance as it registered proves it is that factory. Refused
+		// as an unknown instance is.
 		module, err = ctrl.instances(ctx, instance)
 	}
 	if err != nil {

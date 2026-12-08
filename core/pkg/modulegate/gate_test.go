@@ -3,6 +3,7 @@ package modulegate
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -159,7 +160,7 @@ func TestRegistration_NameAndCarrier(t *testing.T) {
 			g := newGate(repo, newMemCache())
 			for i := range 2 {
 				reg, ok, err := g.Registration(context.Background(), "x-1")
-				if err != nil || !ok || reg != tc.want {
+				if err != nil || !ok || !reflect.DeepEqual(reg, tc.want) {
 					t.Fatalf("check %d: %+v %v %v, want %+v", i+1, reg, ok, err, tc.want)
 				}
 			}
@@ -178,11 +179,45 @@ func TestRegistration_UnknownCachedValueReadsTheRegistry(t *testing.T) {
 	c.data[cacheKeyPrefix+"shelf-1"] = "shelf"
 	g := newGate(repo, c)
 	reg, ok, err := g.Registration(context.Background(), "shelf-1")
-	if err != nil || !ok || reg != (Registration{Module: "shelf"}) {
+	if err != nil || !ok || !reflect.DeepEqual(reg, Registration{Module: "shelf"}) {
 		t.Fatalf("%+v %v %v", reg, ok, err)
 	}
-	if repo.calls != 1 || c.data[cacheKeyPrefix+"shelf-1"] != otherMark+"shelf" {
+	if repo.calls != 1 || c.data[cacheKeyPrefix+"shelf-1"] != cachedMark+`{"m":"shelf"}` {
 		t.Fatalf("repo calls %d, cached %q", repo.calls, c.data[cacheKeyPrefix+"shelf-1"])
+	}
+	// An entry an earlier core wrote, without the link secret: a miss too.
+	c.data[cacheKeyPrefix+"shelf-1"] = "m:shelf"
+	if _, ok, _ := g.Registration(context.Background(), "shelf-1"); !ok || repo.calls != 2 {
+		t.Fatalf("an earlier core's entry was taken: calls %d", repo.calls)
+	}
+}
+
+// A registration admits a request with one of the instance's link secrets
+// (its latest, or the one before), from the registry and from the cache,
+// and none without one.
+func TestRegistration_AdmitsItsLinkSecrets(t *testing.T) {
+	newer, newerHash, _ := NewLinkSecret()
+	older, olderHash, _ := NewLinkSecret()
+	repo := &fakeRepo{row: &models.Module{Type: protocol.ServiceChannel, Name: "http", Instance: "http-1",
+		Status: models.ModuleStatusRegistered, Connection: &models.ModuleConnectionSchema{}, LinkSecretHashes: []string{newerHash, olderHash}}}
+	g := newGate(repo, newMemCache())
+	for i := range 2 {
+		reg, ok, err := g.Registration(context.Background(), "http-1")
+		if err != nil || !ok {
+			t.Fatal(err)
+		}
+		if !reg.Admits(newer) || !reg.Admits(older) {
+			t.Fatalf("check %d: its secrets refused", i+1)
+		}
+		if reg.Admits("") || reg.Admits("guessed") || reg.Admits(newerHash) {
+			t.Fatalf("check %d: another secret admitted", i+1)
+		}
+	}
+	if repo.calls != 1 {
+		t.Fatalf("repo calls %d, want 1 (the second from the cache)", repo.calls)
+	}
+	if (Registration{}).Admits("") {
+		t.Fatal("a registration without secrets admits an empty one")
 	}
 }
 

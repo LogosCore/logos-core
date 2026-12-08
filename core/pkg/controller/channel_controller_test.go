@@ -32,8 +32,12 @@ func (g fakeGate) IsRegistered(_ context.Context, _ string) (bool, error) {
 }
 
 func (g fakeGate) Registration(_ context.Context, _ string) (modulegate.Registration, bool, error) {
-	return modulegate.Registration{Module: g.module, Carrier: g.carrier}, g.registered, g.err
+	return modulegate.Registration{Module: g.module, Carrier: g.carrier, SecretHashes: []string{modulegate.HashLinkSecret(testLinkSecret)}},
+		g.registered, g.err
 }
+
+// testLinkSecret is the link secret fakeGate's instance has.
+const testLinkSecret = "the-instance-secret"
 
 func registeredGate() fakeGate { return fakeGate{registered: true, carrier: true} }
 
@@ -52,6 +56,7 @@ func validSyncHeaders() http.Header {
 	protocol.InboundMinionMessage{
 		MessageID: testMessageID, BuildID: testBuildID, ChannelInstance: "http-1", TraceParent: testTrace,
 	}.SetHeaders(h)
+	h.Set(protocol.HeaderLinkSecret, testLinkSecret)
 	return h
 }
 
@@ -197,6 +202,8 @@ func TestChannelSync_ValidationErrors(t *testing.T) {
 		{"build id not a UUID", func(h http.Header) { h.Set(protocol.HeaderBuildID, "s-2b77df") }, ciphertext, http.StatusBadRequest},
 		{"missing message id", func(h http.Header) { h.Del(protocol.HeaderMessageID) }, ciphertext, http.StatusBadRequest},
 		{"missing instance", func(h http.Header) { h.Del(protocol.HeaderChannelInstance) }, ciphertext, http.StatusBadRequest},
+		{"no link secret", func(h http.Header) { h.Del(protocol.HeaderLinkSecret) }, ciphertext, http.StatusForbidden},
+		{"another link secret", func(h http.Header) { h.Set(protocol.HeaderLinkSecret, "guessed") }, ciphertext, http.StatusForbidden},
 		{"empty body", nil, nil, http.StatusBadRequest},
 		{"over the limit", nil, make([]byte, testMaxSize+1), http.StatusRequestEntityTooLarge},
 	}

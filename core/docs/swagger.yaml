@@ -443,6 +443,12 @@ paths:
         name: Logos-Channel-Instance
         required: true
         type: string
+      - description: The link secret core gave the instance in its latest register
+          reply
+        in: header
+        name: Logos-Link-Secret
+        required: true
+        type: string
       - description: reverse-persistent or bind-persistent
         in: header
         name: Logos-Connection-Kind
@@ -524,6 +530,12 @@ paths:
         name: Logos-Channel-Instance
         required: true
         type: string
+      - description: The link secret core gave the instance in its latest register
+          reply
+        in: header
+        name: Logos-Link-Secret
+        required: true
+        type: string
       responses:
         "101":
           description: Switching Protocols
@@ -567,6 +579,12 @@ paths:
       - description: The sending channel's registered instance id
         in: header
         name: Logos-Channel-Instance
+        required: true
+        type: string
+      - description: The link secret core gave the instance in its latest register
+          reply
+        in: header
+        name: Logos-Link-Secret
         required: true
         type: string
       - description: W3C Trace Context
@@ -764,6 +782,12 @@ paths:
       - description: The factory's registered instance id
         in: header
         name: Logos-Factory-Instance
+        required: true
+        type: string
+      - description: The link secret core gave the instance in its latest register
+          reply
+        in: header
+        name: Logos-Link-Secret
         required: true
         type: string
       responses:
@@ -1322,6 +1346,20 @@ paths:
       summary: Open a desktop on a desktop task
       tags:
       - Minion tasks
+  /minion-tasks/{id}/media:
+    get:
+      parameters:
+      - description: Task ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Watch a media stream task
+      tags:
+      - Minion tasks
   /minion-tasks/{id}/output:
     get:
       parameters:
@@ -1336,6 +1374,30 @@ paths:
       security:
       - BearerAuth: []
       summary: Download a minion task's raw output
+      tags:
+      - Minion tasks
+  /minion-tasks/{id}/table.csv:
+    get:
+      parameters:
+      - description: Task ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "404":
+          description: no such task, or its result is not a table
+          schema:
+            $ref: '#/definitions/responses.ErrorResponse'
+        "422":
+          description: its data does not fit table
+          schema:
+            $ref: '#/definitions/responses.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Download a table task's table as CSV
       tags:
       - Minion tasks
   /minion-tasks/{id}/terminal:

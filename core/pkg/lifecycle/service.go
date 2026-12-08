@@ -18,6 +18,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/modulegate"
 	"github.com/logoscore/logos-core/core/pkg/payloadcrypto"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -177,6 +178,10 @@ type registerReply struct {
 	HeartbeatIntervalSeconds int            `json:"heartbeat_interval_seconds"`
 	HeartbeatGraceMisses     int            `json:"heartbeat_grace_misses"`
 	Config                   registerConfig `json:"config"`
+	// LinkSecret is what the instance's requests to core's module
+	// endpoints carry from now on (docs: contracts/module-lifecycle, The
+	// link secret): new at every registration.
+	LinkSecret string `json:"link_secret"`
 }
 
 type registerConfig struct {
@@ -307,6 +312,16 @@ func (s *Service) HandleRegister(ctx context.Context, req messaging.Envelope) (a
 			reg.IconLight = p.IconLight
 		}
 	}
+	// A new link secret, and the one before kept a while: a link the module
+	// opens as it registers again may carry the earlier one.
+	secret, hash, err := modulegate.NewLinkSecret()
+	if err != nil {
+		return nil, fmt.Errorf("make a link secret: %w", err)
+	}
+	reg.LinkSecretHashes = []string{hash}
+	if before, err := s.repo.FindByInstance(ctx, p.Instance); err == nil && len(before.LinkSecretHashes) > 0 {
+		reg.LinkSecretHashes = append(reg.LinkSecretHashes, before.LinkSecretHashes[0])
+	}
 	if err := s.repo.Upsert(ctx, reg); err != nil {
 		if errors.Is(err, repository.ErrInstanceBlocked) {
 			s.logger.Info("registration refused: the instance is blocked", zap.String("instance", p.Instance))
@@ -359,6 +374,7 @@ func (s *Service) HandleRegister(ctx context.Context, req messaging.Envelope) (a
 		Registered:               true,
 		HeartbeatIntervalSeconds: int(s.cfg.HeartbeatInterval.Seconds()),
 		HeartbeatGraceMisses:     s.cfg.HeartbeatGraceMisses,
+		LinkSecret:               secret,
 		Config: registerConfig{
 			Policy:       orEmptyMap(s.cfg.Policy),
 			FeatureFlags: orEmptyMap(s.cfg.FeatureFlags),

@@ -46,6 +46,10 @@ type Module struct {
 	// the same registration and checked the same way; empty when it sent none,
 	// and Icon serves every theme. Kept only with an Icon.
 	IconLight string `bson:"icon_light,omitempty" json:"icon_light,omitempty"`
+	// LinkSecretHashes are the hashes of the link secrets core gave the
+	// instance, newest first, two at most (modulegate): what its requests
+	// to core's module endpoints prove it is the instance with.
+	LinkSecretHashes []string `bson:"link_secret_hashes,omitempty" json:"-"`
 
 	Status          string         `bson:"status" json:"status"`
 	RegisteredAt    time.Time      `bson:"registered_at" json:"registered_at"`
