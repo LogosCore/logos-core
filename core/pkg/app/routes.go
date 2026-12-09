@@ -113,38 +113,40 @@ func (a *App) mountPublicRoutes(v1 *gin.RouterGroup, c *controllers) {
 // decision this function exists to make explicit.
 func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolvers) {
 	mcpServer := mcp.New(mcp.Deps{
-		Hosts:             res.host,
-		Credentials:       res.credential,
-		Hashes:            res.hash,
-		Tasks:             res.task,
-		WikiDocs:          res.wikiDoc,
-		Timeline:          res.timeline,
-		Endpoints:         res.endpoint,
-		Builds:            res.builds,
-		BuildBytes:        a.builds,
-		BuildFileMaxSize:  a.env.BuildFileMaxSize,
-		MinionTargets:     res.minionTargets,
-		MinionSessions:    res.minionSessions,
-		MinionConnections: a.minionSync,
-		MinionTasks:       res.minionTasks,
-		MinionFiles:       a.minionFiles,
-		Recordings:        a.recordings,
-		OperationRepo:     a.repos.Operation,
-		WikiFileRepo:      a.repos.WikiFile,
-		AgentActionRepo:   a.repos.AgentAction,
-		WikiDocRepo:       a.repos.WikiDocument,
-		CredentialRepo:    a.repos.Credential,
-		UserRepo:          a.repos.User,
-		Files:             c.wikiFile,
-		Images:            c.wikiImage,
-		Skills:            a.skillService,
-		Cache:             a.cache,
-		Blobs:             a.fileStore,
-		Hocuspocus:        a.hpClient,
-		Bus:               a.eventBus,
-		Logger:            a.logger,
-		CallsPerMinute:    a.env.MCPCallsPerMinute,
-		WritesPerMinute:   a.env.MCPWritesPerMinute,
+		Hosts:              res.host,
+		Credentials:        res.credential,
+		Hashes:             res.hash,
+		Tasks:              res.task,
+		WikiDocs:           res.wikiDoc,
+		Timeline:           res.timeline,
+		Endpoints:          res.endpoint,
+		Builds:             res.builds,
+		BuildBytes:         a.builds,
+		BuildFileMaxSize:   a.env.BuildFileMaxSize,
+		MinionTargets:      res.minionTargets,
+		OperationFiles:     res.operationFiles,
+		OperationFileBytes: a.operationFiles,
+		MinionSessions:     res.minionSessions,
+		MinionConnections:  a.minionSync,
+		MinionTasks:        res.minionTasks,
+		MinionFiles:        a.minionFiles,
+		Recordings:         a.recordings,
+		OperationRepo:      a.repos.Operation,
+		WikiFileRepo:       a.repos.WikiFile,
+		AgentActionRepo:    a.repos.AgentAction,
+		WikiDocRepo:        a.repos.WikiDocument,
+		CredentialRepo:     a.repos.Credential,
+		UserRepo:           a.repos.User,
+		Files:              c.wikiFile,
+		Images:             c.wikiImage,
+		Skills:             a.skillService,
+		Cache:              a.cache,
+		Blobs:              a.fileStore,
+		Hocuspocus:         a.hpClient,
+		Bus:                a.eventBus,
+		Logger:             a.logger,
+		CallsPerMinute:     a.env.MCPCallsPerMinute,
+		WritesPerMinute:    a.env.MCPWritesPerMinute,
 	})
 	// Kept on the App so its audit queue can be drained at shutdown.
 	a.mcpServer = mcpServer
@@ -169,6 +171,11 @@ func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 	// artifact down (an operator's, audited as a read). Both agent-only.
 	v1.POST("/mcp/build-files", mcpServer.BuildFileHandler())
 	v1.GET("/mcp/builds/:id/artifact", mcpServer.BuildArtifactHandler())
+	// The byte side of the files the operation keeps (its Distributions
+	// page): one up, gated and audited as upload_operation_file; one down,
+	// any size, audited as a read. Both agent-only.
+	v1.POST("/mcp/operation-files", mcpServer.OperationFileUploadHandler())
+	v1.GET("/mcp/operation-files/:id", mcpServer.OperationFileDownloadHandler())
 	// The other two Streamable HTTP methods, answered rather than left to the
 	// router's 404. A client that probes with GET and sees 404 reads it as
 	// "no MCP server here"; 405 + Allow tells it to use POST. OPTIONS is for

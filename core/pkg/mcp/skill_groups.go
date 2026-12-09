@@ -80,6 +80,18 @@ var toolGroups = []toolGroup{
 			"connect_minion_target", "disconnect_minion_target", "remove_minion_target"},
 	},
 	{
+		Title: "Kept files and distributions",
+		Intro: "The files the team keeps in the operation, in groups, and the strategies a channel hands them out by. " +
+			"Any key reads them, and a file's bytes; one that allows writes keeps the files and sets the strategies. " +
+			"A file's bytes go up and down over HTTP with your agent key. See distributions.md.",
+		Tools: []string{"find_file_groups", "find_operation_files", "get_operation_file", "read_operation_file",
+			"upload_operation_file", "rename_operation_file", "move_operation_file", "delete_operation_file",
+			"rename_file_group", "delete_file_group",
+			"find_distribution_channels", "find_distribution_strategies", "find_distribution_records",
+			"create_distribution_strategy", "update_distribution_strategy", "add_distribution_strategy_files",
+			"remove_distribution_strategy_files", "delete_distribution_strategy"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

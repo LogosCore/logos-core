@@ -63,6 +63,7 @@ func New(deps Deps) *Server {
 	registerEndpointTools(s)
 	registerBuildTools(s)
 	registerTargetTools(s)
+	registerOperationFileTools(s)
 	registerHashTools(s)
 	registerTaskTools(s)
 	registerWikiTools(s)

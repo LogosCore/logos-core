@@ -27,6 +27,10 @@ import (
 // distribution strategies (distribution_strategies.graphql) are here too:
 // they go with their group, each holding some of its files and naming the
 // channel instance that distributes them (Distributors: the registry).
+//
+// An agent key reaches a write here through an MCP tool alone (GraphQL is
+// closed to agent keys, router.go RequireHuman), with the key's allowWrites
+// as builds and channel endpoints take it (refuseAgentWithoutWrites).
 
 // OperationFiles is the files surface the resolver needs. Satisfied by
 // *operationfiles.Service.
@@ -99,10 +103,13 @@ func NewOperationFileResolver(files OperationFiles, operationRepo repository.IOp
 	return &operationFileResolver{files: files, operationRepo: operationRepo, distributors: distributors}
 }
 
-// authorize enforces a minimum operation role; writes refuse an agent key.
+// authorize enforces a minimum operation role; writes need an agent key's
+// allowWrites.
 func (r *operationFileResolver) authorize(ctx context.Context, operationID uuid.UUID, minRole models.OperationRole, write bool) error {
-	if write && gqlctx.AuthFromContext(ctx).Agent != nil {
-		return moduleGQLError(ctx, errCodeForbidden, "forbidden")
+	if write {
+		if err := refuseAgentWithoutWrites(ctx); err != nil {
+			return err
+		}
 	}
 	op, err := gqlctx.LoadOperation(ctx, r.operationRepo, operationID)
 	if err != nil {
@@ -111,7 +118,7 @@ func (r *operationFileResolver) authorize(ctx context.Context, operationID uuid.
 	return authorization.AuthorizeOperationRole(ctx, &op, minRole)
 }
 
-// file is a file to write to, its operator's: NOT_FOUND when it is gone.
+// file is a file to change, its operator's: NOT_FOUND when it is gone.
 func (r *operationFileResolver) file(ctx context.Context, id string) (*models.OperationFile, error) {
 	fid, err := uuid.Parse(id)
 	if err != nil {
@@ -130,8 +137,8 @@ func (r *operationFileResolver) file(ctx context.Context, id string) (*models.Op
 	return f, nil
 }
 
-// group is a group, for minRole and up (write: an agent key refused);
-// NOT_FOUND when it is gone.
+// group is a group, for minRole and up (a write: an agent key's
+// allowWrites too); NOT_FOUND when it is gone.
 func (r *operationFileResolver) group(ctx context.Context, id string, minRole models.OperationRole, write bool) (*models.OperationFileGroup, error) {
 	gid, err := uuid.Parse(id)
 	if err != nil {
@@ -632,7 +639,7 @@ func (r *operationFileResolver) DeleteDistributionStrategy(ctx context.Context, 
 	return true, nil
 }
 
-// strategy is a strategy to write to, its operator's: NOT_FOUND when it, or
+// strategy is a strategy to change, its operator's: NOT_FOUND when it, or
 // its group, is gone.
 func (r *operationFileResolver) strategy(ctx context.Context, id string) (*models.DistributionStrategy, error) {
 	sid, err := uuid.Parse(id)

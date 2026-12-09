@@ -26,9 +26,10 @@
 // # Scope
 //
 // The operation's records (wiki, tasks, hosts, credentials, hashes and the
-// timeline), its minion sessions with their tasks and files, and what builds
-// a minion: channel endpoints, builds, their files and artifacts. Module
-// management, minion targets, distributions, users and keys stay off it.
+// timeline), its minion sessions with their tasks and files, what builds a
+// minion (channel endpoints, builds, their files and artifacts, minion
+// targets), and the files it keeps with the distribution strategies that
+// hand them out. Module management, users and keys stay off it.
 // Channels are deliberately plaintext-blind; this package
 // must not become the way around that.
 package mcp
@@ -42,6 +43,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/cache"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/operationfiles"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/resolver"
 	"github.com/logoscore/logos-core/core/pkg/skills"
@@ -79,6 +81,19 @@ type BuildBytes interface {
 	OpenArtifact(ctx context.Context, buildID string) (io.ReadCloser, *models.Build, error)
 }
 
+// OperationFileBytes is the side of the operation's kept files the file
+// resolver does not carry: a file's record and bytes, an upload, and a
+// strategy's record (to find the operation a change is in). Satisfied by
+// *operationfiles.Service, which authorizes nothing: the handler does,
+// against the operation the file or strategy is in.
+type OperationFileBytes interface {
+	MaxSize() int64
+	Get(ctx context.Context, fileID uuid.UUID) (*models.OperationFile, error)
+	Open(ctx context.Context, f *models.OperationFile) (io.ReadCloser, error)
+	Put(ctx context.Context, operationID uuid.UUID, target operationfiles.Target, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error)
+	Strategy(ctx context.Context, strategyID uuid.UUID) (*models.DistributionStrategy, error)
+}
+
 // Deps is everything the tool layer needs. Resolvers rather than repositories
 // wherever one exists: they already carry the authorization checks, input
 // validation and event publishing that the GraphQL surface relies on, and
@@ -108,6 +123,13 @@ type Deps struct {
 	// changed by one that allows writes (remove, disconnect) and commands
 	// (add, update, check, connect: each makes core call the target).
 	MinionTargets resolver.IMinionTargetResolver
+	// OperationFiles are the files the operation keeps, in groups, and the
+	// distribution strategies that hand them out: read by any key, kept and
+	// set by one that allows writes. OperationFileBytes serves
+	// POST /api/v1/mcp/operation-files and GET /api/v1/mcp/operation-files/:id,
+	// and reads a file's bytes.
+	OperationFiles     resolver.IOperationFileResolver
+	OperationFileBytes OperationFileBytes
 	// MinionSessions are the operation's minion sessions (find_sessions,
 	// get_session, set_session_description); MinionConnections says which
 	// have a persistent connection open (minionsync).

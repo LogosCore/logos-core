@@ -248,6 +248,12 @@ func TestServer_ToolSurface(t *testing.T) {
 		"list_build_files", "delete_build_file",
 		"find_minion_targets", "get_minion_target", "add_minion_target", "update_minion_target", "check_minion_target",
 		"connect_minion_target", "disconnect_minion_target", "remove_minion_target",
+		"find_file_groups", "find_operation_files", "get_operation_file", "read_operation_file",
+		"upload_operation_file", "rename_operation_file", "move_operation_file", "delete_operation_file",
+		"rename_file_group", "delete_file_group",
+		"find_distribution_channels", "find_distribution_strategies", "find_distribution_records",
+		"create_distribution_strategy", "update_distribution_strategy", "add_distribution_strategy_files",
+		"remove_distribution_strategy_files", "delete_distribution_strategy",
 	}
 	for _, name := range want {
 		// tools/list returns names as real JSON fields. (The identity test

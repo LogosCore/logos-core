@@ -19589,7 +19589,9 @@ extend type MinionSession {
 # contracts/file-distribution).
 #
 # Viewers of an operation read them; operators and admins make, change and
-# delete them. Agent API keys have no access (router.go, RequireHuman).
+# delete them. Agent API keys have no access to GraphQL (router.go,
+# RequireHuman): an agent key reads them, and makes, changes and deletes
+# them with its key's allowWrites, through the MCP tools.
 
 # What a strategy comes to now.
 enum DistributionStrategyState {
@@ -19938,28 +19940,31 @@ extend type Subscription {
 
 extend type Mutation {
   # Gives a group a distribution strategy of some of its files. Needs at
-  # least operator; agent API keys are rejected.
+  # least operator; an agent key makes the change through MCP with writes
+  # allowed.
   createDistributionStrategy(groupId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
   # Changes what input sets of a strategy, and nothing else. Needs at least
-  # operator; agent API keys are rejected.
+  # operator; an agent key makes the change through MCP with writes allowed.
   updateDistributionStrategy(id: ID!, input: DistributionStrategyPatch!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
   # Adds files of its group to a strategy, after those it holds, in their
-  # order; those it holds already, or that come twice, once. Needs at
-  # least operator; agent API keys are rejected.
+  # order; those it holds already, or that come twice, once. Needs at least
+  # operator; an agent key makes the change through MCP with writes allowed.
   addDistributionStrategyFiles(id: ID!, fileIds: [ID!]!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
   # Takes files out of a strategy (the downloads granted of them go with
   # them); one file at least stays: delete the strategy to take all out.
-  # Needs at least operator; agent API keys are rejected.
+  # Needs at least operator; an agent key makes the change through MCP with
+  # writes allowed.
   removeDistributionStrategyFiles(id: ID!, fileIds: [ID!]!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
-  # Deletes a strategy. Needs at least operator; agent API keys are rejected.
+  # Deletes a strategy. Needs at least operator; an agent key makes the
+  # change through MCP with writes allowed.
   deleteDistributionStrategy(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 }
@@ -23258,9 +23263,11 @@ extend type Subscription {
 # or the operation is deleted.
 #
 # Viewers of an operation list and download them; operators and admins
-# upload, rename, move and delete. Agent API keys have no access: they reach
-# only the MCP routes, never GraphQL or these REST paths (router.go,
-# RequireHuman).
+# upload, rename, move and delete. Agent API keys have no access to GraphQL
+# or these REST paths (router.go, RequireHuman): they reach the files
+# through the MCP tools, as their key allows (reads by any key; the changes
+# by one that allows writes; bytes over POST /api/v1/mcp/operation-files and
+# GET /api/v1/mcp/operation-files/{id}).
 
 type OperationFileGroup {
   id: ID!
@@ -23389,30 +23396,31 @@ extend type Query {
 
 extend type Mutation {
   # Gives a group another name: none, a control character or over 255
-  # bytes is refused. Its files keep theirs. Needs at least operator; agent
-  # API keys are rejected.
+  # bytes is refused. Its files keep theirs. Needs at least operator; an
+  # agent key makes the change through MCP with writes allowed.
   renameOperationFileGroup(id: ID!, name: String!): OperationFileGroup!
     @hasPermission(permission: "operation:member")
 
-  # Deletes a group and every file in it. Needs at least operator; agent API
-  # keys are rejected.
+  # Deletes a group and every file in it. Needs at least operator; an agent
+  # key makes the change through MCP with writes allowed.
   deleteOperationFileGroup(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 
   # Gives a file another name: none, ".", "..", a slash, a control character
   # or over 255 bytes is refused. Its group keeps its name. Needs at least
-  # operator; agent API keys are rejected.
+  # operator; an agent key makes the change through MCP with writes allowed.
   renameOperationFile(id: ID!, name: String!): OperationFile!
     @hasPermission(permission: "operation:member")
 
   # Puts a file in another group of its operation; the group it leaves goes
-  # when that was its last file. Needs at least operator; agent API keys are
-  # rejected.
+  # when that was its last file. Needs at least operator; an agent key makes
+  # the change through MCP with writes allowed.
   moveOperationFile(id: ID!, groupId: ID!): OperationFile!
     @hasPermission(permission: "operation:member")
 
   # Deletes a file; its group goes with it when it was the group's last.
-  # Needs at least operator; agent API keys are rejected.
+  # Needs at least operator; an agent key makes the change through MCP with
+  # writes allowed.
   deleteOperationFile(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 }

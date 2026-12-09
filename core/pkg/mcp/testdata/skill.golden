@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation.
 metadata:
-  version: "58"
+  version: "59"
 ---
 
 # Logos
@@ -65,6 +65,7 @@ reaches a system outside Logos. If a tool does not exist, say so.
 - `reference/commands.md` — reading a session's results, and giving its minion commands.
 - `reference/builds.md` — channel endpoints, and building a minion from its target to its artifact.
 - `reference/targets.md` — where core reaches the minions it calls: targets read, called, moved and removed.
+- `reference/distributions.md` — the files the operation keeps, and the strategies a channel hands them out by.
 - `reference/tasks.md` — proposing, linking and closing tasks.
 - `reference/drawings.md` — drawing pages: draw with a few lines of diagram text, no coordinates.
 - `reference/attachments.md` — reading and adding files on a page.
@@ -182,6 +183,29 @@ Where core reaches the minions it calls: a page on a web server, a server an age
 - `connect_minion_target` **(write)**
 - `disconnect_minion_target` **(write)**
 - `remove_minion_target` **(write)**
+
+## Kept files and distributions
+
+The files the team keeps in the operation, in groups, and the strategies a channel hands them out by. Any key reads them, and a file's bytes; one that allows writes keeps the files and sets the strategies. A file's bytes go up and down over HTTP with your agent key. See distributions.md.
+
+- `find_file_groups`
+- `find_operation_files`
+- `get_operation_file`
+- `read_operation_file`
+- `upload_operation_file` **(write)**
+- `rename_operation_file` **(write)**
+- `move_operation_file` **(write)**
+- `delete_operation_file` **(write)**
+- `rename_file_group` **(write)**
+- `delete_file_group` **(write)**
+- `find_distribution_channels`
+- `find_distribution_strategies`
+- `find_distribution_records`
+- `create_distribution_strategy` **(write)**
+- `update_distribution_strategy` **(write)**
+- `add_distribution_strategy_files` **(write)**
+- `remove_distribution_strategy_files` **(write)**
+- `delete_distribution_strategy` **(write)**
 
 ## Credentials
 
@@ -719,6 +743,58 @@ or agreed to it.
 
 The minion must be in place first, which is the operator's step: until then
 a call comes back unreachable or not_the_minion.
+==================== logos/reference/distributions.md
+# Kept files and distributions: what the operation keeps, and how it is handed out
+
+The files a team keeps in an operation, in groups (tools, payloads, loot,
+reports), and the strategies by which a channel hands some of them to
+whoever asks.
+
+Reading needs any key. Every change needs writes.
+
+## Reading
+
+- `find_file_groups` lists the groups; its `search` reaches their files'
+  names. `find_operation_files` lists a group's files. `get_operation_file`
+  reads one with its group and the strategies holding it.
+- `read_operation_file` reads a file's bytes: `text` (a window, or the lines
+  holding `search`), `hex`, or a picture as an image. `auto` picks.
+- `GET /api/v1/mcp/operation-files/<id>` with the agent key downloads one
+  whole, any size.
+- `find_distribution_channels` lists the channel instances that distribute
+  files, with the params each takes. Only a registered one serves.
+- `find_distribution_strategies` lists a group's: its files, `rolling`
+  (how the file of each download is picked), `rules` (who is granted),
+  downloads left, `state`, `problems`, and a `note` on what to do.
+- `find_distribution_records` lists every fetch core decided: who asked
+  (`address`, `details` as `path=value`), granted or why refused. Its
+  `facets` give the files and channels to filter by.
+
+## Changing
+
+Only when the operator asked for the work or agreed to it.
+
+1. `upload_operation_file` keeps a text file: in `group_id`, or in a new
+   group (`group_name`, else named after the file). Other bytes, or a large
+   file: `POST /api/v1/mcp/operation-files` (multipart: `operationId`,
+   `groupId` or `groupName`, `file`).
+2. `rename_operation_file`, `move_operation_file`, `delete_operation_file`;
+   `rename_file_group`, `delete_file_group`. A delete is for good; a group
+   goes with its last file, and the answer says what went with it.
+3. `create_distribution_strategy`: the group, `file_ids` (in order),
+   `channel` (an instance from find_distribution_channels), its `params`,
+   `available_downloads`, `active`, `active_until`; `rolling`, with
+   `per_file` for `SEQUENTIAL`; `rules` (`path`, `op`, `value`) with
+   `rules_match`.
+4. `update_distribution_strategy` changes what is sent: turn it on, give it
+   downloads or an end (`""`: none), its files, rules, channel, params.
+   Files, rules and params replace: send every one to keep.
+   `add_distribution_strategy_files` and
+   `remove_distribution_strategy_files` change some.
+5. `delete_distribution_strategy` deletes one; its files stay.
+
+Each answer shows the strategy as it is now; its `note` says what its state
+asks for. Who fetched what: `find_distribution_records`.
 ==================== logos/reference/tasks.md
 # Tasks
 

@@ -17,7 +17,9 @@
 # contracts/file-distribution).
 #
 # Viewers of an operation read them; operators and admins make, change and
-# delete them. Agent API keys have no access (router.go, RequireHuman).
+# delete them. Agent API keys have no access to GraphQL (router.go,
+# RequireHuman): an agent key reads them, and makes, changes and deletes
+# them with its key's allowWrites, through the MCP tools.
 
 # What a strategy comes to now.
 enum DistributionStrategyState {
@@ -366,28 +368,31 @@ extend type Subscription {
 
 extend type Mutation {
   # Gives a group a distribution strategy of some of its files. Needs at
-  # least operator; agent API keys are rejected.
+  # least operator; an agent key makes the change through MCP with writes
+  # allowed.
   createDistributionStrategy(groupId: ID!, input: DistributionStrategyInput!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
   # Changes what input sets of a strategy, and nothing else. Needs at least
-  # operator; agent API keys are rejected.
+  # operator; an agent key makes the change through MCP with writes allowed.
   updateDistributionStrategy(id: ID!, input: DistributionStrategyPatch!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
   # Adds files of its group to a strategy, after those it holds, in their
-  # order; those it holds already, or that come twice, once. Needs at
-  # least operator; agent API keys are rejected.
+  # order; those it holds already, or that come twice, once. Needs at least
+  # operator; an agent key makes the change through MCP with writes allowed.
   addDistributionStrategyFiles(id: ID!, fileIds: [ID!]!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
   # Takes files out of a strategy (the downloads granted of them go with
   # them); one file at least stays: delete the strategy to take all out.
-  # Needs at least operator; agent API keys are rejected.
+  # Needs at least operator; an agent key makes the change through MCP with
+  # writes allowed.
   removeDistributionStrategyFiles(id: ID!, fileIds: [ID!]!): DistributionStrategy!
     @hasPermission(permission: "operation:member")
 
-  # Deletes a strategy. Needs at least operator; agent API keys are rejected.
+  # Deletes a strategy. Needs at least operator; an agent key makes the
+  # change through MCP with writes allowed.
   deleteDistributionStrategy(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 }

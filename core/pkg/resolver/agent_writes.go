@@ -8,7 +8,8 @@ import (
 
 // refuseAgentWithoutWrites is the second line behind MCP's write gate for the
 // records an agent keeps with a key that allows writes: builds, build files,
-// channel endpoints and minion targets.
+// channel endpoints, minion targets, operation files and the distribution
+// strategies that hand them out.
 //
 // GraphQL is closed to agent keys altogether (router.go, RequireHuman), so
 // one reaching a write here comes through an MCP tool, and the dispatcher has

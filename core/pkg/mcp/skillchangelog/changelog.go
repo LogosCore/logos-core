@@ -509,6 +509,15 @@ var releases = []Release{
 			"With commands allowed without asking too, add_minion_target adds one (taking over a session whose target was removed, included), update_minion_target edits it, check_minion_target calls it now and connect_minion_target opens its connection. Each answers with what the call came to. targets.md covers them.",
 		},
 	},
+	{
+		Version: 59,
+		Date:    "2026-12-10",
+		Notes: []string{
+			"Kept files: find_file_groups lists where the operation keeps its files, find_operation_files a group's, get_operation_file one with its group and the strategies holding it; read_operation_file reads its bytes (text, hex, a picture), and GET /api/v1/mcp/operation-files/<id> downloads one whole with the agent key.",
+			"Distributions: find_distribution_channels lists the channel instances that distribute files and the params each takes, find_distribution_strategies a group's (files, rolling, rules, downloads, state and what it asks for), find_distribution_records every fetch core decided, with facets to filter by.",
+			"With writes allowed: upload_operation_file keeps a text file (other bytes over POST /api/v1/mcp/operation-files); files are renamed, moved and deleted, groups renamed and deleted; a distribution strategy is created, updated, given or taken files, and deleted. distributions.md covers them.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

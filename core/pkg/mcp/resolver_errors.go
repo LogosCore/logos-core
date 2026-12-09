@@ -3,6 +3,8 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/logoscore/logos-core/core/pkg/apierr"
@@ -55,8 +57,16 @@ func toolError(what string, err error) error {
 }
 
 // problemLines renders extensions.problems, the way the resolvers build it
-// (resolver.problemList): a message, with the place it is about in front.
+// (resolver.problemList): a message, with the place it is about in front. A
+// strategy's params come as a message by key instead (operation_file_resolver).
 func problemLines(v any) []string {
+	if byKey, ok := v.(map[string]string); ok {
+		out := make([]string, 0, len(byKey))
+		for _, k := range slices.Sorted(maps.Keys(byKey)) {
+			out = append(out, k+": "+byKey[k])
+		}
+		return out
+	}
 	items, ok := v.([]map[string]any)
 	if !ok {
 		return nil

@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"bufio"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -266,24 +265,7 @@ func (s *Server) readFileText(ctx context.Context, f *models.MinionFile, args re
 	if q := strings.ToLower(strings.TrimSpace(args.Search)); q != "" {
 		body := s.deps.MinionFiles.ReadFrom(ctx, f.FileID, 0, false)
 		defer func() { _ = body.Close() }()
-		sc := bufio.NewScanner(io.LimitReader(body, min(f.Received, fileSearchScan)))
-		sc.Buffer(make([]byte, 64*1024), 1024*1024)
-		var kept []string
-		size, matched, line := 0, 0, 0
-		for sc.Scan() {
-			line++
-			text := strings.ToValidUTF8(sc.Text(), "�")
-			if !strings.Contains(strings.ToLower(text), q) {
-				continue
-			}
-			matched++
-			entry := fmt.Sprintf("%d: %s", line, text)
-			if size+len(entry) > fileTextWindow {
-				continue
-			}
-			size += len(entry) + 1
-			kept = append(kept, entry)
-		}
+		kept, matched, _ := matchingLines(io.LimitReader(body, min(f.Received, fileSearchScan)), q)
 		v.Text, v.To = strings.Join(kept, "\n"), min(f.Received, fileSearchScan)
 		switch {
 		case matched == 0:
@@ -321,16 +303,11 @@ func (s *Server) readFileHex(ctx context.Context, f *models.MinionFile, args rea
 	if err != nil {
 		return toolResult{}, err
 	}
-	var b strings.Builder
-	for i := 0; i < len(raw); i += 16 {
-		row := raw[i:min(i+16, len(raw))]
-		fmt.Fprintf(&b, "%08x  %-47s  %s\n", from+int64(i), spaced(hex.EncodeToString(row)), printable(row))
-	}
 	return toolResult{Payload: struct {
 		File  minionFileView `json:"file"`
 		Hex   string         `json:"hex"`
 		Notes []string       `json:"notes,omitempty"`
-	}{toMinionFileView(f), b.String(), comingNote(f)}}, nil
+	}{toMinionFileView(f), hexDump(raw, from), comingNote(f)}}, nil
 }
 
 // spaced puts a space between each byte of a hex string.

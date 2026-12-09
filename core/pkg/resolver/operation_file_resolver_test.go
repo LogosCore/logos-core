@@ -349,8 +349,8 @@ func (f *fakeOperationFiles) DeleteGroup(_ context.Context, id uuid.UUID) error 
 
 // Viewers list an operation's groups, newest first, a group of one file
 // showing it, and a group's files; operators rename, move and delete them,
-// viewers, outsiders and agent keys do not; a bad name, a file or a group
-// gone say so, and a group gone reads as null.
+// viewers, outsiders and agent keys without writes do not; a bad name, a
+// file or a group gone say so, and a group gone reads as null.
 func TestOperationFiles(t *testing.T) {
 	operator, viewer := uuid.New(), uuid.New()
 	op := models.Operation{OperationID: uuid.New(), Members: []models.OperationMember{
@@ -431,7 +431,7 @@ func TestOperationFiles(t *testing.T) {
 	}
 
 	agent := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: operator.String(),
-		Agent: &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleAdmin, AllowWrites: true, OperationScopes: []uuid.UUID{op.OperationID}}})
+		Agent: &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleAdmin, OperationScopes: []uuid.UUID{op.OperationID}}})
 	for _, who := range []context.Context{as(viewer), as(uuid.New()), agent} {
 		if _, err := r.RenameOperationFile(who, note.FileID.String(), "mine.txt"); err == nil {
 			t.Error("renamed a file")
@@ -499,9 +499,9 @@ func TestOperationFiles(t *testing.T) {
 
 // A group's distribution strategies: viewers read them, with their files
 // (one gone null) and state as read; operators make, change and delete them,
-// viewers, outsiders and agent keys do not; an end that is no time, a file
-// id that is none, downloads fewer than none, a group or a strategy gone say
-// so.
+// viewers, outsiders and agent keys without writes do not; an end that is no
+// time, a file id that is none, downloads fewer than none, a group or a
+// strategy gone say so.
 func TestDistributionStrategies(t *testing.T) {
 	operator, viewer := uuid.New(), uuid.New()
 	op := models.Operation{OperationID: uuid.New(), Members: []models.OperationMember{
@@ -597,7 +597,7 @@ func TestDistributionStrategies(t *testing.T) {
 	}
 
 	agent := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: operator.String(),
-		Agent: &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleAdmin, AllowWrites: true, OperationScopes: []uuid.UUID{op.OperationID}}})
+		Agent: &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleAdmin, OperationScopes: []uuid.UUID{op.OperationID}}})
 	writes := files.writes
 	on := true
 	for _, who := range []context.Context{as(viewer, "vic"), as(uuid.New(), "eve"), agent} {
@@ -673,6 +673,116 @@ func TestDistributionStrategies(t *testing.T) {
 	}
 	if _, err := r.UpdateDistributionStrategy(as(operator, "alice"), "nope", patch); gqlCode(err) != errCodeBadUserInput {
 		t.Errorf("a bad id: %v", err)
+	}
+}
+
+// An agent key with a key that allows writes changes the files, the groups
+// and the strategies of an operation it is scoped to, as an operator does,
+// each change recorded as the key's owner; a key without writes reads them
+// and changes nothing, nor does one whose ceiling is viewer, or whose scope
+// holds another operation.
+func TestOperationFileChangesAsAgentKey(t *testing.T) {
+	owner, opID := uuid.New(), uuid.New()
+	group := models.OperationFileGroup{GroupID: uuid.New(), OperationID: opID, Name: "tools", Files: 3}
+	file := func(name string) models.OperationFile {
+		return models.OperationFile{FileID: uuid.New(), OperationID: opID, GroupID: group.GroupID, Name: name}
+	}
+	a, b, c := file("a.exe"), file("b.exe"), file("c.exe")
+	other := models.OperationFileGroup{GroupID: uuid.New(), OperationID: opID, Name: "other"}
+	newResolver := func() (IOperationFileResolver, *fakeOperationFiles) {
+		f := &fakeOperationFiles{groups: []models.OperationFileGroup{group, other}, files: []models.OperationFile{a, b, c}}
+		r := NewOperationFileResolver(f, &mockOpRepo{findByIDFn: func(_ context.Context, id uuid.UUID) (models.Operation, error) {
+			if id == opID {
+				return memberOp(id, owner, models.OperationRoleOperator), nil
+			}
+			return models.Operation{}, repository.ErrNotFound
+		}}, distributors{"dist-1": {Type: "channel", Name: "example", Instance: "dist-1", Status: models.ModuleStatusRegistered,
+			Distribution: &distDecl}})
+		return r, f
+	}
+	agentCtx := func(a gqlctx.AgentInfo) context.Context {
+		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: owner.String(), Username: "alice", Agent: &a})
+	}
+	scoped := func(a gqlctx.AgentInfo) gqlctx.AgentInfo {
+		a.MaxRole, a.OperationScopes = models.OperationRoleOperator, []uuid.UUID{opID}
+		return a
+	}
+
+	// changes runs the ten changes, as far as they go, and says what the
+	// service was asked for.
+	changes := func(ctx context.Context) *fakeOperationFiles {
+		r, f := newResolver()
+		gid, aid, bid, cid := group.GroupID.String(), a.FileID.String(), b.FileID.String(), c.FileID.String()
+		made, err := r.CreateDistributionStrategy(ctx, gid, model.DistributionStrategyInput{FileIds: []string{aid}, Channel: "dist-1", AvailableDownloads: 5, Active: true})
+		if err != nil {
+			return f
+		}
+		if _, err := r.AddDistributionStrategyFiles(ctx, made.ID, []string{bid}); err != nil {
+			return f
+		}
+		off := false
+		if _, err := r.UpdateDistributionStrategy(ctx, made.ID, model.DistributionStrategyPatch{Active: &off}); err != nil {
+			return f
+		}
+		if _, err := r.RemoveDistributionStrategyFiles(ctx, made.ID, []string{bid}); err != nil {
+			return f
+		}
+		if _, err := r.DeleteDistributionStrategy(ctx, made.ID); err != nil {
+			return f
+		}
+		if _, err := r.RenameOperationFile(ctx, aid, "renamed.exe"); err != nil {
+			return f
+		}
+		if _, err := r.MoveOperationFile(ctx, bid, other.GroupID.String()); err != nil {
+			return f
+		}
+		if _, err := r.RenameOperationFileGroup(ctx, other.GroupID.String(), "moved"); err != nil {
+			return f
+		}
+		if _, err := r.DeleteOperationFile(ctx, cid); err != nil {
+			return f
+		}
+		_, _ = r.DeleteOperationFileGroup(ctx, gid)
+		return f
+	}
+
+	if f := changes(agentCtx(scoped(gqlctx.AgentInfo{AllowWrites: true}))); f.writes != 10 ||
+		f.by != (models.ModuleActor{Type: "user", ID: owner.String(), Name: "alice"}) {
+		t.Errorf("a key that allows writes made %d of 10 changes, the strategy by %+v", f.writes, f.by)
+	}
+	for name, key := range map[string]gqlctx.AgentInfo{
+		"a read-only key":                   {},
+		"a key that allows commands alone":  {AllowCommands: true},
+		"a key that allows tunnels alone":   {AllowTunnels: true},
+		"a key capped at viewer":            {AllowWrites: true, MaxRole: models.OperationRoleViewer},
+		"a key scoped to another operation": {AllowWrites: true, OperationScopes: []uuid.UUID{uuid.New()}},
+	} {
+		if f := changes(agentCtx(key)); f.writes != 0 {
+			t.Errorf("%s made %d changes", name, f.writes)
+		}
+	}
+
+	// A read-only key reads.
+	r, _ := newResolver()
+	readonly := agentCtx(scoped(gqlctx.AgentInfo{}))
+	gid := group.GroupID.String()
+	if _, err := r.OperationFileGroups(readonly, opID.String(), nil, nil, nil, nil, nil); err != nil {
+		t.Errorf("agent groups: %v", err)
+	}
+	if _, err := r.OperationFiles(readonly, gid, nil, nil, nil, nil, nil); err != nil {
+		t.Errorf("agent files: %v", err)
+	}
+	if _, err := r.DistributionStrategies(readonly, gid); err != nil {
+		t.Errorf("agent strategies: %v", err)
+	}
+	if _, err := r.DistributionRecords(readonly, gid, nil, nil, nil, nil, nil, nil, nil, nil); err != nil {
+		t.Errorf("agent records: %v", err)
+	}
+	if _, err := r.DistributionRecordFacets(readonly, gid); err != nil {
+		t.Errorf("agent facets: %v", err)
+	}
+	if _, err := r.DistributionChannels(readonly); err != nil {
+		t.Errorf("agent channels: %v", err)
 	}
 }
 
