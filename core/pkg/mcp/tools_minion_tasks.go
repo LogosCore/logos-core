@@ -13,6 +13,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/textenc"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -576,7 +577,7 @@ func handleListSessionCommands(ctx context.Context, s *Server, args listSessionC
 	views := make([]commandView, 0, len(commands))
 	for _, c := range commands {
 		v := commandView{ID: c.ID, Label: c.Label, Description: deref(c.Description), Result: deref(c.Result), Action: deref(c.Action),
-			Platforms: c.Platforms, Schedulable: c.Schedulable, ByFactory: c.Factory, Allowed: agent.MayRun(c.ID)}
+			Platforms: c.Platforms, Schedulable: c.Schedulable, ByFactory: c.Factory, Allowed: mayGive(agent, c)}
 		if v.Label == v.ID {
 			v.Label = ""
 		}
@@ -673,10 +674,7 @@ func handleQueueMinionTask(ctx context.Context, s *Server, args queueMinionTaskA
 	} else if waitedOut {
 		notes = append(notes, fmt.Sprintf("it had not ended when the wait was over (%s): get_minion_task with wait_seconds reads it later", t.State))
 	}
-	var payload any = struct {
-		taskRowView
-		Notes []string `json:"notes,omitempty"`
-	}{toTaskRowView(t), notes}
+	var payload any = queuedView{toTaskRowView(t), notes}
 	if args.WaitSeconds > 0 {
 		full := s.taskFull(ctx, t, getMinionTaskArgs{})
 		full.Notes = append(full.Notes, notes...)
@@ -687,6 +685,13 @@ func handleQueueMinionTask(ctx context.Context, s *Server, args queueMinionTaskA
 		OperationID: &opID,
 		Summary:     fmt.Sprintf("gave session #%d: %s", sess.Number, t.Line),
 	}, nil
+}
+
+// queuedView is a task just queued, without a wait: its row and what to
+// know of it.
+type queuedView struct {
+	taskRowView
+	Notes []string `json:"notes,omitempty"`
 }
 
 func handleCancelMinionTask(ctx context.Context, s *Server, args cancelMinionTaskArgs) (toolResult, error) {
@@ -713,4 +718,17 @@ func handleCancelMinionTask(ctx context.Context, s *Server, args cancelMinionTas
 		OperationID: &opID,
 		Summary:     fmt.Sprintf("stopped task %s", t.Line),
 	}, nil
+}
+
+// mayGive reports whether the key may give a command: one it may run, and a
+// tunnel's or a delegate's only when it allows tunnels without approval.
+func mayGive(agent *gqlctx.AgentInfo, c *model.BuildCommand) bool {
+	if !agent.MayRun(c.ID) {
+		return false
+	}
+	action := deref(c.Action)
+	if protocol.IsTunnelAction(action) || protocol.IsDelegateAction(action) {
+		return agent.AllowTunnels && !agent.ApproveCommands
+	}
+	return true
 }

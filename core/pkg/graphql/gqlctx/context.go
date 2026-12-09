@@ -69,6 +69,8 @@ type AgentInfo struct {
 	Commands      []string
 	// ApproveCommands: each command it gives waits for an operator.
 	ApproveCommands bool
+	// AllowTunnels: its commands may open tunnels and delegates.
+	AllowTunnels bool
 }
 
 // MayRun reports whether the key may give a minion the command (its id).

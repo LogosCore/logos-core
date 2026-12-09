@@ -563,6 +563,11 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 		return nil, moduleGQLError(ctx, errCodeForbidden, fmt.Sprintf("this agent key may not run %s: its commands are %s",
 			command, strings.Join(agent.Commands, ", ")))
 	}
+	// A tunnel or a delegate opens a path into the target's network, not a
+	// command's run: an agent key opens one only when it allows tunnels.
+	if opensTunnelUnallowed(ctx, commands[i]) {
+		return nil, moduleGQLError(ctx, errCodeForbidden, fmt.Sprintf("%s opens a tunnel: this agent key may not open tunnels", command))
+	}
 	// A command held for approval waits as a scheduled one does: what
 	// cannot be scheduled cannot wait either (core's own commands run at
 	// once, a tunnel's port opens as it is queued).

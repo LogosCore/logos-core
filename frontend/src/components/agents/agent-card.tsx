@@ -143,6 +143,11 @@ export function AgentCard({ row }: { row: AgentRow }) {
             {row.approveCommands && ", asks first"}
           </Badge>
         )}
+        {row.allowTunnels && (
+          <Badge variant="secondary" title="Opens proxies and port forwards into the targets' networks">
+            Opens tunnels
+          </Badge>
+        )}
         <ScopeBadges scopes={row.operationScopes} />
       </div>
 

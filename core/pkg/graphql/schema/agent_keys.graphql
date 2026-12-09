@@ -57,6 +57,10 @@ type AgentKey {
   # Each command it gives waits AWAITING_APPROVAL until an operator of the
   # operation approves it (or rejects it, or 30 minutes pass).
   approveCommands: Boolean!
+  # Its commands may open tunnels (proxies, forwards, a VPN, desktops) and
+  # delegates: a path into the target's network. Off by default; never with
+  # approveCommands (a tunnel opens its port as it is queued).
+  allowTunnels: Boolean!
   lastUsedAt: DateTime # ISO 8601 — null if never used
   createdAt: DateTime!
   updatedAt: DateTime!
@@ -79,6 +83,7 @@ input CreateAgentKeyInput {
   # Omit or pass an empty list for any command.
   commands: [String!]
   approveCommands: Boolean! = false
+  allowTunnels: Boolean! = false
 }
 
 # Every field optional — only what is provided is changed. Passing an empty
@@ -93,6 +98,7 @@ input UpdateAgentKeyInput {
   # An empty list: any command again.
   commands: [String!]
   approveCommands: Boolean
+  allowTunnels: Boolean
 }
 
 extend type Query {

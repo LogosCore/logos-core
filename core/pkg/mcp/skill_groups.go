@@ -54,6 +54,12 @@ var toolGroups = []toolGroup{
 		Tools: []string{"find_recordings", "read_terminal_recording", "read_desktop_keys", "attach_recording_to_wiki_document"},
 	},
 	{
+		Title: "Tunnels",
+		Intro: "The paths the team's minions open into their networks: proxies, forwards, VPNs, and what went through them. " +
+			"With tunnels allowed, open_proxy opens one for your own tools; stop it when done (cancel_minion_task).",
+		Tools: []string{"find_tunnels", "get_tunnel_streams", "open_proxy"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

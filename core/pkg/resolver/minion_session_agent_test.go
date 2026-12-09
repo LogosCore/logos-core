@@ -9,6 +9,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -69,5 +70,22 @@ func TestValidateAgentCommands(t *testing.T) {
 	}
 	if _, err := validateAgentCommands([]string{"rm -rf"}); err == nil {
 		t.Fatal("a space in an id")
+	}
+}
+
+// A tunnel's or a delegate's command needs a key that allows tunnels;
+// another command, and a person, do not.
+func TestOpensTunnelUnallowed(t *testing.T) {
+	agent := func(tunnels bool) context.Context {
+		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{Agent: &gqlctx.AgentInfo{AllowCommands: true, AllowTunnels: tunnels}})
+	}
+	tunnel, delegate, shell := protocol.BuildCommand{ID: "socks", Action: protocol.ActionTunnel},
+		protocol.BuildCommand{ID: "relay", Action: protocol.ActionDelegate}, protocol.BuildCommand{ID: "shell"}
+	if !opensTunnelUnallowed(agent(false), tunnel) || !opensTunnelUnallowed(agent(false), delegate) {
+		t.Fatal("a key without tunnels")
+	}
+	if opensTunnelUnallowed(agent(true), tunnel) || opensTunnelUnallowed(agent(false), shell) ||
+		opensTunnelUnallowed(context.Background(), tunnel) {
+		t.Fatal("allowed")
 	}
 }

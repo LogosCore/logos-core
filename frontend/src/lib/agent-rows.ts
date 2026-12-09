@@ -31,6 +31,7 @@ export interface AgentKeyInput {
   allowWrites: boolean
   allowCommands?: boolean
   approveCommands?: boolean
+  allowTunnels?: boolean
   commands?: string[]
   operationScopes: { id: string; name: string }[]
   lastUsedAt?: string | null
@@ -54,6 +55,8 @@ export interface AgentRow {
   allowCommands: boolean
   /** Each command it gives waits for an operator's approval. */
   approveCommands: boolean
+  /** Its commands may open tunnels (never with asking first, nor a viewer cap). */
+  allowTunnels: boolean
   /** The only commands it may give; empty: any. */
   commands: string[]
   /** Empty means "every operation the owner belongs to" — the widest setting. */
@@ -104,6 +107,7 @@ export function buildAgentRows(
       allowWrites: key.allowWrites,
       allowCommands: key.allowCommands ?? false,
       approveCommands: key.approveCommands ?? false,
+      allowTunnels: !!key.allowTunnels && !!key.allowCommands && !key.approveCommands && key.maxRole !== "VIEWER",
       commands: key.commands ?? [],
       operationScopes: key.operationScopes,
       createdAt: key.createdAt,

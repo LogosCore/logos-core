@@ -48,6 +48,7 @@ func authInfoFromGin(c *gin.Context) (gqlctx.AuthInfo, error) {
 			AllowCommands:   key.AllowCommands,
 			Commands:        key.Commands,
 			ApproveCommands: key.ApproveCommands,
+			AllowTunnels:    key.AllowTunnels,
 		},
 	}, nil
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
 // Approval (docs: Agents and MCP, Agent keys): a command an agent gives
@@ -151,4 +152,11 @@ func (r *minionTaskResolver) ExpireApproval(ctx context.Context, t *models.Minio
 	r.publish(after)
 	r.publishSession(after)
 	return nil
+}
+
+// opensTunnelUnallowed reports whether the caller is an agent key that may
+// not open tunnels and cmd opens one (a tunnel or a delegate).
+func opensTunnelUnallowed(ctx context.Context, cmd protocol.BuildCommand) bool {
+	agent := gqlctx.AuthFromContext(ctx).Agent
+	return agent != nil && !agent.AllowTunnels && (protocol.IsTunnelAction(cmd.Action) || protocol.IsDelegateAction(cmd.Action))
 }

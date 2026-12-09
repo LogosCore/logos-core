@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation.
 metadata:
-  version: "55"
+  version: "56"
 ---
 
 # Logos
@@ -135,6 +135,14 @@ Every terminal and desktop the team opens is recorded. A terminal reads as text 
 - `read_terminal_recording`
 - `read_desktop_keys`
 - `attach_recording_to_wiki_document` **(write)**
+
+## Tunnels
+
+The paths the team's minions open into their networks: proxies, forwards, VPNs, and what went through them. With tunnels allowed, open_proxy opens one for your own tools; stop it when done (cancel_minion_task).
+
+- `find_tunnels`
+- `get_tunnel_streams`
+- `open_proxy` **(write)**
 
 ## Credentials
 
@@ -552,6 +560,10 @@ strings. Evidence goes onto the page that explains it:
 `attach_minion_file_to_wiki_document`. A file for a command to send the
 minion (`upload_file`): `create_task_file`, or
 `POST /api/v1/mcp/minion-files` for binaries; its id is the file param.
+
+A tunnel (a proxy, a forward, a VPN) opens a path into the network, not a
+command's run: only a key that allows tunnels opens one (`open_proxy`), and
+only for what the operator asked. Close it when done.
 
 Prefer commands that read (processes, a listing, a screenshot) to ones that
 change the machine. Never kill a process, delete a file, change a

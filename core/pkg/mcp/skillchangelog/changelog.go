@@ -481,6 +481,14 @@ var releases = []Release{
 			"Recordings: find_recordings lists an operation's, a session's or a task's; read_terminal_recording reads a terminal session as text (its screen, or what was typed, with times; one still recording as far as it came); read_desktop_keys reads what was typed in a desktop; attach_recording_to_wiki_document puts one on a page (a terminal's text, a desktop's video).",
 		},
 	},
+	{
+		Version: 56,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"Tunnels: find_tunnels lists an operation's proxies, forwards, reverse forwards and VPNs; get_tunnel_streams what went through one.",
+			"A key now opens tunnels (and delegates) only when it allows tunnels: open_proxy opens a SOCKS or HTTP proxy or a forward for your own tools and says where to reach it.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

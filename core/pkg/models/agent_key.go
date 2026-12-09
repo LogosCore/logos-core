@@ -75,6 +75,11 @@ type AgentKey struct {
 	// ApproveCommands: each command the key gives waits for an operator's
 	// approval (AWAITING_APPROVAL) before anything of it goes out.
 	ApproveCommands bool `bson:"approve_commands" json:"approve_commands"`
+	// AllowTunnels lets the key's commands open tunnels (proxies, forwards,
+	// a VPN, desktops) and delegates: a path into the target's network, not
+	// a command's run. Off by default; only without approval (a tunnel
+	// opens its port as it is queued).
+	AllowTunnels bool `bson:"allow_tunnels" json:"allow_tunnels"`
 
 	// LastUsedAt is updated lazily by the auth middleware, debounced to once
 	// per minute. Nullable: never used → nil.

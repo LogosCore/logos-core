@@ -20,7 +20,7 @@ type Documents = {
     "\n  query MyAgentActivitySummary {\n    myAgentActivitySummary {\n      agentKeyId\n      agentName\n      actions\n      operations\n      lastSeen\n    }\n  }\n": typeof types.MyAgentActivitySummaryDocument,
     "\n  subscription MyAgentActionOccurred {\n    myAgentActionOccurred {\n      agentKeyId\n      agentName\n      tool\n      write\n      outcome\n      operationId\n    }\n  }\n": typeof types.MyAgentActionOccurredDocument,
     "\n  subscription AgentActivity($operationId: ID!) {\n    agentActivity(operationId: $operationId) {\n      operationId\n      agentKeyId\n      agentName\n      agentLabel\n      ownerUserId\n      tool\n      write\n      outcome\n      summary\n    }\n  }\n": typeof types.AgentActivityDocument,
-    "\n  fragment AgentKeyFields on AgentKey {\n    id\n    keyId\n    name\n    enabled\n    maxRole\n    allowWrites\n    allowCommands\n    approveCommands\n    commands\n    operationScopes {\n      id\n      name\n    }\n    lastUsedAt\n    createdAt\n    updatedAt\n  }\n": typeof types.AgentKeyFieldsFragmentDoc,
+    "\n  fragment AgentKeyFields on AgentKey {\n    id\n    keyId\n    name\n    enabled\n    maxRole\n    allowWrites\n    allowCommands\n    approveCommands\n    allowTunnels\n    commands\n    operationScopes {\n      id\n      name\n    }\n    lastUsedAt\n    createdAt\n    updatedAt\n  }\n": typeof types.AgentKeyFieldsFragmentDoc,
     "\n  query MyAgentKeys {\n    myAgentKeys {\n      ...AgentKeyFields\n    }\n  }\n": typeof types.MyAgentKeysDocument,
     "\n  mutation CreateAgentKey($input: CreateAgentKeyInput!) {\n    createAgentKey(input: $input) {\n      agentKey {\n        ...AgentKeyFields\n      }\n      token\n    }\n  }\n": typeof types.CreateAgentKeyDocument,
     "\n  mutation RegenerateAgentKey($id: ID!) {\n    regenerateAgentKey(id: $id) {\n      agentKey {\n        ...AgentKeyFields\n      }\n      token\n    }\n  }\n": typeof types.RegenerateAgentKeyDocument,
@@ -367,7 +367,7 @@ const documents: Documents = {
     "\n  query MyAgentActivitySummary {\n    myAgentActivitySummary {\n      agentKeyId\n      agentName\n      actions\n      operations\n      lastSeen\n    }\n  }\n": types.MyAgentActivitySummaryDocument,
     "\n  subscription MyAgentActionOccurred {\n    myAgentActionOccurred {\n      agentKeyId\n      agentName\n      tool\n      write\n      outcome\n      operationId\n    }\n  }\n": types.MyAgentActionOccurredDocument,
     "\n  subscription AgentActivity($operationId: ID!) {\n    agentActivity(operationId: $operationId) {\n      operationId\n      agentKeyId\n      agentName\n      agentLabel\n      ownerUserId\n      tool\n      write\n      outcome\n      summary\n    }\n  }\n": types.AgentActivityDocument,
-    "\n  fragment AgentKeyFields on AgentKey {\n    id\n    keyId\n    name\n    enabled\n    maxRole\n    allowWrites\n    allowCommands\n    approveCommands\n    commands\n    operationScopes {\n      id\n      name\n    }\n    lastUsedAt\n    createdAt\n    updatedAt\n  }\n": types.AgentKeyFieldsFragmentDoc,
+    "\n  fragment AgentKeyFields on AgentKey {\n    id\n    keyId\n    name\n    enabled\n    maxRole\n    allowWrites\n    allowCommands\n    approveCommands\n    allowTunnels\n    commands\n    operationScopes {\n      id\n      name\n    }\n    lastUsedAt\n    createdAt\n    updatedAt\n  }\n": types.AgentKeyFieldsFragmentDoc,
     "\n  query MyAgentKeys {\n    myAgentKeys {\n      ...AgentKeyFields\n    }\n  }\n": types.MyAgentKeysDocument,
     "\n  mutation CreateAgentKey($input: CreateAgentKeyInput!) {\n    createAgentKey(input: $input) {\n      agentKey {\n        ...AgentKeyFields\n      }\n      token\n    }\n  }\n": types.CreateAgentKeyDocument,
     "\n  mutation RegenerateAgentKey($id: ID!) {\n    regenerateAgentKey(id: $id) {\n      agentKey {\n        ...AgentKeyFields\n      }\n      token\n    }\n  }\n": types.RegenerateAgentKeyDocument,
@@ -732,7 +732,7 @@ export function graphql(source: "\n  subscription AgentActivity($operationId: ID
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment AgentKeyFields on AgentKey {\n    id\n    keyId\n    name\n    enabled\n    maxRole\n    allowWrites\n    allowCommands\n    approveCommands\n    commands\n    operationScopes {\n      id\n      name\n    }\n    lastUsedAt\n    createdAt\n    updatedAt\n  }\n"): typeof import('./graphql').AgentKeyFieldsFragmentDoc;
+export function graphql(source: "\n  fragment AgentKeyFields on AgentKey {\n    id\n    keyId\n    name\n    enabled\n    maxRole\n    allowWrites\n    allowCommands\n    approveCommands\n    allowTunnels\n    commands\n    operationScopes {\n      id\n      name\n    }\n    lastUsedAt\n    createdAt\n    updatedAt\n  }\n"): typeof import('./graphql').AgentKeyFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

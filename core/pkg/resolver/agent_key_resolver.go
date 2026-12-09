@@ -110,6 +110,7 @@ func (r *agentKeyResolver) CreateAgentKey(ctx context.Context, input model.Creat
 		AllowCommands:   input.AllowCommands,
 		Commands:        commands,
 		ApproveCommands: input.ApproveCommands,
+		AllowTunnels:    input.AllowTunnels,
 		Version:         1,
 	}
 	if err := r.repo.Create(ctx, key); err != nil {
@@ -186,6 +187,9 @@ func (r *agentKeyResolver) UpdateAgentKey(ctx context.Context, id string, input 
 	}
 	if input.ApproveCommands != nil {
 		set["approve_commands"] = *input.ApproveCommands
+	}
+	if input.AllowTunnels != nil {
+		set["allow_tunnels"] = *input.AllowTunnels
 	}
 	if input.Commands != nil {
 		commands, err := validateAgentCommands(input.Commands)

@@ -28,6 +28,8 @@ export interface AgentKeyFormValues {
   allowCommands: boolean
   // Each command it gives waits for an operator's approval.
   approveCommands: boolean
+  // Its commands may open tunnels: proxies, forwards, a VPN, desktops.
+  allowTunnels: boolean
   // The only command ids the key may give; empty: any.
   commands: string[]
 }
@@ -79,6 +81,7 @@ export function AgentKeyForm({
     !initial?.allowCommands ? "none" : initial.approveCommands ? "ask" : "run",
   )
   const allowCommands = mode !== "none"
+  const [allowTunnels, setAllowTunnels] = useState(initial?.allowTunnels ?? false)
   const [commandsText, setCommandsText] = useState((initial?.commands ?? []).join(", "))
 
   const trimmedName = name.trim()
@@ -103,6 +106,8 @@ export function AgentKeyForm({
           allowWrites,
           allowCommands,
           approveCommands: mode === "ask",
+          // A tunnel opens its port as it is queued: never with asking first.
+          allowTunnels: mode === "run" && allowTunnels,
           commands: parseCommandIds(commandsText),
         })
       }}
@@ -225,6 +230,21 @@ export function AgentKeyForm({
               Command ids, as a session&apos;s console names them (list_processes,
               screenshot): the agent gives those alone.
             </p>
+          </div>
+        )}
+        {mode === "run" && (
+          <div className="flex items-start justify-between gap-4 border-t pt-3">
+            <div className="space-y-0.5">
+              <Label htmlFor="agent-key-tunnels" className="text-xs">
+                Allow tunnels
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Lets the agent open proxies and port forwards (and the session&apos;s
+                other tunnels and delegates): a path into the target&apos;s network
+                for its own tools, not one command&apos;s run.
+              </p>
+            </div>
+            <Switch id="agent-key-tunnels" checked={allowTunnels} onCheckedChange={setAllowTunnels} />
           </div>
         )}
       </div>

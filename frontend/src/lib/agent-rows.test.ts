@@ -109,6 +109,21 @@ describe("buildAgentRows", () => {
     )
     expect(rows.map((r) => r.canCommand)).toEqual([null, [], ["screenshot"], null])
   })
+
+  // Tunnels count only where the server lets them open: commands without
+  // asking, on an operator cap.
+  it("says a key opens tunnels only where it can", () => {
+    const rows = buildAgentRows(
+      [
+        key({ id: "a", maxRole: "OPERATOR", allowCommands: true, allowTunnels: true }),
+        key({ id: "b", maxRole: "OPERATOR", allowCommands: true, approveCommands: true, allowTunnels: true }),
+        key({ id: "c", maxRole: "VIEWER", allowCommands: true, allowTunnels: true }),
+        key({ id: "d", maxRole: "OPERATOR", allowCommands: false, allowTunnels: true }),
+      ],
+      [],
+    )
+    expect(rows.map((r) => r.allowTunnels)).toEqual([true, false, false, false])
+  })
 })
 
 describe("filterAgentRows", () => {

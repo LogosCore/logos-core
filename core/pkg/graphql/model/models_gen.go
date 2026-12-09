@@ -395,6 +395,7 @@ type CreateAgentKeyInput struct {
 	AllowCommands   bool                 `json:"allowCommands"`
 	Commands        []string             `json:"commands,omitempty"`
 	ApproveCommands bool                 `json:"approveCommands"`
+	AllowTunnels    bool                 `json:"allowTunnels"`
 }
 
 type CreateCredentialInput struct {
@@ -2423,6 +2424,7 @@ type UpdateAgentKeyInput struct {
 	AllowCommands   *bool                 `json:"allowCommands,omitempty"`
 	Commands        []string              `json:"commands,omitempty"`
 	ApproveCommands *bool                 `json:"approveCommands,omitempty"`
+	AllowTunnels    *bool                 `json:"allowTunnels,omitempty"`
 }
 
 type UpdateCredentialInput struct {

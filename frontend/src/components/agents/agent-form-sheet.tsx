@@ -47,6 +47,7 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
         allowWrites: values.allowWrites,
         allowCommands: values.allowCommands,
         approveCommands: values.approveCommands,
+        allowTunnels: values.allowTunnels,
         commands: values.commands,
       })
       setFreshToken(res.createAgentKey.token, res.createAgentKey.agentKey.id)
@@ -70,6 +71,7 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
           allowWrites: values.allowWrites,
           allowCommands: values.allowCommands,
           approveCommands: values.approveCommands,
+          allowTunnels: values.allowTunnels,
           // [] widens back to any command, as operationScopes does.
           commands: values.commands,
         },
@@ -116,6 +118,7 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
                 allowWrites: editing.allowWrites,
                 allowCommands: editing.allowCommands,
                 approveCommands: editing.approveCommands,
+                allowTunnels: editing.allowTunnels,
                 commands: editing.commands,
               }}
               submitLabel="Save"

@@ -53,6 +53,10 @@ strings. Evidence goes onto the page that explains it:
 minion (`upload_file`): `create_task_file`, or
 `POST /api/v1/mcp/minion-files` for binaries; its id is the file param.
 
+A tunnel (a proxy, a forward, a VPN) opens a path into the network, not a
+command's run: only a key that allows tunnels opens one (`open_proxy`), and
+only for what the operator asked. Close it when done.
+
 Prefer commands that read (processes, a listing, a screenshot) to ones that
 change the machine. Never kill a process, delete a file, change a
 connection or a minion's settings unless the operator asked for exactly

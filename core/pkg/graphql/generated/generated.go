@@ -157,6 +157,7 @@ type ComplexityRoot struct {
 
 	AgentKey struct {
 		AllowCommands   func(childComplexity int) int
+		AllowTunnels    func(childComplexity int) int
 		AllowWrites     func(childComplexity int) int
 		ApproveCommands func(childComplexity int) int
 		Commands        func(childComplexity int) int
@@ -3854,6 +3855,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AgentKey.AllowCommands(childComplexity), true
+	case "AgentKey.allowTunnels":
+		if e.ComplexityRoot.AgentKey.AllowTunnels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentKey.AllowTunnels(childComplexity), true
 	case "AgentKey.allowWrites":
 		if e.ComplexityRoot.AgentKey.AllowWrites == nil {
 			break
@@ -17928,6 +17935,10 @@ type AgentKey {
   # Each command it gives waits AWAITING_APPROVAL until an operator of the
   # operation approves it (or rejects it, or 30 minutes pass).
   approveCommands: Boolean!
+  # Its commands may open tunnels (proxies, forwards, a VPN, desktops) and
+  # delegates: a path into the target's network. Off by default; never with
+  # approveCommands (a tunnel opens its port as it is queued).
+  allowTunnels: Boolean!
   lastUsedAt: DateTime # ISO 8601 — null if never used
   createdAt: DateTime!
   updatedAt: DateTime!
@@ -17950,6 +17961,7 @@ input CreateAgentKeyInput {
   # Omit or pass an empty list for any command.
   commands: [String!]
   approveCommands: Boolean! = false
+  allowTunnels: Boolean! = false
 }
 
 # Every field optional — only what is provided is changed. Passing an empty
@@ -17964,6 +17976,7 @@ input UpdateAgentKeyInput {
   # An empty list: any command again.
   commands: [String!]
   approveCommands: Boolean
+  allowTunnels: Boolean
 }
 
 extend type Query {
@@ -32536,6 +32549,35 @@ func (ec *executionContext) fieldContext_AgentKey_approveCommands(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _AgentKey_allowTunnels(ctx context.Context, field graphql.CollectedField, obj *models.AgentKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_AgentKey_allowTunnels,
+		func(ctx context.Context) (any, error) {
+			return obj.AllowTunnels, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_AgentKey_allowTunnels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AgentKey",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _AgentKey_lastUsedAt(ctx context.Context, field graphql.CollectedField, obj *models.AgentKey) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -32667,6 +32709,8 @@ func (ec *executionContext) fieldContext_AgentKeyWithSecret_agentKey(_ context.C
 				return ec.fieldContext_AgentKey_commands(ctx, field)
 			case "approveCommands":
 				return ec.fieldContext_AgentKey_approveCommands(ctx, field)
+			case "allowTunnels":
+				return ec.fieldContext_AgentKey_allowTunnels(ctx, field)
 			case "lastUsedAt":
 				return ec.fieldContext_AgentKey_lastUsedAt(ctx, field)
 			case "createdAt":
@@ -73699,6 +73743,8 @@ func (ec *executionContext) fieldContext_Mutation_updateAgentKey(ctx context.Con
 				return ec.fieldContext_AgentKey_commands(ctx, field)
 			case "approveCommands":
 				return ec.fieldContext_AgentKey_approveCommands(ctx, field)
+			case "allowTunnels":
+				return ec.fieldContext_AgentKey_allowTunnels(ctx, field)
 			case "lastUsedAt":
 				return ec.fieldContext_AgentKey_lastUsedAt(ctx, field)
 			case "createdAt":
@@ -73793,6 +73839,8 @@ func (ec *executionContext) fieldContext_Mutation_setAgentKeyEnabled(ctx context
 				return ec.fieldContext_AgentKey_commands(ctx, field)
 			case "approveCommands":
 				return ec.fieldContext_AgentKey_approveCommands(ctx, field)
+			case "allowTunnels":
+				return ec.fieldContext_AgentKey_allowTunnels(ctx, field)
 			case "lastUsedAt":
 				return ec.fieldContext_AgentKey_lastUsedAt(ctx, field)
 			case "createdAt":
@@ -91251,6 +91299,8 @@ func (ec *executionContext) fieldContext_Query_myAgentKeys(_ context.Context, fi
 				return ec.fieldContext_AgentKey_commands(ctx, field)
 			case "approveCommands":
 				return ec.fieldContext_AgentKey_approveCommands(ctx, field)
+			case "allowTunnels":
+				return ec.fieldContext_AgentKey_allowTunnels(ctx, field)
 			case "lastUsedAt":
 				return ec.fieldContext_AgentKey_lastUsedAt(ctx, field)
 			case "createdAt":
@@ -118327,8 +118377,11 @@ func (ec *executionContext) unmarshalInputCreateAgentKeyInput(ctx context.Contex
 	if _, present := asMap["approveCommands"]; !present {
 		asMap["approveCommands"] = false
 	}
+	if _, present := asMap["allowTunnels"]; !present {
+		asMap["allowTunnels"] = false
+	}
 
-	fieldsInOrder := [...]string{"name", "operationScopes", "maxRole", "allowWrites", "allowCommands", "commands", "approveCommands"}
+	fieldsInOrder := [...]string{"name", "operationScopes", "maxRole", "allowWrites", "allowCommands", "commands", "approveCommands", "allowTunnels"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -118384,6 +118437,13 @@ func (ec *executionContext) unmarshalInputCreateAgentKeyInput(ctx context.Contex
 				return it, err
 			}
 			it.ApproveCommands = data
+		case "allowTunnels":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("allowTunnels"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AllowTunnels = data
 		}
 	}
 	return it, nil
@@ -120422,7 +120482,7 @@ func (ec *executionContext) unmarshalInputUpdateAgentKeyInput(ctx context.Contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "operationScopes", "maxRole", "allowWrites", "allowCommands", "commands", "approveCommands"}
+	fieldsInOrder := [...]string{"name", "operationScopes", "maxRole", "allowWrites", "allowCommands", "commands", "approveCommands", "allowTunnels"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -120478,6 +120538,13 @@ func (ec *executionContext) unmarshalInputUpdateAgentKeyInput(ctx context.Contex
 				return it, err
 			}
 			it.ApproveCommands = data
+		case "allowTunnels":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("allowTunnels"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AllowTunnels = data
 		}
 	}
 	return it, nil
@@ -122154,6 +122221,11 @@ func (ec *executionContext) _AgentKey(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "approveCommands":
 			out.Values[i] = ec._AgentKey_approveCommands(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "allowTunnels":
+			out.Values[i] = ec._AgentKey_allowTunnels(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

@@ -93,6 +93,7 @@ export type AgentActivitySummary = {
 
 export type AgentKey = {
   allowCommands: Scalars['Boolean']['output'];
+  allowTunnels: Scalars['Boolean']['output'];
   allowWrites: Scalars['Boolean']['output'];
   approveCommands: Scalars['Boolean']['output'];
   commands: Array<Scalars['String']['output']>;
@@ -463,6 +464,7 @@ export type ComposeEndState =
 
 export type CreateAgentKeyInput = {
   allowCommands?: Scalars['Boolean']['input'];
+  allowTunnels?: Scalars['Boolean']['input'];
   allowWrites?: Scalars['Boolean']['input'];
   approveCommands?: Scalars['Boolean']['input'];
   commands?: InputMaybe<Array<Scalars['String']['input']>>;
@@ -5053,6 +5055,7 @@ export type TimelineTopicCount = {
 
 export type UpdateAgentKeyInput = {
   allowCommands?: InputMaybe<Scalars['Boolean']['input']>;
+  allowTunnels?: InputMaybe<Scalars['Boolean']['input']>;
   allowWrites?: InputMaybe<Scalars['Boolean']['input']>;
   approveCommands?: InputMaybe<Scalars['Boolean']['input']>;
   commands?: InputMaybe<Array<Scalars['String']['input']>>;
@@ -5459,26 +5462,26 @@ export type AgentActivitySubscriptionVariables = Exact<{
 
 export type AgentActivitySubscription = { agentActivity: { operationId: string, agentKeyId: string, agentName: string, agentLabel: string, ownerUserId: string, tool: string, write: boolean, outcome: string, summary: string } };
 
-export type AgentKeyFieldsFragment = { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> };
+export type AgentKeyFieldsFragment = { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, allowTunnels: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> };
 
 export type MyAgentKeysQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type MyAgentKeysQuery = { myAgentKeys: Array<{ id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> }> };
+export type MyAgentKeysQuery = { myAgentKeys: Array<{ id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, allowTunnels: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> }> };
 
 export type CreateAgentKeyMutationVariables = Exact<{
   input: CreateAgentKeyInput;
 }>;
 
 
-export type CreateAgentKeyMutation = { createAgentKey: { token: string, agentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } } };
+export type CreateAgentKeyMutation = { createAgentKey: { token: string, agentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, allowTunnels: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } } };
 
 export type RegenerateAgentKeyMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type RegenerateAgentKeyMutation = { regenerateAgentKey: { token: string, agentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } } };
+export type RegenerateAgentKeyMutation = { regenerateAgentKey: { token: string, agentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, allowTunnels: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } } };
 
 export type UpdateAgentKeyMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5486,7 +5489,7 @@ export type UpdateAgentKeyMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAgentKeyMutation = { updateAgentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } };
+export type UpdateAgentKeyMutation = { updateAgentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, allowTunnels: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } };
 
 export type SetAgentKeyEnabledMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5494,7 +5497,7 @@ export type SetAgentKeyEnabledMutationVariables = Exact<{
 }>;
 
 
-export type SetAgentKeyEnabledMutation = { setAgentKeyEnabled: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } };
+export type SetAgentKeyEnabledMutation = { setAgentKeyEnabled: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, allowTunnels: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } };
 
 export type DeleteAgentKeyMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -7880,6 +7883,7 @@ export const AgentKeyFieldsFragmentDoc = new TypedDocumentString(`
   allowWrites
   allowCommands
   approveCommands
+  allowTunnels
   commands
   operationScopes {
     id
@@ -9895,6 +9899,7 @@ export const MyAgentKeysDocument = new TypedDocumentString(`
   allowWrites
   allowCommands
   approveCommands
+  allowTunnels
   commands
   operationScopes {
     id
@@ -9922,6 +9927,7 @@ export const CreateAgentKeyDocument = new TypedDocumentString(`
   allowWrites
   allowCommands
   approveCommands
+  allowTunnels
   commands
   operationScopes {
     id
@@ -9949,6 +9955,7 @@ export const RegenerateAgentKeyDocument = new TypedDocumentString(`
   allowWrites
   allowCommands
   approveCommands
+  allowTunnels
   commands
   operationScopes {
     id
@@ -9973,6 +9980,7 @@ export const UpdateAgentKeyDocument = new TypedDocumentString(`
   allowWrites
   allowCommands
   approveCommands
+  allowTunnels
   commands
   operationScopes {
     id
@@ -9997,6 +10005,7 @@ export const SetAgentKeyEnabledDocument = new TypedDocumentString(`
   allowWrites
   allowCommands
   approveCommands
+  allowTunnels
   commands
   operationScopes {
     id
