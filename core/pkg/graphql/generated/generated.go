@@ -2138,6 +2138,7 @@ type ComplexityRoot struct {
 
 	OperatorFocus struct {
 		CredentialID          func(childComplexity int) int
+		FileBrowserPath       func(childComplexity int) int
 		FindingsTab           func(childComplexity int) int
 		HashID                func(childComplexity int) int
 		HostID                func(childComplexity int) int
@@ -13331,6 +13332,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OperatorFocus.CredentialID(childComplexity), true
+	case "OperatorFocus.fileBrowserPath":
+		if e.ComplexityRoot.OperatorFocus.FileBrowserPath == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperatorFocus.FileBrowserPath(childComplexity), true
 	case "OperatorFocus.findingsTab":
 		if e.ComplexityRoot.OperatorFocus.FindingsTab == nil {
 			break
@@ -20111,6 +20118,8 @@ type OperatorFocus {
   sessionView: String
   # The minion task open in that session's console (the task selected).
   minionTaskId: ID
+  # The folder open in that session's file browser (sessionView files).
+  fileBrowserPath: String
   findingsTab: String
   topologyLens: String
   topologyFocusedNodeId: String
@@ -20134,6 +20143,7 @@ input OperatorFocusInput {
   sessionId: ID
   sessionView: String
   minionTaskId: ID
+  fileBrowserPath: String
   findingsTab: String
   topologyLens: String
   topologyFocusedNodeId: String
@@ -90162,6 +90172,35 @@ func (ec *executionContext) fieldContext_OperatorFocus_minionTaskId(_ context.Co
 	return fc, nil
 }
 
+func (ec *executionContext) _OperatorFocus_fileBrowserPath(ctx context.Context, field graphql.CollectedField, obj *model.OperatorFocus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperatorFocus_fileBrowserPath,
+		func(ctx context.Context) (any, error) {
+			return obj.FileBrowserPath, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperatorFocus_fileBrowserPath(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperatorFocus",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _OperatorFocus_findingsTab(ctx context.Context, field graphql.CollectedField, obj *model.OperatorFocus) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -92999,6 +93038,8 @@ func (ec *executionContext) fieldContext_Query_myOperatorFocus(_ context.Context
 				return ec.fieldContext_OperatorFocus_sessionView(ctx, field)
 			case "minionTaskId":
 				return ec.fieldContext_OperatorFocus_minionTaskId(ctx, field)
+			case "fileBrowserPath":
+				return ec.fieldContext_OperatorFocus_fileBrowserPath(ctx, field)
 			case "findingsTab":
 				return ec.fieldContext_OperatorFocus_findingsTab(ctx, field)
 			case "topologyLens":
@@ -119990,7 +120031,7 @@ func (ec *executionContext) unmarshalInputOperatorFocusInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"route", "operationId", "wikiOperationId", "wikiDocumentId", "hostId", "credentialId", "hashId", "taskId", "sessionId", "sessionView", "minionTaskId", "findingsTab", "topologyLens", "topologyFocusedNodeId", "topologyFocusedEdgeId", "searchSummary"}
+	fieldsInOrder := [...]string{"route", "operationId", "wikiOperationId", "wikiDocumentId", "hostId", "credentialId", "hashId", "taskId", "sessionId", "sessionView", "minionTaskId", "fileBrowserPath", "findingsTab", "topologyLens", "topologyFocusedNodeId", "topologyFocusedEdgeId", "searchSummary"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -120074,6 +120115,13 @@ func (ec *executionContext) unmarshalInputOperatorFocusInput(ctx context.Context
 				return it, err
 			}
 			it.MinionTaskID = data
+		case "fileBrowserPath":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fileBrowserPath"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FileBrowserPath = data
 		case "findingsTab":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("findingsTab"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -137243,6 +137291,8 @@ func (ec *executionContext) _OperatorFocus(ctx context.Context, sel ast.Selectio
 			out.Values[i] = ec._OperatorFocus_sessionView(ctx, field, obj)
 		case "minionTaskId":
 			out.Values[i] = ec._OperatorFocus_minionTaskId(ctx, field, obj)
+		case "fileBrowserPath":
+			out.Values[i] = ec._OperatorFocus_fileBrowserPath(ctx, field, obj)
 		case "findingsTab":
 			out.Values[i] = ec._OperatorFocus_findingsTab(ctx, field, obj)
 		case "topologyLens":

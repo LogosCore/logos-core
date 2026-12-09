@@ -44,7 +44,9 @@ type Focus struct {
 	SessionID   string `json:"sessionId,omitempty"`
 	SessionView string `json:"sessionView,omitempty"`
 	// The minion task open in the session's console (its selected task).
-	MinionTaskID          string `json:"minionTaskId,omitempty"`
+	MinionTaskID string `json:"minionTaskId,omitempty"`
+	// The folder open in the session's file browser (sessionView files).
+	FileBrowserPath       string `json:"fileBrowserPath,omitempty"`
 	FindingsTab           string `json:"findingsTab,omitempty"`
 	TopologyLens          string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID string `json:"topologyFocusedNodeId,omitempty"`

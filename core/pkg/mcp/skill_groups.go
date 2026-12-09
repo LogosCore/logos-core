@@ -42,6 +42,12 @@ var toolGroups = []toolGroup{
 		Tools: []string{"read_minion_file", "find_minion_files", "attach_minion_file_to_wiki_document", "create_task_file"},
 	},
 	{
+		Title: "File browser",
+		Intro: "What the team's minions have seen of a machine's files: browsing and searching run nothing on it. " +
+			"A folder says when it was last listed; with commands allowed, run_file_action lists it again or fetches a file.",
+		Tools: []string{"browse_files", "search_files", "run_file_action"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

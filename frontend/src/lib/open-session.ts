@@ -11,23 +11,28 @@ export interface OpenSession {
   view: string
   /** The task its console has selected, when the console is in front. */
   taskId?: string
+  /** The folder its file browser has open, when the file browser is in front. */
+  path?: string
 }
 
-let front: Omit<OpenSession, "taskId"> | null = null
+let front: Pick<OpenSession, "id" | "view"> | null = null
 const consoleTasks = new Map<string, string>()
+const browserPaths = new Map<string, string>()
 let snapshot: OpenSession | null = null
 const listeners = new Set<() => void>()
 
 function changed() {
   const taskId = front?.view === "console" ? consoleTasks.get(front.id) : undefined
-  const next = front ? { ...front, ...(taskId ? { taskId } : {}) } : null
-  if (snapshot?.id === next?.id && snapshot?.view === next?.view && snapshot?.taskId === next?.taskId) return
+  const path = front?.view === "files" ? browserPaths.get(front.id) : undefined
+  const next = front ? { ...front, ...(taskId ? { taskId } : {}), ...(path ? { path } : {}) } : null
+  if (snapshot?.id === next?.id && snapshot?.view === next?.view && snapshot?.taskId === next?.taskId && snapshot?.path === next?.path)
+    return
   snapshot = next
   for (const listener of listeners) listener()
 }
 
 /** Says which session the pane has in front; null: none, or the page left. */
-export function setPaneSession(next: Omit<OpenSession, "taskId"> | null) {
+export function setPaneSession(next: Pick<OpenSession, "id" | "view"> | null) {
   front = next
   changed()
 }
@@ -36,6 +41,13 @@ export function setPaneSession(next: Omit<OpenSession, "taskId"> | null) {
 export function setConsoleTask(sessionId: string, taskId: string | null) {
   if (taskId) consoleTasks.set(sessionId, taskId)
   else consoleTasks.delete(sessionId)
+  changed()
+}
+
+/** Says which folder a session's file browser has open; null: its roots, or it closed. */
+export function setBrowserPath(sessionId: string, path: string | null) {
+  if (path) browserPaths.set(sessionId, path)
+  else browserPaths.delete(sessionId)
   changed()
 }
 

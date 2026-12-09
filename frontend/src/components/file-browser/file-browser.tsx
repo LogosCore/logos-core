@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { setBrowserPath } from "@/lib/open-session"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { Virtuoso } from "react-virtuoso"
@@ -104,6 +105,9 @@ const GRID =
 
 export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: string }) {
   const [state, set] = useFileBrowserState(tabId)
+  // The folder open, for the focus beacon: an agent's "this folder".
+  useEffect(() => setBrowserPath(sessionId, state.path), [sessionId, state.path])
+  useEffect(() => () => setBrowserPath(sessionId, null), [sessionId])
   const { layout, setLayout } = useMinionSessionsLayout()
   const machineQ = useFileBrowser(sessionId)
   useFileBrowserChanged(sessionId)

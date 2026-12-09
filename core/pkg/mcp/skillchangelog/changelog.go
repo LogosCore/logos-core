@@ -465,6 +465,15 @@ var releases = []Release{
 			"With commands allowed, create_task_file (or POST /api/v1/mcp/minion-files for binaries) keeps a file for upload_file's file param.",
 		},
 	},
+	{
+		Version: 54,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"File browser: browse_files reads a folder of a session's machine as the team's minions have seen it (when it was listed, by whom, the files core keeps), search_files finds names and globs across the machine; neither runs anything.",
+			"With commands allowed, run_file_action lists a folder, walks a tree, lists the drives, downloads a file or uploads a task file with the session's command for it.",
+			"get_user_focus says which folder the operator has open in a file browser (fileBrowserPath); browse_files with no session reads it.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

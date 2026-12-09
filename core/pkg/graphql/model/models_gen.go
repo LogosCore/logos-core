@@ -2047,6 +2047,7 @@ type OperatorFocus struct {
 	SessionID             *string `json:"sessionId,omitempty"`
 	SessionView           *string `json:"sessionView,omitempty"`
 	MinionTaskID          *string `json:"minionTaskId,omitempty"`
+	FileBrowserPath       *string `json:"fileBrowserPath,omitempty"`
 	FindingsTab           *string `json:"findingsTab,omitempty"`
 	TopologyLens          *string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID *string `json:"topologyFocusedNodeId,omitempty"`
@@ -2067,6 +2068,7 @@ type OperatorFocusInput struct {
 	SessionID             *string `json:"sessionId,omitempty"`
 	SessionView           *string `json:"sessionView,omitempty"`
 	MinionTaskID          *string `json:"minionTaskId,omitempty"`
+	FileBrowserPath       *string `json:"fileBrowserPath,omitempty"`
 	FindingsTab           *string `json:"findingsTab,omitempty"`
 	TopologyLens          *string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID *string `json:"topologyFocusedNodeId,omitempty"`

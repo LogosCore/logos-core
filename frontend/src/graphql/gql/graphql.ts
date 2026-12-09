@@ -3505,6 +3505,7 @@ export type OperationalPortEvent = {
 
 export type OperatorFocus = {
   credentialId?: Maybe<Scalars['ID']['output']>;
+  fileBrowserPath?: Maybe<Scalars['String']['output']>;
   findingsTab?: Maybe<Scalars['String']['output']>;
   hashId?: Maybe<Scalars['ID']['output']>;
   hostId?: Maybe<Scalars['ID']['output']>;
@@ -3525,6 +3526,7 @@ export type OperatorFocus = {
 
 export type OperatorFocusInput = {
   credentialId?: InputMaybe<Scalars['ID']['input']>;
+  fileBrowserPath?: InputMaybe<Scalars['String']['input']>;
   findingsTab?: InputMaybe<Scalars['String']['input']>;
   hashId?: InputMaybe<Scalars['ID']['input']>;
   hostId?: InputMaybe<Scalars['ID']['input']>;

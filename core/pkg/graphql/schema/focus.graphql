@@ -38,6 +38,8 @@ type OperatorFocus {
   sessionView: String
   # The minion task open in that session's console (the task selected).
   minionTaskId: ID
+  # The folder open in that session's file browser (sessionView files).
+  fileBrowserPath: String
   findingsTab: String
   topologyLens: String
   topologyFocusedNodeId: String
@@ -61,6 +63,7 @@ input OperatorFocusInput {
   sessionId: ID
   sessionView: String
   minionTaskId: ID
+  fileBrowserPath: String
   findingsTab: String
   topologyLens: String
   topologyFocusedNodeId: String

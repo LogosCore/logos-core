@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation.
 metadata:
-  version: "53"
+  version: "54"
 ---
 
 # Logos
@@ -118,6 +118,14 @@ What tasks brought core (a download, a screenshot): read as text, strings, hex, 
 - `find_minion_files`
 - `attach_minion_file_to_wiki_document` **(write)**
 - `create_task_file` **(write)**
+
+## File browser
+
+What the team's minions have seen of a machine's files: browsing and searching run nothing on it. A folder says when it was last listed; with commands allowed, run_file_action lists it again or fetches a file.
+
+- `browse_files`
+- `search_files`
+- `run_file_action` **(write)**
 
 ## Credentials
 
@@ -523,6 +531,11 @@ A key may need approval: then each command waits (`AWAITING_APPROVAL`)
 until an operator approves it in the console, 30 minutes at most, and a
 rejection or no answer cancels it. Tell the operator what you queued and
 why, so they can decide; do not queue it again while it waits.
+
+A machine's files as the team has seen them: `browse_files`, `search_files`
+(a glob: `*.kdbx`); look there before listing anything. `run_file_action`
+lists a folder, walks a tree or downloads a file with the session's own
+command for it.
 
 A task's files (a download, a screenshot) are read with `read_minion_file`:
 a picture as an image, text by windows or matching lines, a binary by its

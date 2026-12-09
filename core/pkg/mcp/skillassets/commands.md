@@ -41,6 +41,11 @@ until an operator approves it in the console, 30 minutes at most, and a
 rejection or no answer cancels it. Tell the operator what you queued and
 why, so they can decide; do not queue it again while it waits.
 
+A machine's files as the team has seen them: `browse_files`, `search_files`
+(a glob: `*.kdbx`); look there before listing anything. `run_file_action`
+lists a folder, walks a tree or downloads a file with the session's own
+command for it.
+
 A task's files (a download, a screenshot) are read with `read_minion_file`:
 a picture as an image, text by windows or matching lines, a binary by its
 strings. Evidence goes onto the page that explains it:
