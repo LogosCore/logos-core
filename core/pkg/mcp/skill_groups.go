@@ -36,6 +36,12 @@ var toolGroups = []toolGroup{
 			"queue_minion_task", "cancel_minion_task"},
 	},
 	{
+		Title: "Files from minions",
+		Intro: "What tasks brought core (a download, a screenshot): read as text, strings, hex, or a picture you look at; " +
+			"onto a wiki page as evidence. With commands allowed, task files for upload_file.",
+		Tools: []string{"read_minion_file", "find_minion_files", "attach_minion_file_to_wiki_document", "create_task_file"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

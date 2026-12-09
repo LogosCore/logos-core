@@ -122,6 +122,7 @@ func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 		MinionSessions:    res.minionSessions,
 		MinionConnections: a.minionSync,
 		MinionTasks:       res.minionTasks,
+		MinionFiles:       a.minionFiles,
 		OperationRepo:     a.repos.Operation,
 		WikiFileRepo:      a.repos.WikiFile,
 		AgentActionRepo:   a.repos.AgentAction,
@@ -146,6 +147,9 @@ func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 	// Raw-bytes form of attach_file_to_wiki_document. Agent-only like /mcp,
 	// and audited as the same tool.
 	v1.POST("/mcp/upload", mcpServer.UploadHandler())
+	// Raw-bytes form of create_task_file: a binary file for a command's file
+	// param. Agent-only, gated as the tool (commands allowed).
+	v1.POST("/mcp/minion-files", mcpServer.TaskFileHandler())
 	// Raw-body form of stage_text, so a shell can stage a file's text without
 	// it passing through the model. Agent-only, audited as the same tool.
 	v1.POST("/mcp/stage", mcpServer.StageHandler())

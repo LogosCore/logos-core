@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation.
 metadata:
-  version: "52"
+  version: "53"
 ---
 
 # Logos
@@ -109,6 +109,15 @@ A session's tasks and their results; with a key that allows commands, giving one
 - `set_task_important` **(write)**
 - `queue_minion_task` **(write)**
 - `cancel_minion_task` **(write)**
+
+## Files from minions
+
+What tasks brought core (a download, a screenshot): read as text, strings, hex, or a picture you look at; onto a wiki page as evidence. With commands allowed, task files for upload_file.
+
+- `read_minion_file`
+- `find_minion_files`
+- `attach_minion_file_to_wiki_document` **(write)**
+- `create_task_file` **(write)**
 
 ## Credentials
 
@@ -514,6 +523,13 @@ A key may need approval: then each command waits (`AWAITING_APPROVAL`)
 until an operator approves it in the console, 30 minutes at most, and a
 rejection or no answer cancels it. Tell the operator what you queued and
 why, so they can decide; do not queue it again while it waits.
+
+A task's files (a download, a screenshot) are read with `read_minion_file`:
+a picture as an image, text by windows or matching lines, a binary by its
+strings. Evidence goes onto the page that explains it:
+`attach_minion_file_to_wiki_document`. A file for a command to send the
+minion (`upload_file`): `create_task_file`, or
+`POST /api/v1/mcp/minion-files` for binaries; its id is the file param.
 
 Prefer commands that read (processes, a listing, a screenshot) to ones that
 change the machine. Never kill a process, delete a file, change a

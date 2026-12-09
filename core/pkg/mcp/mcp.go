@@ -85,7 +85,10 @@ type Deps struct {
 	MinionSessions resolver.IMinionSessionResolver
 	// MinionTasks are sessions' tasks: read, and given or stopped by a key
 	// that allows commands.
-	MinionTasks       resolver.IMinionTaskResolver
+	MinionTasks resolver.IMinionTaskResolver
+	// MinionFiles are the files minions sent core (read, copied to a page)
+	// and the task files kept for them.
+	MinionFiles       MinionFiles
 	MinionConnections interface{ Connected(session uuid.UUID) bool }
 
 	// Repositories used where no resolver method fits: listing the operations

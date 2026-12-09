@@ -457,6 +457,14 @@ var releases = []Release{
 			"get_user_focus says which task the operator has open in a console (minionTaskId); get_minion_task reads it with no id.",
 		},
 	},
+	{
+		Version: 53,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"Files from minions: read_minion_file reads a download or a screenshot (text windows and matching lines, a binary's strings, hex, a picture as an image), find_minion_files lists screenshots and task files, attach_minion_file_to_wiki_document puts one on a page.",
+			"With commands allowed, create_task_file (or POST /api/v1/mcp/minion-files for binaries) keeps a file for upload_file's file param.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

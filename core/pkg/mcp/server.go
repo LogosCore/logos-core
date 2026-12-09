@@ -56,6 +56,7 @@ func New(deps Deps) *Server {
 	registerCredentialTools(s)
 	registerSessionTools(s)
 	registerMinionTaskTools(s)
+	registerMinionFileTools(s)
 	registerHashTools(s)
 	registerTaskTools(s)
 	registerWikiTools(s)

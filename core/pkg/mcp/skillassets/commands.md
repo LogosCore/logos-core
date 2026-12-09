@@ -41,6 +41,13 @@ until an operator approves it in the console, 30 minutes at most, and a
 rejection or no answer cancels it. Tell the operator what you queued and
 why, so they can decide; do not queue it again while it waits.
 
+A task's files (a download, a screenshot) are read with `read_minion_file`:
+a picture as an image, text by windows or matching lines, a binary by its
+strings. Evidence goes onto the page that explains it:
+`attach_minion_file_to_wiki_document`. A file for a command to send the
+minion (`upload_file`): `create_task_file`, or
+`POST /api/v1/mcp/minion-files` for binaries; its id is the file param.
+
 Prefer commands that read (processes, a listing, a screenshot) to ones that
 change the machine. Never kill a process, delete a file, change a
 connection or a minion's settings unless the operator asked for exactly

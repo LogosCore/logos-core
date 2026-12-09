@@ -84,7 +84,10 @@ type oneOperation struct {
 	op models.Operation
 }
 
-func (o oneOperation) FindByID(context.Context, uuid.UUID) (models.Operation, error) {
+func (o oneOperation) FindByID(_ context.Context, id uuid.UUID) (models.Operation, error) {
+	if id != o.op.OperationID {
+		return models.Operation{}, errors.New("not found")
+	}
 	return o.op, nil
 }
 
