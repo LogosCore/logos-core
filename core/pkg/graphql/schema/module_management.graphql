@@ -191,8 +191,8 @@ type ModuleActionInvocation {
   result: JSON
   error: String
   actor: ModuleActor!
-  startedAt: String!
-  finishedAt: String
+  startedAt: DateTime!
+  finishedAt: DateTime
 }
 
 type ModuleConfigChange {
@@ -203,7 +203,7 @@ type ModuleConfigChange {
   # Changed keys with old/new values; secrets redacted as "***".
   changes: [ModuleConfigKeyChange!]!
   actor: ModuleActor!
-  at: String!
+  at: DateTime!
 }
 
 type ModuleConfigKeyChange {

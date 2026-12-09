@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -17,6 +18,8 @@ interface ConfirmDialogProps {
   onConfirm: () => void
   disabled?: boolean
   destructive?: boolean
+  /** More between the description and the buttons (a form's fields). */
+  children?: ReactNode
 }
 
 /**
@@ -34,6 +37,7 @@ export function ConfirmDialog({
   onConfirm,
   disabled,
   destructive,
+  children,
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
@@ -42,6 +46,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {children}
         <DialogFooter>
           <Button variant="outline" onClick={onCancel}>
             Cancel

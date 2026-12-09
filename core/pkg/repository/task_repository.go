@@ -28,6 +28,8 @@ const taskCollection = "tasks"
 // scores. ExcludeStages drops tasks in any of the listed stages, used by
 // the matrix view to skip DONE (and optionally BACKLOG).
 type TaskFilter struct {
+	// UpdatedSince keeps the rows made or changed at or after it (nil: all).
+	UpdatedSince *time.Time
 	// Stage, if non-empty, restricts to tasks in this kanban column.
 	Stage models.TaskStage
 	// ExcludeStages, if non-empty, drops rows whose stage is in the list.
@@ -141,6 +143,8 @@ func NewTaskRepository(db database.Database) ITaskRepository {
 	coll := db.Collection(taskCollection)
 
 	db.EnsureIndexes(context.Background(), taskCollection, []opts.IndexModel{
+		// updatedSince: the rows changed since a time (a script's change feed).
+		{Key: []string{"operation_id", "-updateAt"}},
 		// Unique business id.
 		{Key: []string{"task_id"}, IndexOptions: new(options.IndexOptions).SetUnique(true)},
 		// Base list: operation scope + trashed filter.
@@ -285,10 +289,10 @@ func (r *taskRepository) FindTrashedByOperationIDWithCursor(ctx context.Context,
 func (r *taskRepository) Update(ctx context.Context, t *models.Task, updates map[string]interface{}) error {
 	// Defense-in-depth: operation_id pinned so a resolver bug can't write
 	// across operation boundaries.
-	return r.coll.UpdateOne(ctx,
-		bson.M{"task_id": t.TaskID, "operation_id": t.OperationID},
+	return revMiss(ctx, r.coll.UpdateOne(ctx,
+		revFilter(ctx, bson.M{"task_id": t.TaskID, "operation_id": t.OperationID}),
 		revised(bson.M{"$set": bson.M(updates)}),
-	)
+	))
 }
 
 func (r *taskRepository) SoftDelete(ctx context.Context, t *models.Task, deletedByID uuid.UUID) error {
@@ -502,5 +506,8 @@ func buildTaskFilter(opID uuid.UUID, f TaskFilter) bson.M {
 		}
 	}
 
+	if f.UpdatedSince != nil {
+		q["updateAt"] = bson.M{"$gte": *f.UpdatedSince}
+	}
 	return q
 }

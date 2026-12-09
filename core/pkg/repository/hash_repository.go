@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/database"
@@ -25,6 +26,8 @@ var ErrHashDuplicate = errors.New("hash already exists in this operation")
 // HashFilter bundles optional list filters for hashes. Fields are independent
 // (AND-combined at the Mongo level) and mirror CredentialFilter.
 type HashFilter struct {
+	// UpdatedSince keeps the rows made or changed at or after it (nil: all).
+	UpdatedSince *time.Time
 	// Search matches case-insensitively against value and comment.
 	Search string
 	// Statuses, if non-empty, restricts to hashes whose status is in the set.
@@ -77,6 +80,8 @@ func NewHashRepository(db database.Database) IHashRepository {
 	coll := db.Collection(hashCollection)
 
 	db.EnsureIndexes(context.Background(), hashCollection, []opts.IndexModel{
+		// updatedSince: the rows changed since a time (a script's change feed).
+		{Key: []string{"operation_id", "-updateAt"}},
 		{Key: []string{"hash_id"}, IndexOptions: new(options.IndexOptions).SetUnique(true)},
 		{Key: []string{"operation_id"}},
 		// Unique per-operation hash value — the dedupe guarantee for bulk import.
@@ -211,10 +216,10 @@ func (r *hashRepository) FindByCredentialID(ctx context.Context, opID uuid.UUID,
 }
 
 func (r *hashRepository) Update(ctx context.Context, h *models.Hash, updates map[string]interface{}) error {
-	return r.coll.UpdateOne(ctx,
-		bson.M{"hash_id": h.HashID, "operation_id": h.OperationID},
+	return revMiss(ctx, r.coll.UpdateOne(ctx,
+		revFilter(ctx, bson.M{"hash_id": h.HashID, "operation_id": h.OperationID}),
 		revised(bson.M{"$set": bson.M(updates)}),
-	)
+	))
 }
 
 func (r *hashRepository) Delete(ctx context.Context, h *models.Hash) error {
@@ -267,6 +272,9 @@ func applyHashFilter(q bson.M, f HashFilter) bson.M {
 			bson.M{"value": rx},
 			bson.M{"comment": rx},
 		}
+	}
+	if f.UpdatedSince != nil {
+		q["updateAt"] = bson.M{"$gte": *f.UpdatedSince}
 	}
 	return q
 }

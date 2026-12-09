@@ -58,8 +58,19 @@ func (f *fakeAPIKeyRepo) Create(_ context.Context, k *models.APIKey) error {
 	f.put(*k)
 	return nil
 }
-func (f *fakeAPIKeyRepo) UpdateSecret(_ context.Context, userID uuid.UUID, keyID, secretHash string, version int) error {
+func (f *fakeAPIKeyRepo) FindByUserIDs(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]models.APIKey, error) {
+	out := map[uuid.UUID]models.APIKey{}
+	for _, id := range ids {
+		if k, ok := f.byUserID[id]; ok {
+			out[id] = k
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeAPIKeyRepo) UpdateSecret(_ context.Context, userID uuid.UUID, keyID, secretHash string, version int, readOnly bool, expiresAt *time.Time) error {
 	k := f.byUserID[userID]
+	k.ReadOnly, k.ExpiresAt = readOnly, expiresAt
 	delete(f.byKeyID, k.KeyID)
 	k.KeyID = keyID
 	k.SecretHash = secretHash
@@ -105,7 +116,7 @@ func TestCreateMyAPIKey_FirstTime(t *testing.T) {
 	repo := newFakeAPIKeyRepo()
 	r := NewAPIKeyResolver(repo)
 
-	got, err := r.CreateMyAPIKey(authCtx(uid))
+	got, err := r.CreateMyAPIKey(authCtx(uid), nil)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -136,7 +147,7 @@ func TestCreateMyAPIKey_AlreadyExists(t *testing.T) {
 	repo.put(models.APIKey{KeyID: "existing", UserID: uid, Enabled: true})
 
 	r := NewAPIKeyResolver(repo)
-	_, err := r.CreateMyAPIKey(authCtx(uid))
+	_, err := r.CreateMyAPIKey(authCtx(uid), nil)
 	if !errors.Is(err, ErrAPIKeyAlreadyExists) {
 		t.Fatalf("expected ErrAPIKeyAlreadyExists, got %v", err)
 	}
@@ -151,7 +162,7 @@ func TestRegenerateMyAPIKey_BumpsVersionAndInvalidatesOld(t *testing.T) {
 	})
 
 	r := NewAPIKeyResolver(repo)
-	got, err := r.RegenerateMyAPIKey(authCtx(uid))
+	got, err := r.RegenerateMyAPIKey(authCtx(uid), nil)
 	if err != nil {
 		t.Fatalf("regenerate: %v", err)
 	}
@@ -182,7 +193,7 @@ func TestAPIKeyID_SurvivesRegenerate(t *testing.T) {
 	uid := uuid.New()
 	repo := newFakeAPIKeyRepo()
 	r := NewAPIKeyResolver(repo)
-	created, err := r.CreateMyAPIKey(authCtx(uid))
+	created, err := r.CreateMyAPIKey(authCtx(uid), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +201,7 @@ func TestAPIKeyID_SurvivesRegenerate(t *testing.T) {
 	if parsed, err := uuid.Parse(id); err != nil || parsed.Version() != 4 {
 		t.Fatalf("id %q is not a UUIDv4", id)
 	}
-	again, err := r.RegenerateMyAPIKey(authCtx(uid))
+	again, err := r.RegenerateMyAPIKey(authCtx(uid), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +217,7 @@ func TestRegenerateMyAPIKey_FallsBackToCreateWhenNoExistingKey(t *testing.T) {
 
 	// User has no key yet. Regenerate should still produce one — saves the
 	// frontend from branching on a "no key" state.
-	got, err := r.RegenerateMyAPIKey(authCtx(uid))
+	got, err := r.RegenerateMyAPIKey(authCtx(uid), nil)
 	if err != nil {
 		t.Fatalf("regenerate (no existing): %v", err)
 	}
@@ -276,7 +287,7 @@ func TestCallerUserID_RejectsMissingAuth(t *testing.T) {
 
 	// No AuthInfo on the context — should refuse rather than write a
 	// "" UserID into Mongo.
-	_, err := r.CreateMyAPIKey(context.Background())
+	_, err := r.CreateMyAPIKey(context.Background(), nil)
 	if err == nil {
 		t.Fatalf("expected error without auth context")
 	}

@@ -107,8 +107,8 @@ export const FileBrowserEntriesQuery = graphql(`
     $after: String
     $first: Int
     $search: String
-    $sort: String
-    $desc: Boolean
+    $sortBy: String
+    $sortDirection: SortDirection
     $showDeleted: Boolean
     $foldersOnly: Boolean
   ) {
@@ -118,15 +118,17 @@ export const FileBrowserEntriesQuery = graphql(`
       after: $after
       first: $first
       search: $search
-      sort: $sort
-      desc: $desc
+      sortBy: $sortBy
+      sortDirection: $sortDirection
       showDeleted: $showDeleted
       foldersOnly: $foldersOnly
     ) {
-      entries {
+      entries: nodes {
         ...FsEntryFields
       }
-      next
+      pageInfo {
+        endCursor
+      }
       folder {
         ...FsEntryFields
       }
@@ -137,10 +139,12 @@ export const FileBrowserEntriesQuery = graphql(`
 export const FileBrowserSearchQuery = graphql(`
   query FileBrowserSearch($sessionId: ID!, $query: String!, $after: String, $first: Int, $showDeleted: Boolean) {
     fileBrowserSearch(sessionId: $sessionId, query: $query, after: $after, first: $first, showDeleted: $showDeleted) {
-      entries {
+      entries: nodes {
         ...FsEntryFields
       }
-      next
+      pageInfo {
+        endCursor
+      }
     }
   }
 `)

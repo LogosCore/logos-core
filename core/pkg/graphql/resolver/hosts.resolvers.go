@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/resolver"
 )
 
 // ID is the resolver for the id field.
@@ -43,6 +44,15 @@ func (r *hostResolver) UpdatedAt(ctx context.Context, obj *models.Host) (string,
 	return r.HostResolver.UpdatedAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *hostConnectionResolver) Nodes(ctx context.Context, obj *model.HostConnection) ([]*models.Host, error) {
+	out := make([]*models.Host, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // CreateHost is the resolver for the createHost field.
 func (r *mutationResolver) CreateHost(ctx context.Context, operationID string, input model.CreateHostInput) (*models.Host, error) {
 	return r.HostResolver.CreateHost(ctx, operationID, input)
@@ -64,8 +74,17 @@ func (r *queryResolver) Host(ctx context.Context, id string) (*models.Host, erro
 }
 
 // Hosts is the resolver for the hosts field.
-func (r *queryResolver) Hosts(ctx context.Context, operationID string, search *string, sortBy *model.HostSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.HostConnection, error) {
+func (r *queryResolver) Hosts(ctx context.Context, operationID string, search *string, updatedSince *string, sortBy *model.HostSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.HostConnection, error) {
+	ctx, err := resolver.WithUpdatedSince(ctx, updatedSince)
+	if err != nil {
+		return nil, err
+	}
 	return r.HostResolver.Hosts(ctx, operationID, search, sortBy, sortDirection, first, after, last, before)
+}
+
+// ParseHostImport is the resolver for the parseHostImport field.
+func (r *queryResolver) ParseHostImport(ctx context.Context, text string) (*model.HostImport, error) {
+	return resolver.ParseHostImport(text)
 }
 
 // HostChanged is the resolver for the hostChanged field.
@@ -88,4 +107,10 @@ func (r *subscriptionResolver) HostChanged(ctx context.Context, operationID stri
 // Host returns generated.HostResolver implementation.
 func (r *Resolver) Host() generated.HostResolver { return &hostResolver{r} }
 
+// HostConnection returns generated.HostConnectionResolver implementation.
+func (r *Resolver) HostConnection() generated.HostConnectionResolver {
+	return &hostConnectionResolver{r}
+}
+
 type hostResolver struct{ *Resolver }
+type hostConnectionResolver struct{ *Resolver }

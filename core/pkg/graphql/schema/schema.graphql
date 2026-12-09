@@ -27,6 +27,17 @@
 # -----------------------------------------------------------------------------
 directive @hasPermission(permission: String!) on FIELD_DEFINITION
 
+# A point in time: RFC 3339, written in UTC ("2026-12-09T14:30:00Z"), to the
+# precision core kept it with. As an input, any RFC 3339 time (any offset);
+# "" is none, where a time can be cleared.
+scalar DateTime
+
+# @sessionOnly: a person signed in to the web app may call it, a personal API
+# key may not (FORBIDDEN). It marks what would let a leaked key keep or widen
+# its hold on the account: the password and username, keys of either kind,
+# sessions.
+directive @sessionOnly on FIELD_DEFINITION
+
 # -----------------------------------------------------------------------------
 # Enums
 # -----------------------------------------------------------------------------
@@ -59,15 +70,15 @@ type User {
     # (single sign-on). SSO accounts have no password and their username and
     # roles are re-synced from the identity provider on every login.
     authSource: String!
-    createdAt: String! # ISO 8601 timestamp
-    updatedAt: String! # ISO 8601 timestamp
+    createdAt: DateTime! # ISO 8601 timestamp
+    updatedAt: DateTime! # ISO 8601 timestamp
     # Usernames this operator hides from the host topology Users lens.
     # Per-operator, global across operations. Normalized (trimmed, lowercased).
     hiddenIdentities: [String!]!
     # The agent skill release this operator last downloaded, and when. Null
     # when they never have — the SPA then shows no update prompt.
     skillDownloadedVersion: Int
-    skillDownloadedAt: String
+    skillDownloadedAt: DateTime
     # The newest release whose update prompt they dismissed. Null when none.
     skillUpdateSnoozedVersion: Int
     # In-app guides this operator has finished or dismissed, by id. A guide that
@@ -145,6 +156,7 @@ type UserEdge {
 
 type UserConnection {
     edges: [UserEdge!]! # The page of users, each wrapped with a cursor
+    nodes: [User!]! # The edges' nodes
     pageInfo: PageInfo! # Pagination metadata
     totalCount: Int! # Total users matching the query (for UI counters)
 }
@@ -165,8 +177,8 @@ type Operation {
     name: String! # Operation name (unique)
     description: String! # What this operation is about
     members: [OperationMember!]! # Users assigned to this operation with their roles
-    createdAt: String! # ISO 8601 timestamp
-    updatedAt: String! # ISO 8601 timestamp
+    createdAt: DateTime! # ISO 8601 timestamp
+    updatedAt: DateTime! # ISO 8601 timestamp
 }
 
 type OperationEdge {
@@ -176,6 +188,7 @@ type OperationEdge {
 
 type OperationConnection {
     edges: [OperationEdge!]!
+    nodes: [Operation!]! # The edges' nodes
     pageInfo: PageInfo!
     totalCount: Int!
 }
@@ -268,6 +281,13 @@ input CreateUserInput {
 # UpdateUserInput — all fields optional (only send what you want to change).
 # This is a "partial update" pattern — if a field is null/omitted, it is
 # left unchanged on the server.
+# A person's own account: what they may change of it.
+input UpdateOwnProfileInput {
+    username: String
+    password: String
+    currentPassword: String! # The account's password now
+}
+
 input UpdateUserInput {
     username: String
     password: String # If provided, will be re-hashed
@@ -279,7 +299,7 @@ input UpdateUserInput {
 input IconUsageInput {
     name: String!
     count: Int!
-    lastUsedAt: String! # ISO 8601
+    lastUsedAt: DateTime! # ISO 8601
 }
 
 input ImportLocalPreferencesInput {
@@ -330,8 +350,10 @@ type Mutation {
     # updateOwnProfile lets a user modify their own account.
     # Requires user:update:own permission (any authenticated user).
     # The server determines which user to update from the JWT token.
-    updateOwnProfile(input: UpdateUserInput!): User!
-        @hasPermission(permission: "user:update:own")
+    # Changing either needs the account's current password, and a new
+    # password follows the password rules (createUser's).
+    updateOwnProfile(input: UpdateOwnProfileInput!): User!
+        @hasPermission(permission: "user:update:own") @sessionOnly
 
     # setHiddenIdentities replaces the caller's hidden-identity list (the
     # usernames hidden from the host topology Users lens). The server determines

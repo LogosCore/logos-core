@@ -23,6 +23,7 @@ import (
 	"context"
 
 	"github.com/99designs/gqlgen/graphql"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/auth/permissions"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/logger"
@@ -47,6 +48,20 @@ func newForbiddenError(ctx context.Context) error {
 			"code": "FORBIDDEN",
 		},
 	}
+}
+
+// SessionOnly is the directive handler for @sessionOnly: a personal API key
+// may not call the field (what would let a leaked key keep or widen its
+// hold on the account), a person signed in to the web app may.
+func SessionOnly(ctx context.Context, obj interface{}, next graphql.Resolver) (interface{}, error) {
+	if auth := gqlctx.AuthFromContext(ctx); auth.APIKey != nil {
+		return nil, &gqlerror.Error{
+			Message:    "an API key cannot do this: sign in to the web app",
+			Path:       graphql.GetPath(ctx),
+			Extensions: map[string]interface{}{"code": apierr.CodeForbidden},
+		}
+	}
+	return next(ctx)
 }
 
 // HasPermission is the directive handler for @hasPermission.

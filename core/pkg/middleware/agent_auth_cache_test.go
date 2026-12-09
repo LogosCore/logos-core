@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -44,6 +45,14 @@ func (m *memCache) SetNX(_ context.Context, key string, value interface{}, _ tim
 	}
 	m.data[key] = value.(string)
 	return true, nil
+}
+func (m *memCache) IncrWithTTL(_ context.Context, key string, _ time.Duration) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n, _ := strconv.ParseInt(m.data[key], 10, 64)
+	n++
+	m.data[key] = strconv.FormatInt(n, 10)
+	return n, nil
 }
 func (m *memCache) Del(_ context.Context, keys ...string) error {
 	m.mu.Lock()
@@ -95,7 +104,7 @@ func cachedAgentEnv(t *testing.T) (*gin.Engine, string, *countingAgentKeys, *mem
 	c := newMemCache()
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, newFakeAPIKeyRepo(), agentRepo, userRepo, c))
+	r.Use(AuthN(stubJWTProvider{}, newFakeAPIKeyRepo(), agentRepo, userRepo, c, 0))
 	r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
 	return r, raw, agentRepo, c
 }

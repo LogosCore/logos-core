@@ -9,8 +9,18 @@ import (
 	"context"
 
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
+
+// Nodes is the resolver for the nodes field.
+func (r *minionListenerConnectionResolver) Nodes(ctx context.Context, obj *model.MinionListenerConnection) ([]*model.MinionListener, error) {
+	out := make([]*model.MinionListener, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
 
 // MinionListeners is the resolver for the minionListeners field.
 func (r *queryResolver) MinionListeners(ctx context.Context, operationID *string, search *string, first *int, after *string, last *int, before *string) (*model.MinionListenerConnection, error) {
@@ -29,3 +39,10 @@ func (r *subscriptionResolver) MinionListenerChanged(ctx context.Context, operat
 	}
 	return stream(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicMinionListenerChanged}, filter, r.minionListenerEvent), nil
 }
+
+// MinionListenerConnection returns generated.MinionListenerConnectionResolver implementation.
+func (r *Resolver) MinionListenerConnection() generated.MinionListenerConnectionResolver {
+	return &minionListenerConnectionResolver{r}
+}
+
+type minionListenerConnectionResolver struct{ *Resolver }

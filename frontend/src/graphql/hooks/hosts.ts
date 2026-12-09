@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -29,7 +30,10 @@ import {
   UpdateHostDocument,
   DeleteHostDocument,
   HostChangedDocument,
+  ParseHostImportDocument,
+  type ParseHostImportQuery,
 } from "@/graphql/gql/graphql"
+import { useDebounced } from "@/hooks/use-debounced"
 
 export type HostListParams = {
   operationId: string
@@ -57,6 +61,33 @@ export const hostKeys = {
   // Per-host detail, keyed by id — backs the inline /host wiki reference chip.
   details: () => [...hostKeys.all, "detail"] as const,
   detail: (id: string) => [...hostKeys.details(), id] as const,
+  hostImport: (text: string) => [...hostKeys.all, "import", text] as const,
+}
+
+export type HostImport = ParseHostImportQuery["parseHostImport"]
+
+/** What nothing pasted reads as. */
+export const EMPTY_HOST_IMPORT: HostImport = {
+  command: null, commandError: null, hostname: "", errorCount: 0, usedCount: 0, skippedCount: 0,
+  lines: [], interfaces: [], routes: [], logins: [],
+}
+
+/**
+ * The Magic import: core reads the pasted command output (parseHostImport)
+ * as typing pauses, the last reading kept on screen until the next comes.
+ */
+export function useHostImport(text: string) {
+  const debounced = useDebounced(text, 250)
+  const q = useQuery({
+    queryKey: hostKeys.hostImport(debounced),
+    queryFn: () => graphqlClient(ParseHostImportDocument, { text: debounced }),
+    enabled: debounced.trim() !== "",
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  })
+  const result = text.trim() === "" ? EMPTY_HOST_IMPORT : (q.data?.parseHostImport ?? EMPTY_HOST_IMPORT)
+  // Settled: the reading shown is of the text as it is now.
+  return { result, settled: text === debounced && !q.isFetching, error: q.error }
 }
 
 // How host events and mutations keep the table live (lib/live-lists).

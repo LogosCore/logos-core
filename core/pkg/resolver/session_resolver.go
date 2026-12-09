@@ -161,7 +161,7 @@ func (r *sessionResolver) listSessions(ctx context.Context, userIDs []uuid.UUID,
 		}
 	}
 
-	total, err := r.sessionRepo.Count(ctx, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.sessionRepo.Count(ctx, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("count: %w", err)
 	}

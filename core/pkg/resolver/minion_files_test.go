@@ -72,18 +72,18 @@ func TestMinionFiles(t *testing.T) {
 
 	two := 2
 	page, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &two, nil)
-	if err != nil || len(page.Files) != 2 || page.Files[0].ID != files.files[2].FileID.String() ||
-		page.Files[1].ID != files.files[1].FileID.String() || page.Before == nil {
+	if err != nil || len(page.Nodes) != 2 || page.Nodes[0].ID != files.files[2].FileID.String() ||
+		page.Nodes[1].ID != files.files[1].FileID.String() || page.PageInfo.StartCursor == nil {
 		t.Fatalf("first page %+v %v", page, err)
 	}
-	got := page.Files[0]
+	got := page.Nodes[0]
 	if got.Kind == nil || *got.Kind != "screenshot" || got.Width == nil || *got.Width != 1920 || *got.Height != 1080 ||
-		!got.Thumb || page.Files[1].Thumb || got.TaskID == nil || *got.TaskID != files.files[2].TaskID.String() ||
+		!got.Thumb || page.Nodes[1].Thumb || got.TaskID == nil || *got.TaskID != files.files[2].TaskID.String() ||
 		got.SessionID == nil || got.Display != nil {
 		t.Errorf("a screenshot %+v", got)
 	}
-	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &two, page.Before)
-	if err != nil || len(page.Files) != 1 || page.Files[0].ID != files.files[0].FileID.String() || page.Before != nil {
+	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &two, page.PageInfo.StartCursor)
+	if err != nil || len(page.Nodes) != 1 || page.Nodes[0].ID != files.files[0].FileID.String() || page.PageInfo.StartCursor != nil {
 		t.Fatalf("last page %+v %v", page, err)
 	}
 

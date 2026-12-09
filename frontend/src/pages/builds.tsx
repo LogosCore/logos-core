@@ -12,7 +12,7 @@ import {
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
-import { useFactoryIcons, useFactoryKinds, useInfiniteBuilds } from "@/graphql/hooks/builds"
+import { useBuildChangedSubscription, useFactoryIcons, useFactoryKinds, useInfiniteBuilds } from "@/graphql/hooks/builds"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { useBuildStore } from "@/stores/builds"
 import { GettingStartedPanel } from "@/components/onboarding/getting-started-panel"
@@ -31,6 +31,7 @@ import {
 } from "@/components/minion-sessions/session-selection"
 import { KindName } from "@/components/modules/module-icon"
 import { factoryKindsByName, STATE_LABEL, type FactoryKind } from "@/components/builds/build-values"
+import type { BuildState } from "@/graphql/gql/graphql"
 
 /**
  * Minion builds of the scoped operation, live while builds run: each asks a
@@ -73,6 +74,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
     operationId,
     ...matching,
   })
+  useBuildChangedSubscription(operationId)
   const builds = useConnectionNodes(data, (p) => p.builds)
   const total = data?.pages[0]?.builds.totalCount ?? 0
   const filtered = search.trim() !== "" || stateFilter !== null || factoryFilter !== null
@@ -100,7 +102,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
       {/* Toolbar, as on the other pages: search and filters on the left, actions right. */}
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput value={search} onValueChange={setSearch} placeholder="Search builds..." />
-        <Select value={stateFilter ?? "all"} onValueChange={(v) => setStateFilter(v === "all" ? null : v)}>
+        <Select value={stateFilter ?? "all"} onValueChange={(v) => setStateFilter(v === "all" ? null : (v as BuildState))}>
           <SelectTrigger className="w-40" aria-label="State">
             <SelectValue />
           </SelectTrigger>

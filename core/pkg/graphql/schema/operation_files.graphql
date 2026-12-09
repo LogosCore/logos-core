@@ -33,9 +33,9 @@ type OperationFileGroup {
   soleFile: OperationFile
   createdBy: ModuleActor!
   # When the upload that made it began to land (RFC 3339).
-  createdAt: String!
+  createdAt: DateTime!
   # When a file last came into it, or it was renamed (RFC 3339).
-  updatedAt: String!
+  updatedAt: DateTime!
 }
 
 type OperationFileGroupEdge {
@@ -45,6 +45,8 @@ type OperationFileGroupEdge {
 
 type OperationFileGroupConnection {
   edges: [OperationFileGroupEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [OperationFileGroup!]!
   pageInfo: PageInfo!
   totalCount: Int!
   # The largest file an upload takes, in bytes (OPERATION_FILE_MAX_SIZE): a
@@ -68,7 +70,7 @@ type OperationFile {
   contentType: String!
   uploadedBy: ModuleActor!
   # When it was uploaded (RFC 3339).
-  createdAt: String!
+  createdAt: DateTime!
 }
 
 type OperationFileEdge {
@@ -78,6 +80,8 @@ type OperationFileEdge {
 
 type OperationFileConnection {
   edges: [OperationFileEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [OperationFile!]!
   pageInfo: PageInfo!
   totalCount: Int!
   # The largest file an upload takes, in bytes, as the groups list says: a

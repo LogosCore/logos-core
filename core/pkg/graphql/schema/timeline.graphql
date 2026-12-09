@@ -55,7 +55,7 @@ type TimelineEvent {
   # Display name for the actor: the username for a person, "Claude (via alice)"
   # for an agent, the service name for a service. Empty when unattributable.
   actorLabel: String!
-  occurredAt: String!
+  occurredAt: DateTime!
   # JSON-encoded payload of topic-specific fields. Empty string when no
   # metadata was captured. A typed scalar can replace this later if it
   # becomes inconvenient on the client.
@@ -69,6 +69,8 @@ type TimelineEventEdge {
 
 type TimelineEventConnection {
   edges: [TimelineEventEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [TimelineEvent!]!
   pageInfo: PageInfo!
 }
 
@@ -120,6 +122,7 @@ extend type Query {
     operationId: ID!
     granularity: TimelineGranularity = DAY
     timezone: String!
+    # A day (YYYY-MM-DD) or an RFC 3339 time each.
     from: String
     to: String
     types: [String!]
@@ -133,7 +136,7 @@ extend type Query {
   # timezone. Cursor-paginated newest-first.
   timelineEventsByDay(
     operationId: ID!
-    date: String!
+    date: DateTime!
     timezone: String!
     granularity: TimelineGranularity = DAY
     types: [String!]
@@ -171,7 +174,7 @@ input CreateCustomTimelineEventInput {
   description: String
   # When the event happened, in RFC3339. May be in the past or the future —
   # the operator decides what the event represents.
-  occurredAt: String!
+  occurredAt: DateTime!
   # Optional visual identity, mirroring wiki documents. emoji and icon are
   # mutually exclusive (icon wins when both are set); icon is a Lucide name
   # (e.g. "Flag"); color is an OKLCH string from the shared palette, or empty
@@ -185,7 +188,7 @@ input CreateCustomTimelineEventInput {
 input UpdateCustomTimelineEventInput {
   name: String
   description: String
-  occurredAt: String
+  occurredAt: DateTime
   # See CreateCustomTimelineEventInput. An explicit empty string clears the
   # field (e.g. switching from an icon back to an emoji clears icon).
   emoji: String

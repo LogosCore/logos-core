@@ -94,6 +94,7 @@ type IMinionTaskRepository interface {
 	Insert(ctx context.Context, t *models.MinionTask) error
 	// CountByCredentialID counts the tasks that carried a credential.
 	CountByCredentialID(ctx context.Context, credentialID uuid.UUID) (int64, error)
+	CountByCredentialIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error)
 	FindByTaskID(ctx context.Context, taskID uuid.UUID) (*models.MinionTask, error)
 	// Document is a task's document as stored, in its key order: for
 	// debugging. IsNotFound for an unknown task.
@@ -334,6 +335,11 @@ func (r *minionTaskRepository) Insert(ctx context.Context, t *models.MinionTask)
 
 func (r *minionTaskRepository) CountByCredentialID(ctx context.Context, credentialID uuid.UUID) (int64, error) {
 	return r.tasks.Count(ctx, bson.M{"credential_ids": credentialID})
+}
+
+// CountByCredentialIDs: CountByCredentialID for many, in one aggregation.
+func (r *minionTaskRepository) CountByCredentialIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error) {
+	return countByCredentialIDs(ctx, r.tasks, ids)
 }
 
 func (r *minionTaskRepository) FindByTaskID(ctx context.Context, taskID uuid.UUID) (*models.MinionTask, error) {

@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
 
@@ -29,3 +30,19 @@ func (r *subscriptionResolver) VpnTunnelChanged(ctx context.Context, operationID
 	}
 	return stream(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicVPNTunnelChanged}, filter, r.vpnTunnelEvent), nil
 }
+
+// Nodes is the resolver for the nodes field.
+func (r *vPNTunnelConnectionResolver) Nodes(ctx context.Context, obj *model.VPNTunnelConnection) ([]*model.VPNTunnel, error) {
+	out := make([]*model.VPNTunnel, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
+// VPNTunnelConnection returns generated.VPNTunnelConnectionResolver implementation.
+func (r *Resolver) VPNTunnelConnection() generated.VPNTunnelConnectionResolver {
+	return &vPNTunnelConnectionResolver{r}
+}
+
+type vPNTunnelConnectionResolver struct{ *Resolver }

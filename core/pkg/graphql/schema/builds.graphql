@@ -258,7 +258,7 @@ type BuildFile {
   sha256: String!
   mediaType: String
   uploadedBy: ModuleActor!
-  createdAt: String!
+  createdAt: DateTime!
 }
 
 type BuildProblem {
@@ -357,12 +357,12 @@ type BuildStage {
   core: Boolean!
   # PENDING | RUNNING | SUCCEEDED | FAILED | CANCELLED | SKIPPED (not run:
   # the build ended before it)
-  state: String!
+  state: BuildStageState!
   # The factory's latest message for its step.
   message: String
   # Null when not known: a step done without being reported has no times.
-  startedAt: String
-  finishedAt: String
+  startedAt: DateTime
+  finishedAt: DateTime
 }
 
 type BuildArtifact {
@@ -388,6 +388,8 @@ type BuildEdge {
 
 type BuildConnection {
   edges: [BuildEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [Build!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -449,7 +451,7 @@ type Build {
   # opens new sessions.
   persistedSession: ID
   # QUEUED | BUILDING | SUCCEEDED | FAILED | CANCELLED
-  state: String!
+  state: BuildState!
   # The factory instance the build was asked to go to; null: any (Auto).
   pinnedInstance: String
   # The factory instance building it.
@@ -471,9 +473,9 @@ type Build {
   error: BuildError
   createdBy: ModuleActor!
   cancelledBy: ModuleActor
-  createdAt: String!
-  startedAt: String
-  finishedAt: String
+  createdAt: DateTime!
+  startedAt: DateTime
+  finishedAt: DateTime
   # When core stops waiting: for a factory to take it, then for its result.
   deadline: String!
 }
@@ -497,7 +499,7 @@ type BuildLogLine {
   # The id of the plan's step it was written in; null for none.
   step: String
   # When the factory wrote it; null in a result's log.
-  at: String
+  at: DateTime
   text: String!
   # Set on a mark instead of a line: that many lines are missing here, 0
   # when how many is not known (a part of the log never arrived).
@@ -516,7 +518,7 @@ type Minion {
   # What the minion can do: its build's commands.
   commands: [String!]!
   createdBy: ModuleActor!
-  createdAt: String!
+  createdAt: DateTime!
 }
 
 extend type Query {
@@ -538,7 +540,7 @@ extend type Query {
   builds(
     operationId: ID!
     search: String
-    states: [String!]
+    states: [BuildState!]
     moduleNames: [String!]
     first: Int = 20
     after: String
@@ -608,6 +610,22 @@ extend type Mutation {
 # The builds a list shows: its search and filters, as builds() takes them.
 input BuildMatchInput {
   search: String
-  states: [String!]
+  states: [BuildState!]
   moduleNames: [String!]
+}
+
+# A build that changed: made, claimed, offered back, building, a plan, a
+# step, its result, its end, its artifact gone, or deleted (build null).
+type BuildEvent {
+  buildId: ID!
+  operationId: ID!
+  deleted: Boolean!
+  # The build as it is now; null once deleted.
+  build: Build
+}
+
+extend type Subscription {
+  # buildChanged streams the operation's builds as they change (viewer
+  # role), in place of polling them.
+  buildChanged(operationId: ID!): BuildEvent! @hasPermission(permission: "operation:member")
 }

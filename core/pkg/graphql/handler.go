@@ -12,6 +12,7 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -23,15 +24,22 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/99designs/gqlgen/graphql/playground"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	gws "github.com/gorilla/websocket"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	gqlresolver "github.com/logoscore/logos-core/core/pkg/graphql/resolver"
+	"github.com/logoscore/logos-core/core/pkg/logger"
+	"github.com/logoscore/logos-core/core/pkg/middleware"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/resolver"
+	"github.com/logoscore/logos-core/core/pkg/responses"
 	"github.com/logoscore/logos-core/core/pkg/wiki"
 	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/gqlerror"
+	"go.uber.org/zap"
 )
 
 // NewHandler creates a Gin handler that serves GraphQL requests.
@@ -138,15 +146,16 @@ func NewHandler(
 	// Config ties everything together:
 	//   - Resolvers: our implementations for each query/mutation
 	//   - Directives: our @hasPermission handler
-	srv := handler.New(generated.NewExecutableSchema(generated.Config{
+	srv := handler.New(costedSchema{generated.NewExecutableSchema(generated.Config{
 		Resolvers: resolverRoot,
 		Directives: generated.DirectiveRoot{
 			// Wire up the @hasPermission directive to our handler function.
 			// Every time gqlgen encounters @hasPermission in the schema,
 			// it calls this function before the resolver.
 			HasPermission: gqlresolver.HasPermission,
+			SessionOnly:   gqlresolver.SessionOnly,
 		},
-	}))
+	})})
 
 	// --- Transport configuration ---
 	// Transports define how GraphQL requests are sent over HTTP.
@@ -215,6 +224,12 @@ func NewHandler(
 	// This is essential for development tools but can be disabled in production.
 	srv.Use(extension.Introspection{})
 
+	// --- Limits (limits.go) ---
+	// What one operation may cost, page sizes multiplied in, and how deep
+	// it may nest.
+	srv.Use(extension.FixedComplexityLimit(MaxComplexity))
+	srv.Use(depthLimit{max: MaxDepth})
+
 	// --- Automatic Persisted Queries (APQ) ---
 	// APQ is an optimization where the client sends a hash of the query
 	// instead of the full query string. If the server has seen the query before
@@ -248,6 +263,11 @@ func NewHandler(
 	// re-authorize per event against live repository reads, which is what makes
 	// a membership revocation take effect on a connected client.
 	srv.AroundOperations(func(ctx context.Context, next graphql.OperationHandler) graphql.ResponseHandler {
+		// A read-only API key runs no mutation, on any transport (a socket
+		// carries mutations too).
+		if refusal := readOnlyRefusal(ctx); refusal != nil {
+			return graphql.OneShot(refusal)
+		}
 		if oc := graphql.GetOperationContext(ctx); oc.Operation != nil && oc.Operation.Operation == ast.Subscription {
 			return next(ctx)
 		}
@@ -255,8 +275,16 @@ func NewHandler(
 		ctx = gqlctx.WithUserMemo(ctx)
 		ctx = resolver.WithWikiTreeLoader(ctx, resolver.NewWikiTreeLoader())
 		ctx = resolver.WithBacklinkCounter(ctx, resolver.NewBacklinkCounter())
+		ctx = resolver.WithUsageBatch(ctx, resolver.NewUsageBatch())
+		ctx = resolver.WithOpMemo(ctx)
 		return next(ctx)
 	})
+
+	// --- Errors ---
+	// Every error carries extensions.code (apierr's set): one a resolver
+	// gave keeps it, any other is classified. A failure below the API shows
+	// a generic message, the error logged with the id the client sees.
+	srv.SetErrorPresenter(presentError)
 
 	// Return a Gin handler that bridges auth context and delegates to gqlgen.
 	return func(c *gin.Context) {
@@ -270,6 +298,7 @@ func NewHandler(
 			Username:         c.GetString("username"),
 			Roles:            rolesSlice,
 			CurrentSessionID: c.GetString("sessionID"),
+			APIKey:           apiKeyInfo(c),
 		})
 
 		// Per-operation scratch space (wiki tree loader, operation memo) is
@@ -280,6 +309,17 @@ func NewHandler(
 
 		// Replace the request context with our auth-enriched context.
 		c.Request = c.Request.WithContext(ctx)
+
+		// A body past MaxBodyBytes is refused, by its length when it says
+		// one, else where its reading passes it.
+		if c.Request.ContentLength > MaxBodyBytes {
+			c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, responses.ErrorResponse{
+				Error: fmt.Sprintf("a GraphQL request is %d MiB at most", MaxBodyBytes>>20), Code: apierr.CodeTooLarge})
+			return
+		}
+		if c.Request.Body != nil {
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxBodyBytes)
+		}
 
 		// Let gqlgen handle the actual GraphQL execution.
 		srv.ServeHTTP(c.Writer, c.Request)
@@ -351,4 +391,64 @@ func NewPlaygroundHandler(endpoint string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		h.ServeHTTP(c.Writer, c.Request)
 	}
+}
+
+// apiKeyInfo is the request's personal API key, nil for any other caller.
+func apiKeyInfo(c *gin.Context) *gqlctx.APIKeyInfo {
+	if !middleware.HasAPIKeyAuth(c) {
+		return nil
+	}
+	return &gqlctx.APIKeyInfo{KeyID: c.GetString(middleware.APIKeyIDKey), ReadOnly: c.GetBool(middleware.APIKeyReadOnlyKey)}
+}
+
+// presentError gives every GraphQL error its code (apierr.Classify). An
+// error that already has one (the directives', gqlgen's own validation)
+// keeps it; an internal failure is logged in full and shows "internal
+// error" with the id it was logged under.
+func presentError(ctx context.Context, err error) *gqlerror.Error {
+	gerr := graphql.DefaultErrorPresenter(ctx, err)
+	if gerr.Extensions != nil {
+		if _, ok := gerr.Extensions["code"]; ok {
+			return gerr
+		}
+	}
+	var cause error = err
+	var ge *gqlerror.Error
+	if errors.As(err, &ge) && ge.Err != nil {
+		cause = ge.Err
+	}
+	code, msg, internal := apierr.Classify(cause)
+	if internal {
+		id := uuid.NewString()[:8]
+		logger.From(ctx).Error("graphql: internal error", zap.String("error_id", id), zap.Any("path", gerr.Path), zap.Error(cause))
+		msg = msg + " (" + id + ")"
+	}
+	gerr.Message = msg
+	if gerr.Extensions == nil {
+		gerr.Extensions = map[string]interface{}{}
+	}
+	gerr.Extensions["code"] = code
+	var ae *apierr.Error
+	if errors.As(cause, &ae) {
+		for k, v := range ae.Extensions {
+			gerr.Extensions[k] = v
+		}
+	}
+	return gerr
+}
+
+// readOnlyRefusal is the answer to a mutation sent with a read-only API key;
+// nil for anything else.
+func readOnlyRefusal(ctx context.Context) *graphql.Response {
+	key := gqlctx.AuthFromContext(ctx).APIKey
+	if key == nil || !key.ReadOnly || !graphql.HasOperationContext(ctx) {
+		return nil
+	}
+	if oc := graphql.GetOperationContext(ctx); oc.Operation == nil || oc.Operation.Operation != ast.Mutation {
+		return nil
+	}
+	return &graphql.Response{Errors: gqlerror.List{{
+		Message:    "a read-only API key runs no mutation",
+		Extensions: map[string]interface{}{"code": apierr.CodeForbidden},
+	}}}
 }

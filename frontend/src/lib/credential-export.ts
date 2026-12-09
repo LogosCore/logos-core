@@ -10,7 +10,6 @@ import type {
 import {
   buildExportFilename,
   downloadBlob,
-  encodeCsv,
   type ExportFormat,
 } from "@/lib/file-export"
 
@@ -20,14 +19,6 @@ export type ExportableCredential =
 
 export function toJson(credentials: readonly ExportableCredential[]): string {
   return JSON.stringify(credentials, null, 2)
-}
-
-// Columns are the three fields the user asked for: name, username, password.
-export function toCsv(credentials: readonly ExportableCredential[]): string {
-  return encodeCsv(
-    ["name", "username", "password"],
-    credentials.map((c) => [c.name, c.username, c.password]),
-  )
 }
 
 export function exportFilename(label: string, ext: ExportFormat): string {

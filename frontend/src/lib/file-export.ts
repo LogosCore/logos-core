@@ -29,29 +29,6 @@ export function downloadBlob(
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-// RFC 4180-ish CSV from a header row plus pre-projected data rows. A field is
-// quoted when it contains a comma, quote, CR, or LF; embedded quotes are
-// doubled. null/undefined render as empty. Rows are CRLF-separated. Callers
-// own the column selection (which fields, in which order); this only owns the
-// escaping so both entity exporters quote identically.
-export function encodeCsv(
-  header: readonly string[],
-  rows: readonly (readonly (string | null | undefined)[])[],
-): string {
-  return [header, ...rows].map(encodeRow).join("\r\n")
-}
-
-function encodeRow(row: readonly (string | null | undefined)[]): string {
-  return row.map(encodeCell).join(",")
-}
-
-function encodeCell(value: string | null | undefined): string {
-  if (value == null) return ""
-  const needsQuoting = /[",\r\n]/.test(value)
-  if (!needsQuoting) return value
-  return `"${value.replace(/"/g, '""')}"`
-}
-
 // Date-stamped, slugified download name: `<prefix>-<slug>-<YYYY-MM-DD>.<ext>`.
 // `label` is reduced to filename-safe characters; an empty slug falls back to
 // "export". The entity modules supply their own `prefix` ("credentials",

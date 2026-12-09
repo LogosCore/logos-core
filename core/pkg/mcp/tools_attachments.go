@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/google/uuid"
 	"io"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/logoscore/logos-core/core/pkg/controller"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/wiki"
+	"github.com/logoscore/logos-core/core/pkg/wikimd"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -91,8 +93,7 @@ type attachmentView struct {
 // lifts into a wikiFile block. Square brackets in the name are escaped so
 // the label survives markdown.
 func attachmentCardMarkdown(id, filename string, sizeBytes int64) string {
-	label := strings.NewReplacer("[", "\\[", "]", "\\]").Replace(filename)
-	return fmt.Sprintf("[%s %d](/api/v1/wiki/files/%s)", label, sizeBytes, id)
+	return wikimd.AttachmentMarkdown(id, filename, sizeBytes)
 }
 
 // newAttachmentView builds the agent-facing view of one stored file.

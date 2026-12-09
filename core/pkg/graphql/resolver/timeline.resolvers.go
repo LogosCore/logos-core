@@ -104,7 +104,22 @@ func (r *timelineEventResolver) Metadata(ctx context.Context, obj *models.Operat
 	return r.TimelineResolver.Metadata(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *timelineEventConnectionResolver) Nodes(ctx context.Context, obj *model.TimelineEventConnection) ([]*models.OperationEvent, error) {
+	out := make([]*models.OperationEvent, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // TimelineEvent returns generated.TimelineEventResolver implementation.
 func (r *Resolver) TimelineEvent() generated.TimelineEventResolver { return &timelineEventResolver{r} }
 
+// TimelineEventConnection returns generated.TimelineEventConnectionResolver implementation.
+func (r *Resolver) TimelineEventConnection() generated.TimelineEventConnectionResolver {
+	return &timelineEventConnectionResolver{r}
+}
+
 type timelineEventResolver struct{ *Resolver }
+type timelineEventConnectionResolver struct{ *Resolver }

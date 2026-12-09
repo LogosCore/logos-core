@@ -1006,3 +1006,7 @@ func TestReachedSchedule(t *testing.T) {
 		}
 	}
 }
+
+func (*fakeTargets) FindByCredentialIDs(context.Context, []uuid.UUID) ([]models.MinionTarget, error) {
+	return nil, nil
+}

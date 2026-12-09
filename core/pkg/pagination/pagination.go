@@ -67,7 +67,12 @@ type Args struct {
 }
 
 // ParseArgs validates and normalizes Relay connection arguments.
-// Only one direction (first/after or last/before) may be used at a time.
+// Only one direction (first/after or last/before) may be used at a time,
+// and a page holds MaxPageSize rows at most: more is an error, never a
+// shorter page (a client that reads one page as the whole would miss rows).
+// MaxPageSize is the most rows a page of a connection holds.
+const MaxPageSize = 500
+
 func ParseArgs(first *int, after *string, last *int, before *string) (Args, error) {
 	if first != nil && last != nil {
 		return Args{}, fmt.Errorf("cannot use both 'first' and 'last'")
@@ -80,12 +85,18 @@ func ParseArgs(first *int, after *string, last *int, before *string) (Args, erro
 		if *last <= 0 {
 			return Args{}, fmt.Errorf("'last' must be positive")
 		}
+		if *last > MaxPageSize {
+			return Args{}, fmt.Errorf("'last' is %d at most", MaxPageSize)
+		}
 		args.Limit = int64(*last)
 	}
 
 	if first != nil {
 		if *first <= 0 {
 			return Args{}, fmt.Errorf("'first' must be positive")
+		}
+		if *first > MaxPageSize {
+			return Args{}, fmt.Errorf("'first' is %d at most", MaxPageSize)
 		}
 		args.Limit = int64(*first)
 	}

@@ -230,14 +230,17 @@ func (wtc *WikiTransferController) StartImport(c *gin.Context) {
 		request.TargetParentID = &parentID
 	}
 
+	limit := wtc.cfg.MaxUploadSize
+	if limit <= 0 {
+		limit = 1 << 30
+	}
+	if !parseUploadForm(c, limit) {
+		return
+	}
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("file is required"))
 		return
-	}
-	limit := wtc.cfg.MaxUploadSize
-	if limit <= 0 {
-		limit = 1 << 30
 	}
 	if fileHeader.Size > limit {
 		c.JSON(http.StatusRequestEntityTooLarge, responses.NewErrorResponse("archive exceeds maximum size of %d bytes", limit))

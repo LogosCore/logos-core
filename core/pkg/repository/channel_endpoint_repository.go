@@ -60,6 +60,7 @@ type IChannelEndpointRepository interface {
 	// FindByCredentialID returns the endpoints whose values name a
 	// credential, by name, at most limit.
 	FindByCredentialID(ctx context.Context, credentialID uuid.UUID, limit int64) ([]models.ChannelEndpoint, error)
+	FindByCredentialIDs(ctx context.Context, ids []uuid.UUID) ([]models.ChannelEndpoint, error)
 	// DeleteByOperationID removes every endpoint of an operation (operation
 	// delete cascade).
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
@@ -246,6 +247,16 @@ func (r *channelEndpointRepository) Update(ctx context.Context, ep *models.Chann
 func (r *channelEndpointRepository) FindByCredentialID(ctx context.Context, credentialID uuid.UUID, limit int64) ([]models.ChannelEndpoint, error) {
 	var out []models.ChannelEndpoint
 	err := r.coll.Find(ctx, bson.M{"credential_ids": credentialID}).Sort("name").Limit(limit).All(&out)
+	return out, err
+}
+
+// FindByCredentialIDs: the endpoints naming any of ids, by name.
+func (r *channelEndpointRepository) FindByCredentialIDs(ctx context.Context, ids []uuid.UUID) ([]models.ChannelEndpoint, error) {
+	var out []models.ChannelEndpoint
+	if len(ids) == 0 {
+		return out, nil
+	}
+	err := r.coll.Find(ctx, bson.M{"credential_ids": bson.M{"$in": ids}}).Sort("name").All(&out)
 	return out, err
 }
 

@@ -260,8 +260,8 @@ export const WikiDocumentQuery = graphql(`
   }
 `)
 
-// Recent-documents modal feed. Sort defaults to RECENTLY_CREATED on the
-// server; clients pass RECENTLY_UPDATED for the "Recently updated" toggle.
+// Recent-documents modal feed, newest first: by CREATED_AT (the server's
+// default) or UPDATED_AT for the "Recently updated" toggle.
 // The row projection mirrors what wiki-recent-docs-modal.tsx needs: icon
 // fields for the row glyph, ancestors for the breadcrumb, and both
 // createdAt + lastUpdatedAt so the timestamp shown next to the row matches
@@ -269,13 +269,13 @@ export const WikiDocumentQuery = graphql(`
 export const WikiRecentDocumentsQuery = graphql(`
   query WikiRecentDocuments(
     $operationId: ID!
-    $sort: WikiDocumentSort
+    $sortBy: WikiDocumentSortField
     $first: Int
     $after: String
   ) {
     wikiDocuments(
       operationId: $operationId
-      sort: $sort
+      sortBy: $sortBy
       first: $first
       after: $after
     ) {
@@ -308,17 +308,17 @@ export const WikiSearchQuery = graphql(`
     $operationId: ID!
     $scope: ID
     $query: String!
-    $offset: Int
-    $limit: Int
+    $first: Int
+    $after: String
   ) {
     wikiSearch(
       operationId: $operationId
       scope: $scope
       query: $query
-      offset: $offset
-      limit: $limit
+      first: $first
+      after: $after
     ) {
-      hits {
+      hits: nodes {
         document {
           id
           title
@@ -334,8 +334,11 @@ export const WikiSearchQuery = graphql(`
         matchRanges { start end }
         score
       }
-      total
-      hasMore
+      total: totalCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
     }
   }
 `)
@@ -438,8 +441,8 @@ export const WikiDocumentPresenceQuery = graphql(`
 `)
 
 export const WikiDocumentHistoryQuery = graphql(`
-  query WikiDocumentHistory($operationId: ID!, $offset: Int, $limit: Int) {
-    wikiDocumentHistory(operationId: $operationId, offset: $offset, limit: $limit) {
+  query WikiDocumentHistory($operationId: ID!, $first: Int, $after: String) {
+    wikiDocumentHistory(operationId: $operationId, first: $first, after: $after) {
       edges {
         node {
           ...WikiDocumentVisitListFields

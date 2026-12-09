@@ -60,6 +60,7 @@ type IMinionTargetRepository interface {
 	// FindByCredentialID returns the targets whose values name a
 	// credential, newest first, at most limit.
 	FindByCredentialID(ctx context.Context, credentialID uuid.UUID, limit int64) ([]models.MinionTarget, error)
+	FindByCredentialIDs(ctx context.Context, ids []uuid.UUID) ([]models.MinionTarget, error)
 	// SetCallState writes what calls left: the state and its detail, the
 	// session, the allowance, the failures in a row, when it was unreachable
 	// since, when core calls next, the last call and the last good one, and
@@ -199,6 +200,17 @@ func (r *minionTargetRepository) NoteLogins(ctx context.Context, targetID uuid.U
 func (r *minionTargetRepository) FindByCredentialID(ctx context.Context, credentialID uuid.UUID, limit int64) ([]models.MinionTarget, error) {
 	var out []models.MinionTarget
 	err := r.coll.Find(ctx, bson.M{"credential_ids": credentialID}).Sort("-created_at").Limit(limit).All(&out)
+	return out, err
+}
+
+// FindByCredentialIDs: the targets naming any of ids, newest first (each
+// credential's limit is its caller's to apply).
+func (r *minionTargetRepository) FindByCredentialIDs(ctx context.Context, ids []uuid.UUID) ([]models.MinionTarget, error) {
+	var out []models.MinionTarget
+	if len(ids) == 0 {
+		return out, nil
+	}
+	err := r.coll.Find(ctx, bson.M{"credential_ids": bson.M{"$in": ids}}).Sort("-created_at").All(&out)
 	return out, err
 }
 

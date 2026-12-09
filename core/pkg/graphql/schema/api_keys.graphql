@@ -7,23 +7,28 @@
 # current role/permission set resolved per-request (no snapshot).
 #
 # The raw token is shown exactly once at creation/regeneration and never
-# stored on the server — only the public key_id prefix and a SHA-256 of the
-# random tail. Clients send it as `Authorization: Bearer lgs_<key_id>_<secret>`.
+# stored on the server — only the public key_id and a SHA-256 of the random
+# tail. Clients send it as `Authorization: Bearer lgs_<key_id>_<secret>`.
 # Requests using an API key bypass CSRF (no cookie surface to defend).
 #
-# Disable/regenerate/delete are the entire lifecycle — no TTL, no rotation
-# schedule, no scope checkboxes (yet). If the user is removed from an
-# operation or has their roles stripped, their key's effective access shrinks
-# on the next request because permissions are resolved live from the user row.
+# What a key cannot do: anything marked @sessionOnly (the password and
+# username, keys of either kind, sessions), so a leaked key cannot keep or
+# widen its hold on the account. A read-only key also runs no mutation, no
+# write over REST, and opens no terminal or desktop. A key with expiresAt
+# stops working at that time. If the user is removed from an operation or
+# has their roles stripped, the key's effective access shrinks on the next
+# request because permissions are resolved live from the user row.
 
 # APIKey is the public, listable representation. The secret is never on it.
 type APIKey {
   id: ID!                  # Stable row UUID. Survives regeneration, unlike keyId.
-  keyId: String!           # Public prefix carried in the raw token, e.g. "lgs_a1b2c3d4e5f6"
+  keyId: String!           # The id in the raw token, lgs_<keyId>_<secret>: 12 hex characters
   enabled: Boolean!        # Disabled keys return 401 on use
-  lastUsedAt: String       # ISO 8601 — null if never used
-  createdAt: String!
-  updatedAt: String!
+  readOnly: Boolean!       # Queries, subscriptions and downloads only
+  expiresAt: DateTime        # ISO 8601: the key returns 401 from then on; null never
+  lastUsedAt: DateTime       # ISO 8601 — null if never used
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 # APIKeyWithSecret is returned ONLY by create/regenerate mutations. The token
@@ -32,6 +37,19 @@ type APIKey {
 type APIKeyWithSecret {
   apiKey: APIKey!
   token: String!           # lgs_<key_id>_<secret> — show once, then discard
+}
+
+# What a new (or regenerated) key is: it replaces the key's settings whole.
+input APIKeyInput {
+  readOnly: Boolean = false
+  # ISO 8601, in the future; omitted or null: the key never expires.
+  expiresAt: DateTime
+}
+
+extend type User {
+  # The user's API key: the user's own, or any user's for an admin (user:read);
+  # null for anyone else, and when the user has none.
+  apiKey: APIKey
 }
 
 extend type Query {
@@ -44,18 +62,25 @@ extend type Query {
 extend type Mutation {
   # createMyAPIKey mints a new key for the caller. Fails if the caller
   # already has one — use regenerateMyAPIKey to rotate.
-  createMyAPIKey: APIKeyWithSecret! @hasPermission(permission: "*")
+  createMyAPIKey(input: APIKeyInput): APIKeyWithSecret! @hasPermission(permission: "*") @sessionOnly
 
   # regenerateMyAPIKey overwrites the caller's existing key's secret in
-  # place (keeps the same id, bumps version). Any scripts using the old
-  # token will immediately get 401.
-  regenerateMyAPIKey: APIKeyWithSecret! @hasPermission(permission: "*")
+  # place (keeps the same id, bumps version), with the input's settings.
+  # Any scripts using the old token will immediately get 401.
+  regenerateMyAPIKey(input: APIKeyInput): APIKeyWithSecret! @hasPermission(permission: "*") @sessionOnly
 
   # setMyAPIKeyEnabled toggles the key off (or back on) without destroying
   # it. Lets the user pause a script without losing the token.
-  setMyAPIKeyEnabled(enabled: Boolean!): APIKey! @hasPermission(permission: "*")
+  setMyAPIKeyEnabled(enabled: Boolean!): APIKey! @hasPermission(permission: "*") @sessionOnly
 
   # deleteMyAPIKey removes the caller's key entirely. Any scripts will
   # 401 immediately and the user can mint a fresh one with createMyAPIKey.
-  deleteMyAPIKey: Boolean! @hasPermission(permission: "*")
+  deleteMyAPIKey: Boolean! @hasPermission(permission: "*") @sessionOnly
+
+  # An admin turns a user's key off or on, or deletes it (a key that leaked,
+  # a user who left). The user sees it on their key.
+  adminSetAPIKeyEnabled(userId: ID!, enabled: Boolean!): APIKey!
+    @hasPermission(permission: "user:update") @sessionOnly
+  adminDeleteAPIKey(userId: ID!): Boolean!
+    @hasPermission(permission: "user:update") @sessionOnly
 }

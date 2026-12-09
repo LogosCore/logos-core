@@ -8,10 +8,20 @@ package resolver
 import (
 	"context"
 
+	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
+
+// Nodes is the resolver for the nodes field.
+func (r *buildConnectionResolver) Nodes(ctx context.Context, obj *model.BuildConnection) ([]*model.Build, error) {
+	out := make([]*model.Build, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
 
 // Build is the resolver for the build field.
 func (r *moduleResolver) Build(ctx context.Context, obj *models.Module) (*model.BuildSchema, error) {
@@ -83,7 +93,40 @@ func (r *queryResolver) Minions(ctx context.Context, operationID string) ([]*mod
 	return r.BuildResolver.Minions(ctx, operationID)
 }
 
+// BuildChanged is the resolver for the buildChanged field.
+func (r *subscriptionResolver) BuildChanged(ctx context.Context, operationID string) (<-chan *model.BuildEvent, error) {
+	auth, err := subscriberAuth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	filter, err := r.buildOperationFilter(ctx, auth, &operationID)
+	if err != nil {
+		return nil, err
+	}
+	return stream(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicBuildChanged}, filter,
+		func(ctx context.Context, event eventbus.Event) *model.BuildEvent {
+			p, ok := event.Payload.(eventbus.BuildEventPayload)
+			if !ok {
+				return nil
+			}
+			evt := &model.BuildEvent{BuildID: p.BuildID, OperationID: p.OperationID, Deleted: p.Deleted}
+			if !p.Deleted {
+				// Read as the subscriber may (its role checked again).
+				if b, err := r.BuildResolver.Build(ctx, p.BuildID); err == nil {
+					evt.Build = b
+				}
+			}
+			return evt
+		}), nil
+}
+
 // Build returns generated.BuildResolver implementation.
 func (r *Resolver) Build() generated.BuildResolver { return &buildResolver{r} }
 
+// BuildConnection returns generated.BuildConnectionResolver implementation.
+func (r *Resolver) BuildConnection() generated.BuildConnectionResolver {
+	return &buildConnectionResolver{r}
+}
+
 type buildResolver struct{ *Resolver }
+type buildConnectionResolver struct{ *Resolver }

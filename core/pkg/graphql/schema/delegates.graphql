@@ -18,7 +18,7 @@ type MinionDelegate {
   # Core stops it once nothing has gone through it this long; null: never.
   stopIdle: String
   # When an item last went through it, either way.
-  usedAt: String
+  usedAt: DateTime
   # The requests and frames it carried.
   carried: Int!
   # Steps and frames waiting for its minion.
@@ -35,7 +35,7 @@ type MinionDelegateConnection {
   kind: String!
   # The minion's address as the delegate saw it.
   peer: String
-  openedAt: String!
+  openedAt: DateTime!
   # The session over it, once its minion spoke.
   session: MinionSession
 }
@@ -70,5 +70,5 @@ extend type MinionSession {
   # messages came through); empty: a channel's instance brought it.
   via: [MinionSessionVia!]!
   # When its messages began to come that way; null while via is empty.
-  viaSince: String
+  viaSince: DateTime
 }

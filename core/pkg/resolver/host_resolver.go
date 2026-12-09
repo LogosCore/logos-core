@@ -159,6 +159,9 @@ func (r *hostResolver) UpdateHost(ctx context.Context, id string, input model.Up
 	if err != nil {
 		return nil, fmt.Errorf("host not found: %w", err)
 	}
+	if ctx, err = expectRev(ctx, input.ExpectedRev, host.Rev); err != nil {
+		return nil, err
+	}
 
 	if err := r.authorizeForOperation(ctx, host.OperationID, models.OperationRoleOperator); err != nil {
 		return nil, err
@@ -322,12 +325,12 @@ func (r *hostResolver) Hosts(ctx context.Context, operationID string, search *st
 		return nil, err
 	}
 
-	filter := repository.HostFilter{}
+	filter := repository.HostFilter{UpdatedSince: updatedSince(ctx)}
 	if search != nil {
 		filter.Search = strings.TrimSpace(*search)
 	}
 
-	total, err := r.hostRepo.CountByOperationID(ctx, opUID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.hostRepo.CountByOperationID(ctx, opUID, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count hosts: %w", err)
 	}

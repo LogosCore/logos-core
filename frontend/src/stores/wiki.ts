@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import type { WikiDocumentSort } from "@/graphql/gql/graphql"
+import type { WikiDocumentSortField } from "@/graphql/gql/graphql"
 
 // Expanded tree nodes, one entry per operation: `wiki_expanded_nodes:<id>`.
 const STORAGE_PREFIX_EXPANDED = "wiki_expanded_nodes:"
@@ -9,12 +9,12 @@ const LEGACY_STORAGE_KEY_EXPANDED = "wiki_expanded_nodes"
 const STORAGE_KEY_WIDTH = "wiki_sidebar_width"
 const STORAGE_KEY_RECENT_SORT = "wiki_recent_docs_sort"
 const DEFAULT_WIDTH = 256
-const DEFAULT_RECENT_SORT: WikiDocumentSort = "RECENTLY_CREATED"
+const DEFAULT_RECENT_SORT: WikiDocumentSortField = "CREATED_AT"
 
-function loadRecentSort(): WikiDocumentSort {
+function loadRecentSort(): WikiDocumentSortField {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_RECENT_SORT)
-    if (raw === "RECENTLY_CREATED" || raw === "RECENTLY_UPDATED") return raw
+    if (raw === "CREATED_AT" || raw === "UPDATED_AT") return raw
     return DEFAULT_RECENT_SORT
   } catch {
     return DEFAULT_RECENT_SORT
@@ -199,10 +199,10 @@ interface WikiStoreState {
   // Recent documents modal — sort preference persists across sessions so
   // the user's last toggle choice survives a reload.
   recentDocsOpen: boolean
-  recentDocsSort: WikiDocumentSort
+  recentDocsSort: WikiDocumentSortField
   openRecentDocs: () => void
   closeRecentDocs: () => void
-  setRecentDocsSort: (sort: WikiDocumentSort) => void
+  setRecentDocsSort: (sort: WikiDocumentSortField) => void
 
   // Sidebar width
   sidebarWidth: number

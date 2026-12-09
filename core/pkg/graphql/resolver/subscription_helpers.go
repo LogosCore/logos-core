@@ -215,6 +215,8 @@ func selectsField(ctx context.Context, name string) bool {
 // extractOperationID pulls the operation ID from any operation-related event payload.
 func extractOperationID(event eventbus.Event) string {
 	switch p := event.Payload.(type) {
+	case eventbus.BuildEventPayload:
+		return p.OperationID
 	case eventbus.OperationEventPayload:
 		return p.OperationID
 	case eventbus.OperationDeletedPayload:

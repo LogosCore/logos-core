@@ -571,3 +571,15 @@ type AgentActionPayload struct {
 func NewAgentActionEvent(actor Actor, p AgentActionPayload) Event {
 	return NewEvent(TopicAgentAction, actor, p)
 }
+
+// BuildEventPayload names the build that changed, and its operation;
+// Deleted when it is gone.
+type BuildEventPayload struct {
+	BuildID     string
+	OperationID string
+	Deleted     bool
+}
+
+func NewBuildChangedEvent(p BuildEventPayload) Event {
+	return NewEvent(TopicBuildChanged, SystemActor(), p)
+}

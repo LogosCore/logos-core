@@ -84,6 +84,10 @@ const (
 
 	// Host events — emitted by HostResolver. Power the real-time Hosts tab on
 	// the Findings page; subscribers refetch the full host on create/update.
+	// TopicBuildChanged: a build was made, moved on (claimed, a step, its
+	// result, its end) or deleted (repository.NewBuildRepositoryPublishing).
+	TopicBuildChanged Topic = "build.changed"
+
 	TopicHostCreated Topic = "host.created"
 	TopicHostUpdated Topic = "host.updated"
 	TopicHostDeleted Topic = "host.deleted"

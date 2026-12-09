@@ -67,6 +67,9 @@ type BuildFileUploadResponse struct {
 //	@Failure		413			{object}	responses.ErrorResponse
 //	@Router			/build-files [post]
 func (bc *BuildController) UploadFile(c *gin.Context) {
+	if !parseUploadForm(c, bc.maxSize) {
+		return
+	}
 	opID, err := uuid.Parse(c.PostForm("operationId"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid operationId"))

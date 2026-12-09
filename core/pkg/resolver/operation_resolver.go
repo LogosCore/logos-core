@@ -741,7 +741,7 @@ func (r *operationResolver) Operations(ctx context.Context, search *string, sort
 		memberID = &uid
 	}
 
-	total, err := r.operationRepo.Count(ctx, s, memberID)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.operationRepo.Count(ctx, s, memberID) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count operations: %w", err)
 	}

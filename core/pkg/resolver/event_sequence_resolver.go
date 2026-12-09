@@ -136,7 +136,7 @@ func (r *minionTaskResolver) MinionTaskEvents(ctx context.Context, taskID string
 	if err != nil {
 		return nil, err
 	}
-	total, err := r.taskEvents.Count(ctx, t.TaskID, f)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.taskEvents.Count(ctx, t.TaskID, f) })
 	if err != nil {
 		return nil, err
 	}

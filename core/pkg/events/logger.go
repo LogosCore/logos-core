@@ -9,6 +9,7 @@ package events
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,6 +25,12 @@ var eventNamespace = uuid.MustParse("4f6d2d24-2b0d-5d8a-9c11-7a8f8c3a1f7e")
 
 // Logger is the persistence subscriber. Construct via NewLogger and register
 // with the event bus via Subscribe.
+//
+// The bus gives each subscriber a buffer of its own and drops what does not
+// fit (a burst of writes from concurrent clients: 235 of 300 events lost to
+// a subscriber as slow as one insert). The timeline is a record, so Handle
+// only queues the event, at once and without bound, and the logger's own
+// worker (Start) writes the rows in batches; Stop drains what is queued.
 type Logger struct {
 	repo   repository.IOperationEventRepository
 	ops    repository.IOperationRepository
@@ -31,7 +38,16 @@ type Logger struct {
 	hashes repository.IHashRepository
 	bus    eventbus.IEventBus
 	log    *zap.Logger
+
+	mu      sync.Mutex
+	queue   []eventbus.Event
+	wake    chan struct{}
+	stopped chan struct{}
+	done    chan struct{}
 }
+
+// loggerBatch is how many rows one write carries at most.
+const loggerBatch = 100
 
 // NewLogger wires repository dependencies and returns a ready-to-subscribe
 // handler. The bus parameter is used to re-publish TopicOperationEventLogged
@@ -45,7 +61,108 @@ func NewLogger(
 	bus eventbus.IEventBus,
 	log *zap.Logger,
 ) *Logger {
-	return &Logger{repo: repo, ops: ops, creds: creds, hashes: hashes, bus: bus, log: log}
+	return &Logger{repo: repo, ops: ops, creds: creds, hashes: hashes, bus: bus, log: log,
+		wake: make(chan struct{}, 1), stopped: make(chan struct{}), done: make(chan struct{})}
+}
+
+// Start runs the worker that writes the queued events' rows.
+func (l *Logger) Start() {
+	go l.run()
+}
+
+// Stop writes what is queued and ends the worker, or gives up at ctx's end
+// (what is left said in the log).
+func (l *Logger) Stop(ctx context.Context) {
+	close(l.stopped)
+	select {
+	case <-l.done:
+	case <-ctx.Done():
+		l.mu.Lock()
+		left := len(l.queue)
+		l.mu.Unlock()
+		l.log.Error("event logger: stopped with events not written", zap.Int("events", left))
+	}
+}
+
+func (l *Logger) run() {
+	defer close(l.done)
+	for {
+		batch := l.take()
+		if len(batch) > 0 {
+			l.write(batch)
+			continue
+		}
+		select {
+		case <-l.wake:
+		case <-l.stopped:
+			if batch := l.take(); len(batch) > 0 {
+				l.write(batch)
+				continue
+			}
+			return
+		}
+	}
+}
+
+// take is up to loggerBatch of the queue's oldest events.
+func (l *Logger) take() []eventbus.Event {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := min(len(l.queue), loggerBatch)
+	batch := append([]eventbus.Event(nil), l.queue[:n]...)
+	l.queue = l.queue[n:]
+	if len(l.queue) == 0 {
+		l.queue = nil
+	}
+	return batch
+}
+
+// write persists a batch's rows: one write, or each alone when it fails (a
+// row the store refuses loses no other).
+func (l *Logger) write(batch []eventbus.Event) {
+	ctx := context.Background()
+	rows := make([]*models.OperationEvent, 0, len(batch))
+	actors := make([]eventbus.Actor, 0, len(batch))
+	for _, e := range batch {
+		row, err := l.toRow(ctx, e)
+		if err != nil {
+			l.log.Warn("event logger: translate failed", zap.String("topic", string(e.Topic)), zap.Error(err))
+			continue
+		}
+		if row != nil {
+			rows, actors = append(rows, row), append(actors, e.Actor)
+		}
+	}
+	if len(rows) == 0 {
+		return
+	}
+	written := make([]bool, len(rows))
+	if err := l.repo.InsertMany(ctx, rows); err == nil {
+		for i := range written {
+			written[i] = true
+		}
+	} else {
+		for i, row := range rows {
+			if err := l.repo.Insert(ctx, row); err != nil {
+				l.log.Warn("event logger: insert failed", zap.String("event_id", row.EventID.String()), zap.Error(err))
+				continue
+			}
+			written[i] = true
+		}
+	}
+	// Re-publish each persisted row so live subscriptions can refetch it and
+	// stream it to connected clients, under its source event's actor.
+	if l.bus == nil {
+		return
+	}
+	for i, row := range rows {
+		if written[i] {
+			l.bus.Publish(eventbus.NewOperationEventLoggedEvent(actors[i], eventbus.OperationEventLoggedPayload{
+				EventID:     row.EventID.String(),
+				OperationID: row.OperationID.String(),
+			}))
+		}
+	}
 }
 
 // Topics returns the bus topics this logger persists. Wire one Subscribe call
@@ -76,37 +193,21 @@ func (l *Logger) Topics() []eventbus.Topic {
 	}
 }
 
-// Handle is the eventbus.Handler entry point. Translates a bus event into an
-// OperationEvent row and persists it. Errors are logged and swallowed — a
-// failed insert must not break the originating user flow.
-func (l *Logger) Handle(ctx context.Context, e eventbus.Event) {
-	row, err := l.toRow(ctx, e)
-	if err != nil {
-		l.log.Warn("event logger: translate failed",
-			zap.String("topic", string(e.Topic)),
-			zap.Error(err))
+// Handle is the eventbus.Handler entry point: it queues the event for the
+// worker (Start), never blocking the bus. TopicMissed (the bus dropped
+// events for want of room, which the queue makes all but impossible) is
+// logged as the loss it is.
+func (l *Logger) Handle(_ context.Context, e eventbus.Event) {
+	if e.Topic == eventbus.TopicMissed {
+		l.log.Error("event logger: the bus dropped events: the timeline misses them")
 		return
 	}
-	if row == nil {
-		// Topic is not (yet) one we persist. Silent skip.
-		return
-	}
-	if err := l.repo.Insert(ctx, row); err != nil {
-		l.log.Warn("event logger: insert failed",
-			zap.String("topic", string(e.Topic)),
-			zap.String("event_id", row.EventID.String()),
-			zap.Error(err))
-		return
-	}
-
-	// Re-publish the persisted row so live subscriptions can refetch it and
-	// stream it to connected clients. Use the same actor as the source event
-	// so a future "show me events I triggered" filter still works.
-	if l.bus != nil {
-		l.bus.Publish(eventbus.NewOperationEventLoggedEvent(e.Actor, eventbus.OperationEventLoggedPayload{
-			EventID:     row.EventID.String(),
-			OperationID: row.OperationID.String(),
-		}))
+	l.mu.Lock()
+	l.queue = append(l.queue, e)
+	l.mu.Unlock()
+	select {
+	case l.wake <- struct{}{}:
+	default:
 	}
 }
 

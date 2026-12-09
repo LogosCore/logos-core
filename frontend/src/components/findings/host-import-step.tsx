@@ -8,12 +8,11 @@ import {
   loginToDraft,
   type HostFormValues,
 } from "@/components/findings/host-drafts"
-import {
-  parseCommandOutput,
-  type ParsedLine,
-  type ParseResult,
-  type SegRole,
-} from "@/lib/host-import/parse"
+import { useHostImport, type HostImport } from "@/graphql/hooks/hosts"
+import type { HostImportRole } from "@/graphql/gql/graphql"
+
+type ParseResult = HostImport
+type ParsedLine = HostImport["lines"][number]
 
 interface HostImportStepProps {
   // A patch over the form values. Most commands fill exactly one category
@@ -53,7 +52,7 @@ Ethernet adapter Ethernet0:
    Subnet Mask . . . . . . . . . . . : 255.255.255.0
    Default Gateway . . . . . . . . . : 10.10.20.1`
 
-const ROLE_CLASS: Record<SegRole, string> = {
+const ROLE_CLASS: Record<HostImportRole, string> = {
   used: "text-emerald-600 dark:text-emerald-400",
   skipped: "text-muted-foreground/60",
   error: "text-destructive underline decoration-wavy underline-offset-2",
@@ -61,14 +60,16 @@ const ROLE_CLASS: Record<SegRole, string> = {
 
 // The host form's "Magic" step: paste recon command output, see a live
 // highlight of what will be imported (used) / ignored (skipped) / rejected
-// (error), then commit it back into the form. Pure derivation lives in
-// lib/host-import/parse.ts; this is presentation + the parsed→draft bridge.
+// (error), then commit it back into the form. Core reads the output
+// (parseHostImport, the hostimport package); this is presentation + the
+// parsed→draft bridge.
 export function HostImportStep({ onApply, onBack }: HostImportStepProps) {
   const [text, setText] = useState("")
-  const result = useMemo(() => parseCommandOutput(text), [text])
+  const { result, settled } = useHostImport(text)
 
+  // Apply only a reading of the text as it is now.
   const canParse =
-    result.command !== null && result.errorCount === 0 && result.usedCount > 0
+    settled && result.command != null && result.errorCount === 0 && result.usedCount > 0
 
   function handleParse() {
     if (!canParse) return

@@ -94,7 +94,7 @@ func (r *moduleResolver) Modules(ctx context.Context, search *string, status []s
 	if search != nil {
 		filter.Search = strings.TrimSpace(*search)
 	}
-	total, err := r.repo.Count(ctx, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.repo.Count(ctx, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count modules: %w", err)
 	}

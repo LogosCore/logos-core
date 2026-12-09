@@ -7,11 +7,9 @@ import type {
   HashFieldsFragment,
   HashFieldsWithOperationFragment,
 } from "@/graphql/gql/graphql"
-import { hashStatusLabel } from "@/components/findings/hash-status-utils"
 import {
   buildExportFilename,
   downloadBlob,
-  encodeCsv,
   type ExportFormat,
 } from "@/lib/file-export"
 
@@ -26,18 +24,6 @@ export function toJson(hashes: readonly ExportableHash[]): string {
 // Columns are the operator-relevant fields: the raw hash value, its cracking
 // status, the free-text comment, and tags. Tags are joined with a space (the
 // same separator the tag inputs use).
-export function toCsv(hashes: readonly ExportableHash[]): string {
-  return encodeCsv(
-    ["value", "status", "comment", "tags"],
-    hashes.map((h) => [
-      h.value,
-      hashStatusLabel(h.status),
-      h.comment,
-      h.tags.join(" "),
-    ]),
-  )
-}
-
 export function exportFilename(label: string, ext: ExportFormat): string {
   return buildExportFilename("hashes", label, ext)
 }

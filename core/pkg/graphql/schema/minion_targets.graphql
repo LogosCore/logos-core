@@ -47,7 +47,7 @@ type MinionTarget {
   problems: [ChannelEndpointProblem!]!
   # More of the state: why a call failed, what answered instead of the minion.
   stateDetail: String
-  stateAt: String!
+  stateAt: DateTime!
   # The session the minion's hello opened; null until then.
   sessionId: ID
   session: MinionSession
@@ -58,16 +58,16 @@ type MinionTarget {
   delegate: MinionSession
   # Calls that failed in a row, and when the first of them was.
   failures: Int!
-  unreachableSince: String
+  unreachableSince: DateTime
   # When core calls next by itself: a retry, or the session's schedule.
-  nextCallAt: String
-  lastCallAt: String
+  nextCallAt: DateTime
+  lastCallAt: DateTime
   # When a call last reached the minion.
-  lastOkAt: String
+  lastOkAt: DateTime
   calls: Int!
   createdBy: ModuleActor!
-  createdAt: String!
-  updatedAt: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 type MinionTargetEdge {
@@ -77,6 +77,8 @@ type MinionTargetEdge {
 
 type MinionTargetConnection {
   edges: [MinionTargetEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [MinionTarget!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }

@@ -12,15 +12,21 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/pagination"
 )
 
+type APIKeyInput struct {
+	ReadOnly  *bool   `json:"readOnly,omitempty"`
+	ExpiresAt *string `json:"expiresAt,omitempty"`
+}
+
 type APIKeyWithSecret struct {
 	APIKey *models.APIKey `json:"apiKey"`
 	Token  string         `json:"token"`
 }
 
 type AgentActionConnection struct {
-	Edges      []*AgentActionEdge   `json:"edges"`
-	PageInfo   *pagination.PageInfo `json:"pageInfo"`
-	TotalCount int                  `json:"totalCount"`
+	Edges      []*AgentActionEdge    `json:"edges"`
+	Nodes      []*models.AgentAction `json:"nodes"`
+	PageInfo   *pagination.PageInfo  `json:"pageInfo"`
+	TotalCount int                   `json:"totalCount"`
 }
 
 type AgentActionEdge struct {
@@ -154,6 +160,7 @@ type BuildCommand struct {
 
 type BuildConnection struct {
 	Edges      []*BuildEdge         `json:"edges"`
+	Nodes      []*Build             `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -183,6 +190,13 @@ type BuildErrorCode struct {
 	Label       string  `json:"label"`
 	Description *string `json:"description,omitempty"`
 	Fixed       bool    `json:"fixed"`
+}
+
+type BuildEvent struct {
+	BuildID     string `json:"buildId"`
+	OperationID string `json:"operationId"`
+	Deleted     bool   `json:"deleted"`
+	Build       *Build `json:"build,omitempty"`
 }
 
 type BuildExitCode struct {
@@ -291,6 +305,17 @@ type BuildTarget struct {
 	Envelope    string                  `json:"envelope"`
 }
 
+type BulkDeleted struct {
+	Deleted int          `json:"deleted"`
+	Errors  []*BulkError `json:"errors"`
+}
+
+type BulkError struct {
+	Index   int    `json:"index"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 type BulkImportHashesInput struct {
 	Text    string   `json:"text"`
 	Tags    []string `json:"tags,omitempty"`
@@ -304,10 +329,11 @@ type BulkImportHashesResult struct {
 }
 
 type ChangeTaskStageInput struct {
-	TaskID  string             `json:"taskId"`
-	Stage   models.TaskStage   `json:"stage"`
-	Status  *models.TaskStatus `json:"status,omitempty"`
-	Summary *string            `json:"summary,omitempty"`
+	ExpectedRev *int               `json:"expectedRev,omitempty"`
+	TaskID      string             `json:"taskId"`
+	Stage       models.TaskStage   `json:"stage"`
+	Status      *models.TaskStatus `json:"status,omitempty"`
+	Summary     *string            `json:"summary,omitempty"`
 }
 
 type ChannelEndpoint struct {
@@ -331,6 +357,7 @@ type ChannelEndpoint struct {
 
 type ChannelEndpointConnection struct {
 	Edges      []*ChannelEndpointEdge `json:"edges"`
+	Nodes      []*ChannelEndpoint     `json:"nodes"`
 	PageInfo   *pagination.PageInfo   `json:"pageInfo"`
 	TotalCount int                    `json:"totalCount"`
 }
@@ -462,6 +489,7 @@ type CreateWikiDocumentInput struct {
 
 type CredentialConnection struct {
 	Edges      []*CredentialEdge    `json:"edges"`
+	Nodes      []*models.Credential `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -533,6 +561,11 @@ type CredentialUsage struct {
 	Tasks     int                      `json:"tasks"`
 }
 
+type CredentialsCreated struct {
+	Credentials []*models.Credential `json:"credentials"`
+	Errors      []*BulkError         `json:"errors"`
+}
+
 type DistributionChannel struct {
 	Instance   string         `json:"instance"`
 	ModuleName string         `json:"moduleName"`
@@ -572,6 +605,7 @@ type DistributionRecordChannelFacet struct {
 
 type DistributionRecordConnection struct {
 	Edges      []*DistributionRecordEdge `json:"edges"`
+	Nodes      []*DistributionRecord     `json:"nodes"`
 	PageInfo   *pagination.PageInfo      `json:"pageInfo"`
 	TotalCount int                       `json:"totalCount"`
 }
@@ -717,9 +751,9 @@ type FsEntry struct {
 }
 
 type FsEntryPage struct {
-	Entries []*FsEntry `json:"entries"`
-	Next    *string    `json:"next,omitempty"`
-	Folder  *FsEntry   `json:"folder,omitempty"`
+	Nodes    []*FsEntry           `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
+	Folder   *FsEntry             `json:"folder,omitempty"`
 }
 
 type FsMachine struct {
@@ -768,6 +802,7 @@ type FsVolume struct {
 
 type HashConnection struct {
 	Edges      []*HashEdge          `json:"edges"`
+	Nodes      []*models.Hash       `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -786,6 +821,7 @@ type HashEvent struct {
 
 type HostConnection struct {
 	Edges      []*HostEdge          `json:"edges"`
+	Nodes      []*models.Host       `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -800,6 +836,55 @@ type HostEvent struct {
 	HostID      string       `json:"hostId"`
 	OperationID string       `json:"operationId"`
 	Host        *models.Host `json:"host,omitempty"`
+}
+
+type HostImport struct {
+	Command      *string                `json:"command,omitempty"`
+	CommandError *string                `json:"commandError,omitempty"`
+	Lines        []*HostImportLine      `json:"lines"`
+	Interfaces   []*HostImportInterface `json:"interfaces"`
+	Routes       []*HostImportRoute     `json:"routes"`
+	Logins       []*HostImportLogin     `json:"logins"`
+	Hostname     string                 `json:"hostname"`
+	ErrorCount   int                    `json:"errorCount"`
+	UsedCount    int                    `json:"usedCount"`
+	SkippedCount int                    `json:"skippedCount"`
+}
+
+type HostImportInterface struct {
+	Name      string   `json:"name"`
+	Mac       string   `json:"mac"`
+	Addresses []string `json:"addresses"`
+}
+
+type HostImportLine struct {
+	Raw      string               `json:"raw"`
+	Segments []*HostImportSegment `json:"segments"`
+	Error    *string              `json:"error,omitempty"`
+}
+
+type HostImportLogin struct {
+	User     string `json:"user"`
+	From     string `json:"from"`
+	Tty      string `json:"tty"`
+	LastSeen string `json:"lastSeen"`
+	Count    int    `json:"count"`
+}
+
+type HostImportRoute struct {
+	Destination string `json:"destination"`
+	Gateway     string `json:"gateway"`
+	Interface   string `json:"interface"`
+}
+
+type HostImportSegment struct {
+	Text string         `json:"text"`
+	Role HostImportRole `json:"role"`
+}
+
+type HostsCreated struct {
+	Hosts  []*models.Host `json:"hosts"`
+	Errors []*BulkError   `json:"errors"`
 }
 
 type IconUsageInput struct {
@@ -822,6 +907,7 @@ type LoginInput struct {
 }
 
 type MarkHashCrackedInput struct {
+	ExpectedRev   *int                   `json:"expectedRev,omitempty"`
 	CredentialID  *string                `json:"credentialId,omitempty"`
 	NewCredential *CreateCredentialInput `json:"newCredential,omitempty"`
 }
@@ -912,8 +998,8 @@ type MinionFeedback struct {
 }
 
 type MinionFeedbackPage struct {
-	Entries []*MinionFeedback `json:"entries"`
-	Next    *string           `json:"next,omitempty"`
+	Nodes    []*MinionFeedback    `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
 }
 
 type MinionFile struct {
@@ -937,8 +1023,8 @@ type MinionFile struct {
 }
 
 type MinionFilePage struct {
-	Files  []*MinionFile `json:"files"`
-	Before *string       `json:"before,omitempty"`
+	Nodes    []*MinionFile        `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
 }
 
 type MinionFileString struct {
@@ -949,10 +1035,11 @@ type MinionFileString struct {
 }
 
 type MinionFileStringPage struct {
-	Strings []*MinionFileString `json:"strings"`
-	Next    int                 `json:"next"`
-	Done    bool                `json:"done"`
-	ReadTo  int                 `json:"readTo"`
+	Nodes    []*MinionFileString  `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
+	Next     int                  `json:"next"`
+	Done     bool                 `json:"done"`
+	ReadTo   int                  `json:"readTo"`
 }
 
 type MinionIdentity struct {
@@ -978,8 +1065,8 @@ type MinionIdentityEvent struct {
 }
 
 type MinionIdentityPage struct {
-	Entries []*MinionIdentityEvent `json:"entries"`
-	Next    *string                `json:"next,omitempty"`
+	Nodes    []*MinionIdentityEvent `json:"nodes"`
+	PageInfo *pagination.PageInfo   `json:"pageInfo"`
 }
 
 type MinionListener struct {
@@ -1006,6 +1093,7 @@ type MinionListener struct {
 
 type MinionListenerConnection struct {
 	Edges      []*MinionListenerEdge `json:"edges"`
+	Nodes      []*MinionListener     `json:"nodes"`
 	PageInfo   *pagination.PageInfo  `json:"pageInfo"`
 	TotalCount int                   `json:"totalCount"`
 }
@@ -1059,6 +1147,7 @@ type MinionProcess struct {
 
 type MinionProcessConnection struct {
 	Edges       []*MinionProcessEdge `json:"edges"`
+	Nodes       []*MinionProcess     `json:"nodes"`
 	PageInfo    *pagination.PageInfo `json:"pageInfo"`
 	TotalCount  int                  `json:"totalCount"`
 	Sep         string               `json:"sep"`
@@ -1156,6 +1245,7 @@ type MinionSessionColumnWidthInput struct {
 
 type MinionSessionConnection struct {
 	Edges      []*MinionSessionEdge `json:"edges"`
+	Nodes      []*MinionSession     `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -1358,6 +1448,7 @@ type MinionTarget struct {
 
 type MinionTargetConnection struct {
 	Edges      []*MinionTargetEdge  `json:"edges"`
+	Nodes      []*MinionTarget      `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -1454,6 +1545,7 @@ type MinionTaskEvent struct {
 
 type MinionTaskEventConnection struct {
 	Edges      []*MinionTaskEventEdge `json:"edges"`
+	Nodes      []*MinionTaskEvent     `json:"nodes"`
 	PageInfo   *pagination.PageInfo   `json:"pageInfo"`
 	TotalCount int                    `json:"totalCount"`
 }
@@ -1490,8 +1582,8 @@ type MinionTaskFactory struct {
 }
 
 type MinionTaskPage struct {
-	Tasks  []*MinionTask `json:"tasks"`
-	Before *string       `json:"before,omitempty"`
+	Nodes    []*MinionTask        `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
 }
 
 type MinionTaskStream struct {
@@ -1532,6 +1624,11 @@ type MinionTaskUpload struct {
 	From          int     `json:"from"`
 	AttachedAt    *string `json:"attachedAt,omitempty"`
 	UploaderAt    *string `json:"uploaderAt,omitempty"`
+}
+
+type MinionTasksQueued struct {
+	Tasks  []*MinionTask `json:"tasks"`
+	Errors []*BulkError  `json:"errors"`
 }
 
 type MinionTunnel struct {
@@ -1599,8 +1696,8 @@ type MinionTunnelStream struct {
 }
 
 type MinionTunnelStreamPage struct {
-	Streams []*MinionTunnelStream `json:"streams"`
-	Before  *string               `json:"before,omitempty"`
+	Nodes    []*MinionTunnelStream `json:"nodes"`
+	PageInfo *pagination.PageInfo  `json:"pageInfo"`
 }
 
 type MinionVPNClient struct {
@@ -1678,6 +1775,7 @@ type ModuleConfigValueInput struct {
 
 type ModuleConnection struct {
 	Edges      []*ModuleEdge        `json:"edges"`
+	Nodes      []*models.Module     `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -1805,6 +1903,7 @@ type NetworkInterfaceInput struct {
 
 type OperationConnection struct {
 	Edges      []*OperationEdge     `json:"edges"`
+	Nodes      []*models.Operation  `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -1835,6 +1934,7 @@ type OperationFile struct {
 
 type OperationFileConnection struct {
 	Edges      []*OperationFileEdge `json:"edges"`
+	Nodes      []*OperationFile     `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 	MaxSize    int                  `json:"maxSize"`
@@ -1867,6 +1967,7 @@ type OperationFileGroup struct {
 
 type OperationFileGroupConnection struct {
 	Edges      []*OperationFileGroupEdge `json:"edges"`
+	Nodes      []*OperationFileGroup     `json:"nodes"`
 	PageInfo   *pagination.PageInfo      `json:"pageInfo"`
 	TotalCount int                       `json:"totalCount"`
 	MaxSize    int                       `json:"maxSize"`
@@ -1907,6 +2008,7 @@ type OperationalPort struct {
 
 type OperationalPortConnection struct {
 	Edges      []*OperationalPortEdge `json:"edges"`
+	Nodes      []*OperationalPort     `json:"nodes"`
 	PageInfo   *pagination.PageInfo   `json:"pageInfo"`
 	TotalCount int                    `json:"totalCount"`
 }
@@ -1990,8 +2092,8 @@ type Recording struct {
 }
 
 type RecordingPage struct {
-	Recordings []*Recording `json:"recordings"`
-	Before     *string      `json:"before,omitempty"`
+	Nodes    []*Recording         `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
 }
 
 type RecordingTrack struct {
@@ -2019,6 +2121,7 @@ type RouteInput struct {
 
 type SessionConnection struct {
 	Edges      []*SessionEdge       `json:"edges"`
+	Nodes      []*models.Session    `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -2111,6 +2214,7 @@ type StorageAction struct {
 
 type StorageActionConnection struct {
 	Edges      []*StorageActionEdge `json:"edges"`
+	Nodes      []*StorageAction     `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -2141,6 +2245,7 @@ type StorageCleanupOperation struct {
 
 type StorageCleanupOperationConnection struct {
 	Edges      []*StorageCleanupOperationEdge `json:"edges"`
+	Nodes      []*StorageCleanupOperation     `json:"nodes"`
 	PageInfo   *pagination.PageInfo           `json:"pageInfo"`
 	TotalCount int                            `json:"totalCount"`
 }
@@ -2169,6 +2274,7 @@ type StorageConsumer struct {
 
 type StorageConsumerConnection struct {
 	Edges      []*StorageConsumerEdge `json:"edges"`
+	Nodes      []*StorageConsumer     `json:"nodes"`
 	PageInfo   *pagination.PageInfo   `json:"pageInfo"`
 	TotalCount int                    `json:"totalCount"`
 }
@@ -2242,6 +2348,7 @@ type Subscription struct {
 
 type TaskConnection struct {
 	Edges      []*TaskEdge          `json:"edges"`
+	Nodes      []*models.Task       `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -2258,6 +2365,11 @@ type TaskEvent struct {
 	Task        *models.Task `json:"task,omitempty"`
 }
 
+type TasksCreated struct {
+	Tasks  []*models.Task `json:"tasks"`
+	Errors []*BulkError   `json:"errors"`
+}
+
 type TimelineBucket struct {
 	BucketStart string                `json:"bucketStart"`
 	Count       int                   `json:"count"`
@@ -2265,8 +2377,9 @@ type TimelineBucket struct {
 }
 
 type TimelineEventConnection struct {
-	Edges    []*TimelineEventEdge `json:"edges"`
-	PageInfo *pagination.PageInfo `json:"pageInfo"`
+	Edges    []*TimelineEventEdge     `json:"edges"`
+	Nodes    []*models.OperationEvent `json:"nodes"`
+	PageInfo *pagination.PageInfo     `json:"pageInfo"`
 }
 
 type TimelineEventEdge struct {
@@ -2291,6 +2404,7 @@ type UpdateAgentKeyInput struct {
 }
 
 type UpdateCredentialInput struct {
+	ExpectedRev *int                       `json:"expectedRev,omitempty"`
 	Name        *string                    `json:"name,omitempty"`
 	Type        *models.CredentialType     `json:"type,omitempty"`
 	Username    *string                    `json:"username,omitempty"`
@@ -2322,6 +2436,7 @@ type UpdateCustomTimelineEventInput struct {
 }
 
 type UpdateHashInput struct {
+	ExpectedRev  *int               `json:"expectedRev,omitempty"`
 	Value        *string            `json:"value,omitempty"`
 	Status       *models.HashStatus `json:"status,omitempty"`
 	Comment      *string            `json:"comment,omitempty"`
@@ -2330,6 +2445,7 @@ type UpdateHashInput struct {
 }
 
 type UpdateHostInput struct {
+	ExpectedRev *int                     `json:"expectedRev,omitempty"`
 	Hostname    *string                  `json:"hostname,omitempty"`
 	Description *string                  `json:"description,omitempty"`
 	Interfaces  []*NetworkInterfaceInput `json:"interfaces,omitempty"`
@@ -2346,7 +2462,14 @@ type UpdateOperationInput struct {
 	Description *string `json:"description,omitempty"`
 }
 
+type UpdateOwnProfileInput struct {
+	Username        *string `json:"username,omitempty"`
+	Password        *string `json:"password,omitempty"`
+	CurrentPassword string  `json:"currentPassword"`
+}
+
 type UpdateTaskInput struct {
+	ExpectedRev       *int    `json:"expectedRev,omitempty"`
 	Name              *string `json:"name,omitempty"`
 	Description       *string `json:"description,omitempty"`
 	RiskScore         *int    `json:"riskScore,omitempty"`
@@ -2376,6 +2499,7 @@ type UpdateWikiDocumentInput struct {
 
 type UserConnection struct {
 	Edges      []*UserEdge          `json:"edges"`
+	Nodes      []*models.User       `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -2417,6 +2541,7 @@ type VPNTunnel struct {
 
 type VPNTunnelConnection struct {
 	Edges      []*VPNTunnelEdge     `json:"edges"`
+	Nodes      []*VPNTunnel         `json:"nodes"`
 	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 	TotalCount int                  `json:"totalCount"`
 }
@@ -2433,6 +2558,11 @@ type VPNTunnelEvent struct {
 	Tunnel      *VPNTunnel  `json:"tunnel,omitempty"`
 }
 
+type WikiContentEdit struct {
+	Document     *models.WikiDocument `json:"document"`
+	Replacements int                  `json:"replacements"`
+}
+
 type WikiDocumentAncestor struct {
 	ID        string                  `json:"id"`
 	Title     string                  `json:"title"`
@@ -2444,9 +2574,10 @@ type WikiDocumentAncestor struct {
 }
 
 type WikiDocumentBackupConnection struct {
-	Edges      []*WikiDocumentBackupEdge `json:"edges"`
-	PageInfo   *pagination.PageInfo      `json:"pageInfo"`
-	TotalCount int                       `json:"totalCount"`
+	Edges      []*WikiDocumentBackupEdge    `json:"edges"`
+	Nodes      []*models.WikiDocumentBackup `json:"nodes"`
+	PageInfo   *pagination.PageInfo         `json:"pageInfo"`
+	TotalCount int                          `json:"totalCount"`
 }
 
 type WikiDocumentBackupEdge struct {
@@ -2455,9 +2586,10 @@ type WikiDocumentBackupEdge struct {
 }
 
 type WikiDocumentConnection struct {
-	Edges      []*WikiDocumentEdge  `json:"edges"`
-	PageInfo   *pagination.PageInfo `json:"pageInfo"`
-	TotalCount int                  `json:"totalCount"`
+	Edges      []*WikiDocumentEdge    `json:"edges"`
+	Nodes      []*models.WikiDocument `json:"nodes"`
+	PageInfo   *pagination.PageInfo   `json:"pageInfo"`
+	TotalCount int                    `json:"totalCount"`
 }
 
 type WikiDocumentEdge struct {
@@ -2494,9 +2626,10 @@ type WikiDocumentPresenceEvent struct {
 }
 
 type WikiDocumentVisitConnection struct {
-	Edges      []*WikiDocumentVisitEdge `json:"edges"`
-	PageInfo   *pagination.PageInfo     `json:"pageInfo"`
-	TotalCount int                      `json:"totalCount"`
+	Edges      []*WikiDocumentVisitEdge    `json:"edges"`
+	Nodes      []*models.WikiDocumentVisit `json:"nodes"`
+	PageInfo   *pagination.PageInfo        `json:"pageInfo"`
+	TotalCount int                         `json:"totalCount"`
 }
 
 type WikiDocumentVisitEdge struct {
@@ -2510,9 +2643,9 @@ type WikiPageTypeCount struct {
 }
 
 type WikiSearchConnection struct {
-	Hits    []*WikiSearchHit `json:"hits"`
-	Total   int              `json:"total"`
-	HasMore bool             `json:"hasMore"`
+	Nodes      []*WikiSearchHit     `json:"nodes"`
+	PageInfo   *pagination.PageInfo `json:"pageInfo"`
+	TotalCount int                  `json:"totalCount"`
 }
 
 type WikiSearchHit struct {
@@ -3281,6 +3414,63 @@ func (e *EventAction) UnmarshalJSON(b []byte) error {
 }
 
 func (e EventAction) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type HostImportRole string
+
+const (
+	HostImportRoleUsed    HostImportRole = "used"
+	HostImportRoleSkipped HostImportRole = "skipped"
+	HostImportRoleError   HostImportRole = "error"
+)
+
+var AllHostImportRole = []HostImportRole{
+	HostImportRoleUsed,
+	HostImportRoleSkipped,
+	HostImportRoleError,
+}
+
+func (e HostImportRole) IsValid() bool {
+	switch e {
+	case HostImportRoleUsed, HostImportRoleSkipped, HostImportRoleError:
+		return true
+	}
+	return false
+}
+
+func (e HostImportRole) String() string {
+	return string(e)
+}
+
+func (e *HostImportRole) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = HostImportRole(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid HostImportRole", str)
+	}
+	return nil
+}
+
+func (e HostImportRole) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *HostImportRole) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e HostImportRole) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -4122,48 +4312,50 @@ func (e UserSortField) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-type WikiDocumentSort string
+type WikiContentMode string
 
 const (
-	WikiDocumentSortRecentlyCreated WikiDocumentSort = "RECENTLY_CREATED"
-	WikiDocumentSortRecentlyUpdated WikiDocumentSort = "RECENTLY_UPDATED"
+	WikiContentModeReplace WikiContentMode = "REPLACE"
+	WikiContentModeAppend  WikiContentMode = "APPEND"
+	WikiContentModePrepend WikiContentMode = "PREPEND"
 )
 
-var AllWikiDocumentSort = []WikiDocumentSort{
-	WikiDocumentSortRecentlyCreated,
-	WikiDocumentSortRecentlyUpdated,
+var AllWikiContentMode = []WikiContentMode{
+	WikiContentModeReplace,
+	WikiContentModeAppend,
+	WikiContentModePrepend,
 }
 
-func (e WikiDocumentSort) IsValid() bool {
+func (e WikiContentMode) IsValid() bool {
 	switch e {
-	case WikiDocumentSortRecentlyCreated, WikiDocumentSortRecentlyUpdated:
+	case WikiContentModeReplace, WikiContentModeAppend, WikiContentModePrepend:
 		return true
 	}
 	return false
 }
 
-func (e WikiDocumentSort) String() string {
+func (e WikiContentMode) String() string {
 	return string(e)
 }
 
-func (e *WikiDocumentSort) UnmarshalGQL(v any) error {
+func (e *WikiContentMode) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = WikiDocumentSort(str)
+	*e = WikiContentMode(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid WikiDocumentSort", str)
+		return fmt.Errorf("%s is not a valid WikiContentMode", str)
 	}
 	return nil
 }
 
-func (e WikiDocumentSort) MarshalGQL(w io.Writer) {
+func (e WikiContentMode) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *WikiDocumentSort) UnmarshalJSON(b []byte) error {
+func (e *WikiContentMode) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -4171,7 +4363,62 @@ func (e *WikiDocumentSort) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e WikiDocumentSort) MarshalJSON() ([]byte, error) {
+func (e WikiContentMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type WikiDocumentSortField string
+
+const (
+	WikiDocumentSortFieldCreatedAt WikiDocumentSortField = "CREATED_AT"
+	WikiDocumentSortFieldUpdatedAt WikiDocumentSortField = "UPDATED_AT"
+)
+
+var AllWikiDocumentSortField = []WikiDocumentSortField{
+	WikiDocumentSortFieldCreatedAt,
+	WikiDocumentSortFieldUpdatedAt,
+}
+
+func (e WikiDocumentSortField) IsValid() bool {
+	switch e {
+	case WikiDocumentSortFieldCreatedAt, WikiDocumentSortFieldUpdatedAt:
+		return true
+	}
+	return false
+}
+
+func (e WikiDocumentSortField) String() string {
+	return string(e)
+}
+
+func (e *WikiDocumentSortField) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WikiDocumentSortField(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WikiDocumentSortField", str)
+	}
+	return nil
+}
+
+func (e WikiDocumentSortField) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WikiDocumentSortField) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WikiDocumentSortField) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

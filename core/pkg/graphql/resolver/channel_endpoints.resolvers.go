@@ -8,9 +8,19 @@ package resolver
 import (
 	"context"
 
+	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
+
+// Nodes is the resolver for the nodes field.
+func (r *channelEndpointConnectionResolver) Nodes(ctx context.Context, obj *model.ChannelEndpointConnection) ([]*model.ChannelEndpoint, error) {
+	out := make([]*model.ChannelEndpoint, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
 
 // Connection is the resolver for the connection field.
 func (r *moduleResolver) Connection(ctx context.Context, obj *models.Module) (*model.ModuleConnectionSchema, error) {
@@ -56,3 +66,10 @@ func (r *queryResolver) ChannelEndpoint(ctx context.Context, id string) (*model.
 func (r *queryResolver) ChannelEndpointExport(ctx context.Context, id string) (any, error) {
 	return r.ChannelEndpointResolver.ChannelEndpointExport(ctx, id)
 }
+
+// ChannelEndpointConnection returns generated.ChannelEndpointConnectionResolver implementation.
+func (r *Resolver) ChannelEndpointConnection() generated.ChannelEndpointConnectionResolver {
+	return &channelEndpointConnectionResolver{r}
+}
+
+type channelEndpointConnectionResolver struct{ *Resolver }

@@ -21,7 +21,10 @@ type IAPIKeyRepository interface {
 	FindByKeyID(ctx context.Context, keyID string) (models.APIKey, error)
 	FindByUserID(ctx context.Context, userID uuid.UUID) (models.APIKey, error)
 	Create(ctx context.Context, key *models.APIKey) error
-	UpdateSecret(ctx context.Context, userID uuid.UUID, keyID, secretHash string, version int) error
+	// UpdateSecret rotates the key in place, with the new key's settings.
+	UpdateSecret(ctx context.Context, userID uuid.UUID, keyID, secretHash string, version int, readOnly bool, expiresAt *time.Time) error
+	// FindByUserIDs: the keys of some users, by user id.
+	FindByUserIDs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]models.APIKey, error)
 	SetEnabled(ctx context.Context, userID uuid.UUID, enabled bool) error
 	DeleteByUserID(ctx context.Context, userID uuid.UUID) error
 	TouchLastUsed(ctx context.Context, keyID string, at time.Time) error
@@ -68,7 +71,7 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *models.APIKey) error
 	return err
 }
 
-func (r *apiKeyRepository) UpdateSecret(ctx context.Context, userID uuid.UUID, keyID, secretHash string, version int) error {
+func (r *apiKeyRepository) UpdateSecret(ctx context.Context, userID uuid.UUID, keyID, secretHash string, version int, readOnly bool, expiresAt *time.Time) error {
 	return r.coll.UpdateOne(ctx,
 		bson.M{"user_id": userID},
 		bson.M{"$set": bson.M{
@@ -76,12 +79,29 @@ func (r *apiKeyRepository) UpdateSecret(ctx context.Context, userID uuid.UUID, k
 			"secret_hash": secretHash,
 			"version":     version,
 			"enabled":     true,
+			"read_only":   readOnly,
+			"expires_at":  expiresAt,
 			// Clear last_used_at on regenerate — the old secret is dead, so
 			// any previously-recorded use no longer corresponds to the live
 			// credential.
 			"last_used_at": nil,
 		}},
 	)
+}
+
+func (r *apiKeyRepository) FindByUserIDs(ctx context.Context, userIDs []uuid.UUID) (map[uuid.UUID]models.APIKey, error) {
+	out := make(map[uuid.UUID]models.APIKey, len(userIDs))
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	var keys []models.APIKey
+	if err := r.coll.Find(ctx, bson.M{"user_id": bson.M{"$in": userIDs}}).All(&keys); err != nil {
+		return nil, err
+	}
+	for _, k := range keys {
+		out[k.UserID] = k
+	}
+	return out, nil
 }
 
 func (r *apiKeyRepository) SetEnabled(ctx context.Context, userID uuid.UUID, enabled bool) error {

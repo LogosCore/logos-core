@@ -27,6 +27,9 @@ func (a *App) NewRouter() *gin.Engine {
 	}
 
 	r := gin.New()
+	// Outermost, so an error written anywhere below (a recovered panic's
+	// too) carries a code.
+	r.Use(middleware.ErrorCodes())
 	r.Use(middleware.Recovery(a.logger))
 	r.Use(middleware.Cors(a.env.CORSAllowedOrigins))
 	r.Use(middleware.Logger(a.logger))
@@ -91,7 +94,7 @@ func (a *App) NewRouter() *gin.Engine {
 	// API key, lga_... to a delegated agent key, or the access_token cookie is
 	// validated as a JWT. CSRF then runs against the resolved identity —
 	// programmatic callers skip it because they have no cookie surface.
-	v1.Use(middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache))
+	v1.Use(middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache, a.env.APIKeyRequestsPerMinute))
 	v1.Use(middleware.CSRF(a.authCfg.csrfEnabled))
 
 	a.mountAgentRoutes(v1, c, res)

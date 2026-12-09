@@ -1,9 +1,6 @@
 package mcp
 
-import (
-	"encoding/json"
-	"strings"
-)
+import "github.com/logoscore/logos-core/core/pkg/wikimd"
 
 // Guarding the credential chip.
 //
@@ -25,113 +22,24 @@ import (
 
 // credentialFenceInfo is the info-string the sidecar keys on. It must stay in
 // step with CREDENTIAL_FENCE_INFO in hocuspocus/src/markdown-serializer.ts.
-const credentialFenceInfo = "logos-credential"
-
-// checkCredentialFences refuses markdown carrying a credential fence the
-// renderer would not turn into a chip.
-//
-// Only this fence is checked. Every other block is free-form by design, and
-// the whole point here is that this one has a contract an agent cannot see
-// from the tool schema.
+// checkCredentialFences refuses a credential block the parser would not
+// read (wikimd finds it), in words for an agent.
 func checkCredentialFences(markdown string) error {
-	// Fence tracking rather than a regex, so an example of the syntax wrapped
-	// in a longer ```` fence — which is how the guides show it — is content,
-	// not a fence to validate.
-	var openDelim string
-	var info string
-	var body strings.Builder
-
-	finish := func() error {
-		if info != credentialFenceInfo {
-			return nil
-		}
-		return validateCredentialFenceBody(body.String())
+	p := wikimd.CheckCredentialFences(markdown)
+	if p == nil {
+		return nil
 	}
-
-	for _, line := range strings.Split(markdown, "\n") {
-		trimmed := strings.TrimLeft(line, " ")
-		delim := leadingFenceDelimiter(trimmed)
-
-		if openDelim == "" {
-			if delim == "" {
-				continue
-			}
-			openDelim = delim
-			info = strings.TrimSpace(trimmed[len(delim):])
-			body.Reset()
-			continue
-		}
-
-		// Inside a fence. A closing fence is the same character, at least as
-		// long, and carries no info string; anything else is content.
-		if delim != "" && delim[0] == openDelim[0] && len(delim) >= len(openDelim) &&
-			strings.TrimSpace(trimmed[len(delim):]) == "" {
-			if err := finish(); err != nil {
-				return err
-			}
-			openDelim, info = "", ""
-			continue
-		}
-		body.WriteString(line)
-		body.WriteString("\n")
-	}
-
-	// An unterminated fence closes at the end of the document, the same way
-	// CommonMark closes it.
-	if openDelim != "" {
-		return finish()
-	}
-	return nil
-}
-
-// validateCredentialFenceBody applies the parser's own rule: the body must be
-// JSON with a non-empty string `id`.
-func validateCredentialFenceBody(body string) error {
-	shape := "```" + credentialFenceInfo + "\n{\"id\": \"<credential-uuid>\"}\n```"
-
-	var payload struct {
-		ID any `json:"id"`
-	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(body)), &payload); err != nil {
+	if p.Kind == wikimd.CredentialNotJSON {
 		return refuse(
 			"a %s block's body has to be JSON, and this one is not, so it would render as "+
 				"an ordinary code block rather than a credential chip. Write it as:\n\n%s\n\n"+
 				"Take the id from find_credentials or get_credential. There is no "+
 				"logos://credential/ link, and the block cannot go inside a table cell.",
-			credentialFenceInfo, shape)
+			wikimd.CredentialFenceInfo, wikimd.CredentialShape)
 	}
-	id, ok := payload.ID.(string)
-	if !ok || id == "" {
-		return refuse(
-			"a %s block needs an \"id\" holding the credential's uuid as a string; without "+
-				"one it renders as an ordinary code block rather than a chip. Write it as:"+
-				"\n\n%s",
-			credentialFenceInfo, shape)
-	}
-	return nil
-}
-
-// leadingFenceDelimiter returns the run of backticks or tildes opening or
-// closing a fence on this line, or "" when the line is not a fence.
-func leadingFenceDelimiter(line string) string {
-	if len(line) < 3 {
-		return ""
-	}
-	marker := line[0]
-	if marker != '`' && marker != '~' {
-		return ""
-	}
-	n := 0
-	for n < len(line) && line[n] == marker {
-		n++
-	}
-	if n < 3 {
-		return ""
-	}
-	// A backtick info-string may not itself contain a backtick (CommonMark),
-	// which is what keeps inline code from opening a fence.
-	if marker == '`' && strings.Contains(line[n:], "`") {
-		return ""
-	}
-	return line[:n]
+	return refuse(
+		"a %s block needs an \"id\" holding the credential's uuid as a string; without "+
+			"one it renders as an ordinary code block rather than a chip. Write it as:"+
+			"\n\n%s",
+		wikimd.CredentialFenceInfo, wikimd.CredentialShape)
 }

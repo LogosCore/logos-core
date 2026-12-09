@@ -1,11 +1,6 @@
 package repository
 
-import (
-	"errors"
-
-	"github.com/qiniu/qmgo"
-	"go.mongodb.org/mongo-driver/mongo"
-)
+import "github.com/logoscore/logos-core/core/pkg/apierr"
 
 // ErrNotFound reports that a lookup matched no row.
 //
@@ -20,7 +15,7 @@ import (
 // Return it from a repository method that decides on its own that there is no
 // row. A miss that comes back from the ODM already has its own error, so
 // callers ask with IsNotFound rather than comparing against this directly.
-var ErrNotFound = errors.New("not found")
+var ErrNotFound = apierr.ErrNotFound
 
 // IsNotFound reports whether err means "no row matched", as opposed to a
 // failure to find out.
@@ -37,7 +32,5 @@ var ErrNotFound = errors.New("not found")
 // pkg/modulegate and pkg/skills each imported qmgo solely to name its
 // not-found error, which made the choice of ODM visible three layers up.
 func IsNotFound(err error) bool {
-	return errors.Is(err, ErrNotFound) ||
-		errors.Is(err, qmgo.ErrNoSuchDocuments) ||
-		errors.Is(err, mongo.ErrNoDocuments)
+	return apierr.IsNotFound(err)
 }

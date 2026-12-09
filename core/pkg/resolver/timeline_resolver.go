@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/authorization"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
@@ -189,6 +190,9 @@ func (r *timelineResolver) TimelineEventsByDay(
 
 	limit := int64(100)
 	if first != nil && *first > 0 {
+		if *first > pagination.MaxPageSize {
+			return nil, apierr.BadInput("first is %d at most", pagination.MaxPageSize)
+		}
 		limit = int64(*first)
 	}
 	afterStr := ""

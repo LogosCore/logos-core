@@ -43,6 +43,15 @@ func (r *moduleResolver) BlockedBy(ctx context.Context, obj *models.Module) (*mo
 	return r.ModuleResolver.BlockedBy(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *moduleConnectionResolver) Nodes(ctx context.Context, obj *model.ModuleConnection) ([]*models.Module, error) {
+	out := make([]*models.Module, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // BlockModule is the resolver for the blockModule field.
 func (r *mutationResolver) BlockModule(ctx context.Context, instance string, reason *string) (*models.Module, error) {
 	return r.ModuleResolver.BlockModule(ctx, instance, reason)
@@ -80,4 +89,10 @@ func (r *subscriptionResolver) ModuleChanged(ctx context.Context) (<-chan *model
 // Module returns generated.ModuleResolver implementation.
 func (r *Resolver) Module() generated.ModuleResolver { return &moduleResolver{r} }
 
+// ModuleConnection returns generated.ModuleConnectionResolver implementation.
+func (r *Resolver) ModuleConnection() generated.ModuleConnectionResolver {
+	return &moduleConnectionResolver{r}
+}
+
 type moduleResolver struct{ *Resolver }
+type moduleConnectionResolver struct{ *Resolver }

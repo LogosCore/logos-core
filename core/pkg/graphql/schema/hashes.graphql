@@ -53,8 +53,8 @@ type Hash {
   # /hash slash command. Trashed referrers are excluded. Capped at 200 most
   # recently updated. Loaded on demand (e.g. when the details dialog opens).
   backlinks: [WikiDocument!]!
-  createdAt: String!
-  updatedAt: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 type HashEdge {
@@ -64,6 +64,8 @@ type HashEdge {
 
 type HashConnection {
   edges: [HashEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [Hash!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -97,6 +99,9 @@ input CreateHashInput {
 # status to CRACKED via this input is rejected — use markHashCracked, which
 # enforces the credential link.
 input UpdateHashInput {
+  # The rev it was read at: when given, a row another write moved past it
+  # is not changed (CONFLICT), so no write is lost to another.
+  expectedRev: Int
   value: String
   status: HashStatus
   comment: String
@@ -120,6 +125,9 @@ input BulkImportHashesInput {
 # be set — the resolver rejects ambiguous / missing combinations with a
 # friendly error.
 input MarkHashCrackedInput {
+  # The rev it was read at: when given, a row another write moved past it
+  # is not changed (CONFLICT), so no write is lost to another.
+  expectedRev: Int
   # Link to an existing credential in the same operation.
   credentialId: ID
   # Or create a new credential inline.
@@ -135,6 +143,10 @@ extend type Query {
   hashes(
     operationId: ID!
     search: String
+    # Only rows made or changed at or after this time (ISO 8601): a change
+    # feed, read with the newest updatedAt seen. A deletion is not a row:
+    # the *Changed subscriptions say it (DELETED).
+    updatedSince: DateTime
     statuses: [HashStatus!]
     tags: [String!]
     hasCredential: Boolean

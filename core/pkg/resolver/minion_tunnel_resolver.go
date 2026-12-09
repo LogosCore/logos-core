@@ -301,7 +301,7 @@ func (r *minionTaskResolver) MinionTunnelStreams(ctx context.Context, taskID str
 	if _, err := r.session(ctx, t.SessionID.String(), models.OperationRoleViewer); err != nil {
 		return nil, err
 	}
-	page := &model.MinionTunnelStreamPage{Streams: []*model.MinionTunnelStream{}}
+	page := &model.MinionTunnelStreamPage{Nodes: []*model.MinionTunnelStream{}, PageInfo: backwardPage(nil)}
 	if r.tunnels == nil || !protocol.IsTunnelAction(t.Action) {
 		return page, nil
 	}
@@ -337,10 +337,10 @@ func (r *minionTaskResolver) MinionTunnelStreams(ctx context.Context, taskID str
 	if len(recs) > limit {
 		recs = recs[:limit]
 		next := strconv.FormatUint(recs[len(recs)-1].Stream, 10)
-		page.Before = &next
+		page.PageInfo = backwardPage(&next)
 	}
 	for i := range recs {
-		page.Streams = append(page.Streams, tunnelStreamModel(&recs[i]))
+		page.Nodes = append(page.Nodes, tunnelStreamModel(&recs[i]))
 	}
 	return page, nil
 }
@@ -448,7 +448,7 @@ func (r *minionTaskResolver) OperationalPorts(ctx context.Context, operationID *
 	if search != nil {
 		q = strings.TrimSpace(*search)
 	}
-	total, err := r.tunnels.CountPorts(ctx, opIDs, q)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.tunnels.CountPorts(ctx, opIDs, q) })
 	if err != nil {
 		return nil, err
 	}
@@ -510,7 +510,7 @@ func (r *minionTaskResolver) MinionListeners(ctx context.Context, operationID *s
 	if search != nil {
 		q = strings.TrimSpace(*search)
 	}
-	total, err := r.tunnels.CountListeners(ctx, opIDs, q)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.tunnels.CountListeners(ctx, opIDs, q) })
 	if err != nil {
 		return nil, err
 	}
@@ -602,7 +602,7 @@ func (r *minionTaskResolver) VPNTunnels(ctx context.Context, operationID *string
 	if search != nil {
 		q = strings.TrimSpace(*search)
 	}
-	total, err := r.tunnels.CountVPNTunnels(ctx, opIDs, q)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.tunnels.CountVPNTunnels(ctx, opIDs, q) })
 	if err != nil {
 		return nil, err
 	}

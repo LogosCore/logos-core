@@ -166,7 +166,7 @@ func (r *buildResolver) Builds(ctx context.Context, operationID string, search *
 		return nil, fmt.Errorf("invalid pagination args: %w", err)
 	}
 	filter := repository.BuildFilter{Search: strings.TrimSpace(deref(search)), States: states, ModuleNames: moduleNames}
-	total, err := r.builds.CountBuilds(ctx, op, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.builds.CountBuilds(ctx, op, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("count builds: %w", err)
 	}

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
+import { useSubscription } from "@/hooks/use-subscription"
 import {
   FactoryKindsDocument,
   BuildFilesDocument,
   BuildsDocument,
   BuildDocument,
+  BuildChangedDocument,
   BuildRequestDocument,
   BuildLogDocument,
   CreateBuildDocument,
@@ -16,6 +18,7 @@ import {
   DeleteBuildsDocument,
   type CreateBuildMutationVariables,
   type DeleteBuildsMutationVariables,
+  type BuildState,
 } from "@/graphql/gql/graphql"
 import type { ModuleIconSvgs } from "@/components/modules/module-icon-values"
 import { EMPTY_LOG, mergeLogPage, type BuildLogState } from "@/components/builds/build-log"
@@ -31,9 +34,7 @@ export const buildKeys = {
   request: (id: string, startedAt: string | null) => [...buildKeys.all, "request", id, startedAt] as const,
 }
 
-/** How often a list or a build with unfinished builds is refreshed. */
-const LIVE_LIST_MS = 2000
-const LIVE_BUILD_MS = 1500
+/** How often a running build's log is read. */
 const LIVE_LOG_MS = 1500
 
 const UNFINISHED = new Set(["QUEUED", "BUILDING"])
@@ -77,7 +78,7 @@ export function useInvalidateBuildFiles() {
 export interface BuildListParams {
   operationId: string
   search: string | null
-  states: string[] | null
+  states: BuildState[] | null
   moduleNames: string[] | null
 }
 
@@ -94,22 +95,37 @@ export function useInfiniteBuilds(params: BuildListParams) {
     getNextPageParam: (lastPage) =>
       lastPage.builds.pageInfo.hasNextPage ? (lastPage.builds.pageInfo.endCursor ?? undefined) : undefined,
     enabled: params.operationId !== "",
-    refetchInterval: (query) =>
-      query.state.data?.pages.some((p) => p.builds.edges.some((e) => isUnfinished(e.node.state))) ? LIVE_LIST_MS : false,
   })
 }
 
-/** One build; refreshed until it finishes. */
+/** One build; useBuildChangedSubscription keeps it live. */
 export function useBuild(id: string) {
   return useQuery({
     queryKey: buildKeys.detail(id),
     queryFn: () => graphqlClient(BuildDocument, { id }),
     enabled: id !== "",
-    refetchInterval: (query) => {
-      const b = query.state.data?.build
-      return b && isUnfinished(b.state) ? LIVE_BUILD_MS : false
-    },
   })
+}
+
+/**
+ * Keeps an operation's builds live where they show: each change core
+ * streams (made, a step, its end, deleted) refetches the lists and that
+ * build, never cancelling a refetch under way.
+ */
+export function useBuildChangedSubscription(operationId: string) {
+  const queryClient = useQueryClient()
+  useSubscription(
+    BuildChangedDocument,
+    { operationId },
+    {
+      enabled: operationId !== "",
+      onData: (data) => {
+        const id = data.buildChanged.buildId
+        void queryClient.invalidateQueries({ queryKey: buildKeys.list(operationId) }, { cancelRefetch: false })
+        if (id) void queryClient.invalidateQueries({ queryKey: buildKeys.detail(id) }, { cancelRefetch: false })
+      },
+    },
+  )
 }
 
 /**

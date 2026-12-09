@@ -181,15 +181,31 @@ func (f targetsOf) FindByCredentialID(context.Context, uuid.UUID, int64) ([]mode
 	return f.targets, nil
 }
 
+func (f targetsOf) FindByCredentialIDs(context.Context, []uuid.UUID) ([]models.MinionTarget, error) {
+	return f.targets, nil
+}
+
 type endpointsOf fakeUsage
 
 func (f endpointsOf) FindByCredentialID(context.Context, uuid.UUID, int64) ([]models.ChannelEndpoint, error) {
 	return f.endpoints, nil
 }
 
+func (f endpointsOf) FindByCredentialIDs(context.Context, []uuid.UUID) ([]models.ChannelEndpoint, error) {
+	return f.endpoints, nil
+}
+
 type counted int64
 
 func (c counted) CountByCredentialID(context.Context, uuid.UUID) (int64, error) { return int64(c), nil }
+
+func (c counted) CountByCredentialIDs(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error) {
+	out := map[uuid.UUID]int64{}
+	for _, id := range ids {
+		out[id] = int64(c)
+	}
+	return out, nil
+}
 
 type schemasOf fakeUsage
 
@@ -204,10 +220,10 @@ func TestUsage(t *testing.T) {
 	at := time.Now().UTC()
 	f := fakeUsage{
 		targets: []models.MinionTarget{{TargetID: uuid.New(), Name: "10.0.0.7", ModuleName: "ssh", Kind: protocol.KindBindCall,
-			Values: models.JSONMap{"credentials": []any{g.key.String()}},
+			Values: models.JSONMap{"credentials": []any{g.key.String()}}, CredentialIDs: []uuid.UUID{g.key},
 			Logins: map[string]models.TargetLogin{g.key.String(): {Accepted: true, At: at}}}},
 		endpoints: []models.ChannelEndpoint{{EndpointID: uuid.New(), Name: "edge", ModuleName: "http", Kind: protocol.KindReverseCall,
-			Values: models.JSONMap{"proxy_login": g.key.String()}}},
+			Values: models.JSONMap{"proxy_login": g.key.String()}, CredentialIDs: []uuid.UUID{g.key}}},
 		schemas: map[string]*protocol.ConnectionSchema{
 			"ssh": {Kinds: map[string]protocol.ConnectionKind{protocol.KindBindCall: {Target: []protocol.FieldSpec{
 				{Key: "credentials", Type: protocol.FieldCredentialList, Accept: []string{protocol.CredentialTypePlaintext, protocol.CredentialTypeKey}}}}}},
@@ -228,6 +244,19 @@ func TestUsage(t *testing.T) {
 	}
 	if u.Builds != 2 || u.Tasks != 5 {
 		t.Errorf("builds %d, tasks %d", u.Builds, u.Tasks)
+	}
+	// A page's credentials together: each the same as alone; one no record
+	// names has none.
+	other := uuid.New()
+	many, err := g.r.UsageMany(context.Background(), []uuid.UUID{g.key, other})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(many[g.key], u) {
+		t.Errorf("together %+v\nalone %+v", many[g.key], u)
+	}
+	if o := many[other]; len(o.Targets) != 0 || len(o.Endpoints) != 0 || o.Builds != 2 {
+		t.Errorf("the other: %+v", o)
 	}
 }
 

@@ -223,6 +223,9 @@ func (r *hashResolver) UpdateHash(ctx context.Context, id string, input model.Up
 	if err != nil {
 		return nil, fmt.Errorf("hash not found: %w", err)
 	}
+	if ctx, err = expectRev(ctx, input.ExpectedRev, h.Rev); err != nil {
+		return nil, err
+	}
 	if err := r.authorizeForOperation(ctx, h.OperationID, models.OperationRoleOperator); err != nil {
 		return nil, err
 	}
@@ -436,6 +439,9 @@ func (r *hashResolver) MarkHashCracked(ctx context.Context, id string, input mod
 	if err != nil {
 		return nil, fmt.Errorf("hash not found: %w", err)
 	}
+	if ctx, err = expectRev(ctx, input.ExpectedRev, h.Rev); err != nil {
+		return nil, err
+	}
 	if err := r.authorizeForOperation(ctx, h.OperationID, models.OperationRoleOperator); err != nil {
 		return nil, err
 	}
@@ -534,8 +540,9 @@ func (r *hashResolver) Hashes(ctx context.Context, operationID string, search *s
 		return nil, fmt.Errorf("invalid pagination args: %w", err)
 	}
 	filter := buildHashListFilter(search, statuses, tags, hasCredential)
+	filter.UpdatedSince = updatedSince(ctx)
 
-	total, err := r.hashRepo.CountByOperationID(ctx, opUID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.hashRepo.CountByOperationID(ctx, opUID, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count hashes: %w", err)
 	}
@@ -580,8 +587,9 @@ func (r *hashResolver) MyHashes(ctx context.Context, operationIDs []string, sear
 		}, nil
 	}
 	filter := buildHashListFilter(search, statuses, tags, hasCredential)
+	filter.UpdatedSince = updatedSince(ctx)
 
-	total, err := r.hashRepo.CountByOperationIDs(ctx, opUIDs, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.hashRepo.CountByOperationIDs(ctx, opUIDs, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count hashes: %w", err)
 	}

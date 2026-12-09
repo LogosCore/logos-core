@@ -82,21 +82,21 @@ type Task {
   # Null for tasks that have never been edited after creation (the row was
   # only ever touched by createTask), or whose last editor was deleted.
   lastUpdatedBy: User
-  lastUpdatedAt: String
+  lastUpdatedAt: DateTime
 
   # Soft-delete timestamp. Null for active tasks; ISO 8601 for trashed rows.
   # The trash listing query (taskTrash) is the only way to surface
   # soft-deleted tasks; the regular list/connection excludes them.
-  deletedAt: String
+  deletedAt: DateTime
 
   # Completion timestamp. Stamped when the task transitions into stage
   # DONE, cleared when the task moves back out of DONE, and stamped fresh
   # on every re-entry. Null for tasks that have never reached DONE.
   # Drives the DONE column's sort order (most recently completed first).
-  doneAt: String
+  doneAt: DateTime
 
-  createdAt: String!
-  updatedAt: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 type TaskEdge {
@@ -106,6 +106,8 @@ type TaskEdge {
 
 type TaskConnection {
   edges: [TaskEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [Task!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -149,6 +151,9 @@ input CreateTaskInput {
 }
 
 input UpdateTaskInput {
+  # The rev it was read at: when given, a row another write moved past it
+  # is not changed (CONFLICT), so no write is lost to another.
+  expectedRev: Int
   name: String
   description: String
   riskScore: Int
@@ -162,6 +167,9 @@ input UpdateTaskInput {
 # this invariant and surfaces a friendly error so the UI can prompt the
 # operator for a choice.
 input ChangeTaskStageInput {
+  # The rev it was read at: when given, a row another write moved past it
+  # is not changed (CONFLICT), so no write is lost to another.
+  expectedRev: Int
   taskId: ID!
   stage: TaskStage!
   status: TaskStatus
@@ -196,6 +204,10 @@ extend type Query {
     profitScoreMin: Int
     profitScoreMax: Int
     search: String
+    # Only rows made or changed at or after this time (ISO 8601): a change
+    # feed, read with the newest updatedAt seen. A deletion is not a row:
+    # the *Changed subscriptions say it (DELETED).
+    updatedSince: DateTime
     first: Int = 50
     after: String
     last: Int
@@ -305,11 +317,5 @@ extend type Query {
   # editor footer can refetch on taskChanged subscription events without
   # re-pulling the whole document.
   tasksReferencingWikiDocument(documentId: ID!): [Task!]!
-    @hasPermission(permission: "operation:member")
-
-  # Same data as Credential.taskBacklinks, exposed standalone so the
-  # credential details dialog can refetch on taskChanged events without
-  # re-pulling the whole credential.
-  tasksReferencingCredential(credentialId: ID!): [Task!]!
     @hasPermission(permission: "operation:member")
 }

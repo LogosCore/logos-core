@@ -107,7 +107,7 @@ func agentEnv(t *testing.T, mutate func(k *models.AgentKey, u *models.User)) (*g
 	userRepo.put(user)
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, newFakeAPIKeyRepo(), agentRepo, userRepo, nil))
+	r.Use(AuthN(stubJWTProvider{}, newFakeAPIKeyRepo(), agentRepo, userRepo, nil, 0))
 	r.GET("/x", func(c *gin.Context) {
 		agent := AgentKeyFromContext(c)
 		name := ""

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/auth"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
@@ -25,7 +26,7 @@ type IUserResolver interface {
 	CreateUser(ctx context.Context, input model.CreateUserInput) (*models.User, error)
 	UpdateUser(ctx context.Context, id string, input model.UpdateUserInput) (*models.User, error)
 	DeleteUser(ctx context.Context, id string) (bool, error)
-	UpdateOwnProfile(ctx context.Context, input model.UpdateUserInput) (*models.User, error)
+	UpdateOwnProfile(ctx context.Context, input model.UpdateOwnProfileInput) (*models.User, error)
 	SetHiddenIdentities(ctx context.Context, names []string) (*models.User, error)
 	SnoozeSkillUpdate(ctx context.Context, version int) (*models.User, error)
 	CompleteGuide(ctx context.Context, guide string) (*models.User, error)
@@ -91,6 +92,9 @@ func (r *userResolver) CreateUser(ctx context.Context, input model.CreateUserInp
 		return nil, fmt.Errorf("username '%s' already exists", input.Username)
 	}
 
+	if err := auth.CheckPassword(input.Password); err != nil {
+		return nil, apierr.BadInput("%s", err.Error())
+	}
 	// Hash the password with bcrypt (same function used by the enroll controller)
 	hashedPassword, err := auth.HashPassword(input.Password)
 	if err != nil {
@@ -159,6 +163,9 @@ func (r *userResolver) UpdateUser(ctx context.Context, id string, input model.Up
 
 	// If the password is being updated, hash it before storing
 	if rawPwd, ok := updates["password"]; ok {
+		if err := auth.CheckPassword(rawPwd.(string)); err != nil {
+			return nil, apierr.BadInput("%s", err.Error())
+		}
 		hashed, err := auth.HashPassword(rawPwd.(string))
 		if err != nil {
 			return nil, fmt.Errorf("failed to hash password: %w", err)
@@ -212,7 +219,7 @@ func (r *userResolver) DeleteUser(ctx context.Context, id string) (bool, error) 
 // UpdateOwnProfile lets a user update their own account.
 // The user ID comes from the JWT (not from the client input) to prevent
 // users from modifying other users' profiles.
-func (r *userResolver) UpdateOwnProfile(ctx context.Context, input model.UpdateUserInput) (*models.User, error) {
+func (r *userResolver) UpdateOwnProfile(ctx context.Context, input model.UpdateOwnProfileInput) (*models.User, error) {
 	authInfo := gqlctx.AuthFromContext(ctx)
 	uid, err := uuid.Parse(authInfo.UserID)
 	if err != nil {
@@ -224,10 +231,15 @@ func (r *userResolver) UpdateOwnProfile(ctx context.Context, input model.UpdateU
 		return nil, fmt.Errorf("user not found: %w", err)
 	}
 
-	// Build update map but exclude "roles" — regular users should not
-	// be able to escalate their own privileges.
-	updates := buildUpdateMap(input)
-	delete(updates, "roles")
+	// The username and the password alone: roles and active are an admin's
+	// (updateUser).
+	updates := map[string]interface{}{}
+	if input.Username != nil {
+		updates["username"] = *input.Username
+	}
+	if input.Password != nil {
+		updates["password"] = *input.Password
+	}
 	if err := rejectSSOManagedFields(user, updates); err != nil {
 		return nil, err
 	}
@@ -235,9 +247,16 @@ func (r *userResolver) UpdateOwnProfile(ctx context.Context, input model.UpdateU
 	if len(updates) == 0 {
 		return &user, nil
 	}
+	// Either change needs the password the account has now.
+	if !auth.PasswordMatches(user.Password, input.CurrentPassword) {
+		return nil, apierr.Forbidden("the current password is not right")
+	}
 
 	// Hash password if being updated
 	if rawPwd, ok := updates["password"]; ok {
+		if err := auth.CheckPassword(rawPwd.(string)); err != nil {
+			return nil, apierr.BadInput("%s", err.Error())
+		}
 		hashed, err := auth.HashPassword(rawPwd.(string))
 		if err != nil {
 			return nil, fmt.Errorf("failed to hash password: %w", err)
@@ -441,7 +460,7 @@ func (r *userResolver) Users(ctx context.Context, search *string, sortBy *model.
 		s = *search
 	}
 
-	total, err := r.userRepo.Count(ctx, s)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.userRepo.Count(ctx, s) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count users: %w", err)
 	}

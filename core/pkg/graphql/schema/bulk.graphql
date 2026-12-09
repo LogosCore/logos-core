@@ -1,0 +1,65 @@
+# =============================================================================
+# Bulk operations
+# =============================================================================
+#
+# Many items in one call: 500 at most (queueMinionTasks: 200), each made,
+# deleted or queued as its single form would be, with its checks, in order.
+# An item that fails is reported by its place in the input and its code
+# (the API's codes, extensions.code's), and the others go on: the call
+# itself fails only when it is not valid as a whole (too many items, an
+# operation the caller cannot use). Send an Idempotency-Key to retry one
+# safely.
+
+# An item a bulk call could not do: its index in the input, its code, why.
+type BulkError {
+  index: Int!
+  code: String!
+  message: String!
+}
+
+type HostsCreated {
+  # The hosts made, in input order (those that failed left out).
+  hosts: [Host!]!
+  errors: [BulkError!]!
+}
+
+type CredentialsCreated {
+  credentials: [Credential!]!
+  errors: [BulkError!]!
+}
+
+type TasksCreated {
+  tasks: [Task!]!
+  errors: [BulkError!]!
+}
+
+type BulkDeleted {
+  # How many went (a task to the trash, as deleteTask).
+  deleted: Int!
+  errors: [BulkError!]!
+}
+
+type MinionTasksQueued {
+  # One task a session, in input order.
+  tasks: [MinionTask!]!
+  errors: [BulkError!]!
+}
+
+extend type Mutation {
+  createHosts(operationId: ID!, inputs: [CreateHostInput!]!): HostsCreated!
+    @hasPermission(permission: "operation:member")
+  deleteHosts(ids: [ID!]!): BulkDeleted!
+    @hasPermission(permission: "operation:member")
+  createCredentials(operationId: ID!, inputs: [CreateCredentialInput!]!): CredentialsCreated!
+    @hasPermission(permission: "operation:member")
+  deleteCredentials(ids: [ID!]!): BulkDeleted!
+    @hasPermission(permission: "operation:member")
+  createTasks(inputs: [CreateTaskInput!]!): TasksCreated!
+    @hasPermission(permission: "operation:member")
+  # To the trash, as deleteTask.
+  deleteTasks(ids: [ID!]!): BulkDeleted!
+    @hasPermission(permission: "operation:member")
+  # queueMinionTask on each of sessionIds: the same command and args.
+  queueMinionTasks(sessionIds: [ID!]!, command: String!, args: JSON, at: DateTime): MinionTasksQueued!
+    @hasPermission(permission: "operation:member")
+}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -110,6 +111,29 @@ func (ap *authProvider) ValidateAuthToken(tokenString string) (*Claims, error) {
 
 func (ap *authProvider) AuthTokenTTL() time.Duration {
 	return ap.authTokenTTL
+}
+
+// Password rules: at least MinPasswordChars characters, at most
+// MaxPasswordBytes bytes (bcrypt reads no further).
+const (
+	MinPasswordChars = 12
+	MaxPasswordBytes = 72
+)
+
+// CheckPassword says what is wrong with a new password, nil when nothing.
+func CheckPassword(password string) error {
+	if utf8.RuneCountInString(password) < MinPasswordChars {
+		return fmt.Errorf("a password has %d characters at least", MinPasswordChars)
+	}
+	if len(password) > MaxPasswordBytes {
+		return fmt.Errorf("a password has %d bytes at most", MaxPasswordBytes)
+	}
+	return nil
+}
+
+// PasswordMatches: password is the one hash was made from.
+func PasswordMatches(hash, password string) bool {
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }
 
 // HashPassword returns a bcrypt hash of the password (cost 14).

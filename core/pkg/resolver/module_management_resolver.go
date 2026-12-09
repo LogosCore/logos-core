@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/99designs/gqlgen/graphql"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/auth/permissions"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
@@ -44,10 +45,10 @@ const (
 
 // Error codes in extensions.code.
 const (
-	errCodeConflict     = "CONFLICT"
-	errCodeForbidden    = "FORBIDDEN"
-	errCodeNotFound     = "NOT_FOUND"
-	errCodeBadUserInput = "BAD_USER_INPUT"
+	errCodeConflict     = apierr.CodeConflict
+	errCodeForbidden    = apierr.CodeForbidden
+	errCodeNotFound     = apierr.CodeNotFound
+	errCodeBadUserInput = apierr.CodeBadInput
 )
 
 func moduleGQLError(ctx context.Context, code, msg string) error {

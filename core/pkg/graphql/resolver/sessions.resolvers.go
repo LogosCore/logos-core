@@ -89,6 +89,15 @@ func (r *sessionResolver) UpdatedAt(ctx context.Context, obj *models.Session) (s
 	return r.SessionResolver.UpdatedAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *sessionConnectionResolver) Nodes(ctx context.Context, obj *model.SessionConnection) ([]*models.Session, error) {
+	out := make([]*models.Session, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // MySessionChanged is the resolver for the mySessionChanged field.
 // Streams session events for the caller's own sessions only.
 func (r *subscriptionResolver) MySessionChanged(ctx context.Context) (<-chan *model.SessionEvent, error) {
@@ -120,4 +129,10 @@ func (r *subscriptionResolver) SessionChanged(ctx context.Context, userID *strin
 // Session returns generated.SessionResolver implementation.
 func (r *Resolver) Session() generated.SessionResolver { return &sessionResolver{r} }
 
+// SessionConnection returns generated.SessionConnectionResolver implementation.
+func (r *Resolver) SessionConnection() generated.SessionConnectionResolver {
+	return &sessionConnectionResolver{r}
+}
+
 type sessionResolver struct{ *Resolver }
+type sessionConnectionResolver struct{ *Resolver }

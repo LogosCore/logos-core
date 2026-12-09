@@ -19,7 +19,7 @@ type MinionSession {
   # OPEN, CLOSED (expired or of a deleted operation), or RESERVED: reserved
   # with a build for its minion's first claim, with no number, keys or host
   # yet (only minionSession(id) returns one).
-  state: String!
+  state: MinionSessionState!
   # The display id for operators: the operation's count of sessions when it
   # opened, 1 for the first. Never reused.
   number: Int!
@@ -86,7 +86,7 @@ type MinionSession {
   roundtripTime: Int
   # The factory's own fields.
   x: JSON
-  createdAt: String!
+  createdAt: DateTime!
   # Hidden from the operation's sessions, listed with archived: true. A
   # check-in restores it.
   archived: Boolean!
@@ -110,18 +110,18 @@ type MinionSession {
   # When the session turns late: its next check-in overdue by that schedule,
   # with a 30 s grace; and lost: three check-ins missed. null without a
   # schedule.
-  lateAt: String
-  lostAt: String
+  lateAt: DateTime
+  lostAt: DateTime
   # The latest message under the session id; null before the first check-in.
   # While the session is connected it is kept at now.
-  lastSeenAt: String
+  lastSeenAt: DateTime
   # A persistent connection serving the session is open (docs:
   # contracts/channel-core-connections): its minion is reached at once.
   connected: Boolean!
   # Since when the factory that translates the session's codec has not
   # answered (docs: Codecs): what the minion sends is refused and what core
   # starts waits. null while it answers, or for core's codec.
-  codecDownSince: String
+  codecDownSince: DateTime
   # The connection the minion uses: its place in connections, from 1, as
   # its hello or its last conn_update said. null when it never said.
   conn: Int
@@ -134,7 +134,7 @@ type MinionSession {
   # When the minion's own connections last changed (a hello's list, a
   # connection_update); null: never. A view of connections reads them again
   # when it moves.
-  connectionsChangedAt: String
+  connectionsChangedAt: DateTime
   # Its moves to another connection, as the minion reported them (whatever
   # moved it: an operator's switch, a fallback), most recent first, at most
   # 32.
@@ -167,8 +167,8 @@ type MinionSession {
   # information are counted nowhere; when the latest feedback came, of any
   # level, and when it was marked read. Entries: minionFeedback.
   feedbackErrors: Int!
-  feedbackAt: String
-  feedbackReadAt: String
+  feedbackAt: DateTime
+  feedbackReadAt: DateTime
 }
 
 # A warning, an error or information a session's minion sent its operators
@@ -177,17 +177,17 @@ type MinionSession {
 type MinionFeedback {
   id: ID!
   # warning, error or info.
-  level: String!
+  level: MinionFeedbackLevel!
   msg: String!
   # The factory's short tag for the kind of problem ("checkin_failed").
   code: String
   # The task it is about, if any.
   taskId: ID
   # When it happened, as the minion says; null when it did not.
-  at: String
+  at: DateTime
   # How many times it happened (the minion folds repeats).
   count: Int!
-  receivedAt: String!
+  receivedAt: DateTime!
   # An error that came after the session's feedback was last marked read;
   # warnings and information are never unread.
   unread: Boolean!
@@ -207,13 +207,13 @@ type MinionIdentity {
   credentialId: ID
   # The task that made it (a session's: a become).
   taskId: ID
-  since: String!
+  since: DateTime!
 }
 
 # One change in a session's identity history.
 type MinionIdentityEvent {
   id: ID!
-  at: String!
+  at: DateTime!
   # process (the process's own changed: a hello, a rehello) | session (who
   # its tasks run as) | task (one task ran as another).
   scope: String!
@@ -229,15 +229,15 @@ type MinionIdentityEvent {
 
 # A page of a session's identity history, newest first.
 type MinionIdentityPage {
-  entries: [MinionIdentityEvent!]!
-  next: String
+  nodes: [MinionIdentityEvent!]!
+  pageInfo: PageInfo!
 }
 
 # A page of feedback, newest first; next is the cursor of the next, null on
 # the last.
 type MinionFeedbackPage {
-  entries: [MinionFeedback!]!
-  next: String
+  nodes: [MinionFeedback!]!
+  pageInfo: PageInfo!
 }
 
 # One of a session's build's connections.
@@ -260,7 +260,7 @@ type MinionConnection {
 
 # A move to another connection a minion reported.
 type MinionConnChange {
-  at: String!
+  at: DateTime!
   # The place it moved from; null when core did not know it.
   from: Int
   to: Int!
@@ -270,7 +270,7 @@ type MinionConnChange {
 
 # A process that claimed a persisted session.
 type MinionSessionRestart {
-  at: String!
+  at: DateTime!
   pid: Int!
   host: String
   # The build it ran: the one that persists the session.
@@ -297,8 +297,8 @@ input MinionSessionMarkInput {
 # One external address a session was seen from.
 type MinionSessionPeer {
   address: String!
-  firstSeen: String!
-  lastSeen: String!
+  firstSeen: DateTime!
+  lastSeen: DateTime!
   # The messages from it.
   count: Int!
 }
@@ -310,6 +310,8 @@ type MinionSessionEdge {
 
 type MinionSessionConnection {
   edges: [MinionSessionEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [MinionSession!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -511,7 +513,7 @@ extend type Query {
   # default, 500 at most; after: a page's next). level keeps one level's
   # (warning, error, info); search the entries whose message or code holds
   # it, any case. Needs at least viewer.
-  minionFeedback(sessionId: ID!, level: String, search: String, after: String, first: Int): MinionFeedbackPage!
+  minionFeedback(sessionId: ID!, level: MinionFeedbackLevel, search: String, after: String, first: Int): MinionFeedbackPage!
   # A session's identity history, newest first, a page at a time (first:
   # 100 by default, 500 at most).
   minionIdentities(sessionId: ID!, after: String, first: Int): MinionIdentityPage!
@@ -534,7 +536,9 @@ extend type Query {
     folderId: ID
     search: String
     filters: [MinionSessionFilterInput!]
-    sort: MinionSessionSortInput
+    # A column's id (the layout's), and its direction.
+    sortBy: String
+    sortDirection: SortDirection = ASC
     # The sessions whose minions can be the delegate of a target of this
     # channel kind: their builds have a delegate command serving it.
     delegatesFor: MinionDelegatesForInput

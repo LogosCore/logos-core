@@ -39,7 +39,7 @@ func (r *minionSessionResolver) MinionFeedback(ctx context.Context, sessionID st
 	if first != nil {
 		q.First = int64(*first)
 	}
-	out := &model.MinionFeedbackPage{Entries: []*model.MinionFeedback{}}
+	out := &model.MinionFeedbackPage{Nodes: []*model.MinionFeedback{}, PageInfo: forwardPage("", deref(after))}
 	if r.feedback == nil {
 		return out, nil
 	}
@@ -51,9 +51,9 @@ func (r *minionSessionResolver) MinionFeedback(ctx context.Context, sessionID st
 		return nil, err
 	}
 	for _, e := range entries {
-		out.Entries = append(out.Entries, toFeedbackModel(e, s.FeedbackReadAt))
+		out.Nodes = append(out.Nodes, toFeedbackModel(e, s.FeedbackReadAt))
 	}
-	out.Next = strPtr(next)
+	out.PageInfo = forwardPage(next, deref(after))
 	return out, nil
 }
 

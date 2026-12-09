@@ -39,7 +39,7 @@ type OperatorFocus {
   # looking at a subset rather than everything.
   searchSummary: String
   # When this was published, ISO 8601. Absent means no beacon was found.
-  updatedAt: String
+  updatedAt: DateTime
 }
 
 input OperatorFocusInput {

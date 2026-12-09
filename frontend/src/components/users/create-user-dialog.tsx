@@ -87,6 +87,8 @@ export function CreateUserDialog() {
                 id="create-password"
                 name="password"
                 type="password"
+                minLength={12}
+                placeholder="12 characters at least"
                 required
               />
             </Field>

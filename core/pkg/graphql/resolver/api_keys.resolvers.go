@@ -18,6 +18,11 @@ func (r *aPIKeyResolver) ID(ctx context.Context, obj *models.APIKey) (string, er
 	return r.APIKeyResolver.ID(ctx, obj)
 }
 
+// ExpiresAt is the resolver for the expiresAt field.
+func (r *aPIKeyResolver) ExpiresAt(ctx context.Context, obj *models.APIKey) (*string, error) {
+	return r.APIKeyResolver.ExpiresAt(ctx, obj)
+}
+
 // LastUsedAt is the resolver for the lastUsedAt field.
 func (r *aPIKeyResolver) LastUsedAt(ctx context.Context, obj *models.APIKey) (*string, error) {
 	return r.APIKeyResolver.LastUsedAt(ctx, obj)
@@ -34,13 +39,13 @@ func (r *aPIKeyResolver) UpdatedAt(ctx context.Context, obj *models.APIKey) (str
 }
 
 // CreateMyAPIKey is the resolver for the createMyAPIKey field.
-func (r *mutationResolver) CreateMyAPIKey(ctx context.Context) (*model.APIKeyWithSecret, error) {
-	return r.APIKeyResolver.CreateMyAPIKey(ctx)
+func (r *mutationResolver) CreateMyAPIKey(ctx context.Context, input *model.APIKeyInput) (*model.APIKeyWithSecret, error) {
+	return r.APIKeyResolver.CreateMyAPIKey(ctx, input)
 }
 
 // RegenerateMyAPIKey is the resolver for the regenerateMyAPIKey field.
-func (r *mutationResolver) RegenerateMyAPIKey(ctx context.Context) (*model.APIKeyWithSecret, error) {
-	return r.APIKeyResolver.RegenerateMyAPIKey(ctx)
+func (r *mutationResolver) RegenerateMyAPIKey(ctx context.Context, input *model.APIKeyInput) (*model.APIKeyWithSecret, error) {
+	return r.APIKeyResolver.RegenerateMyAPIKey(ctx, input)
 }
 
 // SetMyAPIKeyEnabled is the resolver for the setMyAPIKeyEnabled field.
@@ -53,9 +58,24 @@ func (r *mutationResolver) DeleteMyAPIKey(ctx context.Context) (bool, error) {
 	return r.APIKeyResolver.DeleteMyAPIKey(ctx)
 }
 
+// AdminSetAPIKeyEnabled is the resolver for the adminSetAPIKeyEnabled field.
+func (r *mutationResolver) AdminSetAPIKeyEnabled(ctx context.Context, userID string, enabled bool) (*models.APIKey, error) {
+	return r.APIKeyResolver.AdminSetAPIKeyEnabled(ctx, userID, enabled)
+}
+
+// AdminDeleteAPIKey is the resolver for the adminDeleteAPIKey field.
+func (r *mutationResolver) AdminDeleteAPIKey(ctx context.Context, userID string) (bool, error) {
+	return r.APIKeyResolver.AdminDeleteAPIKey(ctx, userID)
+}
+
 // MyAPIKey is the resolver for the myAPIKey field.
 func (r *queryResolver) MyAPIKey(ctx context.Context) (*models.APIKey, error) {
 	return r.APIKeyResolver.MyAPIKey(ctx)
+}
+
+// APIKey is the resolver for the apiKey field.
+func (r *userResolver) APIKey(ctx context.Context, obj *models.User) (*models.APIKey, error) {
+	return r.APIKeyResolver.UserAPIKey(ctx, obj)
 }
 
 // APIKey returns generated.APIKeyResolver implementation.

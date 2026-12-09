@@ -49,7 +49,7 @@ func (r *minionTaskResolver) Recordings(ctx context.Context, taskID string, last
 	if _, err := r.session(ctx, t.SessionID.String(), models.OperationRoleViewer); err != nil {
 		return nil, err
 	}
-	page := &model.RecordingPage{Recordings: []*model.Recording{}}
+	page := &model.RecordingPage{Nodes: []*model.Recording{}, PageInfo: backwardPage(nil)}
 	if r.recordings == nil {
 		return page, nil
 	}
@@ -70,10 +70,10 @@ func (r *minionTaskResolver) Recordings(ctx context.Context, taskID string, last
 	if len(recs) > limit {
 		recs = recs[:limit]
 		next := strconv.FormatInt(recs[len(recs)-1].Number, 10)
-		page.Before = &next
+		page.PageInfo = backwardPage(&next)
 	}
 	for i := range recs {
-		page.Recordings = append(page.Recordings, recordingModel(&recs[i]))
+		page.Nodes = append(page.Nodes, recordingModel(&recs[i]))
 	}
 	return page, nil
 }

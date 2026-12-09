@@ -50,7 +50,7 @@ describe("ownOpText", () => {
     expect(ownOpText({ ownOp: null, ownEnd: null })).toBeNull()
     expect(ownOpText({ ownOp: "not_run", ownEnd: null })).toBe("not run")
     expect(ownOpText({ ownOp: "out", ownEnd: null })).toBe("out on the minion")
-    const end = (e: Partial<NonNullable<Composite["ownEnd"]>>) => ({ state: "done", ok: true, exit: null, err: null, at: "2026-11-20T10:00:00Z", ...e })
+    const end = (e: Partial<NonNullable<Composite["ownEnd"]>>) => ({ state: "done" as const, ok: true, exit: null, err: null, at: "2026-11-20T10:00:00Z", ...e })
     expect(ownOpText({ ownOp: "ended", ownEnd: end({ exit: 0 }) })).toBe("done, exit 0")
     expect(ownOpText({ ownOp: "ended", ownEnd: end({ ok: false, exit: 3 }) })).toBe("ended not ok, exit 3")
     expect(ownOpText({ ownOp: "ended", ownEnd: end({ state: "refused", ok: false, err: "path: required" }) })).toBe("refused: path: required")

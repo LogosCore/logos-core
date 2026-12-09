@@ -117,7 +117,7 @@ func (r *minionTargetResolver) MinionTargets(ctx context.Context, operationID st
 		}
 		filter.BuildID = &id
 	}
-	total, err := r.targets.Count(ctx, opID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.targets.Count(ctx, opID, filter) })
 	if err != nil {
 		return nil, err
 	}

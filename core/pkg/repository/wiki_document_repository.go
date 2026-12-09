@@ -89,6 +89,9 @@ type IWikiDocumentRepository interface {
 	// titles does not move every page's CRDT state over the wire. With
 	// templatesOnly it is the template listing, likewise bodiless.
 	FindSummariesByOperationID(ctx context.Context, opID uuid.UUID, templatesOnly bool) ([]models.WikiDocument, error)
+	// FindBodiesByOperationID is FindAllByOperationID with the Markdown body
+	// but without content_state, which no GraphQL field reads.
+	FindBodiesByOperationID(ctx context.Context, opID uuid.UUID) ([]models.WikiDocument, error)
 	// FindTitlesByIDs returns only document_id and title for the given ids,
 	// active or trashed, in one round trip. For naming references.
 	FindTitlesByIDs(ctx context.Context, ids []uuid.UUID) ([]models.WikiDocument, error)
@@ -604,6 +607,13 @@ func (r *wikiDocumentRepository) FindSummariesByOperationID(ctx context.Context,
 	}
 	var docs []models.WikiDocument
 	err := r.coll.Find(ctx, filter).Select(wikiSummaryProjection).Sort("sort_order", "-createAt").All(&docs)
+	return docs, err
+}
+
+func (r *wikiDocumentRepository) FindBodiesByOperationID(ctx context.Context, opID uuid.UUID) ([]models.WikiDocument, error) {
+	var docs []models.WikiDocument
+	err := r.coll.Find(ctx, bson.M{"operation_id": opID, "deleted_at": nil}).Select(wikiNoStateProjection).
+		Sort("sort_order", "-createAt").All(&docs)
 	return docs, err
 }
 

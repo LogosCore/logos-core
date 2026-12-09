@@ -80,6 +80,8 @@ type ChannelEndpointEdge {
 
 type ChannelEndpointConnection {
   edges: [ChannelEndpointEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [ChannelEndpoint!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -114,8 +116,8 @@ type ChannelEndpoint {
   revision: Int!
   createdBy: ModuleActor!
   updatedBy: ModuleActor!
-  createdAt: String!
-  updatedAt: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 input ChannelEndpointInput {

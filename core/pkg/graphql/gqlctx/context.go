@@ -41,6 +41,16 @@ type AuthInfo struct {
 	// is not an account — so every existing check keeps working unchanged.
 	// What this field adds is a ceiling: see authorization.AuthorizeOperationRole.
 	Agent *AgentInfo
+
+	// APIKey is non-nil only when the request authenticated with a personal
+	// API key: what @sessionOnly refuses, and a read-only key's limits.
+	APIKey *APIKeyInfo
+}
+
+// APIKeyInfo is the request's personal API key.
+type APIKeyInfo struct {
+	KeyID    string
+	ReadOnly bool
 }
 
 // AgentInfo is the authority-relevant subset of an agent key. Deliberately not

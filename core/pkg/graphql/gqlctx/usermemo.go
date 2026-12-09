@@ -71,3 +71,10 @@ func PreloadUsers(ctx context.Context, batch UserBatchFinder, ids []uuid.UUID) e
 	}
 	return nil
 }
+
+// HasUserMemo: ctx carries a user memo (inside a query or mutation; a
+// subscription's events and MCP's calls have none).
+func HasUserMemo(ctx context.Context) bool {
+	memo, _ := ctx.Value(memoKey[models.User]{}).(*entityMemo[models.User])
+	return memo != nil
+}

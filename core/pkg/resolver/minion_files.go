@@ -45,7 +45,7 @@ func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind 
 	if err := authorization.AuthorizeOperationRole(ctx, &operation, models.OperationRoleViewer); err != nil {
 		return nil, err
 	}
-	page := &model.MinionFilePage{Files: []*model.MinionFile{}}
+	page := &model.MinionFilePage{Nodes: []*model.MinionFile{}, PageInfo: backwardPage(nil)}
 	if r.files == nil {
 		return page, nil
 	}
@@ -68,10 +68,10 @@ func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind 
 	if len(files) > limit {
 		files = files[:limit]
 		next := encodeTimeIDCursor(files[len(files)-1].CreateAt, files[len(files)-1].FileID)
-		page.Before = &next
+		page.PageInfo = backwardPage(&next)
 	}
 	for i := range files {
-		page.Files = append(page.Files, minionFileModel(&files[i]))
+		page.Nodes = append(page.Nodes, minionFileModel(&files[i]))
 	}
 	return page, nil
 }

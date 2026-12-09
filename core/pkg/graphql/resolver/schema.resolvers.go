@@ -30,7 +30,7 @@ func (r *mutationResolver) DeleteUser(ctx context.Context, id string) (bool, err
 }
 
 // UpdateOwnProfile lets a user update their own account.
-func (r *mutationResolver) UpdateOwnProfile(ctx context.Context, input model.UpdateUserInput) (*models.User, error) {
+func (r *mutationResolver) UpdateOwnProfile(ctx context.Context, input model.UpdateOwnProfileInput) (*models.User, error) {
 	return r.UserResolver.UpdateOwnProfile(ctx, input)
 }
 
@@ -109,6 +109,15 @@ func (r *operationResolver) UpdatedAt(ctx context.Context, obj *models.Operation
 	return r.OperationResolver.UpdatedAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *operationConnectionResolver) Nodes(ctx context.Context, obj *model.OperationConnection) ([]*models.Operation, error) {
+	out := make([]*models.Operation, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // User resolves the full User object for an OperationMember.
 func (r *operationMemberResolver) User(ctx context.Context, obj *models.OperationMember) (*models.User, error) {
 	return r.OperationResolver.OperationMemberUser(ctx, obj)
@@ -169,10 +178,18 @@ func (r *userResolver) UpdatedAt(ctx context.Context, obj *models.User) (string,
 	return r.UserResolver.UpdatedAt(ctx, obj)
 }
 
+// HiddenIdentities is the resolver for the hiddenIdentities field.
+func (r *userResolver) HiddenIdentities(ctx context.Context, obj *models.User) ([]string, error) {
+	if !isCaller(ctx, obj) || obj.HiddenIdentities == nil {
+		return []string{}, nil
+	}
+	return obj.HiddenIdentities, nil
+}
+
 // SkillDownloadedVersion is the release of the agent skill this operator
 // last downloaded; nil when they never have.
 func (r *userResolver) SkillDownloadedVersion(ctx context.Context, obj *models.User) (*int, error) {
-	if obj.SkillDownload == nil {
+	if obj.SkillDownload == nil || !isCaller(ctx, obj) {
 		return nil, nil
 	}
 	v := obj.SkillDownload.Version
@@ -181,7 +198,7 @@ func (r *userResolver) SkillDownloadedVersion(ctx context.Context, obj *models.U
 
 // SkillDownloadedAt is when that download happened, ISO 8601; nil when never.
 func (r *userResolver) SkillDownloadedAt(ctx context.Context, obj *models.User) (*string, error) {
-	if obj.SkillDownload == nil {
+	if obj.SkillDownload == nil || !isCaller(ctx, obj) {
 		return nil, nil
 	}
 	at := obj.SkillDownload.DownloadedAt.Format(time.RFC3339)
@@ -191,11 +208,19 @@ func (r *userResolver) SkillDownloadedAt(ctx context.Context, obj *models.User) 
 // SkillUpdateSnoozedVersion is the newest release whose update prompt the
 // operator dismissed; nil when none (the model stores zero).
 func (r *userResolver) SkillUpdateSnoozedVersion(ctx context.Context, obj *models.User) (*int, error) {
-	if obj.SkillUpdateSnoozedVersion == 0 {
+	if obj.SkillUpdateSnoozedVersion == 0 || !isCaller(ctx, obj) {
 		return nil, nil
 	}
 	v := obj.SkillUpdateSnoozedVersion
 	return &v, nil
+}
+
+// CompletedGuides is the resolver for the completedGuides field.
+func (r *userResolver) CompletedGuides(ctx context.Context, obj *models.User) ([]string, error) {
+	if !isCaller(ctx, obj) || obj.CompletedGuides == nil {
+		return []string{}, nil
+	}
+	return obj.CompletedGuides, nil
 }
 
 // FrequentIcons is the caller's icon picker "Frequently used" row.
@@ -208,11 +233,25 @@ func (r *userResolver) RecentOperations(ctx context.Context, obj *models.User) (
 	return r.UserResolver.RecentOperations(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *userConnectionResolver) Nodes(ctx context.Context, obj *model.UserConnection) ([]*models.User, error) {
+	out := make([]*models.User, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // Mutation returns generated.MutationResolver implementation.
 func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResolver{r} }
 
 // Operation returns generated.OperationResolver implementation.
 func (r *Resolver) Operation() generated.OperationResolver { return &operationResolver{r} }
+
+// OperationConnection returns generated.OperationConnectionResolver implementation.
+func (r *Resolver) OperationConnection() generated.OperationConnectionResolver {
+	return &operationConnectionResolver{r}
+}
 
 // OperationMember returns generated.OperationMemberResolver implementation.
 func (r *Resolver) OperationMember() generated.OperationMemberResolver {
@@ -225,8 +264,15 @@ func (r *Resolver) Query() generated.QueryResolver { return &queryResolver{r} }
 // User returns generated.UserResolver implementation.
 func (r *Resolver) User() generated.UserResolver { return &userResolver{r} }
 
+// UserConnection returns generated.UserConnectionResolver implementation.
+func (r *Resolver) UserConnection() generated.UserConnectionResolver {
+	return &userConnectionResolver{r}
+}
+
 type mutationResolver struct{ *Resolver }
 type operationResolver struct{ *Resolver }
+type operationConnectionResolver struct{ *Resolver }
 type operationMemberResolver struct{ *Resolver }
 type queryResolver struct{ *Resolver }
 type userResolver struct{ *Resolver }
+type userConnectionResolver struct{ *Resolver }

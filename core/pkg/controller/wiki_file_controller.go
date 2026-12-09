@@ -23,6 +23,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/responses"
 	"github.com/logoscore/logos-core/core/pkg/wiki"
+	"github.com/logoscore/logos-core/core/pkg/wikimd"
 	"go.uber.org/zap"
 )
 
@@ -71,6 +72,9 @@ type WikiFileUploadResponse struct {
 	Filename    string `json:"filename"`
 	Size        int64  `json:"size"`
 	ContentType string `json:"contentType"`
+	// Markdown is the line that shows it on a page as an attachment card
+	// (setWikiDocumentContent).
+	Markdown string `json:"markdown"`
 }
 
 // previewAllowedContentTypes is the set of MIME types browsers can safely
@@ -157,6 +161,9 @@ var dangerousContentTypes = map[string]bool{
 //	@Failure		415			{object}	responses.ErrorResponse
 //	@Router			/wiki/files [post]
 func (wfc *WikiFileController) Upload(c *gin.Context) {
+	if !parseUploadForm(c, wfc.cfg.MaxSize) {
+		return
+	}
 	docIDStr := c.PostForm("documentId")
 	docID, err := uuid.Parse(docIDStr)
 	if err != nil {
@@ -224,6 +231,7 @@ func (wfc *WikiFileController) Upload(c *gin.Context) {
 		Filename:    file.Filename,
 		Size:        file.SizeBytes,
 		ContentType: file.ContentType,
+		Markdown:    wikimd.AttachmentMarkdown(file.FileID.String(), file.Filename, file.SizeBytes),
 	})
 }
 

@@ -8,6 +8,7 @@ package resolver
 import (
 	"context"
 
+	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
 
@@ -65,3 +66,49 @@ func (r *queryResolver) StorageRetention(ctx context.Context) (*model.StorageRet
 func (r *queryResolver) StorageCleanupPreview(ctx context.Context, olderThanDays int, first *int, after *string) (*model.StorageCleanupPreview, error) {
 	return r.StorageResolver.StorageCleanupPreview(ctx, olderThanDays, first, after)
 }
+
+// Nodes is the resolver for the nodes field.
+func (r *storageActionConnectionResolver) Nodes(ctx context.Context, obj *model.StorageActionConnection) ([]*model.StorageAction, error) {
+	out := make([]*model.StorageAction, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
+// Nodes is the resolver for the nodes field.
+func (r *storageCleanupOperationConnectionResolver) Nodes(ctx context.Context, obj *model.StorageCleanupOperationConnection) ([]*model.StorageCleanupOperation, error) {
+	out := make([]*model.StorageCleanupOperation, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
+// Nodes is the resolver for the nodes field.
+func (r *storageConsumerConnectionResolver) Nodes(ctx context.Context, obj *model.StorageConsumerConnection) ([]*model.StorageConsumer, error) {
+	out := make([]*model.StorageConsumer, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
+// StorageActionConnection returns generated.StorageActionConnectionResolver implementation.
+func (r *Resolver) StorageActionConnection() generated.StorageActionConnectionResolver {
+	return &storageActionConnectionResolver{r}
+}
+
+// StorageCleanupOperationConnection returns generated.StorageCleanupOperationConnectionResolver implementation.
+func (r *Resolver) StorageCleanupOperationConnection() generated.StorageCleanupOperationConnectionResolver {
+	return &storageCleanupOperationConnectionResolver{r}
+}
+
+// StorageConsumerConnection returns generated.StorageConsumerConnectionResolver implementation.
+func (r *Resolver) StorageConsumerConnection() generated.StorageConsumerConnectionResolver {
+	return &storageConsumerConnectionResolver{r}
+}
+
+type storageActionConnectionResolver struct{ *Resolver }
+type storageCleanupOperationConnectionResolver struct{ *Resolver }
+type storageConsumerConnectionResolver struct{ *Resolver }

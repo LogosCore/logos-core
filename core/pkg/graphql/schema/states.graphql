@@ -1,0 +1,21 @@
+# =============================================================================
+# States
+# =============================================================================
+#
+# The closed sets a record's state or status takes. Values keep the spelling
+# core stores them with (two sets are lowercase). Each is a string in Go
+# (gqlgen.yml binds them to graphql.String): the schema says the set, and
+# an input outside it is refused.
+
+enum MinionTaskState { SCHEDULED QUEUED SENT RUNNING COMPOSING FACTORY DONE FAILED CANCELLED }
+enum MinionFileState { RECEIVING JOINING COMPLETE FAILED CANCELLED }
+enum MinionUploadState { WAITING SENDING SENT DONE FAILED CANCELLED }
+enum MinionStreamState { WAITING STREAMING PAUSED DONE FAILED CANCELLED }
+enum MinionTunnelStreamState { OPENING OPEN ENDED }
+enum RecordingState { RECORDING SAVED FAILED }
+enum MinionSessionState { OPEN CLOSED RESERVED }
+enum MinionFeedbackLevel { warning error info }
+enum BuildState { QUEUED BUILDING SUCCEEDED FAILED CANCELLED }
+enum BuildStageState { PENDING RUNNING SUCCEEDED FAILED CANCELLED SKIPPED }
+enum ModuleStatus { registered deregistered dead blocked }
+enum ComposeEndState { done failed cancelled refused }

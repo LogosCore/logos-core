@@ -24,6 +24,8 @@ type ModuleEdge {
 
 type ModuleConnection {
   edges: [ModuleEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [Module!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -54,20 +56,20 @@ type Module {
   # sent none; icon then serves every theme.
   iconLight: String!
   # Lifecycle state: "registered" | "deregistered" | "dead" | "blocked".
-  status: String!
+  status: ModuleStatus!
   # Self-reported health on the most recent heartbeat:
   # "healthy" | "degraded". Empty until the first heartbeat.
   lastStatus: String!
-  registeredAt: String!
+  registeredAt: DateTime!
   # RFC3339 of the most recent heartbeat, or null if it has never beaten.
-  lastHeartbeatAt: String
+  lastHeartbeatAt: DateTime
   # Populated once the instance is deregistered; null while registered/dead.
-  deregisteredAt: String
+  deregisteredAt: DateTime
   deregisterReason: String!
   # Populated once the reaper declares the instance dead; null otherwise.
-  declaredDeadAt: String
+  declaredDeadAt: DateTime
   # While blocked: when, by whom and why (reason empty when none was given).
-  blockedAt: String
+  blockedAt: DateTime
   blockedBy: ModuleActor
   blockReason: String!
 }
@@ -108,7 +110,7 @@ extend type Query {
   # ("channel", "factory"); omit them for all.
   modules(
     search: String
-    status: [String!]
+    status: [ModuleStatus!]
     type: [String!]
     first: Int = 20
     after: String

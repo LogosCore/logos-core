@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/resolver"
 )
 
 // SourceHashes is the resolver for the sourceHashes field.
@@ -68,6 +69,15 @@ func (r *hashResolver) UpdatedAt(ctx context.Context, obj *models.Hash) (string,
 	return r.HashResolver.UpdatedAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *hashConnectionResolver) Nodes(ctx context.Context, obj *model.HashConnection) ([]*models.Hash, error) {
+	out := make([]*models.Hash, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // CreateHash is the resolver for the createHash field.
 func (r *mutationResolver) CreateHash(ctx context.Context, operationID string, input model.CreateHashInput) (*models.Hash, error) {
 	return r.HashResolver.CreateHash(ctx, operationID, input)
@@ -99,7 +109,11 @@ func (r *queryResolver) Hash(ctx context.Context, id string) (*models.Hash, erro
 }
 
 // Hashes is the resolver for the hashes field.
-func (r *queryResolver) Hashes(ctx context.Context, operationID string, search *string, statuses []models.HashStatus, tags []string, hasCredential *bool, first *int, after *string, last *int, before *string) (*model.HashConnection, error) {
+func (r *queryResolver) Hashes(ctx context.Context, operationID string, search *string, updatedSince *string, statuses []models.HashStatus, tags []string, hasCredential *bool, first *int, after *string, last *int, before *string) (*model.HashConnection, error) {
+	ctx, err := resolver.WithUpdatedSince(ctx, updatedSince)
+	if err != nil {
+		return nil, err
+	}
 	return r.HashResolver.Hashes(ctx, operationID, search, statuses, tags, hasCredential, first, after, last, before)
 }
 
@@ -152,4 +166,10 @@ func (r *subscriptionResolver) MyHashChanged(ctx context.Context, operationIds [
 // Hash returns generated.HashResolver implementation.
 func (r *Resolver) Hash() generated.HashResolver { return &hashResolver{r} }
 
+// HashConnection returns generated.HashConnectionResolver implementation.
+func (r *Resolver) HashConnection() generated.HashConnectionResolver {
+	return &hashConnectionResolver{r}
+}
+
 type hashResolver struct{ *Resolver }
+type hashConnectionResolver struct{ *Resolver }

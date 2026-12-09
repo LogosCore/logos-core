@@ -168,7 +168,7 @@ export const BuildsQuery = graphql(`
   query Builds(
     $operationId: ID!
     $search: String
-    $states: [String!]
+    $states: [BuildState!]
     $moduleNames: [String!]
     $first: Int
     $after: String
@@ -301,6 +301,17 @@ export const DeleteBuildArtifactMutation = graphql(`
   mutation DeleteBuildArtifact($id: ID!) {
     deleteBuildArtifact(id: $id) {
       ...BuildFields
+    }
+  }
+`)
+
+// An operation's builds as they change (in place of polling them).
+export const BuildChangedSubscription = graphql(`
+  subscription BuildChanged($operationId: ID!) {
+    buildChanged(operationId: $operationId) {
+      buildId
+      operationId
+      deleted
     }
   }
 `)

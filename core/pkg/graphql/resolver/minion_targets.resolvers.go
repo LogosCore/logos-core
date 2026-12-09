@@ -39,6 +39,15 @@ func (r *minionTargetResolver) Delegate(ctx context.Context, obj *model.MinionTa
 	return r.MinionSessionResolver.MinionSession(ctx, *obj.DelegateID)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *minionTargetConnectionResolver) Nodes(ctx context.Context, obj *model.MinionTargetConnection) ([]*model.MinionTarget, error) {
+	out := make([]*model.MinionTarget, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // AddMinionTarget is the resolver for the addMinionTarget field.
 func (r *mutationResolver) AddMinionTarget(ctx context.Context, buildID string, conn int, input model.MinionTargetInput, sessionID *string) (*model.MinionTarget, error) {
 	return r.MinionTargetResolver.AddMinionTarget(ctx, buildID, conn, input, sessionID)
@@ -95,4 +104,10 @@ func (r *subscriptionResolver) MinionTargetChanged(ctx context.Context, operatio
 // MinionTarget returns generated.MinionTargetResolver implementation.
 func (r *Resolver) MinionTarget() generated.MinionTargetResolver { return &minionTargetResolver{r} }
 
+// MinionTargetConnection returns generated.MinionTargetConnectionResolver implementation.
+func (r *Resolver) MinionTargetConnection() generated.MinionTargetConnectionResolver {
+	return &minionTargetConnectionResolver{r}
+}
+
 type minionTargetResolver struct{ *Resolver }
+type minionTargetConnectionResolver struct{ *Resolver }

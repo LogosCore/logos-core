@@ -4,15 +4,19 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/auth"
 	"github.com/logoscore/logos-core/core/pkg/cache"
 	"github.com/logoscore/logos-core/core/pkg/logger"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/ratelimit"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/responses"
 	"go.uber.org/zap"
@@ -23,6 +27,13 @@ import (
 // consults this to skip CSRF enforcement — API key callers are scripts, not
 // browsers, so there's no cookie surface to defend.
 const APIKeyAuthFlag = "apiKeyAuth"
+
+// APIKeyIDKey and APIKeyReadOnlyKey are the gin.Context keys holding the
+// request's personal API key: its key id, and whether it is read-only.
+const (
+	APIKeyIDKey       = "apiKeyID"
+	APIKeyReadOnlyKey = "apiKeyReadOnly"
+)
 
 // AgentAuthFlag is the gin.Context key set by AuthN when a request was
 // authenticated via a delegated agent key. Like API keys, agent callers are
@@ -60,21 +71,26 @@ const agentAuthCacheTTL = 30 * time.Second
 // disabled/missing key returns 401 immediately without falling back to cookie
 // auth. This avoids the "I sent the wrong key and got logged in as my browser
 // session" foot-gun.
+//
+// apiKeyPerMinute is how many requests a personal API key makes a minute at
+// most (<= 0: no limit); past it, 429 with Retry-After until the minute ends.
 func AuthN(
 	provider auth.IAuthProvider,
 	apiKeys repository.IAPIKeyRepository,
 	agentKeys repository.IAgentKeyRepository,
 	users repository.IUserRepository,
 	c cache.Cache,
+	apiKeyPerMinute int,
 ) gin.HandlerFunc {
 	jwtNext := JWTAuth(provider)
+	keyWindow := ratelimit.Window{Cache: c, Prefix: "apikey", Length: time.Minute}
 
 	return func(ctx *gin.Context) {
 		header := ctx.GetHeader("Authorization")
 		if strings.HasPrefix(header, "Bearer ") {
 			raw := strings.TrimPrefix(header, "Bearer ")
 			if strings.HasPrefix(raw, auth.APIKeyPrefix) {
-				authenticateAPIKey(ctx, raw, apiKeys, users, c)
+				authenticateAPIKey(ctx, raw, apiKeys, users, c, keyWindow, apiKeyPerMinute)
 				return
 			}
 			if strings.HasPrefix(raw, auth.AgentKeyPrefix) {
@@ -92,6 +108,8 @@ func authenticateAPIKey(
 	apiKeys repository.IAPIKeyRepository,
 	users repository.IUserRepository,
 	c cache.Cache,
+	window ratelimit.Window,
+	perMinute int,
 ) {
 	log := logger.From(ctx.Request.Context())
 
@@ -101,11 +119,26 @@ func authenticateAPIKey(
 		return
 	}
 
-	key, err := apiKeys.FindByKeyID(ctx.Request.Context(), keyID)
-	if err != nil {
-		ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
-		return
+	// One cache read stands in for the two Mongo reads (the key, its owner)
+	// on every request; the secret is compared each time all the same. Every
+	// change to the key or its owner evicts the entry (the repositories'
+	// evictors), the TTL is a backstop.
+	entry, cached := readAPIKeyAuthCache(ctx.Request.Context(), c, keyID)
+	if !cached {
+		k, err := apiKeys.FindByKeyID(ctx.Request.Context(), keyID)
+		if err != nil {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+			return
+		}
+		u, err := users.FindByID(ctx.Request.Context(), k.UserID)
+		if err != nil {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+			return
+		}
+		entry = repository.NewAPIKeyAuthEntry(k, u)
+		writeAuthCache(ctx.Request.Context(), c, repository.APIKeyAuthCacheKey(keyID), entry)
 	}
+	key, user := entry.Key, entry.User
 
 	// Constant-time hash compare — both sides are hex strings of identical
 	// length, so a length mismatch here means a corrupted DB row, not a
@@ -118,15 +151,21 @@ func authenticateAPIKey(
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
 		return
 	}
-
-	// Resolve current user state. We always re-read so role changes /
-	// deactivations take effect on the next request — no per-key role
-	// snapshot, no separate revocation path.
-	user, err := users.FindByID(ctx.Request.Context(), key.UserID)
-	if err != nil {
-		ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+	if key.ExpiresAt != nil && !time.Now().Before(*key.ExpiresAt) {
+		ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrorResponse{Error: "the API key expired", Code: apierr.CodeUnauthenticated})
 		return
 	}
+	if now := time.Now(); perMinute > 0 && !window.Take(ctx.Request.Context(), key.KeyID, perMinute, now) {
+		ctx.Header("Retry-After", strconv.Itoa(int(window.RetryIn(now).Seconds())+1))
+		ctx.AbortWithStatusJSON(http.StatusTooManyRequests, responses.ErrorResponse{
+			Error: fmt.Sprintf("this API key makes %d requests a minute at most", perMinute), Code: apierr.CodeRateLimited})
+		return
+	}
+	if key.ReadOnly && !readOnlyAllows(ctx.Request) {
+		ctx.AbortWithStatusJSON(http.StatusForbidden, responses.ErrorResponse{Error: "a read-only API key reads only", Code: apierr.CodeForbidden})
+		return
+	}
+
 	if !user.Active {
 		ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
 		return
@@ -138,6 +177,8 @@ func authenticateAPIKey(
 	// No session_id — API key auth is sessionless. Resolvers that key off
 	// AuthInfo.CurrentSessionID (e.g. isCurrent on Session) will see "".
 	ctx.Set(APIKeyAuthFlag, true)
+	ctx.Set(APIKeyIDKey, key.KeyID)
+	ctx.Set(APIKeyReadOnlyKey, key.ReadOnly)
 
 	// Fire-and-forget last_used_at touch, debounced per key_id so a chatty
 	// script doesn't write-amplify the api_keys collection. Failures here
@@ -145,6 +186,19 @@ func authenticateAPIKey(
 	go touchLastUsed(c, apiKeys, "apikey", keyID, log)
 
 	ctx.Next()
+}
+
+// readOnlyAllows: a read-only key's request may go on. It reads: GET and
+// HEAD, bar a terminal's or a desktop's socket (they type into a host), and
+// GraphQL's POST, whose operation the GraphQL handler checks (no mutation).
+func readOnlyAllows(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return !strings.HasSuffix(r.URL.Path, "/terminal") && !strings.HasSuffix(r.URL.Path, "/desktop")
+	case http.MethodPost:
+		return strings.HasSuffix(r.URL.Path, "/api/v1/graphql")
+	}
+	return false
 }
 
 // authenticateAgentKey mirrors authenticateAPIKey and then attaches the key's
@@ -210,6 +264,36 @@ func authenticateAgentKey(
 	go touchLastUsed(c, agentKeys, "agentkey", keyID, log)
 
 	ctx.Next()
+}
+
+// readAPIKeyAuthCache returns the cached (key, owner) pair for a key id.
+func readAPIKeyAuthCache(ctx context.Context, c cache.Cache, keyID string) (repository.APIKeyAuthEntry, bool) {
+	var entry repository.APIKeyAuthEntry
+	if c == nil || !c.IsEnabled() {
+		return entry, false
+	}
+	raw, err := c.Get(ctx, repository.APIKeyAuthCacheKey(keyID))
+	if err != nil || raw == "" {
+		return entry, false
+	}
+	if err := json.Unmarshal([]byte(raw), &entry); err != nil {
+		return entry, false
+	}
+	entry.Restore()
+	return entry, true
+}
+
+// writeAuthCache stores an entry for agentAuthCacheTTL. Best-effort: a
+// miss costs two reads.
+func writeAuthCache(ctx context.Context, c cache.Cache, key string, entry any) {
+	if c == nil || !c.IsEnabled() {
+		return
+	}
+	encoded, err := json.Marshal(entry)
+	if err != nil {
+		return
+	}
+	_ = c.Set(ctx, key, string(encoded), agentAuthCacheTTL)
 }
 
 // readAgentAuthCache returns the cached (key, owner) pair for a key id.

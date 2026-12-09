@@ -122,3 +122,42 @@ export const HostChangedSubscription = graphql(`
     }
   }
 `)
+
+// The host form's Magic import: core reads a command's output.
+export const ParseHostImportQuery = graphql(`
+  query ParseHostImport($text: String!) {
+    parseHostImport(text: $text) {
+      command
+      commandError
+      hostname
+      errorCount
+      usedCount
+      skippedCount
+      lines {
+        raw
+        error
+        segments {
+          text
+          role
+        }
+      }
+      interfaces {
+        name
+        mac
+        addresses
+      }
+      routes {
+        destination
+        gateway
+        interface
+      }
+      logins {
+        user
+        from
+        tty
+        lastSeen
+        count
+      }
+    }
+  }
+`)

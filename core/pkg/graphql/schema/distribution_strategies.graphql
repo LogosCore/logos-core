@@ -133,13 +133,13 @@ type DistributionStrategy {
   # On or off, as an operator set it.
   active: Boolean!
   # When it ends (RFC 3339); null: it does not.
-  activeUntil: String
+  activeUntil: DateTime
   # What it comes to as it is read: off before all, then ended, then used
   # up; else active.
   state: DistributionStrategyState!
   createdBy: ModuleActor!
-  createdAt: String!
-  updatedAt: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 # Why a strategy is not distributed as it is.
@@ -192,7 +192,7 @@ input DistributionStrategyInput {
   active: Boolean!
   # When it ends (RFC 3339); null: it does not. A time past is a strategy
   # ended.
-  activeUntil: String
+  activeUntil: DateTime
 }
 
 # A change of a strategy: each field set is set, each null or left out
@@ -215,7 +215,7 @@ input DistributionStrategyPatch {
   availableDownloads: Int
   active: Boolean
   # When it ends (RFC 3339); "" for no end.
-  activeUntil: String
+  activeUntil: DateTime
 }
 
 # A fetch of a strategy's file core decided (docs: contracts/file-distribution,
@@ -248,7 +248,7 @@ type DistributionRecord {
   address: String!
   details: JSON!
   # When core decided it (RFC 3339).
-  createdAt: String!
+  createdAt: DateTime!
 }
 
 enum DistributionOutcome {
@@ -286,6 +286,8 @@ type DistributionRecordEdge {
 
 type DistributionRecordConnection {
   edges: [DistributionRecordEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [DistributionRecord!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }

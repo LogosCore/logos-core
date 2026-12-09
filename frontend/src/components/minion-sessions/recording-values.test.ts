@@ -1,3 +1,4 @@
+import type { RecordingState } from "@/graphql/gql/graphql"
 import { describe, expect, test } from "vitest"
 import {
   downloadable,
@@ -92,7 +93,7 @@ test("formatClock", () => {
 })
 
 describe("a recording's state", () => {
-  const r = { state: "SAVED", end: "closed", msg: null, size: 100, lost: 0 }
+  const r: { state: RecordingState; end: string; msg: string | null; size: number; lost: number } = { state: "SAVED", end: "closed", msg: null, size: 100, lost: 0 }
   test("by how it ended", () => {
     expect(recordingState({ ...r, state: "RECORDING", end: null })).toEqual({ label: "recording", tone: "good", detail: null })
     expect(recordingState(r)).toEqual({ label: "closed", tone: "muted", detail: null })
@@ -146,7 +147,7 @@ test("recordingFileName is core's, a terminal's transcript beside it", () => {
 })
 
 test("a terminal's ends are said", () => {
-  const r = { state: "SAVED", size: 10, lost: 0, msg: "exit 3" }
+  const r = { state: "SAVED" as RecordingState, size: 10, lost: 0, msg: "exit 3" }
   expect(recordingState({ ...r, end: "process" })).toEqual({ label: "process ended", tone: "muted", detail: "exit 3" })
   expect(recordingState({ ...r, end: "task_ended", msg: null }).label).toBe("task ended")
   expect(recordingState({ ...r, end: "reset", msg: null }).label).toBe("lost by the minion")

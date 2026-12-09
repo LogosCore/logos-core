@@ -113,7 +113,7 @@ func (r *channelEndpointResolver) ChannelEndpoints(ctx context.Context, operatio
 	if search != nil {
 		filter.Search = strings.TrimSpace(*search)
 	}
-	total, err := r.endpoints.Count(ctx, opID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.endpoints.Count(ctx, opID, filter) })
 	if err != nil {
 		return nil, err
 	}

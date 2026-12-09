@@ -419,3 +419,7 @@ func TestKinds(t *testing.T) {
 		t.Errorf("kind change: %v %+v", err, moved)
 	}
 }
+
+func (*fakeRepo) FindByCredentialIDs(context.Context, []uuid.UUID) ([]models.ChannelEndpoint, error) {
+	return nil, nil
+}

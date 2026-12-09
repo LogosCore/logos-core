@@ -86,7 +86,6 @@ type ITaskResolver interface {
 	// extra auth check since gqlgen has already resolved the parent from an
 	// authorized query.
 	TasksReferencingWikiDocument(ctx context.Context, documentID string) ([]*models.Task, error)
-	TasksReferencingCredential(ctx context.Context, credentialID string) ([]*models.Task, error)
 	TaskBacklinksForWikiDocument(ctx context.Context, doc *models.WikiDocument) ([]*models.Task, error)
 	TaskBacklinksForCredential(ctx context.Context, cred *models.Credential) ([]*models.Task, error)
 
@@ -281,6 +280,9 @@ func (r *taskResolver) UpdateTask(ctx context.Context, id string, input model.Up
 	if err != nil {
 		return nil, fmt.Errorf("task not found: %w", err)
 	}
+	if ctx, err = expectRev(ctx, input.ExpectedRev, task.Rev); err != nil {
+		return nil, err
+	}
 
 	if err := r.authorizeForOperation(ctx, task.OperationID, models.OperationRoleOperator); err != nil {
 		return nil, err
@@ -360,6 +362,9 @@ func (r *taskResolver) ChangeTaskStage(ctx context.Context, input model.ChangeTa
 	task, err := r.taskRepo.FindByID(ctx, uid)
 	if err != nil {
 		return nil, fmt.Errorf("task not found: %w", err)
+	}
+	if ctx, err = expectRev(ctx, input.ExpectedRev, task.Rev); err != nil {
+		return nil, err
 	}
 
 	if err := r.authorizeForOperation(ctx, task.OperationID, models.OperationRoleOperator); err != nil {
@@ -798,7 +803,7 @@ func (r *taskResolver) Tasks(ctx context.Context, operationID string, stage *mod
 		return nil, fmt.Errorf("invalid pagination args: %w", err)
 	}
 
-	filter := repository.TaskFilter{}
+	filter := repository.TaskFilter{UpdatedSince: updatedSince(ctx)}
 	if stage != nil {
 		if !stage.IsValid() {
 			return nil, fmt.Errorf("invalid task stage: %s", *stage)
@@ -861,7 +866,9 @@ func (r *taskResolver) TaskTrash(ctx context.Context, operationID string, first 
 		return nil, fmt.Errorf("invalid pagination args: %w", err)
 	}
 
-	total, err := r.taskRepo.CountByOperationID(ctx, opUID, repository.TaskFilter{Trashed: true})
+	total, err := countIfSelected(ctx, func() (int64, error) {
+		return r.taskRepo.CountByOperationID(ctx, opUID, repository.TaskFilter{Trashed: true})
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to count trashed tasks: %w", err)
 	}
@@ -877,7 +884,7 @@ func (r *taskResolver) TaskTrash(ctx context.Context, operationID string, first 
 // listTasks is the shared body of the active tasks query — counts, fetches
 // (limit+1 to detect hasMore), and packs into a TaskConnection.
 func (r *taskResolver) listTasks(ctx context.Context, opUID uuid.UUID, filter repository.TaskFilter, args pagination.Args) (*model.TaskConnection, error) {
-	total, err := r.taskRepo.CountByOperationID(ctx, opUID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.taskRepo.CountByOperationID(ctx, opUID, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count tasks: %w", err)
 	}
@@ -963,26 +970,6 @@ func (r *taskResolver) TasksReferencingWikiDocument(ctx context.Context, documen
 	}
 
 	return r.fetchWikiReferrers(ctx, doc.OperationID, doc.DocumentID)
-}
-
-// TasksReferencingCredential is the credential counterpart to
-// TasksReferencingWikiDocument.
-func (r *taskResolver) TasksReferencingCredential(ctx context.Context, credentialID string) ([]*models.Task, error) {
-	uid, err := uuid.Parse(credentialID)
-	if err != nil {
-		return nil, fmt.Errorf("invalid credential ID: %w", err)
-	}
-
-	cred, err := r.credRepo.FindByID(ctx, uid)
-	if err != nil {
-		return nil, fmt.Errorf("credential not found: %w", err)
-	}
-
-	if err := r.authorizeForOperation(ctx, cred.OperationID, models.OperationRoleViewer); err != nil {
-		return nil, err
-	}
-
-	return r.fetchCredentialReferrers(ctx, cred.OperationID, cred.CredentialID)
 }
 
 // TaskBacklinksForWikiDocument is the field resolver for
@@ -1080,21 +1067,27 @@ func (r *taskResolver) Assignees(ctx context.Context, obj *models.Task) ([]*mode
 	if len(obj.AssigneeIDs) == 0 {
 		return []*models.User{}, nil
 	}
-	users, err := r.userRepo.FindByIDs(ctx, obj.AssigneeIDs)
-	if err != nil {
+	// Through the operation's user memo, which the list warmed with every
+	// row's assignees (listTasks): a map lookup per row, not a query. A
+	// user the memo lacks is fetched with the rest in one query. Without a
+	// memo, one query for them all.
+	if !gqlctx.HasUserMemo(ctx) {
+		return r.assigneesNoMemo(ctx, obj)
+	}
+	if err := gqlctx.PreloadUsers(ctx, r.userRepo, obj.AssigneeIDs); err != nil {
 		return nil, fmt.Errorf("failed to load assignees: %w", err)
 	}
-	byID := make(map[uuid.UUID]*models.User, len(users))
-	for i := range users {
-		byID[users[i].UserID] = &users[i]
-	}
-	// Walk AssigneeIDs rather than the result: FindByIDs returns rows in
-	// unspecified order, and the array order is what the UI renders.
+	// AssigneeIDs' order is what the UI renders; a deleted user is left out.
 	out := make([]*models.User, 0, len(obj.AssigneeIDs))
 	for _, uid := range obj.AssigneeIDs {
-		if u, ok := byID[uid]; ok {
-			out = append(out, u)
+		u, err := gqlctx.LoadUser(ctx, r.userRepo, uid)
+		if err != nil {
+			if repository.IsNotFound(err) {
+				continue
+			}
+			return nil, fmt.Errorf("failed to load assignees: %w", err)
 		}
+		out = append(out, &u)
 	}
 	return out, nil
 }
@@ -1298,6 +1291,24 @@ func parseTaskUUIDList(in []string, field string, maxLen int) ([]uuid.UUID, erro
 		}
 		seen[uid] = struct{}{}
 		out = append(out, uid)
+	}
+	return out, nil
+}
+
+func (r *taskResolver) assigneesNoMemo(ctx context.Context, obj *models.Task) ([]*models.User, error) {
+	users, err := r.userRepo.FindByIDs(ctx, obj.AssigneeIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load assignees: %w", err)
+	}
+	byID := make(map[uuid.UUID]*models.User, len(users))
+	for i := range users {
+		byID[users[i].UserID] = &users[i]
+	}
+	out := make([]*models.User, 0, len(obj.AssigneeIDs))
+	for _, uid := range obj.AssigneeIDs {
+		if u, ok := byID[uid]; ok {
+			out = append(out, u)
+		}
 	}
 	return out, nil
 }

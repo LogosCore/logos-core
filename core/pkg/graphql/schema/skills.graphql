@@ -24,14 +24,14 @@ type Skill {
   # The version handed out by default. Counts from 1.
   currentVersion: Int!
   # When the current version was published.
-  updatedAt: String!
+  updatedAt: DateTime!
   sizeBytes: Int!
   # True when the caller owns this name.
   mine: Boolean!
   # What the caller has downloaded, null when they never have. The prompt to
   # update compares this against currentVersion.
   downloadedVersion: Int
-  downloadedAt: String
+  downloadedAt: DateTime
   # The newest version the caller dismissed the prompt for.
   snoozedVersion: Int
   # Where to fetch the current bundle.
@@ -43,7 +43,7 @@ type Skill {
 # it used to say.
 type SkillVersion {
   version: Int!
-  uploadedAt: String!
+  uploadedAt: DateTime!
   uploadedByUsername: String!
   sizeBytes: Int!
   # The publisher's one-line description of what changed. Empty when they did

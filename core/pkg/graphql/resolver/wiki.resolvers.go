@@ -13,6 +13,20 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
 
+// SetWikiDocumentContent is the resolver for the setWikiDocumentContent field.
+func (r *mutationResolver) SetWikiDocumentContent(ctx context.Context, id string, markdown string, mode *model.WikiContentMode) (*models.WikiDocument, error) {
+	m := model.WikiContentModeReplace
+	if mode != nil {
+		m = *mode
+	}
+	return r.WikiDocumentResolver.SetWikiDocumentContent(ctx, id, markdown, m)
+}
+
+// EditWikiDocumentContent is the resolver for the editWikiDocumentContent field.
+func (r *mutationResolver) EditWikiDocumentContent(ctx context.Context, id string, oldText string, newText string, replaceAll *bool) (*model.WikiContentEdit, error) {
+	return r.WikiDocumentResolver.EditWikiDocumentContent(ctx, id, oldText, newText, replaceAll)
+}
+
 // CreateWikiDocument is the resolver for the createWikiDocument field.
 func (r *mutationResolver) CreateWikiDocument(ctx context.Context, operationID string, input model.CreateWikiDocumentInput) (*models.WikiDocument, error) {
 	return r.WikiDocumentResolver.CreateWikiDocument(ctx, operationID, input)
@@ -89,8 +103,8 @@ func (r *queryResolver) WikiDocument(ctx context.Context, id string) (*models.Wi
 }
 
 // WikiDocuments is the resolver for the wikiDocuments field.
-func (r *queryResolver) WikiDocuments(ctx context.Context, operationID string, parentDocumentID *string, search *string, sort *model.WikiDocumentSort, first *int, after *string, last *int, before *string) (*model.WikiDocumentConnection, error) {
-	return r.WikiDocumentResolver.WikiDocuments(ctx, operationID, parentDocumentID, search, sort, first, after, last, before)
+func (r *queryResolver) WikiDocuments(ctx context.Context, operationID string, parentDocumentID *string, search *string, sortBy *model.WikiDocumentSortField, first *int, after *string, last *int, before *string) (*model.WikiDocumentConnection, error) {
+	return r.WikiDocumentResolver.WikiDocuments(ctx, operationID, parentDocumentID, search, sortBy, first, after, last, before)
 }
 
 // WikiDocumentTree is the resolver for the wikiDocumentTree field.
@@ -144,8 +158,12 @@ func (r *queryResolver) WikiDocumentPageTypes(ctx context.Context, operationID s
 }
 
 // WikiSearch is the resolver for the wikiSearch field.
-func (r *queryResolver) WikiSearch(ctx context.Context, operationID string, scope *string, query string, offset *int, limit *int) (*model.WikiSearchConnection, error) {
-	return r.WikiDocumentResolver.WikiSearch(ctx, operationID, scope, query, offset, limit)
+func (r *queryResolver) WikiSearch(ctx context.Context, operationID string, scope *string, query string, first *int, after *string) (*model.WikiSearchConnection, error) {
+	offset, err := offsetCursor(after)
+	if err != nil {
+		return nil, err
+	}
+	return r.WikiDocumentResolver.WikiSearch(ctx, operationID, scope, query, offset, first)
 }
 
 // WikiDocumentTrash is the resolver for the wikiDocumentTrash field.
@@ -189,8 +207,12 @@ func (r *queryResolver) WikiOperationPresence(ctx context.Context, operationID s
 }
 
 // WikiDocumentHistory is the resolver for the wikiDocumentHistory field.
-func (r *queryResolver) WikiDocumentHistory(ctx context.Context, operationID string, offset *int, limit *int) (*model.WikiDocumentVisitConnection, error) {
-	return r.WikiDocumentVisitResolver.WikiDocumentHistory(ctx, operationID, offset, limit)
+func (r *queryResolver) WikiDocumentHistory(ctx context.Context, operationID string, first *int, after *string) (*model.WikiDocumentVisitConnection, error) {
+	offset, err := offsetCursor(after)
+	if err != nil {
+		return nil, err
+	}
+	return r.WikiDocumentVisitResolver.WikiDocumentHistory(ctx, operationID, offset, first)
 }
 
 // WikiDocumentChanged is the resolver for the wikiDocumentChanged field.
@@ -323,6 +345,24 @@ func (r *wikiDocumentBackupResolver) CreatedAt(ctx context.Context, obj *models.
 	return r.WikiDocumentResolver.WikiDocumentBackupCreatedAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *wikiDocumentBackupConnectionResolver) Nodes(ctx context.Context, obj *model.WikiDocumentBackupConnection) ([]*models.WikiDocumentBackup, error) {
+	out := make([]*models.WikiDocumentBackup, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
+// Nodes is the resolver for the nodes field.
+func (r *wikiDocumentConnectionResolver) Nodes(ctx context.Context, obj *model.WikiDocumentConnection) ([]*models.WikiDocument, error) {
+	out := make([]*models.WikiDocument, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // ID is the resolver for the id field.
 func (r *wikiDocumentVisitResolver) ID(ctx context.Context, obj *models.WikiDocumentVisit) (string, error) {
 	return r.WikiDocumentVisitResolver.WikiDocumentVisitID(ctx, obj)
@@ -338,6 +378,15 @@ func (r *wikiDocumentVisitResolver) VisitedAt(ctx context.Context, obj *models.W
 	return r.WikiDocumentVisitResolver.WikiDocumentVisitVisitedAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *wikiDocumentVisitConnectionResolver) Nodes(ctx context.Context, obj *model.WikiDocumentVisitConnection) ([]*models.WikiDocumentVisit, error) {
+	out := make([]*models.WikiDocumentVisit, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // WikiDocument returns generated.WikiDocumentResolver implementation.
 func (r *Resolver) WikiDocument() generated.WikiDocumentResolver { return &wikiDocumentResolver{r} }
 
@@ -346,11 +395,29 @@ func (r *Resolver) WikiDocumentBackup() generated.WikiDocumentBackupResolver {
 	return &wikiDocumentBackupResolver{r}
 }
 
+// WikiDocumentBackupConnection returns generated.WikiDocumentBackupConnectionResolver implementation.
+func (r *Resolver) WikiDocumentBackupConnection() generated.WikiDocumentBackupConnectionResolver {
+	return &wikiDocumentBackupConnectionResolver{r}
+}
+
+// WikiDocumentConnection returns generated.WikiDocumentConnectionResolver implementation.
+func (r *Resolver) WikiDocumentConnection() generated.WikiDocumentConnectionResolver {
+	return &wikiDocumentConnectionResolver{r}
+}
+
 // WikiDocumentVisit returns generated.WikiDocumentVisitResolver implementation.
 func (r *Resolver) WikiDocumentVisit() generated.WikiDocumentVisitResolver {
 	return &wikiDocumentVisitResolver{r}
 }
 
+// WikiDocumentVisitConnection returns generated.WikiDocumentVisitConnectionResolver implementation.
+func (r *Resolver) WikiDocumentVisitConnection() generated.WikiDocumentVisitConnectionResolver {
+	return &wikiDocumentVisitConnectionResolver{r}
+}
+
 type wikiDocumentResolver struct{ *Resolver }
 type wikiDocumentBackupResolver struct{ *Resolver }
+type wikiDocumentBackupConnectionResolver struct{ *Resolver }
+type wikiDocumentConnectionResolver struct{ *Resolver }
 type wikiDocumentVisitResolver struct{ *Resolver }
+type wikiDocumentVisitConnectionResolver struct{ *Resolver }

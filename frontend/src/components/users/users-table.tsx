@@ -1,4 +1,6 @@
-import { EllipsisIcon, PencilIcon, TrashIcon, UsersIcon } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
+import { EllipsisIcon, KeyIcon, PencilIcon, TrashIcon, UsersIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,11 +18,15 @@ import { useAuthStore } from "@/stores/auth"
 import { useUserStore, type UserSort } from "@/stores/users"
 import { Permissions } from "@/constants/permissions"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
-import type { UserFieldsFragment } from "@/graphql/gql/graphql"
+import type { UsersQuery } from "@/graphql/gql/graphql"
+import { useAdminDeleteAPIKey, useAdminSetAPIKeyEnabled } from "@/graphql/hooks/api-keys"
+import { ConfirmDialog } from "@/components/keys/confirm-dialog"
 import { roleLabel } from "./roles"
 
+type UserRow = UsersQuery["users"]["edges"][number]["node"]
+
 interface UsersTableProps {
-  users: UserFieldsFragment[]
+  users: UserRow[]
   isLoading: boolean
   isFetchingNextPage: boolean
   hasNextPage: boolean
@@ -31,8 +37,8 @@ interface UsersTableProps {
   onSortChange: (sort: UserSort) => void
 }
 
-const GRID_COLS = "grid-cols-[2fr_1fr_1fr_1fr_48px]"
-const GRID_COLS_NO_ACTIONS = "grid-cols-[2fr_1fr_1fr_1fr]"
+const GRID_COLS = "grid-cols-[2fr_1fr_1fr_1fr_1fr_48px]"
+const GRID_COLS_NO_ACTIONS = "grid-cols-[2fr_1fr_1fr_1fr_1fr]"
 
 export function UsersTable({
   users,
@@ -48,12 +54,35 @@ export function UsersTable({
   const openEditDialog = useUserStore((s) => s.openEditDialog)
   const openDeleteDialog = useUserStore((s) => s.openDeleteDialog)
 
+  const setKeyEnabled = useAdminSetAPIKeyEnabled()
+  const deleteKey = useAdminDeleteAPIKey()
+  const [keyToDelete, setKeyToDelete] = useState<{ id: string; username: string } | null>(null)
+
   const canUpdate = hasPermission(Permissions.USER_UPDATE)
   const canDelete = hasPermission(Permissions.USER_DELETE)
   const hasActions = canUpdate || canDelete
   const gridCols = hasActions ? GRID_COLS : GRID_COLS_NO_ACTIONS
 
+  async function toggleKey(userId: string, enabled: boolean) {
+    try {
+      await setKeyEnabled.mutateAsync({ userId, enabled })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to update the API key")
+    }
+  }
+
+  async function confirmDeleteKey() {
+    if (!keyToDelete) return
+    try {
+      await deleteKey.mutateAsync(keyToDelete.id)
+      setKeyToDelete(null)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to delete the API key")
+    }
+  }
+
   return (
+    <>
     <VirtualizedDataTable
       items={users}
       isLoading={isLoading}
@@ -72,6 +101,7 @@ export function UsersTable({
           />
           <div>Roles</div>
           <div>Status</div>
+          <div>API key</div>
           <SortableHeader
             label="Created"
             field="CREATED_AT"
@@ -114,6 +144,9 @@ export function UsersTable({
               {user.active ? "Active" : "Inactive"}
             </span>
           </div>
+          <div className="min-w-0 text-sm">
+            <APIKeyState apiKey={user.apiKey} />
+          </div>
           <div className="text-sm text-muted-foreground">
             <FormattedDateTimeText date={user.createdAt} />
           </div>
@@ -139,6 +172,21 @@ export function UsersTable({
                       Edit
                     </DropdownMenuItem>
                   )}
+                  {canUpdate && user.apiKey && (
+                    <DropdownMenuItem onClick={() => toggleKey(user.id, !user.apiKey?.enabled)}>
+                      <KeyIcon className="size-4" />
+                      {user.apiKey.enabled ? "Disable API key" : "Enable API key"}
+                    </DropdownMenuItem>
+                  )}
+                  {canUpdate && user.apiKey && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() => setKeyToDelete({ id: user.id, username: user.username })}
+                    >
+                      <KeyIcon className="size-4" />
+                      Delete API key
+                    </DropdownMenuItem>
+                  )}
                   {canDelete && user.id !== currentUserId && (
                     <DropdownMenuItem
                       variant="destructive"
@@ -160,5 +208,30 @@ export function UsersTable({
         </div>
       )}
     />
+    <ConfirmDialog
+      open={keyToDelete !== null}
+      title="Delete API key?"
+      description={`${keyToDelete?.username ?? ""}'s API key stops working at once. They can generate a new one.`}
+      confirmLabel={deleteKey.isPending ? "Deleting..." : "Delete"}
+      onCancel={() => setKeyToDelete(null)}
+      onConfirm={confirmDeleteKey}
+      disabled={deleteKey.isPending}
+      destructive
+    />
+    </>
+  )
+}
+
+// A user's API key: none, or on/off, read-only, expired.
+function APIKeyState({ apiKey }: { apiKey: UserRow["apiKey"] }) {
+  if (!apiKey) return <span className="text-muted-foreground">None</span>
+  const expired = apiKey.expiresAt != null && new Date(apiKey.expiresAt) <= new Date()
+  return (
+    <span className="flex items-center gap-1.5 truncate">
+      <span className={apiKey.enabled && !expired ? "" : "text-muted-foreground"}>
+        {expired ? "Expired" : apiKey.enabled ? "Enabled" : "Disabled"}
+      </span>
+      {apiKey.readOnly && <Badge variant="outline">Read-only</Badge>}
+    </span>
   )
 }

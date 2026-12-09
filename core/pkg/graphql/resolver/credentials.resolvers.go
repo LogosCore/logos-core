@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/resolver"
 )
 
 // ID is the resolver for the id field.
@@ -98,6 +99,15 @@ func (r *credentialCommentResolver) UpdatedAt(ctx context.Context, obj *models.C
 	return r.CredentialResolver.CommentUpdatedAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *credentialConnectionResolver) Nodes(ctx context.Context, obj *model.CredentialConnection) ([]*models.Credential, error) {
+	out := make([]*models.Credential, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // CreateCredential is the resolver for the createCredential field.
 func (r *mutationResolver) CreateCredential(ctx context.Context, operationID string, input model.CreateCredentialInput) (*models.Credential, error) {
 	return r.CredentialResolver.CreateCredential(ctx, operationID, input)
@@ -139,7 +149,11 @@ func (r *queryResolver) Credential(ctx context.Context, id string) (*models.Cred
 }
 
 // Credentials is the resolver for the credentials field.
-func (r *queryResolver) Credentials(ctx context.Context, operationID string, search *string, searchFields []model.CredentialSearchField, typeArg *models.CredentialType, types []models.CredentialType, tags []string, validity []models.CredentialValidity, sortBy *model.CredentialSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.CredentialConnection, error) {
+func (r *queryResolver) Credentials(ctx context.Context, operationID string, search *string, updatedSince *string, searchFields []model.CredentialSearchField, typeArg *models.CredentialType, types []models.CredentialType, tags []string, validity []models.CredentialValidity, sortBy *model.CredentialSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.CredentialConnection, error) {
+	ctx, err := resolver.WithUpdatedSince(ctx, updatedSince)
+	if err != nil {
+		return nil, err
+	}
 	return r.CredentialResolver.Credentials(ctx, operationID, search, searchFields, typeArg, types, tags, validity, sortBy, sortDirection, first, after, last, before)
 }
 
@@ -202,5 +216,11 @@ func (r *Resolver) CredentialComment() generated.CredentialCommentResolver {
 	return &credentialCommentResolver{r}
 }
 
+// CredentialConnection returns generated.CredentialConnectionResolver implementation.
+func (r *Resolver) CredentialConnection() generated.CredentialConnectionResolver {
+	return &credentialConnectionResolver{r}
+}
+
 type credentialResolver struct{ *Resolver }
 type credentialCommentResolver struct{ *Resolver }
+type credentialConnectionResolver struct{ *Resolver }

@@ -38,10 +38,10 @@ type Session {
   os: String!            # Parsed OS (e.g. "macOS 14.2")
   device: String!        # "Desktop", "Mobile", "Bot", etc.
   status: SessionStatus! # Derived: ACTIVE if the Redis entry still exists
-  lastActivityAt: String # ISO 8601 — last refresh time. Null for inactive sessions.
+  lastActivityAt: DateTime # ISO 8601 — last refresh time. Null for inactive sessions.
   isCurrent: Boolean!    # True if this is the caller's current session
-  createdAt: String!     # ISO 8601 — login time
-  updatedAt: String!     # ISO 8601 — login time (creation log; never updated)
+  createdAt: DateTime!     # ISO 8601 — login time
+  updatedAt: DateTime!     # ISO 8601 — login time (creation log; never updated)
 }
 
 type SessionEdge {
@@ -51,6 +51,8 @@ type SessionEdge {
 
 type SessionConnection {
   edges: [SessionEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [Session!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -95,12 +97,12 @@ extend type Mutation {
   # revokeSession terminates a specific session owned by the caller.
   # Cannot revoke the current session (use logout for that).
   revokeSession(id: ID!): Boolean!
-    @hasPermission(permission: "session:revoke:own")
+    @hasPermission(permission: "session:revoke:own") @sessionOnly
 
   # revokeAllMySessions terminates all active sessions except the current one.
   # Returns the number of sessions revoked.
   revokeAllMySessions: Int!
-    @hasPermission(permission: "session:revoke:own")
+    @hasPermission(permission: "session:revoke:own") @sessionOnly
 
   # adminRevokeSession terminates any session (admin only).
   adminRevokeSession(id: ID!): Boolean!

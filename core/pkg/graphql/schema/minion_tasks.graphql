@@ -37,7 +37,7 @@ type MinionTask {
   issuedByName: String
   # Marked important by an operator (setMinionTaskImportant): a star in
   # every console, the team's. When and by whom; null when it is not.
-  importantAt: String
+  importantAt: DateTime
   importantBy: ID
   # Their username; null when the user is gone.
   importantByName: String
@@ -45,25 +45,25 @@ type MinionTask {
   # anywhere), QUEUED (waiting for the minion to ask), SENT (not acked
   # yet), RUNNING (the minion has it: acked, or its output coming),
   # DONE (the minion did it), FAILED or CANCELLED.
-  state: String!
-  queuedAt: String!
+  state: MinionTaskState!
+  queuedAt: DateTime!
   # When a task queued with a time goes on (queueMinionTask's at): SCHEDULED
   # until then. Kept once it went on; Run now drops it.
-  scheduledAt: String
+  scheduledAt: DateTime
   # When it first went out, and how many times it did.
-  sentAt: String
+  sentAt: DateTime
   sendCount: Int!
   # When the minion acked it, or its first output came.
-  ackedAt: String
-  startedAt: String
-  doneAt: String
+  ackedAt: DateTime
+  startedAt: DateTime
+  doneAt: DateTime
   # Why core asked to stop it, when core did (a tunnel no stream used for
   # its stop_idle, its port not opening again after a restart); null when an
   # operator did, or nobody.
   cancelReason: String
   # When an operator asked to stop it; a cancel goes with every reply to the
   # minion until it ends.
-  cancelRequestedAt: String
+  cancelRequestedAt: DateTime
   # What the minion said at the end: whether it did what the task asked,
   # the exit code of a process it ran, and what went wrong.
   ok: Boolean
@@ -184,15 +184,15 @@ type MinionTaskFactory {
   instance: String
   # When the instance took it, and its latest report (core ends the task
   # failed after 10 minutes without one).
-  acceptedAt: String
-  reportAt: String
+  acceptedAt: DateTime
+  reportAt: DateTime
   # Why no instance took it at its latest offer, and since when it waits;
   # null once one took it. Core offers it again every 2 seconds.
   waiting: String
-  waitingSince: String
+  waitingSince: DateTime
   # When its factory's result ended it; null while it runs, and for one core
   # ended (a stop, a give-up).
-  resultAt: String
+  resultAt: DateTime
 }
 
 # Where a composite command's task stands (docs: contracts/task-outsourcing).
@@ -217,12 +217,12 @@ type MinionComposite {
   # runs it.
   phase: String
   # When the timer its latest decision set runs out; null for none.
-  timerAt: String
+  timerAt: DateTime
   # Since when its factory has not answered: core ends the task failed after
   # 10 minutes of it. Null while it answers.
-  silentSince: String
+  silentSince: DateTime
   # When an operator stopped it.
-  stoppedAt: String
+  stoppedAt: DateTime
   # The calls core made about it.
   calls: Int!
 }
@@ -231,11 +231,11 @@ type MinionComposite {
 type MinionComposeOwnEnd {
   # done (its minion sent its last part, ok says how it went), failed (core
   # ended it), cancelled, or refused (it failed core's checks and never ran).
-  state: String!
+  state: ComposeEndState!
   ok: Boolean!
   exit: Int
   err: String
-  at: String!
+  at: DateTime!
 }
 
 # A file a minion sends core for a download_file task, or a screenshot
@@ -271,14 +271,14 @@ type MinionFile {
   # RECEIVING (chunks coming), JOINING (all came; joined and checked),
   # COMPLETE (kept), FAILED (did not check out, or given up after a day
   # without a chunk) or CANCELLED (its task stopped or failed on the way).
-  state: String!
+  state: MinionFileState!
   # Why it failed or was cancelled.
   err: String
   # What its first bytes say it is (a MIME type): from its first chunk, and
   # again from the whole once kept; null before its first chunk.
   contentType: String
-  createdAt: String!
-  doneAt: String
+  createdAt: DateTime!
+  doneAt: DateTime
 }
 
 # A task's file going to its minion (docs: contracts/minion-messages.md,
@@ -295,10 +295,10 @@ type MinionTaskUpload {
   # WAITING (the minion has not asked for it yet), SENDING, SENT (all of it
   # there: the minion checks it), DONE (it wrote it, its size and SHA-256
   # the file's), FAILED or CANCELLED.
-  state: String!
+  state: MinionUploadState!
   # The minion's first ask for a chunk, and its last.
-  firstAckAt: String
-  lastAckAt: String
+  firstAckAt: DateTime
+  lastAckAt: DateTime
   # A stream (upload_stream): the file comes as its uploader sends it
   # (PUT /api/v1/minion-streams/{task}); fileId is empty. sized: its size
   # is known (it is, for a task file); received: how much core took from
@@ -311,8 +311,8 @@ type MinionTaskUpload {
   received: Int!
   uploaderState: String
   from: Int!
-  attachedAt: String
-  uploaderAt: String
+  attachedAt: DateTime
+  uploaderAt: DateTime
 }
 
 # A file a minion streams (docs: contracts/minion-messages.md, Streaming
@@ -327,16 +327,16 @@ type MinionTaskStream {
   delivered: Int!
   # WAITING (for a downloader), STREAMING, PAUSED (its downloader went
   # away), DONE, FAILED or CANCELLED.
-  state: String!
+  state: MinionStreamState!
   # The whole's SHA-256 in hex, when the minion read it in order once.
   sha256: String
-  announcedAt: String!
+  announcedAt: DateTime!
   # Where and when the downloader now took the stream, and when it last
   # said it is there: its rate is delivered - from over readerAt -
   # attachedAt. Null before a downloader.
   from: Int!
-  attachedAt: String
-  readerAt: String
+  attachedAt: DateTime
+  readerAt: DateTime
 }
 
 # A tunnel task's proxy (docs: contracts/minion-messages/tunnels.md):
@@ -406,7 +406,7 @@ type MinionTunnel {
   # When core stops the task unless a stream opens first (its stop_idle):
   # null while a stream is open, before the minion has the task, or with
   # none.
-  stopsAt: String
+  stopsAt: DateTime
   # Its streams now (opening or open), and how many it has had.
   open: Int!
   streams: Int!
@@ -453,7 +453,7 @@ type MinionVPNClient {
   version: String!
   # The address it connected from, as core saw it, and since when.
   from: String!
-  since: String!
+  since: DateTime!
   # Its link is up; else core keeps it a while for another.
   connected: Boolean!
   # Its streams now, how many it opened, and its bytes each way.
@@ -468,7 +468,7 @@ type MinionVPNClient {
 # disconnects.
 type MinionVPNKey {
   key: String!
-  lapsesAt: String!
+  lapsesAt: DateTime!
 }
 
 # One stream of a tunnel task: a connection a tool made through its proxy,
@@ -500,9 +500,9 @@ type MinionTunnelStream {
   exit: Int
   # An accept's: who connected, host:port.
   came: String
-  openedAt: String!
+  openedAt: DateTime!
   # OPENING (the minion connects), OPEN or ENDED.
-  state: String!
+  state: MinionTunnelStreamState!
   # The minion's reply: open, refused, host_unreachable, net_unreachable,
   # timed_out, not_allowed, failed, unsupported, not_found, denied or
   # in_use; its socket's address when open (an accept's: where it
@@ -513,7 +513,7 @@ type MinionTunnelStream {
   # When and how it ended: done, not_opened, no_reply, client_reset, reset
   # (by the destination or the minion), lost (the minion no longer had it),
   # task_ended or core_stopped.
-  endedAt: String
+  endedAt: DateTime
   end: String
   # The bytes the tool sent (up), and got back (down), so far.
   up: Int!
@@ -534,9 +534,10 @@ type MinionTunnelStream {
 
 # A page of a tunnel task's streams, the latest first.
 type MinionTunnelStreamPage {
-  streams: [MinionTunnelStream!]!
-  # Where the next (older) page starts; null on the last.
-  before: String
+  nodes: [MinionTunnelStream!]!
+  # hasPreviousPage and startCursor: where the next (older) page starts
+  # (last/before).
+  pageInfo: PageInfo!
 }
 
 # A link to download a stream without a session (curl), valid while the
@@ -544,7 +545,7 @@ type MinionTunnelStreamPage {
 type MinionStreamLink {
   # A path under /api/v1, with its signature.
   path: String!
-  expiresAt: String!
+  expiresAt: DateTime!
 }
 
 # A printable string in a kept file, as strings(1) finds it: length bytes
@@ -559,7 +560,9 @@ type MinionFileString {
 
 # A page of a file's strings, in the order they are in it.
 type MinionFileStringPage {
-  strings: [MinionFileString!]!
+  nodes: [MinionFileString!]!
+  # hasNextPage (not done) and endCursor (next, as the next page's after).
+  pageInfo: PageInfo!
   # Where in the file the next page reads from (its after); the file's size
   # when done.
   next: Int!
@@ -613,9 +616,9 @@ type Recording {
   keys: Boolean!
   # RECORDING (it is open), SAVED (it ended: it plays) or FAILED (it did
   # not open: nothing was recorded).
-  state: String!
-  startedAt: String!
-  endedAt: String
+  state: RecordingState!
+  startedAt: DateTime!
+  endedAt: DateTime
   # How long it plays, milliseconds: a desktop's from guacd's first frame
   # to its last, a terminal's to its last event.
   durationMs: Int!
@@ -643,7 +646,7 @@ type Recording {
   # When a retention cleanup took it (docs: Storage, Retention cleanups):
   # its files are deleted, so it no longer plays or downloads, and size and
   # videoSize are what it held; null while it keeps them.
-  cleanedAt: String
+  cleanedAt: DateTime
   # Its file: Guacamole's session recording (what guacd's own recordings
   # are, which guacenc makes a video of), or an asciicast (which asciinema
   # plays): a path under /api/v1 (410 once a cleanup took it).
@@ -672,23 +675,26 @@ type RecordingTrack {
 
 # A page of a task's recordings, the latest first.
 type RecordingPage {
-  recordings: [Recording!]!
-  # Where the next (older) page starts; null on the last.
-  before: String
+  nodes: [Recording!]!
+  # hasPreviousPage and startCursor: where the next (older) page starts
+  # (last/before).
+  pageInfo: PageInfo!
 }
 
 # A page of a session's tasks, newest first.
 type MinionTaskPage {
-  tasks: [MinionTask!]!
-  # Where the next (older) page starts; null on the last.
-  before: String
+  nodes: [MinionTask!]!
+  # hasPreviousPage and startCursor: where the next (older) page starts
+  # (last/before).
+  pageInfo: PageInfo!
 }
 
 # A page of an operation's files of a kind, newest first.
 type MinionFilePage {
-  files: [MinionFile!]!
-  # Where the next (older) page starts; null on the last.
-  before: String
+  nodes: [MinionFile!]!
+  # hasPreviousPage and startCursor: where the next (older) page starts
+  # (last/before).
+  pageInfo: PageInfo!
 }
 
 extend type Query {
@@ -743,24 +749,24 @@ extend type Query {
 
   # A page of a process_list task's processes (docs: Task Results and
   # Actions, process_list), at most first (50 by default, 2000 at most)
-  # after a page's cursor: ordered as order says (desc: the other way, those
+  # after a page's cursor: ordered as sortBy says (DESC: the other way, those
   # without a value last either way), searched by name, pid, user, path and
   # command line (in the tree, each match with its ancestors). In the tree
   # with no search, fold says whose processes are folded away and flip the
   # pids folded the other way. totalCount counts the matches, those folds
   # hide too. Needs at least viewer.
-  minionTaskProcesses(taskId: ID!, search: String, order: MinionProcessOrder = TREE, desc: Boolean = false, first: Int = 50,
+  minionTaskProcesses(taskId: ID!, search: String, sortBy: MinionProcessOrder = TREE, sortDirection: SortDirection = ASC, first: Int = 50,
     after: String, fold: MinionProcessFold = NONE, flip: [Int!]): MinionProcessConnection!
     @hasPermission(permission: "operation:member")
 
   # A table task's table (docs: Task Results and Actions, table): its title,
   # its columns and a page of its rows, at most first (50 by default, 2000
-  # at most) after a page's cursor; sorted by the column sort names, as its
-  # type orders (desc: the other way, empty cells last either way), none:
+  # at most) after a page's cursor; sorted by the column sortBy names, as its
+  # type orders (DESC: the other way, empty cells last either way), none:
   # the data's order; searched by every word of search in one cell or
   # another, as text, case aside. totalCount counts the matches. Needs at
   # least viewer.
-  minionTaskTable(taskId: ID!, search: String, sort: String, desc: Boolean = false, first: Int = 50, after: String): MinionTaskTable!
+  minionTaskTable(taskId: ID!, search: String, sortBy: String, sortDirection: SortDirection = ASC, first: Int = 50, after: String): MinionTaskTable!
     @hasPermission(permission: "operation:member")
 
   # An event sequence task's sequence (docs: contracts/task-results-and-
@@ -770,12 +776,12 @@ extend type Query {
   minionTaskEventSequence(taskId: ID!): MinionTaskEventSequence!
     @hasPermission(permission: "operation:member")
 
-  # A page of an event sequence task's events, the latest first (or the
+  # A page of an event sequence task's events, the latest first (ASC: the
   # oldest), their own time from and to (unix ms, both ends in), matching
   # search (their type's label and their cells
   # as text, in every list's query language): first (50 by default, 2000
   # at most) after the cursor. Needs at least viewer.
-  minionTaskEvents(taskId: ID!, from: Int, to: Int, search: String, oldestFirst: Boolean = false,
+  minionTaskEvents(taskId: ID!, from: Int, to: Int, search: String, sortDirection: SortDirection = DESC,
     first: Int = 50, after: String): MinionTaskEventConnection!
     @hasPermission(permission: "operation:member")
 
@@ -785,7 +791,7 @@ extend type Query {
   # or utf16le; both by default), holding search in any case. A page reads
   # at most 8 MiB of the file: with a search, it can come back short, or
   # empty, and not done. Needs at least viewer.
-  minionFileStrings(fileId: ID!, after: Int, first: Int, minLength: Int, encoding: String, search: String): MinionFileStringPage!
+  minionFileStrings(fileId: ID!, after: String, first: Int, minLength: Int, encoding: String, search: String): MinionFileStringPage!
     @hasPermission(permission: "operation:member")
 }
 
@@ -796,7 +802,7 @@ extend type Mutation {
   # it gone anywhere (docs: Tasks and Results, Scheduled tasks); core's own
   # commands and tunnels take none. Needs operator; agent API keys are
   # rejected.
-  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: String): MinionTask!
+  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Takes a SCHEDULED task on at once, its time dropped: it goes on as one
@@ -950,6 +956,8 @@ type MinionProcessEdge {
 
 type MinionProcessConnection {
   edges: [MinionProcessEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [MinionProcess!]!
   pageInfo: PageInfo!
   totalCount: Int!
   # The host's path separator, as the list says it: "/" or "\\".
@@ -1047,6 +1055,8 @@ type MinionTaskEventEdge {
 
 type MinionTaskEventConnection {
   edges: [MinionTaskEventEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [MinionTaskEvent!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }

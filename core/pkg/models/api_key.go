@@ -37,6 +37,13 @@ type APIKey struct {
 	// Redis SETNX to once per minute). Nullable: never used → nil.
 	LastUsedAt *time.Time `bson:"last_used_at,omitempty" json:"last_used_at,omitempty"`
 
+	// ReadOnly: the key runs queries, subscriptions and downloads alone (no
+	// mutation, no REST write, no terminal or desktop).
+	ReadOnly bool `bson:"read_only" json:"read_only"`
+
+	// ExpiresAt is when the key stops working; nil never.
+	ExpiresAt *time.Time `bson:"expires_at,omitempty" json:"expires_at,omitempty"`
+
 	// Version increments every time the secret is regenerated. Useful for
 	// audit log correlation; the live secret is the latest version.
 	Version int `bson:"version" json:"version"`

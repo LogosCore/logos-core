@@ -13,6 +13,8 @@ const config: CodegenConfig = {
         scalars: {
           ID: "string",
           JSON: "unknown",
+          // RFC 3339, in UTC.
+          DateTime: "string",
         },
         skipTypename: true,
       },

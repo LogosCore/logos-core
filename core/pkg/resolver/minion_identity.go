@@ -29,7 +29,7 @@ func (r *minionSessionResolver) MinionIdentities(ctx context.Context, sessionID 
 	if _, err := r.viewer(ctx, s.OperationID.String()); err != nil {
 		return nil, err
 	}
-	out := &model.MinionIdentityPage{Entries: []*model.MinionIdentityEvent{}}
+	out := &model.MinionIdentityPage{Nodes: []*model.MinionIdentityEvent{}, PageInfo: forwardPage("", deref(after))}
 	if r.identities == nil {
 		return out, nil
 	}
@@ -45,13 +45,13 @@ func (r *minionSessionResolver) MinionIdentities(ctx context.Context, sessionID 
 		return nil, err
 	}
 	for _, e := range entries {
-		out.Entries = append(out.Entries, &model.MinionIdentityEvent{
+		out.Nodes = append(out.Nodes, &model.MinionIdentityEvent{
 			ID: e.EventID.String(), At: e.At.UTC().Format(time.RFC3339Nano), Scope: e.Scope, User: strPtr(e.User),
 			Domain: strPtr(e.Domain), Integrity: strPtr(e.Integrity), How: strPtr(e.How), CredentialID: idPtr(e.CredentialID),
 			TaskID: idPtr(e.TaskID),
 		})
 	}
-	out.Next = strPtr(next)
+	out.PageInfo = forwardPage(next, deref(after))
 	return out, nil
 }
 

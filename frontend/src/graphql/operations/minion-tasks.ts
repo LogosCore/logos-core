@@ -221,7 +221,7 @@ export const MinionTaskFields = graphql(`
 export const MinionTunnelStreamsQuery = graphql(`
   query MinionTunnelStreams($taskId: ID!, $last: Int, $before: String, $search: String, $state: String) {
     minionTunnelStreams(taskId: $taskId, last: $last, before: $before, search: $search, state: $state) {
-      streams {
+      streams: nodes {
         stream
         client
         host
@@ -247,7 +247,9 @@ export const MinionTunnelStreamsQuery = graphql(`
         windowUp
         windowDown
       }
-      before
+      pageInfo {
+        startCursor
+      }
     }
   }
 `)
@@ -257,7 +259,7 @@ export const MinionTunnelStreamsQuery = graphql(`
 export const RecordingsQuery = graphql(`
   query Recordings($taskId: ID!, $last: Int, $before: String) {
     recordings(taskId: $taskId, last: $last, before: $before) {
-      recordings {
+      recordings: nodes {
         id
         taskId
         number
@@ -295,7 +297,9 @@ export const RecordingsQuery = graphql(`
         cleanedAt
         path
       }
-      before
+      pageInfo {
+        startCursor
+      }
     }
   }
 `)
@@ -353,9 +357,9 @@ export const MinionTaskFeedbackQuery = graphql(`
 `)
 
 export const MinionFileStringsQuery = graphql(`
-  query MinionFileStrings($fileId: ID!, $after: Int, $first: Int, $minLength: Int, $encoding: String, $search: String) {
+  query MinionFileStrings($fileId: ID!, $after: String, $first: Int, $minLength: Int, $encoding: String, $search: String) {
     minionFileStrings(fileId: $fileId, after: $after, first: $first, minLength: $minLength, encoding: $encoding, search: $search) {
-      strings {
+      strings: nodes {
         offset
         length
         encoding
@@ -374,10 +378,12 @@ export const MinionFileStringsQuery = graphql(`
 export const MinionTasksQuery = graphql(`
   query MinionTasks($sessionId: ID!, $last: Int, $before: String, $search: String, $important: Boolean, $composite: ID) {
     minionTasks(sessionId: $sessionId, last: $last, before: $before, search: $search, important: $important, composite: $composite) {
-      tasks {
+      tasks: nodes {
         ...MinionTaskFields
       }
-      before
+      pageInfo {
+        startCursor
+      }
     }
   }
 `)
@@ -430,7 +436,7 @@ export const MinionDesktopSettingsQuery = graphql(`
 `)
 
 export const QueueMinionTaskMutation = graphql(`
-  mutation QueueMinionTask($sessionId: ID!, $command: String!, $args: JSON, $at: String) {
+  mutation QueueMinionTask($sessionId: ID!, $command: String!, $args: JSON, $at: DateTime) {
     queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at) {
       ...MinionTaskFields
     }
@@ -534,14 +540,14 @@ export const MinionTaskProcessesQuery = graphql(`
   query MinionTaskProcesses(
     $taskId: ID!
     $search: String
-    $order: MinionProcessOrder
-    $desc: Boolean
+    $sortBy: MinionProcessOrder
+    $sortDirection: SortDirection
     $first: Int
     $after: String
     $fold: MinionProcessFold
     $flip: [Int!]
   ) {
-    minionTaskProcesses(taskId: $taskId, search: $search, order: $order, desc: $desc, first: $first, after: $after, fold: $fold, flip: $flip) {
+    minionTaskProcesses(taskId: $taskId, search: $search, sortBy: $sortBy, sortDirection: $sortDirection, first: $first, after: $after, fold: $fold, flip: $flip) {
       edges {
         cursor
         node {
@@ -590,8 +596,8 @@ export const MinionTaskProcessesQuery = graphql(`
 // A table task's table (docs: Task Results and Actions, table): its title,
 // its columns and a page of its rows, searched and sorted by core.
 export const MinionTaskTableQuery = graphql(`
-  query MinionTaskTable($taskId: ID!, $search: String, $sort: String, $desc: Boolean, $first: Int, $after: String) {
-    minionTaskTable(taskId: $taskId, search: $search, sort: $sort, desc: $desc, first: $first, after: $after) {
+  query MinionTaskTable($taskId: ID!, $search: String, $sortBy: String, $sortDirection: SortDirection, $first: Int, $after: String) {
+    minionTaskTable(taskId: $taskId, search: $search, sortBy: $sortBy, sortDirection: $sortDirection, first: $first, after: $after) {
       title
       columns {
         key
@@ -648,7 +654,7 @@ export const MinionTaskEventsQuery = graphql(`
     $from: Int
     $to: Int
     $search: String
-    $oldestFirst: Boolean
+    $sortDirection: SortDirection
     $first: Int
     $after: String
   ) {
@@ -657,7 +663,7 @@ export const MinionTaskEventsQuery = graphql(`
       from: $from
       to: $to
       search: $search
-      oldestFirst: $oldestFirst
+      sortDirection: $sortDirection
       first: $first
       after: $after
     ) {

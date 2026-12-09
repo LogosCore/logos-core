@@ -58,7 +58,7 @@ export const TimelineBucketsQuery = graphql(`
 export const TimelineEventsByDayQuery = graphql(`
   query TimelineEventsByDay(
     $operationId: ID!
-    $date: String!
+    $date: DateTime!
     $timezone: String!
     $granularity: TimelineGranularity = DAY
     $types: [String!]

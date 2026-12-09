@@ -113,12 +113,14 @@ export const MinionFeedbackFields = graphql(`
 
 // A session's feedback, newest first, a page at a time.
 export const MinionFeedbackQuery = graphql(`
-  query MinionFeedback($sessionId: ID!, $level: String, $search: String, $after: String, $first: Int) {
+  query MinionFeedback($sessionId: ID!, $level: MinionFeedbackLevel, $search: String, $after: String, $first: Int) {
     minionFeedback(sessionId: $sessionId, level: $level, search: $search, after: $after, first: $first) {
-      entries {
+      entries: nodes {
         ...MinionFeedbackFields
       }
-      next
+      pageInfo {
+        endCursor
+      }
     }
   }
 `)
@@ -126,7 +128,7 @@ export const MinionFeedbackQuery = graphql(`
 export const MinionIdentitiesQuery = graphql(`
   query MinionIdentities($sessionId: ID!, $after: String, $first: Int) {
     minionIdentities(sessionId: $sessionId, after: $after, first: $first) {
-      entries {
+      entries: nodes {
         id
         at
         scope
@@ -137,7 +139,9 @@ export const MinionIdentitiesQuery = graphql(`
         credentialId
         taskId
       }
-      next
+      pageInfo {
+        endCursor
+      }
     }
   }
 `)
@@ -157,7 +161,8 @@ export const MinionSessionsQuery = graphql(`
     $folderId: ID
     $search: String
     $filters: [MinionSessionFilterInput!]
-    $sort: MinionSessionSortInput
+    $sortBy: String
+    $sortDirection: SortDirection
     $first: Int
     $after: String
   ) {
@@ -167,7 +172,8 @@ export const MinionSessionsQuery = graphql(`
       folderId: $folderId
       search: $search
       filters: $filters
-      sort: $sort
+      sortBy: $sortBy
+      sortDirection: $sortDirection
       first: $first
       after: $after
     ) {

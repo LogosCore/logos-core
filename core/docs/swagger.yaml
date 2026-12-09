@@ -108,6 +108,11 @@ definitions:
         type: string
       id:
         type: string
+      markdown:
+        description: |-
+          Markdown is the line that shows it on a page as an attachment card
+          (setWikiDocumentContent).
+        type: string
       size:
         type: integer
       url:
@@ -118,6 +123,9 @@ definitions:
       height:
         type: integer
       id:
+        type: string
+      markdown:
+        description: Markdown is the line that shows it on a page (setWikiDocumentContent).
         type: string
       url:
         type: string
@@ -253,6 +261,8 @@ definitions:
     type: object
   responses.ErrorResponse:
     properties:
+      code:
+        type: string
       error:
         type: string
     type: object
@@ -677,6 +687,54 @@ paths:
       summary: Enroll first admin
       tags:
       - Enrollment
+  /exports/credentials.csv:
+    get:
+      description: 'The credentials of operationId (repeated for several; none: every
+        operation of the caller''s), with the list''s filters: search, searchField
+        (repeated), type, tag (repeated, all of them), validity (repeated). Columns:
+        name, username, password.'
+      parameters:
+      - collectionFormat: multi
+        description: Operations
+        in: query
+        items:
+          type: string
+        name: operationId
+        type: array
+      - description: Search text
+        in: query
+        name: search
+        type: string
+      produces:
+      - text/csv
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Export credentials as CSV
+      tags:
+      - Exports
+  /exports/hashes.csv:
+    get:
+      description: 'The hashes of operationId (repeated for several; none: every operation
+        of the caller''s), with the list''s filters: search, status (repeated), tag
+        (repeated, all of them), hasCredential. Columns: value, status, comment, tags
+        (space-separated).'
+      parameters:
+      - collectionFormat: multi
+        description: Operations
+        in: query
+        items:
+          type: string
+        name: operationId
+        type: array
+      produces:
+      - text/csv
+      responses: {}
+      security:
+      - BearerAuth: []
+      summary: Export hashes as CSV
+      tags:
+      - Exports
   /factory/builds/{build}/artifact:
     put:
       consumes:

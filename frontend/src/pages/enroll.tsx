@@ -84,6 +84,8 @@ export function EnrollPage() {
                   id="password"
                   name="password"
                   autoComplete="new-password"
+                  minLength={12}
+                  placeholder="12 characters at least"
                   required
                 />
               </Field>

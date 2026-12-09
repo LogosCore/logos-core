@@ -116,8 +116,14 @@ func TestConvertNext(t *testing.T) {
 	if err := json.NewDecoder(body).Decode(&k); err != nil || k.Start != "100" || len(k.Keys) != 2 {
 		t.Fatalf("its keys: %+v %v", k, err)
 	}
-	if v, _, err := g.svc.Video(ctx, older); err != nil || string(v) != "MP4" {
-		t.Fatalf("its video: %q %v", v, err)
+	if v, _, err := g.svc.Video(ctx, older); err != nil {
+		t.Fatalf("its video: %v", err)
+	} else {
+		b, _ := io.ReadAll(v)
+		_ = v.Close()
+		if string(b) != "MP4" {
+			t.Fatalf("its video: %q", b)
+		}
 	}
 	if _, _, err := g.svc.Video(ctx, newer); !errors.Is(err, ErrNotVideo) {
 		t.Fatalf("one not converted: %v", err)

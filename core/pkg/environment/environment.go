@@ -66,8 +66,11 @@ type EnvironmentSettings struct {
 	CacheEnabled  bool
 
 	// Hocuspocus (collab editing sidecar)
-	HocuspocusURL           string
-	MCPCallsPerMinute       int
+	HocuspocusURL     string
+	MCPCallsPerMinute int
+	// APIKeyRequestsPerMinute: a personal API key's requests a minute at
+	// most (0: no limit).
+	APIKeyRequestsPerMinute int
 	MCPWritesPerMinute      int
 	HocuspocusTicketSecret  string
 	HocuspocusWebhookSecret string
@@ -232,6 +235,7 @@ func init() {
 	// disables a limit; see core/pkg/mcp/ratelimit.go for why the defaults sit
 	// where they do.
 	viper.SetDefault("MCP_CALLS_PER_MINUTE", 120)
+	viper.SetDefault("API_KEY_REQUESTS_PER_MINUTE", 600)
 	viper.SetDefault("MCP_WRITES_PER_MINUTE", 30)
 	viper.SetDefault("HOCUSPOCUS_WEBHOOK_SECRET", "")
 	viper.SetDefault("WIKI_AUTO_BACKUP_INTERVAL", "30m")
@@ -331,6 +335,7 @@ func init() {
 		// Hocuspocus
 		HocuspocusURL:           viper.GetString("HOCUSPOCUS_URL"),
 		MCPCallsPerMinute:       viper.GetInt("MCP_CALLS_PER_MINUTE"),
+		APIKeyRequestsPerMinute: viper.GetInt("API_KEY_REQUESTS_PER_MINUTE"),
 		MCPWritesPerMinute:      viper.GetInt("MCP_WRITES_PER_MINUTE"),
 		HocuspocusTicketSecret:  viper.GetString("HOCUSPOCUS_TICKET_SECRET"),
 		HocuspocusWebhookSecret: viper.GetString("HOCUSPOCUS_WEBHOOK_SECRET"),

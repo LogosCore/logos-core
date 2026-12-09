@@ -51,6 +51,161 @@ models:
   # Arbitrary JSON (module management values, defaults, bounds, action
   # params/results). gqlgen's built-in Any passes the decoded value through
   # untouched: map[string]any / []any / float64|json.Number / string / bool.
+  # Every connection's nodes: its edges' (resolver/connection_nodes.go).
+  AgentActionConnection:
+    fields:
+      nodes:
+        resolver: true
+  BuildConnection:
+    fields:
+      nodes:
+        resolver: true
+  ChannelEndpointConnection:
+    fields:
+      nodes:
+        resolver: true
+  CredentialConnection:
+    fields:
+      nodes:
+        resolver: true
+  DistributionRecordConnection:
+    fields:
+      nodes:
+        resolver: true
+  HashConnection:
+    fields:
+      nodes:
+        resolver: true
+  HostConnection:
+    fields:
+      nodes:
+        resolver: true
+  MinionListenerConnection:
+    fields:
+      nodes:
+        resolver: true
+  MinionProcessConnection:
+    fields:
+      nodes:
+        resolver: true
+  MinionSessionConnection:
+    fields:
+      nodes:
+        resolver: true
+  MinionTargetConnection:
+    fields:
+      nodes:
+        resolver: true
+  MinionTaskEventConnection:
+    fields:
+      nodes:
+        resolver: true
+  ModuleConnection:
+    fields:
+      nodes:
+        resolver: true
+  OperationConnection:
+    fields:
+      nodes:
+        resolver: true
+  OperationFileConnection:
+    fields:
+      nodes:
+        resolver: true
+  OperationFileGroupConnection:
+    fields:
+      nodes:
+        resolver: true
+  OperationalPortConnection:
+    fields:
+      nodes:
+        resolver: true
+  SessionConnection:
+    fields:
+      nodes:
+        resolver: true
+  StorageActionConnection:
+    fields:
+      nodes:
+        resolver: true
+  StorageCleanupOperationConnection:
+    fields:
+      nodes:
+        resolver: true
+  StorageConsumerConnection:
+    fields:
+      nodes:
+        resolver: true
+  TaskConnection:
+    fields:
+      nodes:
+        resolver: true
+  TimelineEventConnection:
+    fields:
+      nodes:
+        resolver: true
+  UserConnection:
+    fields:
+      nodes:
+        resolver: true
+  VPNTunnelConnection:
+    fields:
+      nodes:
+        resolver: true
+  WikiDocumentBackupConnection:
+    fields:
+      nodes:
+        resolver: true
+  WikiDocumentConnection:
+    fields:
+      nodes:
+        resolver: true
+  WikiDocumentVisitConnection:
+    fields:
+      nodes:
+        resolver: true
+  # The states (states.graphql): strings in Go, their sets the schema's.
+  MinionTaskState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  MinionFileState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  MinionUploadState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  MinionStreamState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  MinionTunnelStreamState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  RecordingState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  MinionSessionState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  MinionFeedbackLevel:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  BuildState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  BuildStageState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  ModuleStatus:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  ComposeEndState:
+    model:
+      - github.com/99designs/gqlgen/graphql.String
+  # DateTime: a time as RFC 3339 UTC, a string in Go (scalars.MarshalDateTime
+  # normalizes it on the way out).
+  DateTime:
+    model:
+      - github.com/logoscore/logos-core/core/pkg/graphql/scalars.DateTime
   JSON:
     model:
       - github.com/99designs/gqlgen/graphql.Any
@@ -89,6 +244,10 @@ models:
         resolver: true         # []IconUsage -> names; empty unless it is the caller
       recentOperations:
         resolver: true         # []uuid.UUID -> viewable Operations; empty unless it is the caller
+      hiddenIdentities:
+        resolver: true         # empty unless it is the caller
+      completedGuides:
+        resolver: true         # empty unless it is the caller
 
   # A session's connected is the sync service's: its open connections.
   MinionSession:
@@ -456,6 +615,8 @@ models:
       id:
         resolver: true         # qmgo ObjectID -> ID (string)
       lastUsedAt:
+        resolver: true         # *time.Time -> *string (RFC3339 or null)
+      expiresAt:
         resolver: true         # *time.Time -> *string (RFC3339 or null)
       createdAt:
         resolver: true         # field.DefaultField.CreateAt -> string

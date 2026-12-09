@@ -83,9 +83,11 @@ export async function graphqlClient<TResult, TVariables>(
   // it into separate queries or gate the field with @include(if: $isAdmin)
   // instead of relying on partial-data fallthrough.
   if (json.errors && json.data) {
+    // A refusal of a root field fails the request; one of a field nested
+    // in the data (every error carries a code now) leaves its null there.
     const isHardFailure = json.errors.some((e: GraphQLError) => {
       const code = e.extensions?.code
-      return code === "FORBIDDEN" || code === "UNAUTHENTICATED"
+      return (code === "FORBIDDEN" || code === "UNAUTHENTICATED") && (e.path?.length ?? 1) <= 1
     })
     if (isHardFailure) {
       throw new GraphQLRequestError(json.errors)

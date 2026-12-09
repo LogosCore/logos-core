@@ -16,10 +16,6 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/skills"
 )
 
-// skillMultipartMemory is how much of an upload gin keeps in memory before
-// spilling to disk. The service caps the bundle size itself.
-const skillMultipartMemory = 8 << 20
-
 // SkillController is the operator-facing half of the community skill
 // registry: publish a zip, download one.
 //
@@ -63,8 +59,7 @@ func (sc *SkillController) Publish(c *gin.Context) {
 		return
 	}
 
-	if err := c.Request.ParseMultipartForm(skillMultipartMemory); err != nil {
-		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("expected a multipart/form-data body: %s", err.Error()))
+	if !parseUploadForm(c, sc.svc.MaxSize()) {
 		return
 	}
 	header, err := c.FormFile("file")

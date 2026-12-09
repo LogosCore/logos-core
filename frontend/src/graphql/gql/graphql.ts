@@ -14,16 +14,24 @@ export type Scalars = {
   Boolean: { input: boolean; output: boolean; }
   Int: { input: number; output: number; }
   Float: { input: number; output: number; }
+  DateTime: { input: string; output: string; }
   JSON: { input: unknown; output: unknown; }
 };
 
 export type ApiKey = {
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   enabled: Scalars['Boolean']['output'];
+  expiresAt?: Maybe<Scalars['DateTime']['output']>;
   id: Scalars['ID']['output'];
   keyId: Scalars['String']['output'];
-  lastUsedAt?: Maybe<Scalars['String']['output']>;
-  updatedAt: Scalars['String']['output'];
+  lastUsedAt?: Maybe<Scalars['DateTime']['output']>;
+  readOnly: Scalars['Boolean']['output'];
+  updatedAt: Scalars['DateTime']['output'];
+};
+
+export type ApiKeyInput = {
+  expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
+  readOnly?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 export type ApiKeyWithSecret = {
@@ -38,7 +46,7 @@ export type AgentAction = {
   durationMs: Scalars['Int']['output'];
   error?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
-  occurredAt: Scalars['String']['output'];
+  occurredAt: Scalars['DateTime']['output'];
   operation?: Maybe<Operation>;
   operationId?: Maybe<Scalars['ID']['output']>;
   outcome: AgentActionOutcome;
@@ -48,6 +56,7 @@ export type AgentAction = {
 
 export type AgentActionConnection = {
   edges: Array<AgentActionEdge>;
+  nodes: Array<AgentAction>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -78,21 +87,21 @@ export type AgentActivitySummary = {
   actions: Scalars['Int']['output'];
   agentKeyId: Scalars['ID']['output'];
   agentName: Scalars['String']['output'];
-  lastSeen: Scalars['String']['output'];
+  lastSeen: Scalars['DateTime']['output'];
   operations: Scalars['Int']['output'];
 };
 
 export type AgentKey = {
   allowWrites: Scalars['Boolean']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   enabled: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
   keyId: Scalars['String']['output'];
-  lastUsedAt?: Maybe<Scalars['String']['output']>;
+  lastUsedAt?: Maybe<Scalars['DateTime']['output']>;
   maxRole: OperationRole;
   name: Scalars['String']['output'];
   operationScopes: Array<Operation>;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
 };
 
 export type AgentKeyWithSecret = {
@@ -121,7 +130,7 @@ export type Build = {
   compression?: Maybe<Scalars['String']['output']>;
   connectionDescriptions: Array<Scalars['String']['output']>;
   connections: Scalars['JSON']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy: ModuleActor;
   crypto?: Maybe<Scalars['JSON']['output']>;
   deadline: Scalars['String']['output'];
@@ -131,7 +140,7 @@ export type Build = {
   errorCodes: Array<BuildExitCode>;
   factoryVersion?: Maybe<Scalars['String']['output']>;
   failover: Scalars['JSON']['output'];
-  finishedAt?: Maybe<Scalars['String']['output']>;
+  finishedAt?: Maybe<Scalars['DateTime']['output']>;
   id: Scalars['ID']['output'];
   instance?: Maybe<Scalars['String']['output']>;
   log?: Maybe<Scalars['String']['output']>;
@@ -144,8 +153,8 @@ export type Build = {
   request?: Maybe<Scalars['String']['output']>;
   schemaVersion: Scalars['Int']['output'];
   stages: Array<BuildStage>;
-  startedAt?: Maybe<Scalars['String']['output']>;
-  state: Scalars['String']['output'];
+  startedAt?: Maybe<Scalars['DateTime']['output']>;
+  state: BuildState;
   target: Scalars['String']['output'];
   uniqueErrorCodes: Scalars['Boolean']['output'];
   values: Scalars['JSON']['output'];
@@ -201,6 +210,7 @@ export type BuildCommand = {
 
 export type BuildConnection = {
   edges: Array<BuildEdge>;
+  nodes: Array<Build>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -232,6 +242,13 @@ export type BuildErrorCode = {
   label: Scalars['String']['output'];
 };
 
+export type BuildEvent = {
+  build?: Maybe<Build>;
+  buildId: Scalars['ID']['output'];
+  deleted: Scalars['Boolean']['output'];
+  operationId: Scalars['ID']['output'];
+};
+
 export type BuildExitCode = {
   code: Scalars['Int']['output'];
   description?: Maybe<Scalars['String']['output']>;
@@ -241,7 +258,7 @@ export type BuildExitCode = {
 };
 
 export type BuildFile = {
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   id: Scalars['ID']['output'];
   mediaType?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
@@ -277,7 +294,7 @@ export type BuildLog = {
 };
 
 export type BuildLogLine = {
-  at?: Maybe<Scalars['String']['output']>;
+  at?: Maybe<Scalars['DateTime']['output']>;
   missing?: Maybe<Scalars['Int']['output']>;
   step?: Maybe<Scalars['String']['output']>;
   text: Scalars['String']['output'];
@@ -286,7 +303,7 @@ export type BuildLogLine = {
 export type BuildMatchInput = {
   moduleNames?: InputMaybe<Array<Scalars['String']['input']>>;
   search?: InputMaybe<Scalars['String']['input']>;
-  states?: InputMaybe<Array<Scalars['String']['input']>>;
+  states?: InputMaybe<Array<BuildState>>;
 };
 
 export type BuildProblem = {
@@ -318,13 +335,28 @@ export type BuildServe = {
 
 export type BuildStage = {
   core: Scalars['Boolean']['output'];
-  finishedAt?: Maybe<Scalars['String']['output']>;
+  finishedAt?: Maybe<Scalars['DateTime']['output']>;
   id: Scalars['String']['output'];
   label: Scalars['String']['output'];
   message?: Maybe<Scalars['String']['output']>;
-  startedAt?: Maybe<Scalars['String']['output']>;
-  state: Scalars['String']['output'];
+  startedAt?: Maybe<Scalars['DateTime']['output']>;
+  state: BuildStageState;
 };
+
+export type BuildStageState =
+  | 'CANCELLED'
+  | 'FAILED'
+  | 'PENDING'
+  | 'RUNNING'
+  | 'SKIPPED'
+  | 'SUCCEEDED';
+
+export type BuildState =
+  | 'BUILDING'
+  | 'CANCELLED'
+  | 'FAILED'
+  | 'QUEUED'
+  | 'SUCCEEDED';
 
 export type BuildTarget = {
   channels: Array<BuildChannelVersions>;
@@ -336,6 +368,17 @@ export type BuildTarget = {
   id: Scalars['String']['output'];
   label: Scalars['String']['output'];
   platforms: Array<Scalars['String']['output']>;
+};
+
+export type BulkDeleted = {
+  deleted: Scalars['Int']['output'];
+  errors: Array<BulkError>;
+};
+
+export type BulkError = {
+  code: Scalars['String']['output'];
+  index: Scalars['Int']['output'];
+  message: Scalars['String']['output'];
 };
 
 export type BulkImportHashesInput = {
@@ -351,6 +394,7 @@ export type BulkImportHashesResult = {
 };
 
 export type ChangeTaskStageInput = {
+  expectedRev?: InputMaybe<Scalars['Int']['input']>;
   stage: TaskStage;
   status?: InputMaybe<TaskStatus>;
   summary?: InputMaybe<Scalars['String']['input']>;
@@ -358,7 +402,7 @@ export type ChangeTaskStageInput = {
 };
 
 export type ChannelEndpoint = {
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy: ModuleActor;
   description?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
@@ -371,13 +415,14 @@ export type ChannelEndpoint = {
   schemaChanged: Scalars['Boolean']['output'];
   schemaVersion: Scalars['Int']['output'];
   slug: Scalars['String']['output'];
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
   updatedBy: ModuleActor;
   values: Scalars['JSON']['output'];
 };
 
 export type ChannelEndpointConnection = {
   edges: Array<ChannelEndpointEdge>;
+  nodes: Array<ChannelEndpoint>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -407,6 +452,12 @@ export type ChannelKind = {
   schema: ModuleConnectionSchema;
 };
 
+export type ComposeEndState =
+  | 'cancelled'
+  | 'done'
+  | 'failed'
+  | 'refused';
+
 export type CreateAgentKeyInput = {
   allowWrites?: Scalars['Boolean']['input'];
   maxRole: OperationRole;
@@ -417,7 +468,7 @@ export type CreateAgentKeyInput = {
 export type CreateCredentialInput = {
   algorithm?: InputMaybe<Scalars['String']['input']>;
   certificate?: InputMaybe<Scalars['String']['input']>;
-  expiresAt?: InputMaybe<Scalars['String']['input']>;
+  expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
   hash?: InputMaybe<Scalars['String']['input']>;
   hex?: InputMaybe<Scalars['String']['input']>;
   key?: InputMaybe<Scalars['String']['input']>;
@@ -442,7 +493,7 @@ export type CreateCustomTimelineEventInput = {
   emoji?: InputMaybe<Scalars['String']['input']>;
   icon?: InputMaybe<Scalars['String']['input']>;
   name: Scalars['String']['input'];
-  occurredAt: Scalars['String']['input'];
+  occurredAt: Scalars['DateTime']['input'];
 };
 
 export type CreateHashInput = {
@@ -513,9 +564,9 @@ export type Credential = {
   backlinks: Array<WikiDocument>;
   certificate: Scalars['String']['output'];
   comments: Array<CredentialComment>;
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy?: Maybe<User>;
-  expiresAt?: Maybe<Scalars['String']['output']>;
+  expiresAt?: Maybe<Scalars['DateTime']['output']>;
   hash: Scalars['String']['output'];
   hex: Scalars['String']['output'];
   id: Scalars['ID']['output'];
@@ -537,7 +588,7 @@ export type Credential = {
   taskBacklinks: Array<Task>;
   ticket: Scalars['String']['output'];
   type: CredentialType;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
   usage: CredentialUsage;
   username: Scalars['String']['output'];
   validity: CredentialValidity;
@@ -546,14 +597,15 @@ export type Credential = {
 
 export type CredentialComment = {
   author?: Maybe<User>;
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   id: Scalars['ID']['output'];
   text: Scalars['String']['output'];
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
 };
 
 export type CredentialConnection = {
   edges: Array<CredentialEdge>;
+  nodes: Array<Credential>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -621,7 +673,7 @@ export type CredentialKeyInput = {
 
 export type CredentialLogin = {
   accepted: Scalars['Boolean']['output'];
-  at: Scalars['String']['output'];
+  at: Scalars['DateTime']['output'];
 };
 
 export type CredentialProperty = {
@@ -688,6 +740,11 @@ export type CredentialValidity =
   | 'UNKNOWN'
   | 'VALID';
 
+export type CredentialsCreated = {
+  credentials: Array<Credential>;
+  errors: Array<BulkError>;
+};
+
 export type DistributionChannel = {
   fields: Array<ModuleField>;
   icon: Scalars['String']['output'];
@@ -711,7 +768,7 @@ export type DistributionRecord = {
   address: Scalars['String']['output'];
   channel: Scalars['String']['output'];
   channelKind: Scalars['String']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   details: Scalars['JSON']['output'];
   downloadsLeft?: Maybe<Scalars['Int']['output']>;
   fileId?: Maybe<Scalars['ID']['output']>;
@@ -731,6 +788,7 @@ export type DistributionRecordChannelFacet = {
 
 export type DistributionRecordConnection = {
   edges: Array<DistributionRecordEdge>;
+  nodes: Array<DistributionRecord>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -801,10 +859,10 @@ export type DistributionRulesMatch =
 
 export type DistributionStrategy = {
   active: Scalars['Boolean']['output'];
-  activeUntil?: Maybe<Scalars['String']['output']>;
+  activeUntil?: Maybe<Scalars['DateTime']['output']>;
   availableDownloads: Scalars['Int']['output'];
   channel: Scalars['String']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy: ModuleActor;
   distributor?: Maybe<DistributionChannel>;
   files: Array<DistributionStrategyFile>;
@@ -819,7 +877,7 @@ export type DistributionStrategy = {
   rules: Array<DistributionRule>;
   rulesMatch: DistributionRulesMatch;
   state: DistributionStrategyState;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
 };
 
 export type DistributionStrategyFile = {
@@ -830,7 +888,7 @@ export type DistributionStrategyFile = {
 
 export type DistributionStrategyInput = {
   active: Scalars['Boolean']['input'];
-  activeUntil?: InputMaybe<Scalars['String']['input']>;
+  activeUntil?: InputMaybe<Scalars['DateTime']['input']>;
   availableDownloads: Scalars['Int']['input'];
   channel: Scalars['String']['input'];
   fileIds: Array<Scalars['ID']['input']>;
@@ -843,7 +901,7 @@ export type DistributionStrategyInput = {
 
 export type DistributionStrategyPatch = {
   active?: InputMaybe<Scalars['Boolean']['input']>;
-  activeUntil?: InputMaybe<Scalars['String']['input']>;
+  activeUntil?: InputMaybe<Scalars['DateTime']['input']>;
   availableDownloads?: InputMaybe<Scalars['Int']['input']>;
   channel?: InputMaybe<Scalars['String']['input']>;
   fileIds?: InputMaybe<Array<Scalars['ID']['input']>>;
@@ -894,16 +952,16 @@ export type FsChange = {
 
 export type FsEntry = {
   downloaded: Array<FsTransfer>;
-  goneAt?: Maybe<Scalars['String']['output']>;
+  goneAt?: Maybe<Scalars['DateTime']['output']>;
   goneBy?: Maybe<FsTaskRef>;
   goneHow?: Maybe<Scalars['String']['output']>;
   group?: Maybe<Scalars['String']['output']>;
   hidden: Scalars['Boolean']['output'];
   known: Scalars['Boolean']['output'];
   listErr?: Maybe<Scalars['String']['output']>;
-  listErrAt?: Maybe<Scalars['String']['output']>;
+  listErrAt?: Maybe<Scalars['DateTime']['output']>;
   listErrBy?: Maybe<FsTaskRef>;
-  listedAt?: Maybe<Scalars['String']['output']>;
+  listedAt?: Maybe<Scalars['DateTime']['output']>;
   listedBy?: Maybe<FsTaskRef>;
   mode?: Maybe<Scalars['String']['output']>;
   modified?: Maybe<Scalars['Int']['output']>;
@@ -911,7 +969,7 @@ export type FsEntry = {
   owner?: Maybe<Scalars['String']['output']>;
   parent?: Maybe<Scalars['String']['output']>;
   path: Scalars['String']['output'];
-  seenAt?: Maybe<Scalars['String']['output']>;
+  seenAt?: Maybe<Scalars['DateTime']['output']>;
   seenBy?: Maybe<FsTaskRef>;
   sep: Scalars['String']['output'];
   size?: Maybe<Scalars['Int']['output']>;
@@ -923,9 +981,9 @@ export type FsEntry = {
 };
 
 export type FsEntryPage = {
-  entries: Array<FsEntry>;
   folder?: Maybe<FsEntry>;
-  next?: Maybe<Scalars['String']['output']>;
+  nodes: Array<FsEntry>;
+  pageInfo: PageInfo;
 };
 
 export type FsMachine = {
@@ -936,7 +994,7 @@ export type FsMachine = {
 export type FsMachineSession = {
   host?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
-  lastSeenAt?: Maybe<Scalars['String']['output']>;
+  lastSeenAt?: Maybe<Scalars['DateTime']['output']>;
   number: Scalars['Int']['output'];
   state: Scalars['String']['output'];
   user?: Maybe<Scalars['String']['output']>;
@@ -950,7 +1008,7 @@ export type FsTaskRef = {
 };
 
 export type FsTransfer = {
-  at: Scalars['String']['output'];
+  at: Scalars['DateTime']['output'];
   by?: Maybe<Scalars['ID']['output']>;
   fileId?: Maybe<Scalars['ID']['output']>;
   sha256?: Maybe<Scalars['String']['output']>;
@@ -967,7 +1025,7 @@ export type FsVolume = {
   label?: Maybe<Scalars['String']['output']>;
   noMedia: Scalars['Boolean']['output'];
   readOnly: Scalars['Boolean']['output'];
-  seenAt: Scalars['String']['output'];
+  seenAt: Scalars['DateTime']['output'];
   seenBy: FsTaskRef;
   size?: Maybe<Scalars['Int']['output']>;
 };
@@ -976,7 +1034,7 @@ export type Hash = {
   backlinkCount: Scalars['Int']['output'];
   backlinks: Array<WikiDocument>;
   comment: Scalars['String']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy?: Maybe<User>;
   credential?: Maybe<Credential>;
   credentialId?: Maybe<Scalars['ID']['output']>;
@@ -986,12 +1044,13 @@ export type Hash = {
   rev: Scalars['Int']['output'];
   status: HashStatus;
   tags: Array<Scalars['String']['output']>;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
   value: Scalars['String']['output'];
 };
 
 export type HashConnection = {
   edges: Array<HashEdge>;
+  nodes: Array<Hash>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -1017,7 +1076,7 @@ export type HashStatus =
 
 export type Host = {
   color: Scalars['String']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy?: Maybe<User>;
   description: Scalars['String']['output'];
   emoji: Scalars['String']['output'];
@@ -1031,11 +1090,12 @@ export type Host = {
   os: Scalars['String']['output'];
   rev: Scalars['Int']['output'];
   routes: Array<Route>;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
 };
 
 export type HostConnection = {
   edges: Array<HostEdge>;
+  nodes: Array<Host>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -1052,14 +1112,68 @@ export type HostEvent = {
   operationId: Scalars['ID']['output'];
 };
 
+export type HostImport = {
+  command?: Maybe<Scalars['String']['output']>;
+  commandError?: Maybe<Scalars['String']['output']>;
+  errorCount: Scalars['Int']['output'];
+  hostname: Scalars['String']['output'];
+  interfaces: Array<HostImportInterface>;
+  lines: Array<HostImportLine>;
+  logins: Array<HostImportLogin>;
+  routes: Array<HostImportRoute>;
+  skippedCount: Scalars['Int']['output'];
+  usedCount: Scalars['Int']['output'];
+};
+
+export type HostImportInterface = {
+  addresses: Array<Scalars['String']['output']>;
+  mac: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type HostImportLine = {
+  error?: Maybe<Scalars['String']['output']>;
+  raw: Scalars['String']['output'];
+  segments: Array<HostImportSegment>;
+};
+
+export type HostImportLogin = {
+  count: Scalars['Int']['output'];
+  from: Scalars['String']['output'];
+  lastSeen: Scalars['String']['output'];
+  tty: Scalars['String']['output'];
+  user: Scalars['String']['output'];
+};
+
+export type HostImportRole =
+  | 'error'
+  | 'skipped'
+  | 'used';
+
+export type HostImportRoute = {
+  destination: Scalars['String']['output'];
+  gateway: Scalars['String']['output'];
+  interface: Scalars['String']['output'];
+};
+
+export type HostImportSegment = {
+  role: HostImportRole;
+  text: Scalars['String']['output'];
+};
+
 export type HostSortField =
   | 'CREATED_AT'
   | 'HOSTNAME'
   | 'OS';
 
+export type HostsCreated = {
+  errors: Array<BulkError>;
+  hosts: Array<Host>;
+};
+
 export type IconUsageInput = {
   count: Scalars['Int']['input'];
-  lastUsedAt: Scalars['String']['input'];
+  lastUsedAt: Scalars['DateTime']['input'];
   name: Scalars['String']['input'];
 };
 
@@ -1086,12 +1200,13 @@ export type LoginInput = {
 
 export type MarkHashCrackedInput = {
   credentialId?: InputMaybe<Scalars['ID']['input']>;
+  expectedRev?: InputMaybe<Scalars['Int']['input']>;
   newCredential?: InputMaybe<CreateCredentialInput>;
 };
 
 export type Minion = {
   commands: Array<Scalars['String']['output']>;
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy: ModuleActor;
   id: Scalars['ID']['output'];
   moduleName: Scalars['String']['output'];
@@ -1101,11 +1216,11 @@ export type Minion = {
 };
 
 export type MinionComposeOwnEnd = {
-  at: Scalars['String']['output'];
+  at: Scalars['DateTime']['output'];
   err?: Maybe<Scalars['String']['output']>;
   exit?: Maybe<Scalars['Int']['output']>;
   ok: Scalars['Boolean']['output'];
-  state: Scalars['String']['output'];
+  state: ComposeEndState;
 };
 
 export type MinionComposite = {
@@ -1114,16 +1229,16 @@ export type MinionComposite = {
   ownEnd?: Maybe<MinionComposeOwnEnd>;
   ownOp?: Maybe<Scalars['String']['output']>;
   phase?: Maybe<Scalars['String']['output']>;
-  silentSince?: Maybe<Scalars['String']['output']>;
+  silentSince?: Maybe<Scalars['DateTime']['output']>;
   status?: Maybe<Scalars['String']['output']>;
-  stoppedAt?: Maybe<Scalars['String']['output']>;
+  stoppedAt?: Maybe<Scalars['DateTime']['output']>;
   subtasksEnded: Scalars['Int']['output'];
   subtasksUnderWay: Scalars['Int']['output'];
-  timerAt?: Maybe<Scalars['String']['output']>;
+  timerAt?: Maybe<Scalars['DateTime']['output']>;
 };
 
 export type MinionConnChange = {
-  at: Scalars['String']['output'];
+  at: Scalars['DateTime']['output'];
   from?: Maybe<Scalars['Int']['output']>;
   reason?: Maybe<Scalars['String']['output']>;
   to: Scalars['Int']['output'];
@@ -1143,7 +1258,7 @@ export type MinionDelegate = {
   held: Scalars['Boolean']['output'];
   serves: Array<BuildServe>;
   stopIdle?: Maybe<Scalars['String']['output']>;
-  usedAt?: Maybe<Scalars['String']['output']>;
+  usedAt?: Maybe<Scalars['DateTime']['output']>;
   waiting: Scalars['Int']['output'];
 };
 
@@ -1151,7 +1266,7 @@ export type MinionDelegateConnection = {
   kind: Scalars['String']['output'];
   moduleName: Scalars['String']['output'];
   n: Scalars['Int']['output'];
-  openedAt: Scalars['String']['output'];
+  openedAt: Scalars['DateTime']['output'];
   peer?: Maybe<Scalars['String']['output']>;
   session?: Maybe<MinionSession>;
 };
@@ -1163,27 +1278,32 @@ export type MinionDelegatesForInput = {
 };
 
 export type MinionFeedback = {
-  at?: Maybe<Scalars['String']['output']>;
+  at?: Maybe<Scalars['DateTime']['output']>;
   code?: Maybe<Scalars['String']['output']>;
   count: Scalars['Int']['output'];
   id: Scalars['ID']['output'];
-  level: Scalars['String']['output'];
+  level: MinionFeedbackLevel;
   msg: Scalars['String']['output'];
-  receivedAt: Scalars['String']['output'];
+  receivedAt: Scalars['DateTime']['output'];
   taskId?: Maybe<Scalars['ID']['output']>;
   unread: Scalars['Boolean']['output'];
 };
 
+export type MinionFeedbackLevel =
+  | 'error'
+  | 'info'
+  | 'warning';
+
 export type MinionFeedbackPage = {
-  entries: Array<MinionFeedback>;
-  next?: Maybe<Scalars['String']['output']>;
+  nodes: Array<MinionFeedback>;
+  pageInfo: PageInfo;
 };
 
 export type MinionFile = {
   contentType?: Maybe<Scalars['String']['output']>;
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   display?: Maybe<Scalars['String']['output']>;
-  doneAt?: Maybe<Scalars['String']['output']>;
+  doneAt?: Maybe<Scalars['DateTime']['output']>;
   err?: Maybe<Scalars['String']['output']>;
   height?: Maybe<Scalars['Int']['output']>;
   id: Scalars['ID']['output'];
@@ -1193,16 +1313,23 @@ export type MinionFile = {
   sessionId?: Maybe<Scalars['ID']['output']>;
   sha256?: Maybe<Scalars['String']['output']>;
   size: Scalars['Int']['output'];
-  state: Scalars['String']['output'];
+  state: MinionFileState;
   taskId?: Maybe<Scalars['ID']['output']>;
   thumb: Scalars['Boolean']['output'];
   width?: Maybe<Scalars['Int']['output']>;
 };
 
 export type MinionFilePage = {
-  before?: Maybe<Scalars['String']['output']>;
-  files: Array<MinionFile>;
+  nodes: Array<MinionFile>;
+  pageInfo: PageInfo;
 };
+
+export type MinionFileState =
+  | 'CANCELLED'
+  | 'COMPLETE'
+  | 'FAILED'
+  | 'JOINING'
+  | 'RECEIVING';
 
 export type MinionFileString = {
   encoding: Scalars['String']['output'];
@@ -1214,8 +1341,9 @@ export type MinionFileString = {
 export type MinionFileStringPage = {
   done: Scalars['Boolean']['output'];
   next: Scalars['Int']['output'];
+  nodes: Array<MinionFileString>;
+  pageInfo: PageInfo;
   readTo: Scalars['Int']['output'];
-  strings: Array<MinionFileString>;
 };
 
 export type MinionIdentity = {
@@ -1223,13 +1351,13 @@ export type MinionIdentity = {
   domain?: Maybe<Scalars['String']['output']>;
   how?: Maybe<Scalars['String']['output']>;
   integrity?: Maybe<Scalars['String']['output']>;
-  since: Scalars['String']['output'];
+  since: Scalars['DateTime']['output'];
   taskId?: Maybe<Scalars['ID']['output']>;
   user?: Maybe<Scalars['String']['output']>;
 };
 
 export type MinionIdentityEvent = {
-  at: Scalars['String']['output'];
+  at: Scalars['DateTime']['output'];
   credentialId?: Maybe<Scalars['ID']['output']>;
   domain?: Maybe<Scalars['String']['output']>;
   how?: Maybe<Scalars['String']['output']>;
@@ -1241,8 +1369,8 @@ export type MinionIdentityEvent = {
 };
 
 export type MinionIdentityPage = {
-  entries: Array<MinionIdentityEvent>;
-  next?: Maybe<Scalars['String']['output']>;
+  nodes: Array<MinionIdentityEvent>;
+  pageInfo: PageInfo;
 };
 
 export type MinionListener = {
@@ -1253,14 +1381,14 @@ export type MinionListener = {
   listen: Scalars['Int']['output'];
   listening: Scalars['Boolean']['output'];
   open: Scalars['Int']['output'];
-  openedAt: Scalars['String']['output'];
+  openedAt: Scalars['DateTime']['output'];
   openedBy: Scalars['ID']['output'];
   openedByName?: Maybe<Scalars['String']['output']>;
   operationId: Scalars['ID']['output'];
   operationName: Scalars['String']['output'];
   sessionId: Scalars['ID']['output'];
   sessionNumber: Scalars['Int']['output'];
-  stopsAt?: Maybe<Scalars['String']['output']>;
+  stopsAt?: Maybe<Scalars['DateTime']['output']>;
   streams: Scalars['Int']['output'];
   taskId: Scalars['ID']['output'];
   to?: Maybe<Scalars['String']['output']>;
@@ -1269,6 +1397,7 @@ export type MinionListener = {
 
 export type MinionListenerConnection = {
   edges: Array<MinionListenerEdge>;
+  nodes: Array<MinionListener>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -1323,6 +1452,7 @@ export type MinionProcess = {
 export type MinionProcessConnection = {
   edges: Array<MinionProcessEdge>;
   hidden: Scalars['Int']['output'];
+  nodes: Array<MinionProcess>;
   pageInfo: PageInfo;
   sep: Scalars['String']['output'];
   systemTrees: Scalars['Int']['output'];
@@ -1366,27 +1496,27 @@ export type MinionSession = {
   bindTarget?: Maybe<MinionTarget>;
   buildDescription: Scalars['String']['output'];
   buildId: Scalars['ID']['output'];
-  codecDownSince?: Maybe<Scalars['String']['output']>;
+  codecDownSince?: Maybe<Scalars['DateTime']['output']>;
   conn?: Maybe<Scalars['Int']['output']>;
   connChanges: Array<MinionConnChange>;
   connCount: Scalars['Int']['output'];
   connKind?: Maybe<Scalars['String']['output']>;
   connected: Scalars['Boolean']['output'];
   connections: Array<MinionConnection>;
-  connectionsChangedAt?: Maybe<Scalars['String']['output']>;
-  createdAt: Scalars['String']['output'];
+  connectionsChangedAt?: Maybe<Scalars['DateTime']['output']>;
+  createdAt: Scalars['DateTime']['output'];
   description: Scalars['String']['output'];
   domain?: Maybe<Scalars['String']['output']>;
-  feedbackAt?: Maybe<Scalars['String']['output']>;
+  feedbackAt?: Maybe<Scalars['DateTime']['output']>;
   feedbackErrors: Scalars['Int']['output'];
-  feedbackReadAt?: Maybe<Scalars['String']['output']>;
+  feedbackReadAt?: Maybe<Scalars['DateTime']['output']>;
   folderId?: Maybe<Scalars['ID']['output']>;
   host?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   integrity?: Maybe<Scalars['String']['output']>;
-  lastSeenAt?: Maybe<Scalars['String']['output']>;
-  lateAt?: Maybe<Scalars['String']['output']>;
-  lostAt?: Maybe<Scalars['String']['output']>;
+  lastSeenAt?: Maybe<Scalars['DateTime']['output']>;
+  lateAt?: Maybe<Scalars['DateTime']['output']>;
+  lostAt?: Maybe<Scalars['DateTime']['output']>;
   machineId?: Maybe<Scalars['String']['output']>;
   mark?: Maybe<MinionSessionMark>;
   maxTasks?: Maybe<Scalars['Int']['output']>;
@@ -1413,12 +1543,12 @@ export type MinionSession = {
   sleepInterval?: Maybe<Scalars['Int']['output']>;
   sleepJitter?: Maybe<Scalars['Int']['output']>;
   staged: Scalars['Boolean']['output'];
-  state: Scalars['String']['output'];
+  state: MinionSessionState;
   target: Scalars['String']['output'];
   user?: Maybe<Scalars['String']['output']>;
   version?: Maybe<Scalars['String']['output']>;
   via: Array<MinionSessionVia>;
-  viaSince?: Maybe<Scalars['String']['output']>;
+  viaSince?: Maybe<Scalars['DateTime']['output']>;
   x?: Maybe<Scalars['JSON']['output']>;
 };
 
@@ -1434,6 +1564,7 @@ export type MinionSessionColumnWidthInput = {
 
 export type MinionSessionConnection = {
   edges: Array<MinionSessionEdge>;
+  nodes: Array<MinionSession>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -1540,12 +1671,12 @@ export type MinionSessionMatchInput = {
 export type MinionSessionPeer = {
   address: Scalars['String']['output'];
   count: Scalars['Int']['output'];
-  firstSeen: Scalars['String']['output'];
-  lastSeen: Scalars['String']['output'];
+  firstSeen: Scalars['DateTime']['output'];
+  lastSeen: Scalars['DateTime']['output'];
 };
 
 export type MinionSessionRestart = {
-  at: Scalars['String']['output'];
+  at: Scalars['DateTime']['output'];
   buildId: Scalars['ID']['output'];
   host?: Maybe<Scalars['String']['output']>;
   pid: Scalars['Int']['output'];
@@ -1560,6 +1691,11 @@ export type MinionSessionSortInput = {
   column: Scalars['String']['input'];
   direction: SortDirection;
 };
+
+export type MinionSessionState =
+  | 'CLOSED'
+  | 'OPEN'
+  | 'RESERVED';
 
 export type MinionSessionVia = {
   number: Scalars['Int']['output'];
@@ -1597,9 +1733,17 @@ export type MinionSessionsLayoutInput = {
 };
 
 export type MinionStreamLink = {
-  expiresAt: Scalars['String']['output'];
+  expiresAt: Scalars['DateTime']['output'];
   path: Scalars['String']['output'];
 };
+
+export type MinionStreamState =
+  | 'CANCELLED'
+  | 'DONE'
+  | 'FAILED'
+  | 'PAUSED'
+  | 'STREAMING'
+  | 'WAITING';
 
 export type MinionTableColumn = {
   key: Scalars['String']['output'];
@@ -1624,18 +1768,18 @@ export type MinionTarget = {
   calls: Scalars['Int']['output'];
   conn: Scalars['Int']['output'];
   connName?: Maybe<Scalars['String']['output']>;
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy: ModuleActor;
   delegate?: Maybe<MinionSession>;
   delegateId?: Maybe<Scalars['ID']['output']>;
   failures: Scalars['Int']['output'];
   id: Scalars['ID']['output'];
   kind: Scalars['String']['output'];
-  lastCallAt?: Maybe<Scalars['String']['output']>;
-  lastOkAt?: Maybe<Scalars['String']['output']>;
+  lastCallAt?: Maybe<Scalars['DateTime']['output']>;
+  lastOkAt?: Maybe<Scalars['DateTime']['output']>;
   moduleName: Scalars['String']['output'];
   name: Scalars['String']['output'];
-  nextCallAt?: Maybe<Scalars['String']['output']>;
+  nextCallAt?: Maybe<Scalars['DateTime']['output']>;
   operationId: Scalars['ID']['output'];
   policy?: Maybe<Scalars['String']['output']>;
   problems: Array<ChannelEndpointProblem>;
@@ -1643,15 +1787,16 @@ export type MinionTarget = {
   session?: Maybe<MinionSession>;
   sessionId?: Maybe<Scalars['ID']['output']>;
   state: Scalars['String']['output'];
-  stateAt: Scalars['String']['output'];
+  stateAt: Scalars['DateTime']['output'];
   stateDetail?: Maybe<Scalars['String']['output']>;
-  unreachableSince?: Maybe<Scalars['String']['output']>;
-  updatedAt: Scalars['String']['output'];
+  unreachableSince?: Maybe<Scalars['DateTime']['output']>;
+  updatedAt: Scalars['DateTime']['output'];
   values: Scalars['JSON']['output'];
 };
 
 export type MinionTargetConnection = {
   edges: Array<MinionTargetEdge>;
+  nodes: Array<MinionTarget>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -1676,12 +1821,12 @@ export type MinionTargetInput = {
 };
 
 export type MinionTask = {
-  ackedAt?: Maybe<Scalars['String']['output']>;
+  ackedAt?: Maybe<Scalars['DateTime']['output']>;
   action?: Maybe<Scalars['String']['output']>;
   args?: Maybe<Scalars['JSON']['output']>;
   as?: Maybe<MinionIdentity>;
   cancelReason?: Maybe<Scalars['String']['output']>;
-  cancelRequestedAt?: Maybe<Scalars['String']['output']>;
+  cancelRequestedAt?: Maybe<Scalars['DateTime']['output']>;
   cleanup: Scalars['Boolean']['output'];
   command: Scalars['String']['output'];
   composite?: Maybe<MinionComposite>;
@@ -1693,7 +1838,7 @@ export type MinionTask = {
   dataTruncated: Scalars['Boolean']['output'];
   delegate?: Maybe<MinionDelegate>;
   document: Scalars['String']['output'];
-  doneAt?: Maybe<Scalars['String']['output']>;
+  doneAt?: Maybe<Scalars['DateTime']['output']>;
   err?: Maybe<Scalars['String']['output']>;
   exit?: Maybe<Scalars['Int']['output']>;
   factory?: Maybe<MinionTaskFactory>;
@@ -1704,7 +1849,7 @@ export type MinionTask = {
   file?: Maybe<MinionFile>;
   files: Array<MinionFile>;
   id: Scalars['ID']['output'];
-  importantAt?: Maybe<Scalars['String']['output']>;
+  importantAt?: Maybe<Scalars['DateTime']['output']>;
   importantBy?: Maybe<Scalars['ID']['output']>;
   importantByName?: Maybe<Scalars['String']['output']>;
   issuedBy: Scalars['ID']['output'];
@@ -1719,17 +1864,17 @@ export type MinionTask = {
   outputUtf8: Scalars['Boolean']['output'];
   parentId?: Maybe<Scalars['ID']['output']>;
   parts: Scalars['Int']['output'];
-  queuedAt: Scalars['String']['output'];
+  queuedAt: Scalars['DateTime']['output'];
   recordings: Scalars['Int']['output'];
   result?: Maybe<Scalars['String']['output']>;
   resultOf?: Maybe<Scalars['ID']['output']>;
   rev: Scalars['Int']['output'];
-  scheduledAt?: Maybe<Scalars['String']['output']>;
+  scheduledAt?: Maybe<Scalars['DateTime']['output']>;
   sendCount: Scalars['Int']['output'];
-  sentAt?: Maybe<Scalars['String']['output']>;
+  sentAt?: Maybe<Scalars['DateTime']['output']>;
   sessionId: Scalars['ID']['output'];
-  startedAt?: Maybe<Scalars['String']['output']>;
-  state: Scalars['String']['output'];
+  startedAt?: Maybe<Scalars['DateTime']['output']>;
+  state: MinionTaskState;
   stream?: Maybe<MinionTaskStream>;
   subtaskAs?: Maybe<Scalars['String']['output']>;
   tunnel?: Maybe<MinionTunnel>;
@@ -1748,6 +1893,7 @@ export type MinionTaskEvent = {
 
 export type MinionTaskEventConnection = {
   edges: Array<MinionTaskEventEdge>;
+  nodes: Array<MinionTaskEvent>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -1774,31 +1920,42 @@ export type MinionTaskEventType = {
 };
 
 export type MinionTaskFactory = {
-  acceptedAt?: Maybe<Scalars['String']['output']>;
+  acceptedAt?: Maybe<Scalars['DateTime']['output']>;
   instance?: Maybe<Scalars['String']['output']>;
   module: Scalars['String']['output'];
-  reportAt?: Maybe<Scalars['String']['output']>;
-  resultAt?: Maybe<Scalars['String']['output']>;
+  reportAt?: Maybe<Scalars['DateTime']['output']>;
+  resultAt?: Maybe<Scalars['DateTime']['output']>;
   waiting?: Maybe<Scalars['String']['output']>;
-  waitingSince?: Maybe<Scalars['String']['output']>;
+  waitingSince?: Maybe<Scalars['DateTime']['output']>;
 };
 
 export type MinionTaskPage = {
-  before?: Maybe<Scalars['String']['output']>;
-  tasks: Array<MinionTask>;
+  nodes: Array<MinionTask>;
+  pageInfo: PageInfo;
 };
 
+export type MinionTaskState =
+  | 'CANCELLED'
+  | 'COMPOSING'
+  | 'DONE'
+  | 'FACTORY'
+  | 'FAILED'
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'SCHEDULED'
+  | 'SENT';
+
 export type MinionTaskStream = {
-  announcedAt: Scalars['String']['output'];
-  attachedAt?: Maybe<Scalars['String']['output']>;
+  announcedAt: Scalars['DateTime']['output'];
+  attachedAt?: Maybe<Scalars['DateTime']['output']>;
   delivered: Scalars['Int']['output'];
   from: Scalars['Int']['output'];
   name: Scalars['String']['output'];
-  readerAt?: Maybe<Scalars['String']['output']>;
+  readerAt?: Maybe<Scalars['DateTime']['output']>;
   sent: Scalars['Int']['output'];
   sha256?: Maybe<Scalars['String']['output']>;
   size: Scalars['Int']['output'];
-  state: Scalars['String']['output'];
+  state: MinionStreamState;
 };
 
 export type MinionTaskTable = {
@@ -1812,20 +1969,25 @@ export type MinionTaskTable = {
 
 export type MinionTaskUpload = {
   acked: Scalars['Int']['output'];
-  attachedAt?: Maybe<Scalars['String']['output']>;
+  attachedAt?: Maybe<Scalars['DateTime']['output']>;
   fileId: Scalars['ID']['output'];
-  firstAckAt?: Maybe<Scalars['String']['output']>;
+  firstAckAt?: Maybe<Scalars['DateTime']['output']>;
   from: Scalars['Int']['output'];
-  lastAckAt?: Maybe<Scalars['String']['output']>;
+  lastAckAt?: Maybe<Scalars['DateTime']['output']>;
   name: Scalars['String']['output'];
   received: Scalars['Int']['output'];
   sha256: Scalars['String']['output'];
   size: Scalars['Int']['output'];
   sized: Scalars['Boolean']['output'];
-  state: Scalars['String']['output'];
+  state: MinionUploadState;
   stream: Scalars['Boolean']['output'];
-  uploaderAt?: Maybe<Scalars['String']['output']>;
+  uploaderAt?: Maybe<Scalars['DateTime']['output']>;
   uploaderState?: Maybe<Scalars['String']['output']>;
+};
+
+export type MinionTasksQueued = {
+  errors: Array<BulkError>;
+  tasks: Array<MinionTask>;
 };
 
 export type MinionTunnel = {
@@ -1855,7 +2017,7 @@ export type MinionTunnel = {
   rttMs?: Maybe<Scalars['Int']['output']>;
   socksBind: Scalars['Boolean']['output'];
   source?: Maybe<Scalars['String']['output']>;
-  stopsAt?: Maybe<Scalars['String']['output']>;
+  stopsAt?: Maybe<Scalars['DateTime']['output']>;
   streams: Scalars['Int']['output'];
   timeoutMs: Scalars['Int']['output'];
   tls: Scalars['Boolean']['output'];
@@ -1871,19 +2033,19 @@ export type MinionTunnelStream = {
   client: Scalars['String']['output'];
   down: Scalars['Int']['output'];
   end?: Maybe<Scalars['String']['output']>;
-  endedAt?: Maybe<Scalars['String']['output']>;
+  endedAt?: Maybe<Scalars['DateTime']['output']>;
   exit?: Maybe<Scalars['Int']['output']>;
   host: Scalars['String']['output'];
   kind?: Maybe<Scalars['String']['output']>;
   msg?: Maybe<Scalars['String']['output']>;
-  openedAt: Scalars['String']['output'];
+  openedAt: Scalars['DateTime']['output'];
   path?: Maybe<Scalars['String']['output']>;
   port: Scalars['Int']['output'];
   probes: Scalars['Int']['output'];
   program?: Maybe<Scalars['String']['output']>;
   resends: Scalars['Int']['output'];
   result?: Maybe<Scalars['String']['output']>;
-  state: Scalars['String']['output'];
+  state: MinionTunnelStreamState;
   stream: Scalars['Int']['output'];
   terminal?: Maybe<Scalars['Boolean']['output']>;
   udp: Scalars['Boolean']['output'];
@@ -1893,9 +2055,22 @@ export type MinionTunnelStream = {
 };
 
 export type MinionTunnelStreamPage = {
-  before?: Maybe<Scalars['String']['output']>;
-  streams: Array<MinionTunnelStream>;
+  nodes: Array<MinionTunnelStream>;
+  pageInfo: PageInfo;
 };
+
+export type MinionTunnelStreamState =
+  | 'ENDED'
+  | 'OPEN'
+  | 'OPENING';
+
+export type MinionUploadState =
+  | 'CANCELLED'
+  | 'DONE'
+  | 'FAILED'
+  | 'SENDING'
+  | 'SENT'
+  | 'WAITING';
 
 export type MinionVpnClient = {
   arch: Scalars['String']['output'];
@@ -1907,7 +2082,7 @@ export type MinionVpnClient = {
   name: Scalars['String']['output'];
   open: Scalars['Int']['output'];
   os: Scalars['String']['output'];
-  since: Scalars['String']['output'];
+  since: Scalars['DateTime']['output'];
   streams: Scalars['Int']['output'];
   up: Scalars['Int']['output'];
   user: Scalars['String']['output'];
@@ -1916,28 +2091,28 @@ export type MinionVpnClient = {
 
 export type MinionVpnKey = {
   key: Scalars['String']['output'];
-  lapsesAt: Scalars['String']['output'];
+  lapsesAt: Scalars['DateTime']['output'];
 };
 
 export type Module = {
   blockReason: Scalars['String']['output'];
-  blockedAt?: Maybe<Scalars['String']['output']>;
+  blockedAt?: Maybe<Scalars['DateTime']['output']>;
   blockedBy?: Maybe<ModuleActor>;
   build?: Maybe<BuildSchema>;
   connection?: Maybe<ModuleConnectionSchema>;
-  declaredDeadAt?: Maybe<Scalars['String']['output']>;
+  declaredDeadAt?: Maybe<Scalars['DateTime']['output']>;
   deregisterReason: Scalars['String']['output'];
-  deregisteredAt?: Maybe<Scalars['String']['output']>;
+  deregisteredAt?: Maybe<Scalars['DateTime']['output']>;
   description: Scalars['String']['output'];
   icon: Scalars['String']['output'];
   iconLight: Scalars['String']['output'];
   instance: Scalars['ID']['output'];
-  lastHeartbeatAt?: Maybe<Scalars['String']['output']>;
+  lastHeartbeatAt?: Maybe<Scalars['DateTime']['output']>;
   lastStatus: Scalars['String']['output'];
   management?: Maybe<ModuleManagement>;
   name: Scalars['String']['output'];
-  registeredAt: Scalars['String']['output'];
-  status: Scalars['String']['output'];
+  registeredAt: Scalars['DateTime']['output'];
+  status: ModuleStatus;
   type: Scalars['String']['output'];
   version: Scalars['String']['output'];
 };
@@ -1958,12 +2133,12 @@ export type ModuleActionInvocation = {
   action: Scalars['String']['output'];
   actor: ModuleActor;
   error?: Maybe<Scalars['String']['output']>;
-  finishedAt?: Maybe<Scalars['String']['output']>;
+  finishedAt?: Maybe<Scalars['DateTime']['output']>;
   id: Scalars['ID']['output'];
   instance: Scalars['ID']['output'];
   params?: Maybe<Scalars['JSON']['output']>;
   result?: Maybe<Scalars['JSON']['output']>;
-  startedAt: Scalars['String']['output'];
+  startedAt: Scalars['DateTime']['output'];
   status: ModuleActionStatus;
 };
 
@@ -1981,7 +2156,7 @@ export type ModuleActor = {
 
 export type ModuleConfigChange = {
   actor: ModuleActor;
-  at: Scalars['String']['output'];
+  at: Scalars['DateTime']['output'];
   changes: Array<ModuleConfigKeyChange>;
   id: Scalars['ID']['output'];
   instance: Scalars['ID']['output'];
@@ -2001,6 +2176,7 @@ export type ModuleConfigValueInput = {
 
 export type ModuleConnection = {
   edges: Array<ModuleEdge>;
+  nodes: Array<Module>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -2128,6 +2304,12 @@ export type ModuleProperty = {
   value?: Maybe<Scalars['JSON']['output']>;
 };
 
+export type ModuleStatus =
+  | 'blocked'
+  | 'dead'
+  | 'deregistered'
+  | 'registered';
+
 export type ModuleStatusValue = {
   alert?: Maybe<Scalars['JSON']['output']>;
   description?: Maybe<Scalars['String']['output']>;
@@ -2149,8 +2331,10 @@ export type Mutation = {
   addMinionTarget: MinionTarget;
   addOperationMember: Operation;
   addTaskWikiReference: Task;
+  adminDeleteAPIKey: Scalars['Boolean']['output'];
   adminRevokeAllUserSessions: Scalars['Int']['output'];
   adminRevokeSession: Scalars['Boolean']['output'];
+  adminSetAPIKeyEnabled: ApiKey;
   blockModule: Module;
   bulkImportHashes: BulkImportHashesResult;
   cancelBuild: Build;
@@ -2165,15 +2349,18 @@ export type Mutation = {
   createBuild: Build;
   createChannelEndpoint: ChannelEndpoint;
   createCredential: Credential;
+  createCredentials: CredentialsCreated;
   createCustomTimelineEvent: TimelineEvent;
   createDistributionStrategy: DistributionStrategy;
   createHash: Hash;
   createHost: Host;
+  createHosts: HostsCreated;
   createMinionSessionFolder: MinionSessionFolder;
   createMinionVPNKey: MinionVpnKey;
   createMyAPIKey: ApiKeyWithSecret;
   createOperation: Operation;
   createTask: Task;
+  createTasks: TasksCreated;
   createUser: User;
   createWikiDocument: WikiDocument;
   createWikiDocumentBackup: WikiDocumentBackup;
@@ -2186,10 +2373,12 @@ export type Mutation = {
   deleteChannelEndpoint: Scalars['Boolean']['output'];
   deleteCredential: Scalars['Boolean']['output'];
   deleteCredentialComment: Credential;
+  deleteCredentials: BulkDeleted;
   deleteCustomTimelineEvent: Scalars['Boolean']['output'];
   deleteDistributionStrategy: Scalars['Boolean']['output'];
   deleteHash: Scalars['Boolean']['output'];
   deleteHost: Scalars['Boolean']['output'];
+  deleteHosts: BulkDeleted;
   deleteMinionSessionFolder: Scalars['Boolean']['output'];
   deleteModule: Scalars['Boolean']['output'];
   deleteMyAPIKey: Scalars['Boolean']['output'];
@@ -2198,12 +2387,14 @@ export type Mutation = {
   deleteOperationFileGroup: Scalars['Boolean']['output'];
   deleteRecording: Scalars['Boolean']['output'];
   deleteTask: Scalars['Boolean']['output'];
+  deleteTasks: BulkDeleted;
   deleteUser: Scalars['Boolean']['output'];
   deleteWikiDocument: Scalars['Boolean']['output'];
   deleteWikiDocumentBackup: Scalars['Boolean']['output'];
   disconnectMinionTarget: MinionTarget;
   disconnectMinionVPNClient: MinionTask;
   duplicateWikiDocument: WikiDocument;
+  editWikiDocumentContent: WikiContentEdit;
   emptyWikiDocumentTrash: Scalars['Boolean']['output'];
   growStorageBucket: StorageAction;
   importLocalPreferences: User;
@@ -2218,6 +2409,7 @@ export type Mutation = {
   publishOperatorFocus: Scalars['Boolean']['output'];
   purgeTask: Scalars['Boolean']['output'];
   queueMinionTask: MinionTask;
+  queueMinionTasks: MinionTasksQueued;
   reclaimStorage: StorageAction;
   recordIconUse: User;
   regenerateAgentKey: AgentKeyWithSecret;
@@ -2257,6 +2449,7 @@ export type Mutation = {
   setTaskAssignees: Task;
   setTaskCredentialReferences: Task;
   setTaskWikiReferences: Task;
+  setWikiDocumentContent: WikiDocument;
   setWikiDocumentTemplate: WikiDocument;
   snoozeSkill: Skill;
   snoozeSkillUpdate: User;
@@ -2318,6 +2511,11 @@ export type MutationAddTaskWikiReferenceArgs = {
 };
 
 
+export type MutationAdminDeleteApiKeyArgs = {
+  userId: Scalars['ID']['input'];
+};
+
+
 export type MutationAdminRevokeAllUserSessionsArgs = {
   userId: Scalars['ID']['input'];
 };
@@ -2325,6 +2523,12 @@ export type MutationAdminRevokeAllUserSessionsArgs = {
 
 export type MutationAdminRevokeSessionArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationAdminSetApiKeyEnabledArgs = {
+  enabled: Scalars['Boolean']['input'];
+  userId: Scalars['ID']['input'];
 };
 
 
@@ -2405,6 +2609,12 @@ export type MutationCreateCredentialArgs = {
 };
 
 
+export type MutationCreateCredentialsArgs = {
+  inputs: Array<CreateCredentialInput>;
+  operationId: Scalars['ID']['input'];
+};
+
+
 export type MutationCreateCustomTimelineEventArgs = {
   input: CreateCustomTimelineEventInput;
   operationId: Scalars['ID']['input'];
@@ -2429,6 +2639,12 @@ export type MutationCreateHostArgs = {
 };
 
 
+export type MutationCreateHostsArgs = {
+  inputs: Array<CreateHostInput>;
+  operationId: Scalars['ID']['input'];
+};
+
+
 export type MutationCreateMinionSessionFolderArgs = {
   input: MinionSessionFolderInput;
   operationId: Scalars['ID']['input'];
@@ -2440,6 +2656,11 @@ export type MutationCreateMinionVpnKeyArgs = {
 };
 
 
+export type MutationCreateMyApiKeyArgs = {
+  input?: InputMaybe<ApiKeyInput>;
+};
+
+
 export type MutationCreateOperationArgs = {
   input: CreateOperationInput;
 };
@@ -2447,6 +2668,11 @@ export type MutationCreateOperationArgs = {
 
 export type MutationCreateTaskArgs = {
   input: CreateTaskInput;
+};
+
+
+export type MutationCreateTasksArgs = {
+  inputs: Array<CreateTaskInput>;
 };
 
 
@@ -2515,6 +2741,11 @@ export type MutationDeleteCredentialCommentArgs = {
 };
 
 
+export type MutationDeleteCredentialsArgs = {
+  ids: Array<Scalars['ID']['input']>;
+};
+
+
 export type MutationDeleteCustomTimelineEventArgs = {
   id: Scalars['ID']['input'];
 };
@@ -2532,6 +2763,11 @@ export type MutationDeleteHashArgs = {
 
 export type MutationDeleteHostArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteHostsArgs = {
+  ids: Array<Scalars['ID']['input']>;
 };
 
 
@@ -2570,6 +2806,11 @@ export type MutationDeleteTaskArgs = {
 };
 
 
+export type MutationDeleteTasksArgs = {
+  ids: Array<Scalars['ID']['input']>;
+};
+
+
 export type MutationDeleteUserArgs = {
   id: Scalars['ID']['input'];
 };
@@ -2599,6 +2840,14 @@ export type MutationDisconnectMinionVpnClientArgs = {
 export type MutationDuplicateWikiDocumentArgs = {
   id: Scalars['ID']['input'];
   withChildren?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
+export type MutationEditWikiDocumentContentArgs = {
+  id: Scalars['ID']['input'];
+  newText: Scalars['String']['input'];
+  oldText: Scalars['String']['input'];
+  replaceAll?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
@@ -2680,9 +2929,17 @@ export type MutationPurgeTaskArgs = {
 
 export type MutationQueueMinionTaskArgs = {
   args?: InputMaybe<Scalars['JSON']['input']>;
-  at?: InputMaybe<Scalars['String']['input']>;
+  at?: InputMaybe<Scalars['DateTime']['input']>;
   command: Scalars['String']['input'];
   sessionId: Scalars['ID']['input'];
+};
+
+
+export type MutationQueueMinionTasksArgs = {
+  args?: InputMaybe<Scalars['JSON']['input']>;
+  at?: InputMaybe<Scalars['DateTime']['input']>;
+  command: Scalars['String']['input'];
+  sessionIds: Array<Scalars['ID']['input']>;
 };
 
 
@@ -2693,6 +2950,11 @@ export type MutationRecordIconUseArgs = {
 
 export type MutationRegenerateAgentKeyArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationRegenerateMyApiKeyArgs = {
+  input?: InputMaybe<ApiKeyInput>;
 };
 
 
@@ -2896,6 +3158,13 @@ export type MutationSetTaskWikiReferencesArgs = {
 };
 
 
+export type MutationSetWikiDocumentContentArgs = {
+  id: Scalars['ID']['input'];
+  markdown: Scalars['String']['input'];
+  mode?: InputMaybe<WikiContentMode>;
+};
+
+
 export type MutationSetWikiDocumentTemplateArgs = {
   id: Scalars['ID']['input'];
   isTemplate: Scalars['Boolean']['input'];
@@ -3023,7 +3292,7 @@ export type MutationUpdateOperationMemberRoleArgs = {
 
 
 export type MutationUpdateOwnProfileArgs = {
-  input: UpdateUserInput;
+  input: UpdateOwnProfileInput;
 };
 
 
@@ -3057,16 +3326,17 @@ export type NetworkInterfaceInput = {
 };
 
 export type Operation = {
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   description: Scalars['String']['output'];
   id: Scalars['ID']['output'];
   members: Array<OperationMember>;
   name: Scalars['String']['output'];
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
 };
 
 export type OperationConnection = {
   edges: Array<OperationEdge>;
+  nodes: Array<Operation>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -3085,7 +3355,7 @@ export type OperationEvent = {
 
 export type OperationFile = {
   contentType: Scalars['String']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   groupId: Scalars['ID']['output'];
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
@@ -3103,6 +3373,7 @@ export type OperationFileChange =
 export type OperationFileConnection = {
   edges: Array<OperationFileEdge>;
   maxSize: Scalars['Int']['output'];
+  nodes: Array<OperationFile>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -3121,7 +3392,7 @@ export type OperationFileEvent = {
 };
 
 export type OperationFileGroup = {
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy: ModuleActor;
   files: Scalars['Int']['output'];
   id: Scalars['ID']['output'];
@@ -3129,12 +3400,13 @@ export type OperationFileGroup = {
   operationId: Scalars['ID']['output'];
   size: Scalars['Int']['output'];
   soleFile?: Maybe<OperationFile>;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
 };
 
 export type OperationFileGroupConnection = {
   edges: Array<OperationFileGroupEdge>;
   maxSize: Scalars['Int']['output'];
+  nodes: Array<OperationFileGroup>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -3170,7 +3442,7 @@ export type OperationalPort = {
   id: Scalars['ID']['output'];
   listening: Scalars['Boolean']['output'];
   open: Scalars['Int']['output'];
-  openedAt: Scalars['String']['output'];
+  openedAt: Scalars['DateTime']['output'];
   openedBy: Scalars['ID']['output'];
   openedByName?: Maybe<Scalars['String']['output']>;
   operationId: Scalars['ID']['output'];
@@ -3180,7 +3452,7 @@ export type OperationalPort = {
   program?: Maybe<Scalars['String']['output']>;
   sessionId: Scalars['ID']['output'];
   sessionNumber: Scalars['Int']['output'];
-  stopsAt?: Maybe<Scalars['String']['output']>;
+  stopsAt?: Maybe<Scalars['DateTime']['output']>;
   streams: Scalars['Int']['output'];
   taskId: Scalars['ID']['output'];
   to?: Maybe<Scalars['String']['output']>;
@@ -3188,6 +3460,7 @@ export type OperationalPort = {
 
 export type OperationalPortConnection = {
   edges: Array<OperationalPortEdge>;
+  nodes: Array<OperationalPort>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -3216,7 +3489,7 @@ export type OperatorFocus = {
   topologyFocusedEdgeId?: Maybe<Scalars['String']['output']>;
   topologyFocusedNodeId?: Maybe<Scalars['String']['output']>;
   topologyLens?: Maybe<Scalars['String']['output']>;
-  updatedAt?: Maybe<Scalars['String']['output']>;
+  updatedAt?: Maybe<Scalars['DateTime']['output']>;
   wikiDocumentId?: Maybe<Scalars['ID']['output']>;
   wikiOperationId?: Maybe<Scalars['ID']['output']>;
 };
@@ -3321,6 +3594,7 @@ export type Query = {
   operationFiles: OperationFileConnection;
   operationalPorts: OperationalPortConnection;
   operations: OperationConnection;
+  parseHostImport: HostImport;
   recordings: RecordingPage;
   session: Session;
   sessions: SessionConnection;
@@ -3336,7 +3610,6 @@ export type Query = {
   task: Task;
   taskTrash: TaskConnection;
   tasks: TaskConnection;
-  tasksReferencingCredential: Array<Task>;
   tasksReferencingWikiDocument: Array<Task>;
   timelineBuckets: Array<TimelineBucket>;
   timelineEventsByDay: TimelineEventConnection;
@@ -3394,7 +3667,7 @@ export type QueryBuildsArgs = {
   moduleNames?: InputMaybe<Array<Scalars['String']['input']>>;
   operationId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
-  states?: InputMaybe<Array<Scalars['String']['input']>>;
+  states?: InputMaybe<Array<BuildState>>;
 };
 
 
@@ -3443,6 +3716,7 @@ export type QueryCredentialsArgs = {
   tags?: InputMaybe<Array<Scalars['String']['input']>>;
   type?: InputMaybe<CredentialType>;
   types?: InputMaybe<Array<CredentialType>>;
+  updatedSince?: InputMaybe<Scalars['DateTime']['input']>;
   validity?: InputMaybe<Array<CredentialValidity>>;
 };
 
@@ -3477,14 +3751,14 @@ export type QueryFileBrowserArgs = {
 
 export type QueryFileBrowserEntriesArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
-  desc?: InputMaybe<Scalars['Boolean']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   foldersOnly?: InputMaybe<Scalars['Boolean']['input']>;
   path?: InputMaybe<Scalars['String']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   sessionId: Scalars['ID']['input'];
   showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
-  sort?: InputMaybe<Scalars['String']['input']>;
+  sortBy?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
 };
 
 
@@ -3524,6 +3798,7 @@ export type QueryHashesArgs = {
   search?: InputMaybe<Scalars['String']['input']>;
   statuses?: InputMaybe<Array<HashStatus>>;
   tags?: InputMaybe<Array<Scalars['String']['input']>>;
+  updatedSince?: InputMaybe<Scalars['DateTime']['input']>;
 };
 
 
@@ -3541,6 +3816,7 @@ export type QueryHostsArgs = {
   search?: InputMaybe<Scalars['String']['input']>;
   sortBy?: InputMaybe<HostSortField>;
   sortDirection?: InputMaybe<SortDirection>;
+  updatedSince?: InputMaybe<Scalars['DateTime']['input']>;
 };
 
 
@@ -3552,14 +3828,14 @@ export type QueryMinionDesktopSettingsArgs = {
 export type QueryMinionFeedbackArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
-  level?: InputMaybe<Scalars['String']['input']>;
+  level?: InputMaybe<MinionFeedbackLevel>;
   search?: InputMaybe<Scalars['String']['input']>;
   sessionId: Scalars['ID']['input'];
 };
 
 
 export type QueryMinionFileStringsArgs = {
-  after?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
   encoding?: InputMaybe<Scalars['String']['input']>;
   fileId: Scalars['ID']['input'];
   first?: InputMaybe<Scalars['Int']['input']>;
@@ -3630,7 +3906,8 @@ export type QueryMinionSessionsArgs = {
   last?: InputMaybe<Scalars['Int']['input']>;
   operationId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
-  sort?: InputMaybe<MinionSessionSortInput>;
+  sortBy?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
 };
 
 
@@ -3665,8 +3942,8 @@ export type QueryMinionTaskEventsArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   from?: InputMaybe<Scalars['Int']['input']>;
-  oldestFirst?: InputMaybe<Scalars['Boolean']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
   taskId: Scalars['ID']['input'];
   to?: InputMaybe<Scalars['Int']['input']>;
 };
@@ -3679,22 +3956,22 @@ export type QueryMinionTaskImportantCountArgs = {
 
 export type QueryMinionTaskProcessesArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
-  desc?: InputMaybe<Scalars['Boolean']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   flip?: InputMaybe<Array<Scalars['Int']['input']>>;
   fold?: InputMaybe<MinionProcessFold>;
-  order?: InputMaybe<MinionProcessOrder>;
   search?: InputMaybe<Scalars['String']['input']>;
+  sortBy?: InputMaybe<MinionProcessOrder>;
+  sortDirection?: InputMaybe<SortDirection>;
   taskId: Scalars['ID']['input'];
 };
 
 
 export type QueryMinionTaskTableArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
-  desc?: InputMaybe<Scalars['Boolean']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
-  sort?: InputMaybe<Scalars['String']['input']>;
+  sortBy?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
   taskId: Scalars['ID']['input'];
 };
 
@@ -3746,7 +4023,7 @@ export type QueryModulesArgs = {
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
-  status?: InputMaybe<Array<Scalars['String']['input']>>;
+  status?: InputMaybe<Array<ModuleStatus>>;
   type?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
@@ -3868,6 +4145,11 @@ export type QueryOperationsArgs = {
 };
 
 
+export type QueryParseHostImportArgs = {
+  text: Scalars['String']['input'];
+};
+
+
 export type QueryRecordingsArgs = {
   before?: InputMaybe<Scalars['String']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
@@ -3951,11 +4233,7 @@ export type QueryTasksArgs = {
   riskScoreMin?: InputMaybe<Scalars['Int']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   stage?: InputMaybe<TaskStage>;
-};
-
-
-export type QueryTasksReferencingCredentialArgs = {
-  credentialId: Scalars['ID']['input'];
+  updatedSince?: InputMaybe<Scalars['DateTime']['input']>;
 };
 
 
@@ -3978,7 +4256,7 @@ export type QueryTimelineBucketsArgs = {
 export type QueryTimelineEventsByDayArgs = {
   actorIds?: InputMaybe<Array<Scalars['ID']['input']>>;
   after?: InputMaybe<Scalars['String']['input']>;
-  date: Scalars['String']['input'];
+  date: Scalars['DateTime']['input'];
   first?: InputMaybe<Scalars['Int']['input']>;
   granularity?: InputMaybe<TimelineGranularity>;
   operationId: Scalars['ID']['input'];
@@ -4056,8 +4334,8 @@ export type QueryWikiDocumentDescendantIdsArgs = {
 
 
 export type QueryWikiDocumentHistoryArgs = {
-  limit?: InputMaybe<Scalars['Int']['input']>;
-  offset?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
   operationId: Scalars['ID']['input'];
 };
 
@@ -4119,7 +4397,7 @@ export type QueryWikiDocumentsArgs = {
   operationId: Scalars['ID']['input'];
   parentDocumentId?: InputMaybe<Scalars['ID']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
-  sort?: InputMaybe<WikiDocumentSort>;
+  sortBy?: InputMaybe<WikiDocumentSortField>;
 };
 
 
@@ -4144,8 +4422,8 @@ export type QueryWikiOperationPresenceArgs = {
 
 
 export type QueryWikiSearchArgs = {
-  limit?: InputMaybe<Scalars['Int']['input']>;
-  offset?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
   operationId: Scalars['ID']['input'];
   query: Scalars['String']['input'];
   scope?: InputMaybe<Scalars['ID']['input']>;
@@ -4157,11 +4435,11 @@ export type QueryWikiTemplatesArgs = {
 };
 
 export type Recording = {
-  cleanedAt?: Maybe<Scalars['String']['output']>;
+  cleanedAt?: Maybe<Scalars['DateTime']['output']>;
   client: Scalars['String']['output'];
   durationMs: Scalars['Int']['output'];
   end?: Maybe<Scalars['String']['output']>;
-  endedAt?: Maybe<Scalars['String']['output']>;
+  endedAt?: Maybe<Scalars['DateTime']['output']>;
   format: Scalars['String']['output'];
   front: Scalars['String']['output'];
   height: Scalars['Int']['output'];
@@ -4173,8 +4451,8 @@ export type Recording = {
   path: Scalars['String']['output'];
   settings?: Maybe<Scalars['JSON']['output']>;
   size: Scalars['Int']['output'];
-  startedAt: Scalars['String']['output'];
-  state: Scalars['String']['output'];
+  startedAt: Scalars['DateTime']['output'];
+  state: RecordingState;
   stream: Scalars['Int']['output'];
   taskId: Scalars['ID']['output'];
   tracks: Array<RecordingTrack>;
@@ -4187,9 +4465,14 @@ export type Recording = {
 };
 
 export type RecordingPage = {
-  before?: Maybe<Scalars['String']['output']>;
-  recordings: Array<Recording>;
+  nodes: Array<Recording>;
+  pageInfo: PageInfo;
 };
+
+export type RecordingState =
+  | 'FAILED'
+  | 'RECORDING'
+  | 'SAVED';
 
 export type RecordingTrack = {
   channels: Scalars['Int']['output'];
@@ -4222,15 +4505,15 @@ export type RouteInput = {
 
 export type Session = {
   browser: Scalars['String']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   device: Scalars['String']['output'];
   id: Scalars['ID']['output'];
   ipAddress: Scalars['String']['output'];
   isCurrent: Scalars['Boolean']['output'];
-  lastActivityAt?: Maybe<Scalars['String']['output']>;
+  lastActivityAt?: Maybe<Scalars['DateTime']['output']>;
   os: Scalars['String']['output'];
   status: SessionStatus;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
   user: User;
   userAgent: Scalars['String']['output'];
   userId: Scalars['ID']['output'];
@@ -4238,6 +4521,7 @@ export type Session = {
 
 export type SessionConnection = {
   edges: Array<SessionEdge>;
+  nodes: Array<Session>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4262,7 +4546,7 @@ export type Skill = {
   currentVersion: Scalars['Int']['output'];
   description: Scalars['String']['output'];
   downloadUrl: Scalars['String']['output'];
-  downloadedAt?: Maybe<Scalars['String']['output']>;
+  downloadedAt?: Maybe<Scalars['DateTime']['output']>;
   downloadedVersion?: Maybe<Scalars['Int']['output']>;
   id: Scalars['ID']['output'];
   mine: Scalars['Boolean']['output'];
@@ -4271,7 +4555,7 @@ export type Skill = {
   ownerUsername: Scalars['String']['output'];
   sizeBytes: Scalars['Int']['output'];
   snoozedVersion?: Maybe<Scalars['Int']['output']>;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
 };
 
 export type SkillChangelog = {
@@ -4299,7 +4583,7 @@ export type SkillRelease = {
 export type SkillVersion = {
   notes: Scalars['String']['output'];
   sizeBytes: Scalars['Int']['output'];
-  uploadedAt: Scalars['String']['output'];
+  uploadedAt: Scalars['DateTime']['output'];
   uploadedByUsername: Scalars['String']['output'];
   version: Scalars['Int']['output'];
   viaAgent: Scalars['Boolean']['output'];
@@ -4312,13 +4596,13 @@ export type SortDirection =
 export type StorageAction = {
   action: Scalars['String']['output'];
   actor: ModuleActor;
-  before?: Maybe<Scalars['String']['output']>;
+  before?: Maybe<Scalars['DateTime']['output']>;
   bucket?: Maybe<Scalars['String']['output']>;
   bytes: Scalars['Int']['output'];
-  cancelRequestedAt?: Maybe<Scalars['String']['output']>;
+  cancelRequestedAt?: Maybe<Scalars['DateTime']['output']>;
   cancelledBy?: Maybe<ModuleActor>;
   error?: Maybe<Scalars['String']['output']>;
-  finishedAt?: Maybe<Scalars['String']['output']>;
+  finishedAt?: Maybe<Scalars['DateTime']['output']>;
   freed: Scalars['Int']['output'];
   id: Scalars['ID']['output'];
   olderThanDays?: Maybe<Scalars['Int']['output']>;
@@ -4328,16 +4612,17 @@ export type StorageAction = {
   plannedRecordings: Scalars['Int']['output'];
   reclaimVolumes: Array<StorageReclaimVolume>;
   recordings: Scalars['Int']['output'];
-  startedAt: Scalars['String']['output'];
+  startedAt: Scalars['DateTime']['output'];
   status: Scalars['String']['output'];
   step?: Maybe<Scalars['String']['output']>;
-  stepAt?: Maybe<Scalars['String']['output']>;
+  stepAt?: Maybe<Scalars['DateTime']['output']>;
   vacuumPaused: Scalars['Boolean']['output'];
   volumes: Scalars['Int']['output'];
 };
 
 export type StorageActionConnection = {
   edges: Array<StorageActionEdge>;
+  nodes: Array<StorageAction>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4368,6 +4653,7 @@ export type StorageCleanupOperation = {
 
 export type StorageCleanupOperationConnection = {
   edges: Array<StorageCleanupOperationEdge>;
+  nodes: Array<StorageCleanupOperation>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4378,7 +4664,7 @@ export type StorageCleanupOperationEdge = {
 };
 
 export type StorageCleanupPreview = {
-  before: Scalars['String']['output'];
+  before: Scalars['DateTime']['output'];
   bytes: Scalars['Int']['output'];
   olderThanDays: Scalars['Int']['output'];
   operations: StorageCleanupOperationConnection;
@@ -4396,6 +4682,7 @@ export type StorageConsumer = {
 
 export type StorageConsumerConnection = {
   edges: Array<StorageConsumerEdge>;
+  nodes: Array<StorageConsumer>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4419,22 +4706,22 @@ export type StorageDisk = {
 export type StorageReclaimVolume = {
   bucket: Scalars['String']['output'];
   deletedBytes: Scalars['Int']['output'];
-  finishedAt?: Maybe<Scalars['String']['output']>;
+  finishedAt?: Maybe<Scalars['DateTime']['output']>;
   freed: Scalars['Int']['output'];
   id: Scalars['Int']['output'];
   msg?: Maybe<Scalars['String']['output']>;
   server: Scalars['String']['output'];
   size: Scalars['Int']['output'];
-  startedAt?: Maybe<Scalars['String']['output']>;
+  startedAt?: Maybe<Scalars['DateTime']['output']>;
   state: Scalars['String']['output'];
 };
 
 export type StorageRetention = {
   enabled: Scalars['Boolean']['output'];
   lastRun?: Maybe<StorageAction>;
-  nextRunAt?: Maybe<Scalars['String']['output']>;
+  nextRunAt?: Maybe<Scalars['DateTime']['output']>;
   olderThanDays: Scalars['Int']['output'];
-  updatedAt?: Maybe<Scalars['String']['output']>;
+  updatedAt?: Maybe<Scalars['DateTime']['output']>;
   updatedBy?: Maybe<ModuleActor>;
 };
 
@@ -4449,7 +4736,7 @@ export type StorageSeaweedFs = {
 };
 
 export type StorageStatus = {
-  at: Scalars['String']['output'];
+  at: Scalars['DateTime']['output'];
   buckets: Array<StorageBucket>;
   disks: Array<StorageDisk>;
   recordsError?: Maybe<Scalars['String']['output']>;
@@ -4466,6 +4753,7 @@ export type StorageWarning = {
 
 export type Subscription = {
   agentActivity: AgentActivityEvent;
+  buildChanged: BuildEvent;
   credentialChanged: CredentialEvent;
   distributionChannelChanged: DistributionChannelEvent;
   fileBrowserChanged: FsChange;
@@ -4497,6 +4785,11 @@ export type Subscription = {
 
 
 export type SubscriptionAgentActivityArgs = {
+  operationId: Scalars['ID']['input'];
+};
+
+
+export type SubscriptionBuildChangedArgs = {
   operationId: Scalars['ID']['input'];
 };
 
@@ -4608,14 +4901,14 @@ export type SubscriptionWikiDocumentPresenceChangedArgs = {
 
 export type Task = {
   assignees: Array<User>;
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy?: Maybe<User>;
   credentialReferences: Array<Credential>;
-  deletedAt?: Maybe<Scalars['String']['output']>;
+  deletedAt?: Maybe<Scalars['DateTime']['output']>;
   description: Scalars['String']['output'];
-  doneAt?: Maybe<Scalars['String']['output']>;
+  doneAt?: Maybe<Scalars['DateTime']['output']>;
   id: Scalars['ID']['output'];
-  lastUpdatedAt?: Maybe<Scalars['String']['output']>;
+  lastUpdatedAt?: Maybe<Scalars['DateTime']['output']>;
   lastUpdatedBy?: Maybe<User>;
   name: Scalars['String']['output'];
   operation: Operation;
@@ -4628,12 +4921,13 @@ export type Task = {
   stage: TaskStage;
   status: TaskStatus;
   summary: Scalars['String']['output'];
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
   wikiReferences: Array<WikiDocument>;
 };
 
 export type TaskConnection = {
   edges: Array<TaskEdge>;
+  nodes: Array<Task>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4661,6 +4955,11 @@ export type TaskStatus =
   | 'SUCCESS'
   | 'UNDEFINED';
 
+export type TasksCreated = {
+  errors: Array<BulkError>;
+  tasks: Array<Task>;
+};
+
 export type TimelineBucket = {
   bucketStart: Scalars['String']['output'];
   count: Scalars['Int']['output'];
@@ -4673,7 +4972,7 @@ export type TimelineEvent = {
   actorLabel: Scalars['String']['output'];
   id: Scalars['ID']['output'];
   metadata: Scalars['String']['output'];
-  occurredAt: Scalars['String']['output'];
+  occurredAt: Scalars['DateTime']['output'];
   operationId: Scalars['ID']['output'];
   subjectId: Scalars['ID']['output'];
   subjectKind: Scalars['String']['output'];
@@ -4683,6 +4982,7 @@ export type TimelineEvent = {
 
 export type TimelineEventConnection = {
   edges: Array<TimelineEventEdge>;
+  nodes: Array<TimelineEvent>;
   pageInfo: PageInfo;
 };
 
@@ -4715,7 +5015,8 @@ export type UpdateAgentKeyInput = {
 export type UpdateCredentialInput = {
   algorithm?: InputMaybe<Scalars['String']['input']>;
   certificate?: InputMaybe<Scalars['String']['input']>;
-  expiresAt?: InputMaybe<Scalars['String']['input']>;
+  expectedRev?: InputMaybe<Scalars['Int']['input']>;
+  expiresAt?: InputMaybe<Scalars['DateTime']['input']>;
   hash?: InputMaybe<Scalars['String']['input']>;
   hex?: InputMaybe<Scalars['String']['input']>;
   key?: InputMaybe<Scalars['String']['input']>;
@@ -4740,12 +5041,13 @@ export type UpdateCustomTimelineEventInput = {
   emoji?: InputMaybe<Scalars['String']['input']>;
   icon?: InputMaybe<Scalars['String']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
-  occurredAt?: InputMaybe<Scalars['String']['input']>;
+  occurredAt?: InputMaybe<Scalars['DateTime']['input']>;
 };
 
 export type UpdateHashInput = {
   comment?: InputMaybe<Scalars['String']['input']>;
   credentialId?: InputMaybe<Scalars['ID']['input']>;
+  expectedRev?: InputMaybe<Scalars['Int']['input']>;
   status?: InputMaybe<HashStatus>;
   tags?: InputMaybe<Array<Scalars['String']['input']>>;
   value?: InputMaybe<Scalars['String']['input']>;
@@ -4755,6 +5057,7 @@ export type UpdateHostInput = {
   color?: InputMaybe<Scalars['String']['input']>;
   description?: InputMaybe<Scalars['String']['input']>;
   emoji?: InputMaybe<Scalars['String']['input']>;
+  expectedRev?: InputMaybe<Scalars['Int']['input']>;
   hostname?: InputMaybe<Scalars['String']['input']>;
   icon?: InputMaybe<Scalars['String']['input']>;
   interfaces?: InputMaybe<Array<NetworkInterfaceInput>>;
@@ -4768,8 +5071,15 @@ export type UpdateOperationInput = {
   name?: InputMaybe<Scalars['String']['input']>;
 };
 
+export type UpdateOwnProfileInput = {
+  currentPassword: Scalars['String']['input'];
+  password?: InputMaybe<Scalars['String']['input']>;
+  username?: InputMaybe<Scalars['String']['input']>;
+};
+
 export type UpdateTaskInput = {
   description?: InputMaybe<Scalars['String']['input']>;
+  expectedRev?: InputMaybe<Scalars['Int']['input']>;
   name?: InputMaybe<Scalars['String']['input']>;
   profitDescription?: InputMaybe<Scalars['String']['input']>;
   profitScore?: InputMaybe<Scalars['Int']['input']>;
@@ -4798,23 +5108,25 @@ export type UpdateWikiDocumentInput = {
 
 export type User = {
   active: Scalars['Boolean']['output'];
+  apiKey?: Maybe<ApiKey>;
   authSource: Scalars['String']['output'];
   completedGuides: Array<Scalars['String']['output']>;
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   frequentIcons: Array<Scalars['String']['output']>;
   hiddenIdentities: Array<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   recentOperations: Array<Operation>;
   roles: Array<Scalars['String']['output']>;
-  skillDownloadedAt?: Maybe<Scalars['String']['output']>;
+  skillDownloadedAt?: Maybe<Scalars['DateTime']['output']>;
   skillDownloadedVersion?: Maybe<Scalars['Int']['output']>;
   skillUpdateSnoozedVersion?: Maybe<Scalars['Int']['output']>;
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
   username: Scalars['String']['output'];
 };
 
 export type UserConnection = {
   edges: Array<UserEdge>;
+  nodes: Array<User>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4845,7 +5157,7 @@ export type VpnTunnel = {
   id: Scalars['ID']['output'];
   listening: Scalars['Boolean']['output'];
   open: Scalars['Int']['output'];
-  openedAt: Scalars['String']['output'];
+  openedAt: Scalars['DateTime']['output'];
   openedBy: Scalars['ID']['output'];
   openedByName?: Maybe<Scalars['String']['output']>;
   operationId: Scalars['ID']['output'];
@@ -4853,13 +5165,14 @@ export type VpnTunnel = {
   routes: Array<Scalars['String']['output']>;
   sessionId: Scalars['ID']['output'];
   sessionNumber: Scalars['Int']['output'];
-  stopsAt?: Maybe<Scalars['String']['output']>;
+  stopsAt?: Maybe<Scalars['DateTime']['output']>;
   streams: Scalars['Int']['output'];
   taskId: Scalars['ID']['output'];
 };
 
 export type VpnTunnelConnection = {
   edges: Array<VpnTunnelEdge>;
+  nodes: Array<VpnTunnel>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4876,6 +5189,16 @@ export type VpnTunnelEvent = {
   tunnel?: Maybe<VpnTunnel>;
 };
 
+export type WikiContentEdit = {
+  document: WikiDocument;
+  replacements: Scalars['Int']['output'];
+};
+
+export type WikiContentMode =
+  | 'APPEND'
+  | 'PREPEND'
+  | 'REPLACE';
+
 export type WikiDocument = {
   ancestors: Array<WikiDocumentAncestor>;
   backlinks: Array<WikiDocument>;
@@ -4886,9 +5209,9 @@ export type WikiDocument = {
   childDocuments: Array<WikiDocument>;
   color: Scalars['String']['output'];
   content: Scalars['String']['output'];
-  createdAt: Scalars['String']['output'];
-  createdBy: User;
-  deletedAt?: Maybe<Scalars['String']['output']>;
+  createdAt: Scalars['DateTime']['output'];
+  createdBy?: Maybe<User>;
+  deletedAt?: Maybe<Scalars['DateTime']['output']>;
   deletedBy?: Maybe<User>;
   emoji: Scalars['String']['output'];
   excerpt: Scalars['String']['output'];
@@ -4897,8 +5220,8 @@ export type WikiDocument = {
   id: Scalars['ID']['output'];
   isTemplate: Scalars['Boolean']['output'];
   kind: WikiDocumentKind;
-  lastBackupAt?: Maybe<Scalars['String']['output']>;
-  lastUpdatedAt?: Maybe<Scalars['String']['output']>;
+  lastBackupAt?: Maybe<Scalars['DateTime']['output']>;
+  lastUpdatedAt?: Maybe<Scalars['DateTime']['output']>;
   lastUpdatedBy?: Maybe<User>;
   operationId: Scalars['ID']['output'];
   pageType?: Maybe<Scalars['String']['output']>;
@@ -4910,7 +5233,7 @@ export type WikiDocument = {
   tags: Array<Scalars['String']['output']>;
   taskBacklinks: Array<Task>;
   title: Scalars['String']['output'];
-  updatedAt: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
 };
 
 
@@ -4931,7 +5254,7 @@ export type WikiDocumentAncestor = {
 export type WikiDocumentBackup = {
   content: Scalars['String']['output'];
   contentLength: Scalars['Int']['output'];
-  createdAt: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
   createdBy?: Maybe<User>;
   description: Scalars['String']['output'];
   documentId: Scalars['ID']['output'];
@@ -4943,6 +5266,7 @@ export type WikiDocumentBackup = {
 
 export type WikiDocumentBackupConnection = {
   edges: Array<WikiDocumentBackupEdge>;
+  nodes: Array<WikiDocumentBackup>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4958,6 +5282,7 @@ export type WikiDocumentBackupTrigger =
 
 export type WikiDocumentConnection = {
   edges: Array<WikiDocumentEdge>;
+  nodes: Array<WikiDocument>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -4968,7 +5293,7 @@ export type WikiDocumentEdge = {
 };
 
 export type WikiDocumentEditor = {
-  connectedAt: Scalars['String']['output'];
+  connectedAt: Scalars['DateTime']['output'];
   userId: Scalars['ID']['output'];
   username: Scalars['String']['output'];
 };
@@ -4999,9 +5324,9 @@ export type WikiDocumentPresenceEvent = {
   username: Scalars['String']['output'];
 };
 
-export type WikiDocumentSort =
-  | 'RECENTLY_CREATED'
-  | 'RECENTLY_UPDATED';
+export type WikiDocumentSortField =
+  | 'CREATED_AT'
+  | 'UPDATED_AT';
 
 export type WikiDocumentStatus =
   | 'DEPRECATED'
@@ -5011,11 +5336,12 @@ export type WikiDocumentStatus =
 export type WikiDocumentVisit = {
   document: WikiDocument;
   id: Scalars['ID']['output'];
-  visitedAt: Scalars['String']['output'];
+  visitedAt: Scalars['DateTime']['output'];
 };
 
 export type WikiDocumentVisitConnection = {
   edges: Array<WikiDocumentVisitEdge>;
+  nodes: Array<WikiDocumentVisit>;
   pageInfo: PageInfo;
   totalCount: Scalars['Int']['output'];
 };
@@ -5031,9 +5357,9 @@ export type WikiPageTypeCount = {
 };
 
 export type WikiSearchConnection = {
-  hasMore: Scalars['Boolean']['output'];
-  hits: Array<WikiSearchHit>;
-  total: Scalars['Int']['output'];
+  nodes: Array<WikiSearchHit>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
 };
 
 export type WikiSearchHit = {
@@ -5128,40 +5454,59 @@ export type DeleteAgentKeyMutationVariables = Exact<{
 
 export type DeleteAgentKeyMutation = { deleteAgentKey: boolean };
 
-export type ApiKeyFieldsFragment = { id: string, keyId: string, enabled: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string };
+export type ApiKeyFieldsFragment = { id: string, keyId: string, enabled: boolean, readOnly: boolean, expiresAt?: string | null, lastUsedAt?: string | null, createdAt: string, updatedAt: string };
 
 export type MyApiKeyQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type MyApiKeyQuery = { myAPIKey?: { id: string, keyId: string, enabled: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string } | null };
+export type MyApiKeyQuery = { myAPIKey?: { id: string, keyId: string, enabled: boolean, readOnly: boolean, expiresAt?: string | null, lastUsedAt?: string | null, createdAt: string, updatedAt: string } | null };
 
-export type CreateMyApiKeyMutationVariables = Exact<{ [key: string]: never; }>;
-
-
-export type CreateMyApiKeyMutation = { createMyAPIKey: { token: string, apiKey: { id: string, keyId: string, enabled: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string } } };
-
-export type RegenerateMyApiKeyMutationVariables = Exact<{ [key: string]: never; }>;
+export type CreateMyApiKeyMutationVariables = Exact<{
+  input?: InputMaybe<ApiKeyInput>;
+}>;
 
 
-export type RegenerateMyApiKeyMutation = { regenerateMyAPIKey: { token: string, apiKey: { id: string, keyId: string, enabled: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string } } };
+export type CreateMyApiKeyMutation = { createMyAPIKey: { token: string, apiKey: { id: string, keyId: string, enabled: boolean, readOnly: boolean, expiresAt?: string | null, lastUsedAt?: string | null, createdAt: string, updatedAt: string } } };
+
+export type RegenerateMyApiKeyMutationVariables = Exact<{
+  input?: InputMaybe<ApiKeyInput>;
+}>;
+
+
+export type RegenerateMyApiKeyMutation = { regenerateMyAPIKey: { token: string, apiKey: { id: string, keyId: string, enabled: boolean, readOnly: boolean, expiresAt?: string | null, lastUsedAt?: string | null, createdAt: string, updatedAt: string } } };
 
 export type SetMyApiKeyEnabledMutationVariables = Exact<{
   enabled: Scalars['Boolean']['input'];
 }>;
 
 
-export type SetMyApiKeyEnabledMutation = { setMyAPIKeyEnabled: { id: string, keyId: string, enabled: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string } };
+export type SetMyApiKeyEnabledMutation = { setMyAPIKeyEnabled: { id: string, keyId: string, enabled: boolean, readOnly: boolean, expiresAt?: string | null, lastUsedAt?: string | null, createdAt: string, updatedAt: string } };
 
 export type DeleteMyApiKeyMutationVariables = Exact<{ [key: string]: never; }>;
 
 
 export type DeleteMyApiKeyMutation = { deleteMyAPIKey: boolean };
 
+export type AdminSetApiKeyEnabledMutationVariables = Exact<{
+  userId: Scalars['ID']['input'];
+  enabled: Scalars['Boolean']['input'];
+}>;
+
+
+export type AdminSetApiKeyEnabledMutation = { adminSetAPIKeyEnabled: { id: string, keyId: string, enabled: boolean, readOnly: boolean, expiresAt?: string | null, lastUsedAt?: string | null, createdAt: string, updatedAt: string } };
+
+export type AdminDeleteApiKeyMutationVariables = Exact<{
+  userId: Scalars['ID']['input'];
+}>;
+
+
+export type AdminDeleteApiKeyMutation = { adminDeleteAPIKey: boolean };
+
 export type BuildSchemaFieldsFragment = { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, label: string, description?: string | null, format: string, platforms: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }> }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> };
 
 export type BuildFileFieldsFragment = { id: string, operationId: string, name: string, size: number, sha256: string, mediaType?: string | null, createdAt: string };
 
-export type BuildFieldsFragment = { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: string, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: string, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } };
+export type BuildFieldsFragment = { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } };
 
 export type FactoryKindsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -5178,21 +5523,21 @@ export type BuildFilesQuery = { buildFiles: Array<{ id: string, operationId: str
 export type BuildsQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
-  states?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
+  states?: InputMaybe<Array<BuildState> | BuildState>;
   moduleNames?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type BuildsQuery = { builds: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: string, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: string, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type BuildsQuery = { builds: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type BuildQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type BuildQuery = { build?: { values: unknown, commands: Array<string>, connections: unknown, connectionDescriptions: Array<string>, failover: unknown, maxTasks?: number | null, compression?: string | null, uniqueErrorCodes: boolean, crypto?: unknown | null, envelope: string, codec?: unknown | null, warnings: Array<string>, id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: string, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, errorCodes: Array<{ exitCode: number, code: number, label: string, description?: string | null, fixed: boolean }>, cancelledBy?: { type: string, id: string, name?: string | null } | null, stages: Array<{ id: string, label: string, core: boolean, state: string, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
+export type BuildQuery = { build?: { values: unknown, commands: Array<string>, connections: unknown, connectionDescriptions: Array<string>, failover: unknown, maxTasks?: number | null, compression?: string | null, uniqueErrorCodes: boolean, crypto?: unknown | null, envelope: string, codec?: unknown | null, warnings: Array<string>, id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, errorCodes: Array<{ exitCode: number, code: number, label: string, description?: string | null, fixed: boolean }>, cancelledBy?: { type: string, id: string, name?: string | null } | null, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
 
 export type BuildLogQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5215,14 +5560,14 @@ export type CreateBuildMutationVariables = Exact<{
 }>;
 
 
-export type CreateBuildMutation = { createBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: string, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: string, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type CreateBuildMutation = { createBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type CancelBuildMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type CancelBuildMutation = { cancelBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: string, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: string, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type CancelBuildMutation = { cancelBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteBuildMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5246,14 +5591,21 @@ export type UpdateBuildDescriptionMutationVariables = Exact<{
 }>;
 
 
-export type UpdateBuildDescriptionMutation = { updateBuildDescription: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: string, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: string, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type UpdateBuildDescriptionMutation = { updateBuildDescription: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteBuildArtifactMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type DeleteBuildArtifactMutation = { deleteBuildArtifact: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: string, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: string, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type DeleteBuildArtifactMutation = { deleteBuildArtifact: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+
+export type BuildChangedSubscriptionVariables = Exact<{
+  operationId: Scalars['ID']['input'];
+}>;
+
+
+export type BuildChangedSubscription = { buildChanged: { buildId: string, operationId: string, deleted: boolean } };
 
 export type ChannelEndpointFieldsFragment = { id: string, operationId: string, name: string, slug: string, description?: string | null, moduleName: string, kind: string, schemaVersion: number, schemaChanged: boolean, values: unknown, revision: number, createdAt: string, updatedAt: string, problems: Array<{ key?: string | null, message: string }>, updatedBy: { type: string, id: string, name?: string | null } };
 
@@ -5488,14 +5840,14 @@ export type FileBrowserEntriesQueryVariables = Exact<{
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
-  sort?: InputMaybe<Scalars['String']['input']>;
-  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  sortBy?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
   showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
   foldersOnly?: InputMaybe<Scalars['Boolean']['input']>;
 }>;
 
 
-export type FileBrowserEntriesQuery = { fileBrowserEntries: { next?: string | null, entries: Array<{ path: string, name: string, parent?: string | null, sep: string, type: string, size?: number | null, modified?: number | null, mode?: string | null, owner?: string | null, group?: string | null, target?: string | null, hidden: boolean, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, downloaded: Array<{ taskId: string, fileId?: string | null, size: number, sha256?: string | null, stream: boolean, at: string }>, streamed: Array<{ taskId: string, size: number, sha256?: string | null, at: string }>, uploaded: Array<{ taskId: string, size: number, sha256?: string | null, stream: boolean, by?: string | null, at: string }>, volume?: { kind: string, device?: string | null, label?: string | null, fs?: string | null, size?: number | null, free?: number | null, readOnly: boolean, noMedia: boolean, seenAt: string, seenBy: { taskId: string, sessionId: string, number: number, user?: string | null } } | null }>, folder?: { path: string, name: string, parent?: string | null, sep: string, type: string, size?: number | null, modified?: number | null, mode?: string | null, owner?: string | null, group?: string | null, target?: string | null, hidden: boolean, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, downloaded: Array<{ taskId: string, fileId?: string | null, size: number, sha256?: string | null, stream: boolean, at: string }>, streamed: Array<{ taskId: string, size: number, sha256?: string | null, at: string }>, uploaded: Array<{ taskId: string, size: number, sha256?: string | null, stream: boolean, by?: string | null, at: string }>, volume?: { kind: string, device?: string | null, label?: string | null, fs?: string | null, size?: number | null, free?: number | null, readOnly: boolean, noMedia: boolean, seenAt: string, seenBy: { taskId: string, sessionId: string, number: number, user?: string | null } } | null } | null } };
+export type FileBrowserEntriesQuery = { fileBrowserEntries: { entries: Array<{ path: string, name: string, parent?: string | null, sep: string, type: string, size?: number | null, modified?: number | null, mode?: string | null, owner?: string | null, group?: string | null, target?: string | null, hidden: boolean, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, downloaded: Array<{ taskId: string, fileId?: string | null, size: number, sha256?: string | null, stream: boolean, at: string }>, streamed: Array<{ taskId: string, size: number, sha256?: string | null, at: string }>, uploaded: Array<{ taskId: string, size: number, sha256?: string | null, stream: boolean, by?: string | null, at: string }>, volume?: { kind: string, device?: string | null, label?: string | null, fs?: string | null, size?: number | null, free?: number | null, readOnly: boolean, noMedia: boolean, seenAt: string, seenBy: { taskId: string, sessionId: string, number: number, user?: string | null } } | null }>, pageInfo: { endCursor?: string | null }, folder?: { path: string, name: string, parent?: string | null, sep: string, type: string, size?: number | null, modified?: number | null, mode?: string | null, owner?: string | null, group?: string | null, target?: string | null, hidden: boolean, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, downloaded: Array<{ taskId: string, fileId?: string | null, size: number, sha256?: string | null, stream: boolean, at: string }>, streamed: Array<{ taskId: string, size: number, sha256?: string | null, at: string }>, uploaded: Array<{ taskId: string, size: number, sha256?: string | null, stream: boolean, by?: string | null, at: string }>, volume?: { kind: string, device?: string | null, label?: string | null, fs?: string | null, size?: number | null, free?: number | null, readOnly: boolean, noMedia: boolean, seenAt: string, seenBy: { taskId: string, sessionId: string, number: number, user?: string | null } } | null } | null } };
 
 export type FileBrowserSearchQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
@@ -5506,7 +5858,7 @@ export type FileBrowserSearchQueryVariables = Exact<{
 }>;
 
 
-export type FileBrowserSearchQuery = { fileBrowserSearch: { next?: string | null, entries: Array<{ path: string, name: string, parent?: string | null, sep: string, type: string, size?: number | null, modified?: number | null, mode?: string | null, owner?: string | null, group?: string | null, target?: string | null, hidden: boolean, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, downloaded: Array<{ taskId: string, fileId?: string | null, size: number, sha256?: string | null, stream: boolean, at: string }>, streamed: Array<{ taskId: string, size: number, sha256?: string | null, at: string }>, uploaded: Array<{ taskId: string, size: number, sha256?: string | null, stream: boolean, by?: string | null, at: string }>, volume?: { kind: string, device?: string | null, label?: string | null, fs?: string | null, size?: number | null, free?: number | null, readOnly: boolean, noMedia: boolean, seenAt: string, seenBy: { taskId: string, sessionId: string, number: number, user?: string | null } } | null }> } };
+export type FileBrowserSearchQuery = { fileBrowserSearch: { entries: Array<{ path: string, name: string, parent?: string | null, sep: string, type: string, size?: number | null, modified?: number | null, mode?: string | null, owner?: string | null, group?: string | null, target?: string | null, hidden: boolean, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, downloaded: Array<{ taskId: string, fileId?: string | null, size: number, sha256?: string | null, stream: boolean, at: string }>, streamed: Array<{ taskId: string, size: number, sha256?: string | null, at: string }>, uploaded: Array<{ taskId: string, size: number, sha256?: string | null, stream: boolean, by?: string | null, at: string }>, volume?: { kind: string, device?: string | null, label?: string | null, fs?: string | null, size?: number | null, free?: number | null, readOnly: boolean, noMedia: boolean, seenAt: string, seenBy: { taskId: string, sessionId: string, number: number, user?: string | null } } | null }>, pageInfo: { endCursor?: string | null } } };
 
 export type FileBrowserChangedSubscriptionVariables = Exact<{
   sessionId: Scalars['ID']['input'];
@@ -5520,7 +5872,7 @@ export type MinionTaskQueryVariables = Exact<{
 }>;
 
 
-export type MinionTaskQuery = { minionTask?: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } | null };
+export type MinionTaskQuery = { minionTask?: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } | null };
 
 export type PublishOperatorFocusMutationVariables = Exact<{
   input: OperatorFocusInput;
@@ -5707,6 +6059,13 @@ export type HostChangedSubscriptionVariables = Exact<{
 
 export type HostChangedSubscription = { hostChanged: { action: EventAction, hostId: string, host?: { id: string, rev: number, operationId: string, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } | null } };
 
+export type ParseHostImportQueryVariables = Exact<{
+  text: Scalars['String']['input'];
+}>;
+
+
+export type ParseHostImportQuery = { parseHostImport: { command?: string | null, commandError?: string | null, hostname: string, errorCount: number, usedCount: number, skippedCount: number, lines: Array<{ raw: string, error?: string | null, segments: Array<{ text: string, role: HostImportRole }> }>, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }> } };
+
 export type MinionListenerFieldsFragment = { id: string, operationId: string, operationName: string, bind: string, listen: number, bound?: string | null, udp: boolean, front: string, to?: string | null, sessionId: string, sessionNumber: number, taskId: string, openedBy: string, openedByName?: string | null, openedAt: string, listening: boolean, open: number, streams: number, stopsAt?: string | null };
 
 export type MinionListenersQueryVariables = Exact<{
@@ -5726,20 +6085,20 @@ export type MinionListenerChangedSubscriptionVariables = Exact<{
 
 export type MinionListenerChangedSubscription = { minionListenerChanged: { action: EventAction, id: string, operationId: string, listener?: { id: string, operationId: string, operationName: string, bind: string, listen: number, bound?: string | null, udp: boolean, front: string, to?: string | null, sessionId: string, sessionNumber: number, taskId: string, openedBy: string, openedByName?: string | null, openedAt: string, listening: boolean, open: number, streams: number, stopsAt?: string | null } | null } };
 
-export type MinionSessionFieldsFragment = { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> };
+export type MinionSessionFieldsFragment = { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> };
 
-export type MinionFeedbackFieldsFragment = { id: string, level: string, msg: string, code?: string | null, taskId?: string | null, at?: string | null, count: number, receivedAt: string, unread: boolean };
+export type MinionFeedbackFieldsFragment = { id: string, level: MinionFeedbackLevel, msg: string, code?: string | null, taskId?: string | null, at?: string | null, count: number, receivedAt: string, unread: boolean };
 
 export type MinionFeedbackQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
-  level?: InputMaybe<Scalars['String']['input']>;
+  level?: InputMaybe<MinionFeedbackLevel>;
   search?: InputMaybe<Scalars['String']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 }>;
 
 
-export type MinionFeedbackQuery = { minionFeedback: { next?: string | null, entries: Array<{ id: string, level: string, msg: string, code?: string | null, taskId?: string | null, at?: string | null, count: number, receivedAt: string, unread: boolean }> } };
+export type MinionFeedbackQuery = { minionFeedback: { entries: Array<{ id: string, level: MinionFeedbackLevel, msg: string, code?: string | null, taskId?: string | null, at?: string | null, count: number, receivedAt: string, unread: boolean }>, pageInfo: { endCursor?: string | null } } };
 
 export type MinionIdentitiesQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
@@ -5748,14 +6107,14 @@ export type MinionIdentitiesQueryVariables = Exact<{
 }>;
 
 
-export type MinionIdentitiesQuery = { minionIdentities: { next?: string | null, entries: Array<{ id: string, at: string, scope: string, user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null }> } };
+export type MinionIdentitiesQuery = { minionIdentities: { entries: Array<{ id: string, at: string, scope: string, user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null }>, pageInfo: { endCursor?: string | null } } };
 
 export type MarkMinionFeedbackReadMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type MarkMinionFeedbackReadMutation = { markMinionFeedbackRead: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type MarkMinionFeedbackReadMutation = { markMinionFeedbackRead: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type MinionSessionsQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -5763,20 +6122,21 @@ export type MinionSessionsQueryVariables = Exact<{
   folderId?: InputMaybe<Scalars['ID']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   filters?: InputMaybe<Array<MinionSessionFilterInput> | MinionSessionFilterInput>;
-  sort?: InputMaybe<MinionSessionSortInput>;
+  sortBy?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type MinionSessionsQuery = { minionSessions: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type MinionSessionsQuery = { minionSessions: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type MinionSessionChangedSubscriptionVariables = Exact<{
   operationId: Scalars['ID']['input'];
 }>;
 
 
-export type MinionSessionChangedSubscription = { minionSessionChanged: { action: EventAction, sessionId: string, operationId: string, session?: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } | null } };
+export type MinionSessionChangedSubscription = { minionSessionChanged: { action: EventAction, sessionId: string, operationId: string, session?: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } | null } };
 
 export type MinionSessionValuesQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -5806,7 +6166,7 @@ export type SetMinionSessionAddressMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionAddressMutation = { setMinionSessionAddress: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionAddressMutation = { setMinionSessionAddress: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionOutputEncodingMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5814,7 +6174,7 @@ export type SetMinionSessionOutputEncodingMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionOutputEncodingMutation = { setMinionSessionOutputEncoding: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionOutputEncodingMutation = { setMinionSessionOutputEncoding: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionMaxTasksMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5822,7 +6182,7 @@ export type SetMinionSessionMaxTasksMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionMaxTasksMutation = { setMinionSessionMaxTasks: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionMaxTasksMutation = { setMinionSessionMaxTasks: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type MinionSessionRunningTasksQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5836,7 +6196,7 @@ export type MinionSessionQueryVariables = Exact<{
 }>;
 
 
-export type MinionSessionQuery = { minionSession?: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } | null };
+export type MinionSessionQuery = { minionSession?: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } | null };
 
 export type MinionSessionConnectionsQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5851,7 +6211,7 @@ export type SetMinionSessionArchivedMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionArchivedMutation = { setMinionSessionArchived: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionArchivedMutation = { setMinionSessionArchived: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionsArchivedMutationVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -5869,7 +6229,7 @@ export type SetMinionSessionDescriptionMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionDescriptionMutation = { setMinionSessionDescription: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionDescriptionMutation = { setMinionSessionDescription: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionMarkMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5877,7 +6237,7 @@ export type SetMinionSessionMarkMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionMarkMutation = { setMinionSessionMark: { id: string, rev: number, state: string, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionMarkMutation = { setMinionSessionMark: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionsMarkMutationVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -6038,9 +6398,9 @@ export type MinionSessionTargetQueryVariables = Exact<{
 
 export type MinionSessionTargetQuery = { minionSession?: { id: string, operationId: string, connKind?: string | null, bindTarget?: { id: string, operationId: string, buildId: string, buildDescription?: string | null, conn: number, connName?: string | null, moduleName: string, kind: string, values: unknown, name: string, retries: boolean, policy?: string | null, state: string, stateDetail?: string | null, stateAt: string, sessionId?: string | null, delegateId?: string | null, failures: number, unreachableSince?: string | null, nextCallAt?: string | null, lastCallAt?: string | null, lastOkAt?: string | null, calls: number, createdAt: string, updatedAt: string, problems: Array<{ key?: string | null, message: string }>, session?: { id: string, number: number } | null, delegate?: { id: string, number: number, host?: string | null, user?: string | null } | null, createdBy: { type: string, id: string, name?: string | null } } | null } | null };
 
-export type MinionFileFieldsFragment = { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean };
+export type MinionFileFieldsFragment = { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean };
 
-export type MinionTaskFieldsFragment = { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null };
+export type MinionTaskFieldsFragment = { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null };
 
 export type MinionTunnelStreamsQueryVariables = Exact<{
   taskId: Scalars['ID']['input'];
@@ -6051,7 +6411,7 @@ export type MinionTunnelStreamsQueryVariables = Exact<{
 }>;
 
 
-export type MinionTunnelStreamsQuery = { minionTunnelStreams: { before?: string | null, streams: Array<{ stream: number, client: string, host: string, port: number, path?: string | null, udp: boolean, kind?: string | null, program?: string | null, terminal?: boolean | null, exit?: number | null, came?: string | null, openedAt: string, state: string, result?: string | null, bound?: string | null, msg?: string | null, endedAt?: string | null, end?: string | null, up: number, down: number, resends: number, probes: number, windowUp: number, windowDown: number }> } };
+export type MinionTunnelStreamsQuery = { minionTunnelStreams: { streams: Array<{ stream: number, client: string, host: string, port: number, path?: string | null, udp: boolean, kind?: string | null, program?: string | null, terminal?: boolean | null, exit?: number | null, came?: string | null, openedAt: string, state: MinionTunnelStreamState, result?: string | null, bound?: string | null, msg?: string | null, endedAt?: string | null, end?: string | null, up: number, down: number, resends: number, probes: number, windowUp: number, windowDown: number }>, pageInfo: { startCursor?: string | null } } };
 
 export type RecordingsQueryVariables = Exact<{
   taskId: Scalars['ID']['input'];
@@ -6060,7 +6420,7 @@ export type RecordingsQueryVariables = Exact<{
 }>;
 
 
-export type RecordingsQuery = { recordings: { before?: string | null, recordings: Array<{ id: string, taskId: string, number: number, front: string, format: string, userId?: string | null, username: string, client: string, stream: number, settings?: unknown | null, width: number, height: number, keys: boolean, state: string, startedAt: string, endedAt?: string | null, durationMs: number, size: number, lost: number, video?: string | null, videoSize?: number | null, videoError?: string | null, end?: string | null, msg?: string | null, cleanedAt?: string | null, path: string, tracks: Array<{ id: number, kind: string, codec: string, label: string, width: number, height: number, rate: number, channels: number }> }> } };
+export type RecordingsQuery = { recordings: { recordings: Array<{ id: string, taskId: string, number: number, front: string, format: string, userId?: string | null, username: string, client: string, stream: number, settings?: unknown | null, width: number, height: number, keys: boolean, state: RecordingState, startedAt: string, endedAt?: string | null, durationMs: number, size: number, lost: number, video?: string | null, videoSize?: number | null, videoError?: string | null, end?: string | null, msg?: string | null, cleanedAt?: string | null, path: string, tracks: Array<{ id: number, kind: string, codec: string, label: string, width: number, height: number, rate: number, channels: number }> }>, pageInfo: { startCursor?: string | null } } };
 
 export type DeleteRecordingMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6074,7 +6434,7 @@ export type MinionTaskOutputQueryVariables = Exact<{
 }>;
 
 
-export type MinionTaskOutputQuery = { minionTask?: { id: string, output: string, outputUtf8: boolean, data?: unknown | null, files: Array<{ id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean }> } | null };
+export type MinionTaskOutputQuery = { minionTask?: { id: string, output: string, outputUtf8: boolean, data?: unknown | null, files: Array<{ id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean }> } | null };
 
 export type MinionTaskOutputDecodingsQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6088,11 +6448,11 @@ export type MinionTaskFeedbackQueryVariables = Exact<{
 }>;
 
 
-export type MinionTaskFeedbackQuery = { minionTask?: { id: string, feedback: Array<{ id: string, level: string, msg: string, code?: string | null, taskId?: string | null, at?: string | null, count: number, receivedAt: string, unread: boolean }> } | null };
+export type MinionTaskFeedbackQuery = { minionTask?: { id: string, feedback: Array<{ id: string, level: MinionFeedbackLevel, msg: string, code?: string | null, taskId?: string | null, at?: string | null, count: number, receivedAt: string, unread: boolean }> } | null };
 
 export type MinionFileStringsQueryVariables = Exact<{
   fileId: Scalars['ID']['input'];
-  after?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   minLength?: InputMaybe<Scalars['Int']['input']>;
   encoding?: InputMaybe<Scalars['String']['input']>;
@@ -6112,7 +6472,7 @@ export type MinionTasksQueryVariables = Exact<{
 }>;
 
 
-export type MinionTasksQuery = { minionTasks: { before?: string | null, tasks: Array<{ id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null }> } };
+export type MinionTasksQuery = { minionTasks: { tasks: Array<{ id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null }>, pageInfo: { startCursor?: string | null } } };
 
 export type MinionTaskImportantCountQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
@@ -6146,25 +6506,25 @@ export type QueueMinionTaskMutationVariables = Exact<{
   sessionId: Scalars['ID']['input'];
   command: Scalars['String']['input'];
   args?: InputMaybe<Scalars['JSON']['input']>;
-  at?: InputMaybe<Scalars['String']['input']>;
+  at?: InputMaybe<Scalars['DateTime']['input']>;
 }>;
 
 
-export type QueueMinionTaskMutation = { queueMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type QueueMinionTaskMutation = { queueMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type RunMinionTaskNowMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type RunMinionTaskNowMutation = { runMinionTaskNow: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type RunMinionTaskNowMutation = { runMinionTaskNow: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type CancelMinionTaskMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type CancelMinionTaskMutation = { cancelMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type CancelMinionTaskMutation = { cancelMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type CutMediaRecordingMutationVariables = Exact<{
   taskId: Scalars['ID']['input'];
@@ -6179,7 +6539,7 @@ export type SetMinionTaskImportantMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionTaskImportantMutation = { setMinionTaskImportant: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type SetMinionTaskImportantMutation = { setMinionTaskImportant: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type SetMinionTunnelCapMutationVariables = Exact<{
   taskId: Scalars['ID']['input'];
@@ -6224,13 +6584,13 @@ export type MinionTaskChangedSubscriptionVariables = Exact<{
 }>;
 
 
-export type MinionTaskChangedSubscription = { minionTaskChanged: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: string, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: string, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: string, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: string, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: string, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type MinionTaskChangedSubscription = { minionTaskChanged: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type MinionTaskProcessesQueryVariables = Exact<{
   taskId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
-  order?: InputMaybe<MinionProcessOrder>;
-  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  sortBy?: InputMaybe<MinionProcessOrder>;
+  sortDirection?: InputMaybe<SortDirection>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
   fold?: InputMaybe<MinionProcessFold>;
@@ -6243,8 +6603,8 @@ export type MinionTaskProcessesQuery = { minionTaskProcesses: { totalCount: numb
 export type MinionTaskTableQueryVariables = Exact<{
   taskId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
-  sort?: InputMaybe<Scalars['String']['input']>;
-  desc?: InputMaybe<Scalars['Boolean']['input']>;
+  sortBy?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
@@ -6264,7 +6624,7 @@ export type MinionTaskEventsQueryVariables = Exact<{
   from?: InputMaybe<Scalars['Int']['input']>;
   to?: InputMaybe<Scalars['Int']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
-  oldestFirst?: InputMaybe<Scalars['Boolean']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
@@ -6287,18 +6647,18 @@ export type ResetMinionProcessMarkMutationVariables = Exact<{
 
 export type ResetMinionProcessMarkMutation = { resetMinionProcessMark?: { color?: string | null, icon?: string | null, emoji?: string | null, builtin: boolean } | null };
 
-export type ModuleFieldsFragment = { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: string, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null };
+export type ModuleFieldsFragment = { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null };
 
 export type ModulesQueryVariables = Exact<{
   search?: InputMaybe<Scalars['String']['input']>;
-  status?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
+  status?: InputMaybe<Array<ModuleStatus> | ModuleStatus>;
   type?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type ModulesQuery = { modules: { totalCount: number, edges: Array<{ cursor: string, node: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: string, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type ModulesQuery = { modules: { totalCount: number, edges: Array<{ cursor: string, node: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type BlockModuleMutationVariables = Exact<{
   instance: Scalars['ID']['input'];
@@ -6306,14 +6666,14 @@ export type BlockModuleMutationVariables = Exact<{
 }>;
 
 
-export type BlockModuleMutation = { blockModule: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: string, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } };
+export type BlockModuleMutation = { blockModule: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } };
 
 export type UnblockModuleMutationVariables = Exact<{
   instance: Scalars['ID']['input'];
 }>;
 
 
-export type UnblockModuleMutation = { unblockModule: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: string, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } };
+export type UnblockModuleMutation = { unblockModule: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } };
 
 export type DeleteModuleMutationVariables = Exact<{
   instance: Scalars['ID']['input'];
@@ -6325,18 +6685,18 @@ export type DeleteModuleMutation = { deleteModule: boolean };
 export type ModuleChangedSubscriptionVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ModuleChangedSubscription = { moduleChanged: { action: EventAction, kind: ModuleEventKind, instance: string, module?: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: string, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } | null } };
+export type ModuleChangedSubscription = { moduleChanged: { action: EventAction, kind: ModuleEventKind, instance: string, module?: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } | null } };
 
 export type ModuleFieldDefFieldsFragment = { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null };
 
-export type ModuleDetailFieldsFragment = { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: string, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, label: string, description?: string | null, format: string, platforms: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }> }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null };
+export type ModuleDetailFieldsFragment = { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, label: string, description?: string | null, format: string, platforms: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }> }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null };
 
 export type ModuleQueryVariables = Exact<{
   instance: Scalars['ID']['input'];
 }>;
 
 
-export type ModuleQuery = { module?: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: string, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, label: string, description?: string | null, format: string, platforms: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }> }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null } | null };
+export type ModuleQuery = { module?: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, label: string, description?: string | null, format: string, platforms: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }> }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null } | null };
 
 export type ModuleActionInvocationFieldsFragment = { id: string, instance: string, action: string, params?: unknown | null, status: ModuleActionStatus, result?: unknown | null, error?: string | null, startedAt: string, finishedAt?: string | null, actor: { type: string, id: string, name?: string | null } };
 
@@ -6363,7 +6723,7 @@ export type UpdateModuleConfigMutationVariables = Exact<{
 }>;
 
 
-export type UpdateModuleConfigMutation = { updateModuleConfig: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: string, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, label: string, description?: string | null, format: string, platforms: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }> }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null } };
+export type UpdateModuleConfigMutation = { updateModuleConfig: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, label: string, description?: string | null, format: string, platforms: Array<string>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }> }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null } };
 
 export type InvokeModuleActionMutationVariables = Exact<{
   instance: Scalars['ID']['input'];
@@ -6969,7 +7329,7 @@ export type TimelineBucketsQuery = { timelineBuckets: Array<{ bucketStart: strin
 
 export type TimelineEventsByDayQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
-  date: Scalars['String']['input'];
+  date: Scalars['DateTime']['input'];
   timezone: Scalars['String']['input'];
   granularity?: InputMaybe<TimelineGranularity>;
   types?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
@@ -7062,7 +7422,7 @@ export type UsersQueryVariables = Exact<{
 }>;
 
 
-export type UsersQuery = { users: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, username: string, roles: Array<string>, active: boolean, authSource: string, createdAt: string, updatedAt: string } }>, pageInfo: { hasNextPage: boolean, hasPreviousPage: boolean, startCursor?: string | null, endCursor?: string | null } } };
+export type UsersQuery = { users: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, username: string, roles: Array<string>, active: boolean, authSource: string, createdAt: string, updatedAt: string, apiKey?: { id: string, keyId: string, enabled: boolean, readOnly: boolean, expiresAt?: string | null, lastUsedAt?: string | null, createdAt: string, updatedAt: string } | null } }>, pageInfo: { hasNextPage: boolean, hasPreviousPage: boolean, startCursor?: string | null, endCursor?: string | null } } };
 
 export type CreateUserMutationVariables = Exact<{
   input: CreateUserInput;
@@ -7123,7 +7483,7 @@ export type WikiDocumentLiteFieldsFragment = { id: string, title: string, emoji:
 
 export type WikiDocumentBacklinkFieldsFragment = { id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, updatedAt: string, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }> };
 
-export type WikiDocumentFieldsFragment = { id: string, operationId: string, parentDocumentId?: string | null, title: string, kind: WikiDocumentKind, content: string, emoji: string, color: string, icon: string, sortOrder: string, isTemplate: boolean, sourceTemplateId?: string | null, checklistTotal: number, checklistRequired: number, checklistAnswered: number, pageType?: string | null, tags: Array<string>, status: WikiDocumentStatus, lastUpdatedAt?: string | null, lastBackupAt?: string | null, createdAt: string, updatedAt: string, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }>, createdBy: { id: string, username: string }, lastUpdatedBy?: { id: string, username: string } | null };
+export type WikiDocumentFieldsFragment = { id: string, operationId: string, parentDocumentId?: string | null, title: string, kind: WikiDocumentKind, content: string, emoji: string, color: string, icon: string, sortOrder: string, isTemplate: boolean, sourceTemplateId?: string | null, checklistTotal: number, checklistRequired: number, checklistAnswered: number, pageType?: string | null, tags: Array<string>, status: WikiDocumentStatus, lastUpdatedAt?: string | null, lastBackupAt?: string | null, createdAt: string, updatedAt: string, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }>, createdBy?: { id: string, username: string } | null, lastUpdatedBy?: { id: string, username: string } | null };
 
 export type WikiDocumentBackupListFieldsFragment = { id: string, documentId: string, title: string, trigger: WikiDocumentBackupTrigger, description: string, contentLength: number, createdAt: string, createdBy?: { id: string, username: string } | null };
 
@@ -7193,28 +7553,28 @@ export type WikiDocumentQueryVariables = Exact<{
 }>;
 
 
-export type WikiDocumentQuery = { wikiDocument: { id: string, operationId: string, parentDocumentId?: string | null, title: string, kind: WikiDocumentKind, content: string, emoji: string, color: string, icon: string, sortOrder: string, isTemplate: boolean, sourceTemplateId?: string | null, checklistTotal: number, checklistRequired: number, checklistAnswered: number, pageType?: string | null, tags: Array<string>, status: WikiDocumentStatus, lastUpdatedAt?: string | null, lastBackupAt?: string | null, createdAt: string, updatedAt: string, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }>, createdBy: { id: string, username: string }, lastUpdatedBy?: { id: string, username: string } | null } };
+export type WikiDocumentQuery = { wikiDocument: { id: string, operationId: string, parentDocumentId?: string | null, title: string, kind: WikiDocumentKind, content: string, emoji: string, color: string, icon: string, sortOrder: string, isTemplate: boolean, sourceTemplateId?: string | null, checklistTotal: number, checklistRequired: number, checklistAnswered: number, pageType?: string | null, tags: Array<string>, status: WikiDocumentStatus, lastUpdatedAt?: string | null, lastBackupAt?: string | null, createdAt: string, updatedAt: string, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }>, createdBy?: { id: string, username: string } | null, lastUpdatedBy?: { id: string, username: string } | null } };
 
 export type WikiRecentDocumentsQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
-  sort?: InputMaybe<WikiDocumentSort>;
+  sortBy?: InputMaybe<WikiDocumentSortField>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type WikiRecentDocumentsQuery = { wikiDocuments: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, parentDocumentId?: string | null, createdAt: string, updatedAt: string, lastUpdatedAt?: string | null, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }>, createdBy: { id: string, username: string }, lastUpdatedBy?: { id: string, username: string } | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type WikiRecentDocumentsQuery = { wikiDocuments: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, parentDocumentId?: string | null, createdAt: string, updatedAt: string, lastUpdatedAt?: string | null, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }>, createdBy?: { id: string, username: string } | null, lastUpdatedBy?: { id: string, username: string } | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type WikiSearchQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
   scope?: InputMaybe<Scalars['ID']['input']>;
   query: Scalars['String']['input'];
-  offset?: InputMaybe<Scalars['Int']['input']>;
-  limit?: InputMaybe<Scalars['Int']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type WikiSearchQuery = { wikiSearch: { total: number, hasMore: boolean, hits: Array<{ snippet: string, score?: number | null, document: { id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, parentDocumentId?: string | null, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }>, createdBy: { id: string, username: string } }, matchRanges: Array<{ start: number, end: number }> }> } };
+export type WikiSearchQuery = { wikiSearch: { total: number, hits: Array<{ snippet: string, score?: number | null, document: { id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, parentDocumentId?: string | null, ancestors: Array<{ id: string, title: string, emoji: string, icon: string, color: string, kind: WikiDocumentKind, isDeleted: boolean }>, createdBy?: { id: string, username: string } | null }, matchRanges: Array<{ start: number, end: number }> }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type WikiDocumentLiteQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -7272,8 +7632,8 @@ export type WikiDocumentPresenceQuery = { wikiDocumentPresence: { documentId: st
 
 export type WikiDocumentHistoryQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
-  offset?: InputMaybe<Scalars['Int']['input']>;
-  limit?: InputMaybe<Scalars['Int']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
@@ -7285,7 +7645,7 @@ export type CreateWikiDocumentMutationVariables = Exact<{
 }>;
 
 
-export type CreateWikiDocumentMutation = { createWikiDocument: { id: string, operationId: string, title: string, emoji: string, color: string, icon: string, sortOrder: string, parentDocumentId?: string | null, pageType?: string | null, tags: Array<string>, status: WikiDocumentStatus, createdAt: string, updatedAt: string, createdBy: { id: string, username: string } } };
+export type CreateWikiDocumentMutation = { createWikiDocument: { id: string, operationId: string, title: string, emoji: string, color: string, icon: string, sortOrder: string, parentDocumentId?: string | null, pageType?: string | null, tags: Array<string>, status: WikiDocumentStatus, createdAt: string, updatedAt: string, createdBy?: { id: string, username: string } | null } };
 
 export type UpdateWikiDocumentMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -7469,6 +7829,8 @@ export const ApiKeyFieldsFragmentDoc = new TypedDocumentString(`
   id
   keyId
   enabled
+  readOnly
+  expiresAt
   lastUsedAt
   createdAt
   updatedAt
@@ -9572,13 +9934,15 @@ export const MyApiKeyDocument = new TypedDocumentString(`
   id
   keyId
   enabled
+  readOnly
+  expiresAt
   lastUsedAt
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<MyApiKeyQuery, MyApiKeyQueryVariables>;
 export const CreateMyApiKeyDocument = new TypedDocumentString(`
-    mutation CreateMyAPIKey {
-  createMyAPIKey {
+    mutation CreateMyAPIKey($input: APIKeyInput) {
+  createMyAPIKey(input: $input) {
     apiKey {
       ...APIKeyFields
     }
@@ -9589,13 +9953,15 @@ export const CreateMyApiKeyDocument = new TypedDocumentString(`
   id
   keyId
   enabled
+  readOnly
+  expiresAt
   lastUsedAt
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<CreateMyApiKeyMutation, CreateMyApiKeyMutationVariables>;
 export const RegenerateMyApiKeyDocument = new TypedDocumentString(`
-    mutation RegenerateMyAPIKey {
-  regenerateMyAPIKey {
+    mutation RegenerateMyAPIKey($input: APIKeyInput) {
+  regenerateMyAPIKey(input: $input) {
     apiKey {
       ...APIKeyFields
     }
@@ -9606,6 +9972,8 @@ export const RegenerateMyApiKeyDocument = new TypedDocumentString(`
   id
   keyId
   enabled
+  readOnly
+  expiresAt
   lastUsedAt
   createdAt
   updatedAt
@@ -9620,6 +9988,8 @@ export const SetMyApiKeyEnabledDocument = new TypedDocumentString(`
   id
   keyId
   enabled
+  readOnly
+  expiresAt
   lastUsedAt
   createdAt
   updatedAt
@@ -9629,6 +9999,27 @@ export const DeleteMyApiKeyDocument = new TypedDocumentString(`
   deleteMyAPIKey
 }
     `) as unknown as TypedDocumentString<DeleteMyApiKeyMutation, DeleteMyApiKeyMutationVariables>;
+export const AdminSetApiKeyEnabledDocument = new TypedDocumentString(`
+    mutation AdminSetAPIKeyEnabled($userId: ID!, $enabled: Boolean!) {
+  adminSetAPIKeyEnabled(userId: $userId, enabled: $enabled) {
+    ...APIKeyFields
+  }
+}
+    fragment APIKeyFields on APIKey {
+  id
+  keyId
+  enabled
+  readOnly
+  expiresAt
+  lastUsedAt
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<AdminSetApiKeyEnabledMutation, AdminSetApiKeyEnabledMutationVariables>;
+export const AdminDeleteApiKeyDocument = new TypedDocumentString(`
+    mutation AdminDeleteAPIKey($userId: ID!) {
+  adminDeleteAPIKey(userId: $userId)
+}
+    `) as unknown as TypedDocumentString<AdminDeleteApiKeyMutation, AdminDeleteApiKeyMutationVariables>;
 export const FactoryKindsDocument = new TypedDocumentString(`
     query FactoryKinds {
   factoryKinds {
@@ -9771,7 +10162,7 @@ export const BuildFilesDocument = new TypedDocumentString(`
   createdAt
 }`) as unknown as TypedDocumentString<BuildFilesQuery, BuildFilesQueryVariables>;
 export const BuildsDocument = new TypedDocumentString(`
-    query Builds($operationId: ID!, $search: String, $states: [String!], $moduleNames: [String!], $first: Int, $after: String) {
+    query Builds($operationId: ID!, $search: String, $states: [BuildState!], $moduleNames: [String!], $first: Int, $after: String) {
   builds(
     operationId: $operationId
     search: $search
@@ -10141,6 +10532,15 @@ export const DeleteBuildArtifactDocument = new TypedDocumentString(`
   finishedAt
   deadline
 }`) as unknown as TypedDocumentString<DeleteBuildArtifactMutation, DeleteBuildArtifactMutationVariables>;
+export const BuildChangedDocument = new TypedDocumentString(`
+    subscription BuildChanged($operationId: ID!) {
+  buildChanged(operationId: $operationId) {
+    buildId
+    operationId
+    deleted
+  }
+}
+    `) as unknown as TypedDocumentString<BuildChangedSubscription, BuildChangedSubscriptionVariables>;
 export const ChannelKindsDocument = new TypedDocumentString(`
     query ChannelKinds {
   channelKinds {
@@ -11147,22 +11547,24 @@ export const FileBrowserDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<FileBrowserQuery, FileBrowserQueryVariables>;
 export const FileBrowserEntriesDocument = new TypedDocumentString(`
-    query FileBrowserEntries($sessionId: ID!, $path: String, $after: String, $first: Int, $search: String, $sort: String, $desc: Boolean, $showDeleted: Boolean, $foldersOnly: Boolean) {
+    query FileBrowserEntries($sessionId: ID!, $path: String, $after: String, $first: Int, $search: String, $sortBy: String, $sortDirection: SortDirection, $showDeleted: Boolean, $foldersOnly: Boolean) {
   fileBrowserEntries(
     sessionId: $sessionId
     path: $path
     after: $after
     first: $first
     search: $search
-    sort: $sort
-    desc: $desc
+    sortBy: $sortBy
+    sortDirection: $sortDirection
     showDeleted: $showDeleted
     foldersOnly: $foldersOnly
   ) {
-    entries {
+    entries: nodes {
       ...FsEntryFields
     }
-    next
+    pageInfo {
+      endCursor
+    }
     folder {
       ...FsEntryFields
     }
@@ -11252,10 +11654,12 @@ export const FileBrowserSearchDocument = new TypedDocumentString(`
     first: $first
     showDeleted: $showDeleted
   ) {
-    entries {
+    entries: nodes {
       ...FsEntryFields
     }
-    next
+    pageInfo {
+      endCursor
+    }
   }
 }
     fragment FsTaskRefFields on FsTaskRef {
@@ -12133,6 +12537,43 @@ export const HostChangedDocument = new TypedDocumentString(`
   createdAt
   updatedAt
 }`) as unknown as TypedDocumentString<HostChangedSubscription, HostChangedSubscriptionVariables>;
+export const ParseHostImportDocument = new TypedDocumentString(`
+    query ParseHostImport($text: String!) {
+  parseHostImport(text: $text) {
+    command
+    commandError
+    hostname
+    errorCount
+    usedCount
+    skippedCount
+    lines {
+      raw
+      error
+      segments {
+        text
+        role
+      }
+    }
+    interfaces {
+      name
+      mac
+      addresses
+    }
+    routes {
+      destination
+      gateway
+      interface
+    }
+    logins {
+      user
+      from
+      tty
+      lastSeen
+      count
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<ParseHostImportQuery, ParseHostImportQueryVariables>;
 export const MinionListenersDocument = new TypedDocumentString(`
     query MinionListeners($operationId: ID, $search: String, $first: Int, $after: String) {
   minionListeners(
@@ -12208,7 +12649,7 @@ export const MinionListenerChangedDocument = new TypedDocumentString(`
   stopsAt
 }`) as unknown as TypedDocumentString<MinionListenerChangedSubscription, MinionListenerChangedSubscriptionVariables>;
 export const MinionFeedbackDocument = new TypedDocumentString(`
-    query MinionFeedback($sessionId: ID!, $level: String, $search: String, $after: String, $first: Int) {
+    query MinionFeedback($sessionId: ID!, $level: MinionFeedbackLevel, $search: String, $after: String, $first: Int) {
   minionFeedback(
     sessionId: $sessionId
     level: $level
@@ -12216,10 +12657,12 @@ export const MinionFeedbackDocument = new TypedDocumentString(`
     after: $after
     first: $first
   ) {
-    entries {
+    entries: nodes {
       ...MinionFeedbackFields
     }
-    next
+    pageInfo {
+      endCursor
+    }
   }
 }
     fragment MinionFeedbackFields on MinionFeedback {
@@ -12236,7 +12679,7 @@ export const MinionFeedbackDocument = new TypedDocumentString(`
 export const MinionIdentitiesDocument = new TypedDocumentString(`
     query MinionIdentities($sessionId: ID!, $after: String, $first: Int) {
   minionIdentities(sessionId: $sessionId, after: $after, first: $first) {
-    entries {
+    entries: nodes {
       id
       at
       scope
@@ -12247,7 +12690,9 @@ export const MinionIdentitiesDocument = new TypedDocumentString(`
       credentialId
       taskId
     }
-    next
+    pageInfo {
+      endCursor
+    }
   }
 }
     `) as unknown as TypedDocumentString<MinionIdentitiesQuery, MinionIdentitiesQueryVariables>;
@@ -12350,14 +12795,15 @@ export const MarkMinionFeedbackReadDocument = new TypedDocumentString(`
   feedbackReadAt
 }`) as unknown as TypedDocumentString<MarkMinionFeedbackReadMutation, MarkMinionFeedbackReadMutationVariables>;
 export const MinionSessionsDocument = new TypedDocumentString(`
-    query MinionSessions($operationId: ID!, $archived: Boolean, $folderId: ID, $search: String, $filters: [MinionSessionFilterInput!], $sort: MinionSessionSortInput, $first: Int, $after: String) {
+    query MinionSessions($operationId: ID!, $archived: Boolean, $folderId: ID, $search: String, $filters: [MinionSessionFilterInput!], $sortBy: String, $sortDirection: SortDirection, $first: Int, $after: String) {
   minionSessions(
     operationId: $operationId
     archived: $archived
     folderId: $folderId
     search: $search
     filters: $filters
-    sort: $sort
+    sortBy: $sortBy
+    sortDirection: $sortDirection
     first: $first
     after: $after
   ) {
@@ -13956,7 +14402,7 @@ export const MinionTunnelStreamsDocument = new TypedDocumentString(`
     search: $search
     state: $state
   ) {
-    streams {
+    streams: nodes {
       stream
       client
       host
@@ -13982,14 +14428,16 @@ export const MinionTunnelStreamsDocument = new TypedDocumentString(`
       windowUp
       windowDown
     }
-    before
+    pageInfo {
+      startCursor
+    }
   }
 }
     `) as unknown as TypedDocumentString<MinionTunnelStreamsQuery, MinionTunnelStreamsQueryVariables>;
 export const RecordingsDocument = new TypedDocumentString(`
     query Recordings($taskId: ID!, $last: Int, $before: String) {
   recordings(taskId: $taskId, last: $last, before: $before) {
-    recordings {
+    recordings: nodes {
       id
       taskId
       number
@@ -14027,7 +14475,9 @@ export const RecordingsDocument = new TypedDocumentString(`
       cleanedAt
       path
     }
-    before
+    pageInfo {
+      startCursor
+    }
   }
 }
     `) as unknown as TypedDocumentString<RecordingsQuery, RecordingsQueryVariables>;
@@ -14098,7 +14548,7 @@ export const MinionTaskFeedbackDocument = new TypedDocumentString(`
   unread
 }`) as unknown as TypedDocumentString<MinionTaskFeedbackQuery, MinionTaskFeedbackQueryVariables>;
 export const MinionFileStringsDocument = new TypedDocumentString(`
-    query MinionFileStrings($fileId: ID!, $after: Int, $first: Int, $minLength: Int, $encoding: String, $search: String) {
+    query MinionFileStrings($fileId: ID!, $after: String, $first: Int, $minLength: Int, $encoding: String, $search: String) {
   minionFileStrings(
     fileId: $fileId
     after: $after
@@ -14107,7 +14557,7 @@ export const MinionFileStringsDocument = new TypedDocumentString(`
     encoding: $encoding
     search: $search
   ) {
-    strings {
+    strings: nodes {
       offset
       length
       encoding
@@ -14129,10 +14579,12 @@ export const MinionTasksDocument = new TypedDocumentString(`
     important: $important
     composite: $composite
   ) {
-    tasks {
+    tasks: nodes {
       ...MinionTaskFields
     }
-    before
+    pageInfo {
+      startCursor
+    }
   }
 }
     fragment MinionFileFields on MinionFile {
@@ -14445,7 +14897,7 @@ export const MinionDesktopSettingsDocument = new TypedDocumentString(`
   platforms
 }`) as unknown as TypedDocumentString<MinionDesktopSettingsQuery, MinionDesktopSettingsQueryVariables>;
 export const QueueMinionTaskDocument = new TypedDocumentString(`
-    mutation QueueMinionTask($sessionId: ID!, $command: String!, $args: JSON, $at: String) {
+    mutation QueueMinionTask($sessionId: ID!, $command: String!, $args: JSON, $at: DateTime) {
   queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at) {
     ...MinionTaskFields
   }
@@ -15537,12 +15989,12 @@ fragment MinionTaskFields on MinionTask {
   }
 }`) as unknown as TypedDocumentString<MinionTaskChangedSubscription, MinionTaskChangedSubscriptionVariables>;
 export const MinionTaskProcessesDocument = new TypedDocumentString(`
-    query MinionTaskProcesses($taskId: ID!, $search: String, $order: MinionProcessOrder, $desc: Boolean, $first: Int, $after: String, $fold: MinionProcessFold, $flip: [Int!]) {
+    query MinionTaskProcesses($taskId: ID!, $search: String, $sortBy: MinionProcessOrder, $sortDirection: SortDirection, $first: Int, $after: String, $fold: MinionProcessFold, $flip: [Int!]) {
   minionTaskProcesses(
     taskId: $taskId
     search: $search
-    order: $order
-    desc: $desc
+    sortBy: $sortBy
+    sortDirection: $sortDirection
     first: $first
     after: $after
     fold: $fold
@@ -15593,12 +16045,12 @@ export const MinionTaskProcessesDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<MinionTaskProcessesQuery, MinionTaskProcessesQueryVariables>;
 export const MinionTaskTableDocument = new TypedDocumentString(`
-    query MinionTaskTable($taskId: ID!, $search: String, $sort: String, $desc: Boolean, $first: Int, $after: String) {
+    query MinionTaskTable($taskId: ID!, $search: String, $sortBy: String, $sortDirection: SortDirection, $first: Int, $after: String) {
   minionTaskTable(
     taskId: $taskId
     search: $search
-    sort: $sort
-    desc: $desc
+    sortBy: $sortBy
+    sortDirection: $sortDirection
     first: $first
     after: $after
   ) {
@@ -15648,13 +16100,13 @@ export const MinionTaskEventSequenceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<MinionTaskEventSequenceQuery, MinionTaskEventSequenceQueryVariables>;
 export const MinionTaskEventsDocument = new TypedDocumentString(`
-    query MinionTaskEvents($taskId: ID!, $from: Int, $to: Int, $search: String, $oldestFirst: Boolean, $first: Int, $after: String) {
+    query MinionTaskEvents($taskId: ID!, $from: Int, $to: Int, $search: String, $sortDirection: SortDirection, $first: Int, $after: String) {
   minionTaskEvents(
     taskId: $taskId
     from: $from
     to: $to
     search: $search
-    oldestFirst: $oldestFirst
+    sortDirection: $sortDirection
     first: $first
     after: $after
   ) {
@@ -15698,7 +16150,7 @@ export const ResetMinionProcessMarkDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ResetMinionProcessMarkMutation, ResetMinionProcessMarkMutationVariables>;
 export const ModulesDocument = new TypedDocumentString(`
-    query Modules($search: String, $status: [String!], $type: [String!], $first: Int, $after: String) {
+    query Modules($search: String, $status: [ModuleStatus!], $type: [String!], $first: Int, $after: String) {
   modules(
     search: $search
     status: $status
@@ -18819,7 +19271,7 @@ export const TimelineBucketsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<TimelineBucketsQuery, TimelineBucketsQueryVariables>;
 export const TimelineEventsByDayDocument = new TypedDocumentString(`
-    query TimelineEventsByDay($operationId: ID!, $date: String!, $timezone: String!, $granularity: TimelineGranularity = DAY, $types: [String!], $actorIds: [ID!], $first: Int = 100, $after: String) {
+    query TimelineEventsByDay($operationId: ID!, $date: DateTime!, $timezone: String!, $granularity: TimelineGranularity = DAY, $types: [String!], $actorIds: [ID!], $first: Int = 100, $after: String) {
   timelineEventsByDay(
     operationId: $operationId
     date: $date
@@ -19025,6 +19477,9 @@ export const UsersDocument = new TypedDocumentString(`
     edges {
       node {
         ...UserFields
+        apiKey {
+          ...APIKeyFields
+        }
       }
       cursor
     }
@@ -19037,7 +19492,17 @@ export const UsersDocument = new TypedDocumentString(`
     totalCount
   }
 }
-    fragment UserFields on User {
+    fragment APIKeyFields on APIKey {
+  id
+  keyId
+  enabled
+  readOnly
+  expiresAt
+  lastUsedAt
+  createdAt
+  updatedAt
+}
+fragment UserFields on User {
   id
   username
   roles
@@ -19362,10 +19827,10 @@ export const WikiDocumentDocument = new TypedDocumentString(`
   updatedAt
 }`) as unknown as TypedDocumentString<WikiDocumentQuery, WikiDocumentQueryVariables>;
 export const WikiRecentDocumentsDocument = new TypedDocumentString(`
-    query WikiRecentDocuments($operationId: ID!, $sort: WikiDocumentSort, $first: Int, $after: String) {
+    query WikiRecentDocuments($operationId: ID!, $sortBy: WikiDocumentSortField, $first: Int, $after: String) {
   wikiDocuments(
     operationId: $operationId
-    sort: $sort
+    sortBy: $sortBy
     first: $first
     after: $after
   ) {
@@ -19410,15 +19875,15 @@ export const WikiRecentDocumentsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<WikiRecentDocumentsQuery, WikiRecentDocumentsQueryVariables>;
 export const WikiSearchDocument = new TypedDocumentString(`
-    query WikiSearch($operationId: ID!, $scope: ID, $query: String!, $offset: Int, $limit: Int) {
+    query WikiSearch($operationId: ID!, $scope: ID, $query: String!, $first: Int, $after: String) {
   wikiSearch(
     operationId: $operationId
     scope: $scope
     query: $query
-    offset: $offset
-    limit: $limit
+    first: $first
+    after: $after
   ) {
-    hits {
+    hits: nodes {
       document {
         id
         title
@@ -19448,8 +19913,11 @@ export const WikiSearchDocument = new TypedDocumentString(`
       }
       score
     }
-    total
-    hasMore
+    total: totalCount
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
   }
 }
     `) as unknown as TypedDocumentString<WikiSearchQuery, WikiSearchQueryVariables>;
@@ -19622,8 +20090,8 @@ export const WikiDocumentPresenceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<WikiDocumentPresenceQuery, WikiDocumentPresenceQueryVariables>;
 export const WikiDocumentHistoryDocument = new TypedDocumentString(`
-    query WikiDocumentHistory($operationId: ID!, $offset: Int, $limit: Int) {
-  wikiDocumentHistory(operationId: $operationId, offset: $offset, limit: $limit) {
+    query WikiDocumentHistory($operationId: ID!, $first: Int, $after: String) {
+  wikiDocumentHistory(operationId: $operationId, first: $first, after: $after) {
     edges {
       node {
         ...WikiDocumentVisitListFields

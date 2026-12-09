@@ -3,6 +3,7 @@ import { toast } from "sonner"
 import { KeyIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { DatePicker } from "@/components/ui/date-picker"
 import {
   Dialog,
   DialogContent,
@@ -41,9 +42,10 @@ export function MyAPIKeyDialog() {
         <DialogHeader>
           <DialogTitle>API Key</DialogTitle>
           <DialogDescription>
-            Use an API key to call the GraphQL API from scripts. The key
-            inherits your roles, so it can do anything you can do — keep it
-            secret.
+            Use an API key to call the API from scripts. The key inherits your
+            roles, so it can do what you can do in your operations — keep it
+            secret. It cannot change your password or username, manage keys
+            or end sessions.
           </DialogDescription>
         </DialogHeader>
         {apiKeysDialogOpen && <APIKeyDialogBody />}
@@ -63,10 +65,14 @@ function APIKeyDialogBody() {
 
   const [confirmRegen, setConfirmRegen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // The settings of the next key generated (or regenerated).
+  const [readOnly, setReadOnly] = useState(false)
+  const [expires, setExpires] = useState("")
+  const input = { readOnly, expiresAt: expires ? new Date(`${expires}T23:59:59`).toISOString() : null }
 
   async function handleCreate() {
     try {
-      const res = await create.mutateAsync()
+      const res = await create.mutateAsync(input)
       setFreshToken(res.createMyAPIKey.token)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create API key")
@@ -75,7 +81,7 @@ function APIKeyDialogBody() {
 
   async function handleRegenerate() {
     try {
-      const res = await regenerate.mutateAsync()
+      const res = await regenerate.mutateAsync(input)
       setFreshToken(res.regenerateMyAPIKey.token)
       setConfirmRegen(false)
     } catch (e) {
@@ -124,9 +130,12 @@ function APIKeyDialogBody() {
         {freshToken ? (
           <FreshTokenBanner token={freshToken} onDismiss={() => setFreshToken(null)} />
         ) : (
-          <Button onClick={handleCreate} disabled={create.isPending} className="w-full">
-            {create.isPending ? "Generating..." : "Generate API key"}
-          </Button>
+          <>
+            <KeySettings readOnly={readOnly} onReadOnly={setReadOnly} expires={expires} onExpires={setExpires} />
+            <Button onClick={handleCreate} disabled={create.isPending} className="w-full">
+              {create.isPending ? "Generating..." : "Generate API key"}
+            </Button>
+          </>
         )}
         <UsageHint />
       </>
@@ -149,11 +158,14 @@ function APIKeyDialogBody() {
             <div className="text-xs text-muted-foreground">Key ID</div>
             <div className="font-mono text-sm truncate">lgs_{apiKey.keyId}_…</div>
           </div>
-          {apiKey.enabled ? (
-            <Badge variant="default">Enabled</Badge>
-          ) : (
-            <Badge variant="outline">Disabled</Badge>
-          )}
+          <div className="flex gap-1.5">
+            {apiKey.readOnly && <Badge variant="outline">Read-only</Badge>}
+            {apiKey.enabled ? (
+              <Badge variant="default">Enabled</Badge>
+            ) : (
+              <Badge variant="outline">Disabled</Badge>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
@@ -168,6 +180,16 @@ function APIKeyDialogBody() {
             <div className="text-foreground">
               {apiKey.lastUsedAt ? (
                 <FormattedDateTimeText date={apiKey.lastUsedAt} />
+              ) : (
+                <span className="text-muted-foreground">Never</span>
+              )}
+            </div>
+          </div>
+          <div>
+            <div className="text-muted-foreground/70">Expires</div>
+            <div className="text-foreground">
+              {apiKey.expiresAt ? (
+                <FormattedDateTimeText date={apiKey.expiresAt} />
               ) : (
                 <span className="text-muted-foreground">Never</span>
               )}
@@ -192,6 +214,19 @@ function APIKeyDialogBody() {
 
       <UsageHint />
 
+      <ConfirmDialog
+        open={confirmRegen}
+        title="Regenerate API key?"
+        description="Your existing token will stop working immediately. Any scripts using it will need to be updated with the new token. The new key is as set here."
+        confirmLabel={regenerate.isPending ? "Regenerating..." : "Regenerate"}
+        onCancel={() => setConfirmRegen(false)}
+        onConfirm={handleRegenerate}
+        disabled={regenerate.isPending}
+        destructive
+      >
+        <KeySettings readOnly={readOnly} onReadOnly={setReadOnly} expires={expires} onExpires={setExpires} />
+      </ConfirmDialog>
+
       <DialogFooter className="gap-2 sm:gap-2">
         <Button
           variant="outline"
@@ -212,16 +247,6 @@ function APIKeyDialogBody() {
       </DialogFooter>
 
       <ConfirmDialog
-        open={confirmRegen}
-        title="Regenerate API key?"
-        description="Your existing token will stop working immediately. Any scripts using it will need to be updated with the new token."
-        confirmLabel={regenerate.isPending ? "Regenerating..." : "Regenerate"}
-        onCancel={() => setConfirmRegen(false)}
-        onConfirm={handleRegenerate}
-        disabled={regenerate.isPending}
-        destructive
-      />
-      <ConfirmDialog
         open={confirmDelete}
         title="Delete API key?"
         description="Your token will stop working immediately. You can generate a new one anytime."
@@ -232,6 +257,38 @@ function APIKeyDialogBody() {
         destructive
       />
     </>
+  )
+}
+
+// The next key's settings: read-only, and the day it stops working.
+function KeySettings({
+  readOnly,
+  onReadOnly,
+  expires,
+  onExpires,
+}: {
+  readOnly: boolean
+  onReadOnly: (v: boolean) => void
+  expires: string
+  onExpires: (v: string) => void
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3 rounded-md border p-3">
+      <div className="space-y-1.5">
+        <Label htmlFor="key-read-only" className="text-xs text-muted-foreground">
+          Read-only
+        </Label>
+        <div className="flex h-9 items-center">
+          <Switch id="key-read-only" checked={readOnly} onCheckedChange={onReadOnly} />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="key-expires" className="text-xs text-muted-foreground">
+          Expires after
+        </Label>
+        <DatePicker id="key-expires" value={expires} onChange={onExpires} min={new Date()} placeholder="Never" />
+      </div>
+    </div>
   )
 }
 

@@ -83,6 +83,11 @@ func (ctrl *enrollController) Enroll(c *gin.Context) {
 		return
 	}
 
+	if err := auth.CheckPassword(req.Password); err != nil {
+		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("%s", err.Error()))
+		return
+	}
+
 	hashedPassword, err := auth.HashPassword(req.Password)
 	if err != nil {
 		log.Error("enroll: failed to hash password", zap.Error(err))

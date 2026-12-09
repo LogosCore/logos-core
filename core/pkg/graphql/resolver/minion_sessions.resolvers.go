@@ -37,6 +37,15 @@ func (r *minionSessionResolver) RunningTunnels(ctx context.Context, obj *model.M
 	return r.MinionSessionResolver.RunningTunnels(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *minionSessionConnectionResolver) Nodes(ctx context.Context, obj *model.MinionSessionConnection) ([]*model.MinionSession, error) {
+	out := make([]*model.MinionSession, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // CreateMinionSessionFolder is the resolver for the createMinionSessionFolder field.
 func (r *mutationResolver) CreateMinionSessionFolder(ctx context.Context, operationID string, input model.MinionSessionFolderInput) (*model.MinionSessionFolder, error) {
 	return r.MinionSessionResolver.CreateMinionSessionFolder(ctx, operationID, input)
@@ -133,7 +142,15 @@ func (r *queryResolver) MinionIdentities(ctx context.Context, sessionID string, 
 }
 
 // MinionSessions is the resolver for the minionSessions field.
-func (r *queryResolver) MinionSessions(ctx context.Context, operationID string, archived *bool, folderID *string, search *string, filters []*model.MinionSessionFilterInput, sort *model.MinionSessionSortInput, delegatesFor *model.MinionDelegatesForInput, first *int, after *string, last *int, before *string) (*model.MinionSessionConnection, error) {
+func (r *queryResolver) MinionSessions(ctx context.Context, operationID string, archived *bool, folderID *string, search *string, filters []*model.MinionSessionFilterInput, sortBy *string, sortDirection *model.SortDirection, delegatesFor *model.MinionDelegatesForInput, first *int, after *string, last *int, before *string) (*model.MinionSessionConnection, error) {
+	var sort *model.MinionSessionSortInput
+	if sortBy != nil && *sortBy != "" {
+		dir := model.SortDirectionAsc
+		if sortDirection != nil {
+			dir = *sortDirection
+		}
+		sort = &model.MinionSessionSortInput{Column: *sortBy, Direction: dir}
+	}
 	return r.MinionSessionResolver.MinionSessions(ctx, operationID, archived, folderID, search, filters, sort, delegatesFor, first, after, last, before)
 }
 
@@ -168,4 +185,10 @@ func (r *subscriptionResolver) MinionSessionChanged(ctx context.Context, operati
 // MinionSession returns generated.MinionSessionResolver implementation.
 func (r *Resolver) MinionSession() generated.MinionSessionResolver { return &minionSessionResolver{r} }
 
+// MinionSessionConnection returns generated.MinionSessionConnectionResolver implementation.
+func (r *Resolver) MinionSessionConnection() generated.MinionSessionConnectionResolver {
+	return &minionSessionConnectionResolver{r}
+}
+
 type minionSessionResolver struct{ *Resolver }
+type minionSessionConnectionResolver struct{ *Resolver }

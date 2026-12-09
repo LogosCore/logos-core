@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"fmt"
-	"github.com/logoscore/logos-core/core/pkg/media"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/logoscore/logos-core/core/pkg/events"
+	"github.com/logoscore/logos-core/core/pkg/media"
 
 	"github.com/logoscore/logos-core/core/pkg/auth"
 	"github.com/logoscore/logos-core/core/pkg/auth/oidc"
@@ -139,7 +141,10 @@ type App struct {
 	cache        cache.Cache
 	tokenStore   auth.TokenStore
 	eventBus     eventbus.IEventBus
-	authCfg      authConfig
+	// eventLogger writes the timeline's rows from its own queue: started
+	// with the bus, drained after it at shutdown.
+	eventLogger *events.Logger
+	authCfg     authConfig
 	// oidcProvider is nil when OIDC_ENABLED=false. When set, discovery may
 	// still have failed — the provider reports that through Status() and
 	// retries on the next login attempt.
@@ -268,6 +273,8 @@ func NewApp() (*App, error) {
 
 	// The bus has to exist before anything that publishes on it.
 	bus := eventbus.NewEventBus(l)
+	// Builds' writes publish build.changed (buildChanged streams it).
+	repos.Build = repository.NewBuildRepositoryPublishing(repos.Build, bus)
 
 	wikiSvc, err := newWikiStack(ctx, e, l, repos, bus)
 	if err != nil {
@@ -431,13 +438,14 @@ func NewApp() (*App, error) {
 	//   confEngine := confengine.NewConfigurationEngine(repos..., bus)
 	// ------------------------------------
 
-	subscribeEventHandlers(ctx, l, repos, bus, wikiSvc.hpClient)
+	eventLogger := subscribeEventHandlers(ctx, l, repos, bus, wikiSvc.hpClient)
 
 	// The deployment's built-in process marks, read once (docs:
 	// core-infrastructure, "Built-in process marks").
 	builtinProcessMarks := loadBuiltinProcessMarks(models.BuiltinProcessMarksFile, l)
 
 	return &App{
+		eventLogger:     eventLogger,
 		logger:          l,
 		db:              infra.db,
 		env:             e,
@@ -701,6 +709,7 @@ func (a *App) StartServer() {
 	}
 
 	a.eventBus.Start()
+	a.eventLogger.Start()
 	a.backupScheduler.Start()
 	a.startSweepers()
 	a.transferRunner.Start()
@@ -755,6 +764,8 @@ func (a *App) StartServerWithGracefulShutdown() {
 
 		// Drain event bus before closing infrastructure — handlers may need DB/cache.
 		a.eventBus.Stop(ctxTimeout)
+		// Then write the timeline rows its events queued.
+		a.eventLogger.Stop(ctxTimeout)
 
 		a.logger.Info("Closing services...")
 

@@ -102,7 +102,8 @@ export function useInfiniteMinionSessions(params: MinionSessionListParams, optio
         folderId: params.folderId,
         search: params.search,
         filters: params.filters,
-        sort: params.sort,
+        sortBy: params.sort?.column ?? null,
+        sortDirection: params.sort?.direction ?? null,
         first: 50,
         after: pageParam,
       }),
@@ -320,7 +321,7 @@ export function useMinionFeedback(sessionId: string, filter: FeedbackFilter, fee
         first: 200,
       }),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.minionFeedback.next ?? null,
+    getNextPageParam: (last) => last.minionFeedback.pageInfo.endCursor ?? null,
     enabled: sessionId !== "",
     placeholderData: keepPreviousData,
   })
@@ -335,7 +336,7 @@ export function useMinionIdentities(sessionId: string, rev: number) {
     queryKey: [...minionSessionKeys.identities(sessionId), rev],
     queryFn: ({ pageParam }) => graphqlClient(MinionIdentitiesDocument, { sessionId, after: pageParam, first: 100 }),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.minionIdentities.next ?? null,
+    getNextPageParam: (last) => last.minionIdentities.pageInfo.endCursor ?? null,
     enabled: sessionId !== "",
     placeholderData: keepPreviousData,
   })

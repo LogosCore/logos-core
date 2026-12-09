@@ -723,3 +723,7 @@ func (f *fakeLogs) DeleteByOperationID(_ context.Context, op uuid.UUID) error {
 	f.chunks = slices.DeleteFunc(f.chunks, func(c models.BuildLogChunk) bool { return c.OperationID == op })
 	return nil
 }
+
+func (*fakeBuilds) CountByCredentialIDs(context.Context, []uuid.UUID) (map[uuid.UUID]int64, error) {
+	return map[uuid.UUID]int64{}, nil
+}

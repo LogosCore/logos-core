@@ -365,11 +365,11 @@ func (r *minionTaskResolver) MinionTasks(ctx context.Context, sessionID string, 
 	if err != nil {
 		return nil, fmt.Errorf("list tasks: %w", err)
 	}
-	page := &model.MinionTaskPage{Tasks: []*model.MinionTask{}}
+	page := &model.MinionTaskPage{Nodes: []*model.MinionTask{}, PageInfo: backwardPage(nil)}
 	if len(rows) > limit {
 		rows = rows[:limit]
 		c := encodeTaskCursor(rows[limit-1])
-		page.Before = &c
+		page.PageInfo = backwardPage(&c)
 	}
 	names := r.names(ctx, rows)
 	for i := range rows {
@@ -377,7 +377,7 @@ func (r *minionTaskResolver) MinionTasks(ctx context.Context, sessionID string, 
 		if err != nil {
 			return nil, err
 		}
-		page.Tasks = append(page.Tasks, m)
+		page.Nodes = append(page.Nodes, m)
 	}
 	return page, nil
 }
@@ -1346,16 +1346,19 @@ func (r *minionTaskResolver) Output(ctx context.Context, taskID string) ([]byte,
 	if err != nil {
 		return nil, fmt.Errorf("invalid task ID")
 	}
-	// Only the parts with output: a walk sends thousands without.
-	parts, err := r.tasks.OutParts(ctx, tid)
-	if err != nil {
-		return nil, fmt.Errorf("load the output: %w", err)
-	}
-	var out []byte
-	for _, p := range parts {
-		out = append(out, p.Out...)
-	}
-	return out, nil
+	// Once per operation: output, outputUtf8 and outputDecodings all read it.
+	return memoized(ctx, "out:"+taskID, func() ([]byte, error) {
+		// Only the parts with output: a walk sends thousands without.
+		parts, err := r.tasks.OutParts(ctx, tid)
+		if err != nil {
+			return nil, fmt.Errorf("load the output: %w", err)
+		}
+		var out []byte
+		for _, p := range parts {
+			out = append(out, p.Out...)
+		}
+		return out, nil
+	})
 }
 
 func (r *minionTaskResolver) OutputEncoding(ctx context.Context, sessionID string) (string, error) {
@@ -1363,12 +1366,15 @@ func (r *minionTaskResolver) OutputEncoding(ctx context.Context, sessionID strin
 	if err != nil {
 		return "", fmt.Errorf("invalid session ID")
 	}
-	enc, err := r.sessions.OutputEncoding(ctx, sid)
-	if repository.IsNotFound(err) {
-		// The session was deleted under its task: as UTF-8.
-		return "", nil
-	}
-	return enc, err
+	// Once per operation: a page of tasks is mostly one session's.
+	return memoized(ctx, "enc:"+sessionID, func() (string, error) {
+		enc, err := r.sessions.OutputEncoding(ctx, sid)
+		if repository.IsNotFound(err) {
+			// The session was deleted under its task: as UTF-8.
+			return "", nil
+		}
+		return enc, err
+	})
 }
 
 func (r *minionTaskResolver) Data(ctx context.Context, taskID string) (any, error) {
@@ -1480,10 +1486,18 @@ func (r *minionTaskResolver) MinionFileStrings(ctx context.Context, fileID strin
 	if err != nil {
 		return nil, fmt.Errorf("read the file's strings: %w", err)
 	}
-	out := &model.MinionFileStringPage{Strings: make([]*model.MinionFileString, 0, len(page.Strings)), Next: int(page.Next), Done: page.Done,
-		ReadTo: int(page.ReadTo)}
+	next := ""
+	if !page.Done {
+		next = strconv.FormatInt(page.Next, 10)
+	}
+	from := ""
+	if q.After > 0 {
+		from = strconv.FormatInt(q.After, 10)
+	}
+	out := &model.MinionFileStringPage{Nodes: make([]*model.MinionFileString, 0, len(page.Strings)), PageInfo: forwardPage(next, from),
+		Next: int(page.Next), Done: page.Done, ReadTo: int(page.ReadTo)}
 	for _, s := range page.Strings {
-		out.Strings = append(out.Strings, &model.MinionFileString{Offset: int(s.Off), Length: int(s.Len), Encoding: s.Encoding, Text: s.Text})
+		out.Nodes = append(out.Nodes, &model.MinionFileString{Offset: int(s.Off), Length: int(s.Len), Encoding: s.Encoding, Text: s.Text})
 	}
 	return out, nil
 }

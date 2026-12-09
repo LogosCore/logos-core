@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react"
 import { toast } from "sonner"
 import { graphqlClient } from "@/lib/graphql-client"
+import { apiFetch } from "@/services/api-client"
 import {
   CredentialsDocument,
   MyCredentialsDocument,
@@ -15,7 +16,6 @@ import type { FindingsMode } from "@/components/findings/findings-mode"
 import {
   downloadBlob,
   exportFilename,
-  toCsv,
   toJson,
   type ExportableCredential,
 } from "@/lib/credential-export"
@@ -41,11 +41,10 @@ type Filters = {
 export type ExportFormat = "json" | "csv"
 
 const FORMATS: Record<
-  ExportFormat,
+  "json",
   { mime: string; encode: (c: readonly ExportableCredential[]) => string }
 > = {
   json: { mime: "application/json", encode: toJson },
-  csv: { mime: "text/csv", encode: toCsv },
 }
 
 export function useCredentialExport(mode: FindingsMode) {
@@ -77,6 +76,33 @@ export function useCredentialExport(mode: FindingsMode) {
       }
 
       try {
+        const label =
+          mode.kind === "scoped" ? operationName ?? "operation" : "global"
+        // CSV is core's (GET /exports/credentials.csv, the same filters):
+        // one home for the file a script gets too. JSON is the list as
+        // GraphQL gives it.
+        if (format === "csv") {
+          const ops = mode.kind === "scoped" ? [mode.operationId] : operationIds
+          if (ops !== null && ops.length === 0) {
+            toast.info("No credentials match the current filters")
+            return
+          }
+          const res = await apiFetch(`/exports/credentials.csv?${csvQuery(ops, effectiveFilters)}`, { timeoutMs: 0 })
+          if (!res.ok) {
+            const body = await res.json().catch(() => null)
+            throw new Error(body?.error ?? `Export failed (${res.status})`)
+          }
+          const text = await res.text()
+          const rows = Number(res.headers.get("X-Export-Rows") ?? 0)
+          if (rows === 0) {
+            toast.info("No credentials match the current filters")
+            return
+          }
+          downloadBlob(text, exportFilename(label, "csv"), "text/csv")
+          toast.success(`Exported ${rows} credentials`)
+          return
+        }
+
         const credentials = await fetchAll(
           mode,
           operationIds,
@@ -89,9 +115,7 @@ export function useCredentialExport(mode: FindingsMode) {
           return
         }
 
-        const { mime, encode } = FORMATS[format]
-        const label =
-          mode.kind === "scoped" ? operationName ?? "operation" : "global"
+        const { mime, encode } = FORMATS.json
         downloadBlob(encode(credentials), exportFilename(label, format), mime)
         toast.success(`Exported ${credentials.length} credentials`)
       } catch (err) {
@@ -107,6 +131,19 @@ export function useCredentialExport(mode: FindingsMode) {
   )
 
   return { exportCredentials: run, isExporting, progress }
+}
+
+// csvQuery is the export endpoint's query: the operations (none: every one
+// of the caller's) and the list's filters.
+function csvQuery(operationIds: string[] | null, f: Filters): string {
+  const q = new URLSearchParams()
+  for (const id of operationIds ?? []) q.append("operationId", id)
+  if (f.search) q.set("search", f.search)
+  for (const s of f.searchFields ?? []) q.append("searchField", s)
+  if (f.type) q.set("type", f.type)
+  for (const t of f.tags ?? []) q.append("tag", t)
+  for (const v of f.validity) q.append("validity", v)
+  return q.toString()
 }
 
 type Page = {

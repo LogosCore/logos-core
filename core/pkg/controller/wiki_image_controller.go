@@ -17,6 +17,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/responses"
 	"github.com/logoscore/logos-core/core/pkg/wiki"
+	"github.com/logoscore/logos-core/core/pkg/wikimd"
 	"go.uber.org/zap"
 )
 
@@ -66,6 +67,8 @@ type WikiImageUploadResponse struct {
 	URL    string `json:"url"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
+	// Markdown is the line that shows it on a page (setWikiDocumentContent).
+	Markdown string `json:"markdown"`
 }
 
 // Upload handles POST /api/v1/wiki/images (multipart/form-data).
@@ -86,6 +89,9 @@ type WikiImageUploadResponse struct {
 //	@Failure		415			{object}	responses.ErrorResponse
 //	@Router			/wiki/images [post]
 func (wic *WikiImageController) Upload(c *gin.Context) {
+	if !parseUploadForm(c, wic.cfg.MaxSize) {
+		return
+	}
 	docIDStr := c.PostForm("documentId")
 	docID, err := uuid.Parse(docIDStr)
 	if err != nil {
@@ -142,10 +148,11 @@ func (wic *WikiImageController) Upload(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, WikiImageUploadResponse{
-		ID:     img.ImageID.String(),
-		URL:    "/api/v1/wiki/images/" + img.ImageID.String(),
-		Width:  img.Width,
-		Height: img.Height,
+		ID:       img.ImageID.String(),
+		URL:      "/api/v1/wiki/images/" + img.ImageID.String(),
+		Width:    img.Width,
+		Height:   img.Height,
+		Markdown: wikimd.ImageMarkdown(fileHeader.Filename, "/api/v1/wiki/images/"+img.ImageID.String(), img.Width, img.Height),
 	})
 }
 

@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -23,7 +22,7 @@ import (
 type RecordingFiles interface {
 	Open(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 	// Video is a converted desktop recording's video, whole; Keys its keys.
-	Video(ctx context.Context, id uuid.UUID) ([]byte, *models.Recording, error)
+	Video(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 	Keys(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 	// AudioMap is a media stream's encoded recording's audio map (JSON).
 	AudioMap(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
@@ -128,6 +127,9 @@ func (rc *RecordingController) File(c *gin.Context) {
 // desktop-<front>-<task>-<number>.mp4, in ranges (a player seeks in it).
 func (rc *RecordingController) video(c *gin.Context, id uuid.UUID) {
 	v, rec, err := rc.recs.Video(c.Request.Context(), id)
+	if err == nil {
+		defer func() { _ = v.Close() }()
+	}
 	if err != nil {
 		rc.logger.Error("Failed to read a recording's video", zap.String("recording_id", id.String()), zap.Error(err))
 		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
@@ -138,8 +140,14 @@ func (rc *RecordingController) video(c *gin.Context, id uuid.UUID) {
 	c.Header("Content-Disposition", contentDispositionFor(name, "video/mp4", false))
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Cache-Control", "private, max-age=3600")
-	modified := rec.UpdateAt
-	http.ServeContent(c.Writer, c.Request, name, modified, bytes.NewReader(v))
+	if rs, ok := v.(io.ReadSeeker); ok {
+		// Ranges from the store, as the player seeks: never the whole video
+		// in memory.
+		http.ServeContent(c.Writer, c.Request, name, rec.UpdateAt, rs)
+		return
+	}
+	c.Status(http.StatusOK)
+	_, _ = io.Copy(c.Writer, v)
 }
 
 // Keys handles GET /api/v1/recordings/{id}/keys: a converted desktop

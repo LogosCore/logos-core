@@ -53,7 +53,7 @@ import {
   type WikiDocumentTreeFieldsFragment,
   type WikiDocumentChildrenQuery,
   type WikiDocumentChangedSubscription,
-  type WikiDocumentSort,
+  type WikiDocumentSortField,
 } from "@/graphql/gql/graphql"
 
 // Query key factory for consistent cache keys and targeted invalidation.
@@ -98,7 +98,7 @@ export const wikiKeys = {
   // wikiDocumentChanged subscription invalidates the whole subtree via the
   // matching `recents` prefix.
   recents: () => [...wikiKeys.all, "recent"] as const,
-  recent: (operationId: string, sort: WikiDocumentSort) =>
+  recent: (operationId: string, sort: WikiDocumentSortField) =>
     [...wikiKeys.recents(), operationId, sort] as const,
   trash: (operationId: string) => [...wikiKeys.all, "trash", operationId] as const,
   trashCount: (operationId: string) =>
@@ -500,7 +500,7 @@ export function useWikiDocumentBacklinks(documentId: string) {
 // pay zero round-trips.
 export function useWikiRecentDocuments(params: {
   operationId: string
-  sort: WikiDocumentSort
+  sort: WikiDocumentSortField
   pageSize?: number
   enabled?: boolean
 }) {
@@ -510,7 +510,7 @@ export function useWikiRecentDocuments(params: {
     queryFn: ({ pageParam }) =>
       graphqlClient(WikiRecentDocumentsDocument, {
         operationId: params.operationId,
-        sort: params.sort,
+        sortBy: params.sort,
         first: pageSize,
         after: pageParam,
       }),
@@ -551,12 +551,12 @@ export function useWikiSearch(params: {
         operationId: params.operationId,
         scope: params.scope ?? null,
         query: params.query,
-        offset: pageParam,
-        limit,
+        first: limit,
+        after: pageParam,
       }),
-    initialPageParam: 0 as number,
-    getNextPageParam: (lastPage, allPages) =>
-      lastPage.wikiSearch.hasMore ? allPages.length * limit : undefined,
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) =>
+      lastPage.wikiSearch.pageInfo.hasNextPage ? lastPage.wikiSearch.pageInfo.endCursor : undefined,
     enabled: !!params.operationId,
     staleTime: 15_000,
   })
@@ -622,7 +622,7 @@ export function useWikiDocumentHistory(operationId: string, options?: { enabled?
   return useQuery({
     queryKey: wikiKeys.history(operationId),
     queryFn: () =>
-      graphqlClient(WikiDocumentHistoryDocument, { operationId, offset: 0, limit: 300 }),
+      graphqlClient(WikiDocumentHistoryDocument, { operationId, first: 300 }),
     enabled: !!operationId && (options?.enabled ?? true),
     staleTime: 30_000,
   })

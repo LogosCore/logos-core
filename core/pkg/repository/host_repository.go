@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/database"
@@ -20,6 +21,8 @@ const hostCollection = "hosts"
 // set, so there is no per-field / tag / status filtering to mirror here.
 type HostFilter struct {
 	Search string
+	// UpdatedSince keeps the rows made or changed at or after it (nil: all).
+	UpdatedSince *time.Time
 }
 
 // HostSortField identifies a Mongo column the hosts list can be ordered by.
@@ -93,6 +96,8 @@ func NewHostRepository(db database.Database) IHostRepository {
 	coll := db.Collection(hostCollection)
 
 	db.EnsureIndexes(context.Background(), hostCollection, []opts.IndexModel{
+		// updatedSince: the rows changed since a time (a script's change feed).
+		{Key: []string{"operation_id", "-updateAt"}},
 		{Key: []string{"host_id"}, IndexOptions: new(options.IndexOptions).SetUnique(true)},
 		{Key: []string{"operation_id"}},
 		{Key: []string{"operation_id", "-createAt", "-_id"}}, // Supports cursor-based pagination
@@ -150,10 +155,10 @@ func (r *hostRepository) CountByOperationID(ctx context.Context, opID uuid.UUID,
 }
 
 func (r *hostRepository) Update(ctx context.Context, h *models.Host, updates map[string]interface{}) error {
-	return r.coll.UpdateOne(ctx,
-		bson.M{"host_id": h.HostID, "operation_id": h.OperationID},
+	return revMiss(ctx, r.coll.UpdateOne(ctx,
+		revFilter(ctx, bson.M{"host_id": h.HostID, "operation_id": h.OperationID}),
 		revised(bson.M{"$set": bson.M(updates)}),
-	)
+	))
 }
 
 func (r *hostRepository) Delete(ctx context.Context, h *models.Host) error {
@@ -179,6 +184,9 @@ func buildHostFilter(opID uuid.UUID, f HostFilter) bson.M {
 			// finds a host by any of its interface addresses.
 			bson.M{"interfaces.addresses": rx},
 		}
+	}
+	if f.UpdatedSince != nil {
+		q["updateAt"] = bson.M{"$gte": *f.UpdatedSince}
 	}
 	return q
 }

@@ -5,7 +5,7 @@
 # minute.
 type StorageStatus {
   # When core read it.
-  at: String!
+  at: DateTime!
   seaweedfs: StorageSeaweedFS!
   # The volume servers' disks.
   disks: [StorageDisk!]!
@@ -103,6 +103,8 @@ type StorageConsumerEdge {
 
 type StorageConsumerConnection {
   edges: [StorageConsumerEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [StorageConsumer!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -121,8 +123,8 @@ type StorageAction {
   # error says when the cancel left something to note).
   status: String!
   error: String
-  startedAt: String!
-  finishedAt: String
+  startedAt: DateTime!
+  finishedAt: DateTime
   # A reclaim's bytes taken off the disk, so far while it runs; a grow's
   # volumes added.
   freed: Int!
@@ -130,10 +132,10 @@ type StorageAction {
   # What a running reclaim or cleanup does now, in a few words, and since
   # when; null once it ended.
   step: String
-  stepAt: String
+  stepAt: DateTime
   # An admin asked a running reclaim or cleanup to stop, and who: it stops
   # before its next step (a volume, a recording), and ends cancelled.
-  cancelRequestedAt: String
+  cancelRequestedAt: DateTime
   cancelledBy: ModuleActor
   # A reclaim's volumes: those deleted files held a tenth of or more as it
   # began, the most deleted first, each as it went. Empty for the others,
@@ -146,7 +148,7 @@ type StorageAction {
   # named as it was when it ran; the recordings it took and their bytes,
   # as it goes.
   olderThanDays: Int
-  before: String
+  before: DateTime
   operationId: ID
   operationName: String
   recordings: Int!
@@ -173,8 +175,8 @@ type StorageReclaimVolume {
   state: String!
   freed: Int!
   msg: String
-  startedAt: String
-  finishedAt: String
+  startedAt: DateTime
+  finishedAt: DateTime
 }
 
 type StorageActionEdge {
@@ -184,6 +186,8 @@ type StorageActionEdge {
 
 type StorageActionConnection {
   edges: [StorageActionEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [StorageAction!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -196,12 +200,12 @@ type StorageRetention {
   enabled: Boolean!
   olderThanDays: Int!
   # Who set it last, and when: null before anyone did.
-  updatedAt: String
+  updatedAt: DateTime
   updatedBy: ModuleActor
   # Its last cleanup, and when the next is due (null while it is off): a
   # day after the last began, an hour after one that failed ended.
   lastRun: StorageAction
-  nextRunAt: String
+  nextRunAt: DateTime
 }
 
 # What a cleanup would take now: the recordings that ended before before
@@ -209,7 +213,7 @@ type StorageRetention {
 # recording; in all, and by operation.
 type StorageCleanupPreview {
   olderThanDays: Int!
-  before: String!
+  before: DateTime!
   recordings: Int!
   bytes: Int!
   # The operations it takes recordings of, the most bytes first, a page at
@@ -233,6 +237,8 @@ type StorageCleanupOperationEdge {
 
 type StorageCleanupOperationConnection {
   edges: [StorageCleanupOperationEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [StorageCleanupOperation!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }

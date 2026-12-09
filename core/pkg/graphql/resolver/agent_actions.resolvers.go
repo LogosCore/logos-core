@@ -54,6 +54,15 @@ func (r *agentActionResolver) OccurredAt(ctx context.Context, obj *models.AgentA
 	return r.AgentActionResolver.OccurredAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *agentActionConnectionResolver) Nodes(ctx context.Context, obj *model.AgentActionConnection) ([]*models.AgentAction, error) {
+	out := make([]*models.AgentAction, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // MyAgentActions is the resolver for the myAgentActions field.
 func (r *queryResolver) MyAgentActions(ctx context.Context, agentKeyID *string, operationID *string, writesOnly *bool, outcomes []model.AgentActionOutcome, first *int, after *string, last *int, before *string) (*model.AgentActionConnection, error) {
 	return r.AgentActionResolver.MyAgentActions(ctx, agentKeyID, operationID, writesOnly, outcomes, first, after, last, before)
@@ -80,4 +89,10 @@ func (r *subscriptionResolver) MyAgentActionOccurred(ctx context.Context) (<-cha
 // AgentAction returns generated.AgentActionResolver implementation.
 func (r *Resolver) AgentAction() generated.AgentActionResolver { return &agentActionResolver{r} }
 
+// AgentActionConnection returns generated.AgentActionConnectionResolver implementation.
+func (r *Resolver) AgentActionConnection() generated.AgentActionConnectionResolver {
+	return &agentActionConnectionResolver{r}
+}
+
 type agentActionResolver struct{ *Resolver }
+type agentActionConnectionResolver struct{ *Resolver }

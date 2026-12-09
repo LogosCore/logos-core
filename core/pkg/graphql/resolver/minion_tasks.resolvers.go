@@ -16,6 +16,15 @@ import (
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
+// Nodes is the resolver for the nodes field.
+func (r *minionProcessConnectionResolver) Nodes(ctx context.Context, obj *model.MinionProcessConnection) ([]*model.MinionProcess, error) {
+	out := make([]*model.MinionProcess, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // Feedback is the resolver for the feedback field.
 func (r *minionTaskResolver) Feedback(ctx context.Context, obj *model.MinionTask) ([]*model.MinionFeedback, error) {
 	return r.MinionTaskResolver.Feedback(ctx, obj)
@@ -93,6 +102,15 @@ func (r *minionTaskResolver) Files(ctx context.Context, obj *model.MinionTask) (
 // Document is the resolver for the document field.
 func (r *minionTaskResolver) Document(ctx context.Context, obj *model.MinionTask) (string, error) {
 	return r.MinionTaskResolver.Document(ctx, obj.ID)
+}
+
+// Nodes is the resolver for the nodes field.
+func (r *minionTaskEventConnectionResolver) Nodes(ctx context.Context, obj *model.MinionTaskEventConnection) ([]*model.MinionTaskEvent, error) {
+	out := make([]*model.MinionTaskEvent, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
 }
 
 // QueueMinionTask is the resolver for the queueMinionTask field.
@@ -201,13 +219,13 @@ func (r *queryResolver) Recordings(ctx context.Context, taskID string, last *int
 }
 
 // MinionTaskProcesses is the resolver for the minionTaskProcesses field.
-func (r *queryResolver) MinionTaskProcesses(ctx context.Context, taskID string, search *string, order *model.MinionProcessOrder, desc *bool, first *int, after *string, fold *model.MinionProcessFold, flip []int) (*model.MinionProcessConnection, error) {
-	return r.MinionTaskResolver.MinionTaskProcesses(ctx, taskID, search, order, desc, first, after, fold, flip)
+func (r *queryResolver) MinionTaskProcesses(ctx context.Context, taskID string, search *string, sortBy *model.MinionProcessOrder, sortDirection *model.SortDirection, first *int, after *string, fold *model.MinionProcessFold, flip []int) (*model.MinionProcessConnection, error) {
+	return r.MinionTaskResolver.MinionTaskProcesses(ctx, taskID, search, sortBy, descending(sortDirection), first, after, fold, flip)
 }
 
 // MinionTaskTable is the resolver for the minionTaskTable field.
-func (r *queryResolver) MinionTaskTable(ctx context.Context, taskID string, search *string, sort *string, desc *bool, first *int, after *string) (*model.MinionTaskTable, error) {
-	return r.MinionTaskResolver.MinionTaskTable(ctx, taskID, search, sort, desc, first, after)
+func (r *queryResolver) MinionTaskTable(ctx context.Context, taskID string, search *string, sortBy *string, sortDirection *model.SortDirection, first *int, after *string) (*model.MinionTaskTable, error) {
+	return r.MinionTaskResolver.MinionTaskTable(ctx, taskID, search, sortBy, descending(sortDirection), first, after)
 }
 
 // MinionTaskEventSequence is the resolver for the minionTaskEventSequence field.
@@ -216,13 +234,18 @@ func (r *queryResolver) MinionTaskEventSequence(ctx context.Context, taskID stri
 }
 
 // MinionTaskEvents is the resolver for the minionTaskEvents field.
-func (r *queryResolver) MinionTaskEvents(ctx context.Context, taskID string, from *int, to *int, search *string, oldestFirst *bool, first *int, after *string) (*model.MinionTaskEventConnection, error) {
-	return r.MinionTaskResolver.MinionTaskEvents(ctx, taskID, from, to, search, oldestFirst, first, after)
+func (r *queryResolver) MinionTaskEvents(ctx context.Context, taskID string, from *int, to *int, search *string, sortDirection *model.SortDirection, first *int, after *string) (*model.MinionTaskEventConnection, error) {
+	oldestFirst := sortDirection != nil && *sortDirection == model.SortDirectionAsc
+	return r.MinionTaskResolver.MinionTaskEvents(ctx, taskID, from, to, search, &oldestFirst, first, after)
 }
 
 // MinionFileStrings is the resolver for the minionFileStrings field.
-func (r *queryResolver) MinionFileStrings(ctx context.Context, fileID string, after *int, first *int, minLength *int, encoding *string, search *string) (*model.MinionFileStringPage, error) {
-	return r.MinionTaskResolver.MinionFileStrings(ctx, fileID, after, first, minLength, encoding, search)
+func (r *queryResolver) MinionFileStrings(ctx context.Context, fileID string, after *string, first *int, minLength *int, encoding *string, search *string) (*model.MinionFileStringPage, error) {
+	from, err := offsetCursor(after)
+	if err != nil {
+		return nil, err
+	}
+	return r.MinionTaskResolver.MinionFileStrings(ctx, fileID, from, first, minLength, encoding, search)
 }
 
 // MinionTaskChanged is the resolver for the minionTaskChanged field.
@@ -252,7 +275,19 @@ func (r *subscriptionResolver) MinionTaskChanged(ctx context.Context, sessionID 
 		}), nil
 }
 
+// MinionProcessConnection returns generated.MinionProcessConnectionResolver implementation.
+func (r *Resolver) MinionProcessConnection() generated.MinionProcessConnectionResolver {
+	return &minionProcessConnectionResolver{r}
+}
+
 // MinionTask returns generated.MinionTaskResolver implementation.
 func (r *Resolver) MinionTask() generated.MinionTaskResolver { return &minionTaskResolver{r} }
 
+// MinionTaskEventConnection returns generated.MinionTaskEventConnectionResolver implementation.
+func (r *Resolver) MinionTaskEventConnection() generated.MinionTaskEventConnectionResolver {
+	return &minionTaskEventConnectionResolver{r}
+}
+
+type minionProcessConnectionResolver struct{ *Resolver }
 type minionTaskResolver struct{ *Resolver }
+type minionTaskEventConnectionResolver struct{ *Resolver }

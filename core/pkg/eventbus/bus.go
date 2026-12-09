@@ -44,6 +44,11 @@ type eventBus struct {
 	startOnce  sync.Once
 	stopOnce   sync.Once
 	dispatched chan struct{} // closed when dispatcher goroutine exits
+	// pubMu orders publishes before Stop's close of ch: a publish holds it
+	// to read closing and send (never blocking: the send has a default),
+	// Stop to set closing and close.
+	pubMu   sync.RWMutex
+	closing bool
 }
 
 // NewEventBus creates a new channel-based event bus.
@@ -109,16 +114,15 @@ func (b *eventBus) unsubscribe(id uint64) {
 }
 
 func (b *eventBus) Publish(event Event) {
-	// defer/recover handles send-on-closed-channel atomically,
-	// eliminating the TOCTOU race between checking stopped and sending.
-	defer func() {
-		if r := recover(); r != nil {
-			b.logger.Warn("event bus: publish after stop, dropping event",
-				zap.String("topic", string(event.Topic)),
-				zap.String("event_id", event.ID),
-			)
-		}
-	}()
+	b.pubMu.RLock()
+	defer b.pubMu.RUnlock()
+	if b.closing {
+		b.logger.Warn("event bus: publish after stop, dropping event",
+			zap.String("topic", string(event.Topic)),
+			zap.String("event_id", event.ID),
+		)
+		return
+	}
 
 	select {
 	case b.ch <- event:
@@ -229,7 +233,10 @@ func (b *eventBus) Stop(ctx context.Context) {
 	b.stopOnce.Do(func() {
 		// 1. Close the publisher channel. The dispatcher drains remaining
 		//    events and exits.
+		b.pubMu.Lock()
+		b.closing = true
 		close(b.ch)
+		b.pubMu.Unlock()
 		<-b.dispatched
 
 		// 2. Mark as stopped and close all subscriber channels. The list is

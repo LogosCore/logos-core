@@ -122,8 +122,8 @@ export function useMinionTaskProcesses(taskId: string, view: ProcessesView, vers
       graphqlClient(MinionTaskProcessesDocument, {
         taskId,
         search: view.search.trim() || null,
-        order: view.order,
-        desc: view.desc,
+        sortBy: view.order,
+        sortDirection: view.desc ? "DESC" : "ASC",
         fold: view.fold,
         flip: [...view.flip],
         first: pageParam === undefined ? firstSize : PROCESS_PAGE,
@@ -171,7 +171,7 @@ export function useMinionTaskEvents(taskId: string, view: EventsView, version: s
         from: view.from,
         to: view.to,
         search: view.search.trim() || null,
-        oldestFirst: view.oldestFirst,
+        sortDirection: view.oldestFirst ? "ASC" : "DESC",
         first: EVENTS_PAGE,
         after: pageParam,
       }),
@@ -202,8 +202,8 @@ export function useMinionTaskTable(taskId: string, view: TableView, version: str
       graphqlClient(MinionTaskTableDocument, {
         taskId,
         search: view.search.trim() || null,
-        sort: view.sort || null,
-        desc: view.desc,
+        sortBy: view.sort || null,
+        sortDirection: view.desc ? "DESC" : "ASC",
         first: TABLE_PAGE,
         after: pageParam,
       }),
@@ -251,7 +251,7 @@ export function useMinionTasks(sessionId: string, filter: MinionTaskFilter = NO_
         composite: filter.composite || null,
       }),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.minionTasks.before ?? undefined,
+    getNextPageParam: (last) => last.minionTasks.pageInfo.startCursor ?? undefined,
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === sessionId ? prev : undefined),
     enabled: sessionId !== "",
   })
@@ -327,7 +327,7 @@ export function useMinionFileStrings(fileId: string, filter: MinionFileStringsFi
     queryFn: ({ pageParam }) =>
       graphqlClient(MinionFileStringsDocument, {
         fileId,
-        after: pageParam,
+        after: pageParam === null ? null : String(pageParam),
         first: 500,
         minLength: filter.minLength,
         encoding: filter.encoding || null,
@@ -361,7 +361,7 @@ export function useMinionTunnelStreams(taskId: string, filter: TunnelStreamsFilt
         state: filter.state || null,
       }),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.minionTunnelStreams.before ?? undefined,
+    getNextPageParam: (last) => last.minionTunnelStreams.pageInfo.startCursor ?? undefined,
     // A new search shows the rows before it until its own come.
     placeholderData: keepPreviousData,
     enabled,
@@ -387,7 +387,7 @@ export function useRecordings(taskId: string, version: string, enabled = true) {
     queryKey: minionTaskKeys.recordings(taskId),
     queryFn: ({ pageParam }) => graphqlClient(RecordingsDocument, { taskId, last: 50, before: pageParam }),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.recordings.before ?? undefined,
+    getNextPageParam: (last) => last.recordings.pageInfo.startCursor ?? undefined,
     enabled,
   })
   const { refetch } = query

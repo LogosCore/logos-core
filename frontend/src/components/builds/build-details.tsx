@@ -45,6 +45,7 @@ import { useRecordModals } from "@/hooks/use-record-modals"
 import {
   isUnfinished,
   useBuild,
+  useBuildChangedSubscription,
   useCancelBuild,
   useDeleteBuildArtifact,
   useFactoryIcons,
@@ -81,6 +82,8 @@ import { useBindConnections } from "@/graphql/hooks/minion-targets"
 export function BuildDetails({ id, tab }: { id: string; tab: BuildTab | null }) {
   const { data, isLoading, error } = useBuild(id)
   const build = data?.build ?? null
+  // Live as core moves it on (a step, its end), wherever the modal opens.
+  useBuildChangedSubscription(build?.operationId ?? "")
 
   // Empty while loading, as the tables are.
   if (isLoading) return null

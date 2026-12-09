@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react"
 import { toast } from "sonner"
 import { graphqlClient } from "@/lib/graphql-client"
+import { apiFetch } from "@/services/api-client"
 import {
   HashesDocument,
   MyHashesDocument,
@@ -13,7 +14,6 @@ import type { FindingsMode } from "@/components/findings/findings-mode"
 import {
   downloadBlob,
   exportFilename,
-  toCsv,
   toJson,
   type ExportableHash,
 } from "@/lib/hash-export"
@@ -37,11 +37,10 @@ type Filters = {
 }
 
 const FORMATS: Record<
-  ExportFormat,
+  "json",
   { mime: string; encode: (h: readonly ExportableHash[]) => string }
 > = {
   json: { mime: "application/json", encode: toJson },
-  csv: { mime: "text/csv", encode: toCsv },
 }
 
 export function useHashExport(mode: FindingsMode) {
@@ -71,6 +70,32 @@ export function useHashExport(mode: FindingsMode) {
       }
 
       try {
+        const label =
+          mode.kind === "scoped" ? operationName ?? "operation" : "global"
+        // CSV is core's (GET /exports/hashes.csv, the same filters): one home
+        // for the file a script gets too. JSON is the list as GraphQL gives it.
+        if (format === "csv") {
+          const ops = mode.kind === "scoped" ? [mode.operationId] : operationIds
+          if (ops !== null && ops.length === 0) {
+            toast.info("No hashes match the current filters")
+            return
+          }
+          const res = await apiFetch(`/exports/hashes.csv?${csvQuery(ops, effectiveFilters)}`, { timeoutMs: 0 })
+          if (!res.ok) {
+            const body = await res.json().catch(() => null)
+            throw new Error(body?.error ?? `Export failed (${res.status})`)
+          }
+          const text = await res.text()
+          const rows = Number(res.headers.get("X-Export-Rows") ?? 0)
+          if (rows === 0) {
+            toast.info("No hashes match the current filters")
+            return
+          }
+          downloadBlob(text, exportFilename(label, "csv"), "text/csv")
+          toast.success(`Exported ${rows} hashes`)
+          return
+        }
+
         const hashes = await fetchAll(
           mode,
           operationIds,
@@ -83,9 +108,7 @@ export function useHashExport(mode: FindingsMode) {
           return
         }
 
-        const { mime, encode } = FORMATS[format]
-        const label =
-          mode.kind === "scoped" ? operationName ?? "operation" : "global"
+        const { mime, encode } = FORMATS.json
         downloadBlob(encode(hashes), exportFilename(label, format), mime)
         toast.success(`Exported ${hashes.length} hashes`)
       } catch (err) {
@@ -101,6 +124,18 @@ export function useHashExport(mode: FindingsMode) {
   )
 
   return { exportHashes: run, isExporting, progress }
+}
+
+// csvQuery is the export endpoint's query: the operations (none: every one
+// of the caller's) and the list's filters.
+function csvQuery(operationIds: string[] | null, f: Filters): string {
+  const q = new URLSearchParams()
+  for (const id of operationIds ?? []) q.append("operationId", id)
+  if (f.search) q.set("search", f.search)
+  for (const s of f.statuses ?? []) q.append("status", s)
+  for (const t of f.tags ?? []) q.append("tag", t)
+  if (f.hasCredential !== null) q.set("hasCredential", String(f.hasCredential))
+  return q.toString()
 }
 
 type Page = {

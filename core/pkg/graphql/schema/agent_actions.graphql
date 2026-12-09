@@ -53,7 +53,7 @@ type AgentAction {
   # JSON-encoded tool input, truncated at 4 KB.
   arguments: String!
   durationMs: Int!
-  occurredAt: String!
+  occurredAt: DateTime!
 }
 
 type AgentActionEdge {
@@ -63,6 +63,8 @@ type AgentActionEdge {
 
 type AgentActionConnection {
   edges: [AgentActionEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [AgentAction!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -75,7 +77,7 @@ type AgentActivitySummary {
   # How many distinct operations this agent has touched. An agent working in
   # one is expected; the same key active across five is worth a look.
   operations: Int!
-  lastSeen: String!
+  lastSeen: DateTime!
 }
 
 extend type Query {

@@ -12,11 +12,12 @@ import {
 } from "@/components/ui/dialog"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { useDeleteBuilds } from "@/graphql/hooks/builds"
+import type { BuildState } from "@/graphql/gql/graphql"
 
 /** The builds a list shows: its search and filters, as the server takes them. */
 export interface BuildsMatching {
   search: string | null
-  states: string[] | null
+  states: BuildState[] | null
   moduleNames: string[] | null
 }
 

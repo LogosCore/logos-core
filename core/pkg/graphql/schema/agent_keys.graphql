@@ -46,9 +46,9 @@ type AgentKey {
   # Gates every mutating MCP tool. False makes the key strictly observational
   # even where maxRole would otherwise permit changes.
   allowWrites: Boolean!
-  lastUsedAt: String # ISO 8601 — null if never used
-  createdAt: String!
-  updatedAt: String!
+  lastUsedAt: DateTime # ISO 8601 — null if never used
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 # AgentKeyWithSecret is returned ONLY by create/regenerate. The token field is
@@ -87,20 +87,20 @@ extend type Mutation {
   # not a member of — a key that could never work is a configuration error
   # worth surfacing at creation rather than at first use.
   createAgentKey(input: CreateAgentKeyInput!): AgentKeyWithSecret!
-    @hasPermission(permission: "*")
+    @hasPermission(permission: "*") @sessionOnly
 
   # Rotates the secret in place, keeping id, name and scope. The old token
   # 401s immediately.
   regenerateAgentKey(id: ID!): AgentKeyWithSecret!
-    @hasPermission(permission: "*")
+    @hasPermission(permission: "*") @sessionOnly
 
   # Changes scope without rotating the secret.
   updateAgentKey(id: ID!, input: UpdateAgentKeyInput!): AgentKey!
-    @hasPermission(permission: "*")
+    @hasPermission(permission: "*") @sessionOnly
 
   # The kill switch. Stops an agent mid-run without destroying the token.
   setAgentKeyEnabled(id: ID!, enabled: Boolean!): AgentKey!
-    @hasPermission(permission: "*")
+    @hasPermission(permission: "*") @sessionOnly
 
-  deleteAgentKey(id: ID!): Boolean! @hasPermission(permission: "*")
+  deleteAgentKey(id: ID!): Boolean! @hasPermission(permission: "*") @sessionOnly
 }

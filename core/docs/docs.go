@@ -507,6 +507,72 @@ const docTemplate = `{
                 }
             }
         },
+        "/exports/credentials.csv": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The credentials of operationId (repeated for several; none: every operation of the caller's), with the list's filters: search, searchField (repeated), type, tag (repeated, all of them), validity (repeated). Columns: name, username, password.",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Exports"
+                ],
+                "summary": "Export credentials as CSV",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Operations",
+                        "name": "operationId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search text",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
+        "/exports/hashes.csv": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The hashes of operationId (repeated for several; none: every operation of the caller's), with the list's filters: search, status (repeated), tag (repeated, all of them), hasCredential. Columns: value, status, comment, tags (space-separated).",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "Exports"
+                ],
+                "summary": "Export hashes as CSV",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Operations",
+                        "name": "operationId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {}
+            }
+        },
         "/factory/builds/{build}/artifact": {
             "put": {
                 "consumes": [
@@ -2646,6 +2712,10 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "markdown": {
+                    "description": "Markdown is the line that shows it on a page as an attachment card\n(setWikiDocumentContent).",
+                    "type": "string"
+                },
                 "size": {
                     "type": "integer"
                 },
@@ -2661,6 +2731,10 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "id": {
+                    "type": "string"
+                },
+                "markdown": {
+                    "description": "Markdown is the line that shows it on a page (setWikiDocumentContent).",
                     "type": "string"
                 },
                 "url": {
@@ -2842,6 +2916,9 @@ const docTemplate = `{
         "responses.ErrorResponse": {
             "type": "object",
             "properties": {
+                "code": {
+                    "type": "string"
+                },
                 "error": {
                     "type": "string"
                 }

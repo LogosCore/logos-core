@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/authorization"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
@@ -69,6 +71,8 @@ type IWikiDocumentResolver interface {
 	// Document mutations
 	CreateWikiDocument(ctx context.Context, operationID string, input model.CreateWikiDocumentInput) (*models.WikiDocument, error)
 	UpdateWikiDocument(ctx context.Context, id string, input model.UpdateWikiDocumentInput) (*models.WikiDocument, error)
+	SetWikiDocumentContent(ctx context.Context, id, markdown string, mode model.WikiContentMode) (*models.WikiDocument, error)
+	EditWikiDocumentContent(ctx context.Context, id, oldText, newText string, replaceAll *bool) (*model.WikiContentEdit, error)
 	ReorderWikiDocumentSiblings(ctx context.Context, input model.ReorderWikiDocumentSiblingsInput) ([]*models.WikiDocument, error)
 	DeleteWikiDocument(ctx context.Context, id string) (bool, error)
 	DuplicateWikiDocument(ctx context.Context, id string, withChildren *bool) (*models.WikiDocument, error)
@@ -85,7 +89,7 @@ type IWikiDocumentResolver interface {
 
 	// Document queries
 	WikiDocument(ctx context.Context, id string) (*models.WikiDocument, error)
-	WikiDocuments(ctx context.Context, operationID string, parentDocumentID *string, search *string, sort *model.WikiDocumentSort, first *int, after *string, last *int, before *string) (*model.WikiDocumentConnection, error)
+	WikiDocuments(ctx context.Context, operationID string, parentDocumentID *string, search *string, sort *model.WikiDocumentSortField, first *int, after *string, last *int, before *string) (*model.WikiDocumentConnection, error)
 	WikiDocumentTree(ctx context.Context, operationID string) ([]*models.WikiDocument, error)
 	WikiTemplates(ctx context.Context, operationID string) ([]*models.WikiDocument, error)
 
@@ -228,6 +232,9 @@ type wikiDocumentResolver struct {
 	// falls back to writing the row, which is all a room that cannot be
 	// loaded leaves.
 	restorer BackupRestorer
+	// writer writes Markdown into a page's live room
+	// (setWikiDocumentContent, editWikiDocumentContent). Nil: refused.
+	writer MarkdownWriter
 }
 
 // BackupRestorer restores a page's body inside its live room, as an edit.
@@ -274,6 +281,7 @@ func NewWikiDocumentResolver(
 	renderer MarkdownRenderer,
 	drawings *wiki.DrawingFileRenderer,
 	restorer BackupRestorer,
+	writer MarkdownWriter,
 ) IWikiDocumentResolver {
 	return &wikiDocumentResolver{
 		docRepo:       docRepo,
@@ -290,6 +298,7 @@ func NewWikiDocumentResolver(
 		renderer:      renderer,
 		drawings:      drawings,
 		restorer:      restorer,
+		writer:        writer,
 	}
 }
 
@@ -1853,7 +1862,7 @@ func (r *wikiDocumentResolver) WikiDocument(ctx context.Context, id string) (*mo
 	return &doc, nil
 }
 
-func (r *wikiDocumentResolver) WikiDocuments(ctx context.Context, operationID string, parentDocumentID *string, search *string, sort *model.WikiDocumentSort, first *int, after *string, last *int, before *string) (*model.WikiDocumentConnection, error) {
+func (r *wikiDocumentResolver) WikiDocuments(ctx context.Context, operationID string, parentDocumentID *string, search *string, sort *model.WikiDocumentSortField, first *int, after *string, last *int, before *string) (*model.WikiDocumentConnection, error) {
 	opUID, err := uuid.Parse(operationID)
 	if err != nil {
 		return nil, fmt.Errorf("invalid operation ID: %w", err)
@@ -1883,11 +1892,11 @@ func (r *wikiDocumentResolver) WikiDocuments(ctx context.Context, operationID st
 		}
 		filter.Search = trimmed
 	}
-	if sort != nil && *sort == model.WikiDocumentSortRecentlyUpdated {
+	if sort != nil && *sort == model.WikiDocumentSortFieldUpdatedAt {
 		filter.Sort = repository.SortByLastUpdatedAt
 	}
 
-	total, err := r.docRepo.CountByOperationID(ctx, opUID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.docRepo.CountByOperationID(ctx, opUID, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count documents: %w", err)
 	}
@@ -1968,6 +1977,9 @@ func (r *wikiDocumentResolver) WikiSearch(
 		off = int64(*offset)
 	}
 	if limit != nil && *limit > 0 {
+		if *limit > pagination.MaxPageSize {
+			return nil, apierr.BadInput("limit is %d at most", pagination.MaxPageSize)
+		}
 		lim = int64(*limit)
 	}
 
@@ -1991,12 +2003,18 @@ func (r *wikiDocumentResolver) WikiSearch(
 		}
 	}
 
-	hasMore := off+int64(len(hits)) < total
-
+	// The cursor is the offset the next page starts at.
+	next, from := "", ""
+	if off+int64(len(hits)) < total {
+		next = strconv.FormatInt(off+int64(len(hits)), 10)
+	}
+	if off > 0 {
+		from = strconv.FormatInt(off, 10)
+	}
 	return &model.WikiSearchConnection{
-		Hits:    out,
-		Total:   int(total),
-		HasMore: hasMore,
+		Nodes:      out,
+		PageInfo:   forwardPage(next, from),
+		TotalCount: int(total),
 	}, nil
 }
 
@@ -2048,7 +2066,14 @@ func (r *wikiDocumentResolver) WikiDocumentTree(ctx context.Context, operationID
 		return nil, err
 	}
 
-	docs, err := r.docRepo.FindAllByOperationID(ctx, opUID)
+	// The pages' bodies only when a field asks for one (content, excerpt,
+	// hasContent); never the editor's state, which no field reads.
+	var docs []models.WikiDocument
+	if selectsAny(ctx, "content", "excerpt", "hasContent") {
+		docs, err = r.docRepo.FindBodiesByOperationID(ctx, opUID)
+	} else {
+		docs, err = r.docRepo.FindSummariesByOperationID(ctx, opUID, false)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch document tree: %w", err)
 	}
@@ -2453,7 +2478,7 @@ func (r *wikiDocumentResolver) WikiDocumentTrash(ctx context.Context, operationI
 
 	filter := repository.WikiDocumentFilter{Trashed: true}
 
-	total, err := r.docRepo.CountByOperationID(ctx, opUID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.docRepo.CountByOperationID(ctx, opUID, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count trashed documents: %w", err)
 	}
@@ -2729,7 +2754,7 @@ func (r *wikiDocumentResolver) WikiDocumentBackups(ctx context.Context, document
 		return nil, fmt.Errorf("invalid pagination args: %w", err)
 	}
 
-	total, err := r.backupRepo.CountByDocumentID(ctx, docUID, trigger)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.backupRepo.CountByDocumentID(ctx, docUID, trigger) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count backups: %w", err)
 	}

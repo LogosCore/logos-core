@@ -8,7 +8,7 @@ const task = (id: string, rev: number, importantAt: string | null = null): Minio
 
 const pages = (...tasks: MinionTaskFieldsFragment[]): InfiniteData<MinionTasksQuery, string | null> => ({
   pageParams: [null],
-  pages: [{ minionTasks: { tasks, before: null } }],
+  pages: [{ minionTasks: { tasks, pageInfo: { startCursor: null } } }],
 })
 
 const ALL = minionTaskKeys.list("s1", NO_TASK_FILTER)

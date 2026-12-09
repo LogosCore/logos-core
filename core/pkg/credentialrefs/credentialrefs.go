@@ -253,15 +253,19 @@ func (r *Resolver) LoginWorked(ctx context.Context, operationID, credentialID uu
 type UsageRepos struct {
 	Targets interface {
 		FindByCredentialID(ctx context.Context, credentialID uuid.UUID, limit int64) ([]models.MinionTarget, error)
+		FindByCredentialIDs(ctx context.Context, ids []uuid.UUID) ([]models.MinionTarget, error)
 	}
 	Endpoints interface {
 		FindByCredentialID(ctx context.Context, credentialID uuid.UUID, limit int64) ([]models.ChannelEndpoint, error)
+		FindByCredentialIDs(ctx context.Context, ids []uuid.UUID) ([]models.ChannelEndpoint, error)
 	}
 	Builds interface {
 		CountByCredentialID(ctx context.Context, credentialID uuid.UUID) (int64, error)
+		CountByCredentialIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error)
 	}
 	Tasks interface {
 		CountByCredentialID(ctx context.Context, credentialID uuid.UUID) (int64, error)
+		CountByCredentialIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error)
 	}
 	Schemas interface {
 		Schema(ctx context.Context, moduleName string) (*protocol.ConnectionSchema, error)
@@ -341,6 +345,83 @@ func (r *Resolver) Usage(ctx context.Context, id uuid.UUID) (Usage, error) {
 	}
 	if out.Tasks, err = u.Tasks.CountByCredentialID(ctx, id); err != nil {
 		return out, fmt.Errorf("the tasks that carried it: %w", err)
+	}
+	return out, nil
+}
+
+// UsageMany is Usage for many credentials (a page of them): four queries
+// for them all, a schema read once per channel module.
+func (r *Resolver) UsageMany(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Usage, error) {
+	out := make(map[uuid.UUID]Usage, len(ids))
+	if r.usage == nil || len(ids) == 0 {
+		return out, nil
+	}
+	u := r.usage
+	want := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	schemas := map[string]*protocol.ConnectionSchema{}
+	schemaOf := func(module string) *protocol.ConnectionSchema {
+		s, ok := schemas[module]
+		if !ok {
+			s, _ = u.Schemas.Schema(ctx, module)
+			schemas[module] = s
+		}
+		return s
+	}
+	targets, err := u.Targets.FindByCredentialIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("the targets naming them: %w", err)
+	}
+	for _, t := range targets {
+		var fields []protocol.FieldSpec
+		if s := schemaOf(t.ModuleName); s != nil {
+			fields = s.TargetFields(t.Kind)
+		}
+		for _, id := range t.CredentialIDs {
+			if !want[id] || len(out[id].Targets) >= MaxUsageListed {
+				continue
+			}
+			use := TargetUse{Target: t, Accept: acceptOf(fields, t.Values, id)}
+			if l, ok := t.Logins[id.String()]; ok {
+				use.Login = &l
+			}
+			cur := out[id]
+			cur.Targets = append(cur.Targets, use)
+			out[id] = cur
+		}
+	}
+	endpoints, err := u.Endpoints.FindByCredentialIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("the endpoints naming them: %w", err)
+	}
+	for _, ep := range endpoints {
+		var fields []protocol.FieldSpec
+		if s := schemaOf(ep.ModuleName); s != nil {
+			fields = s.Kinds[ep.Kind].Fields
+		}
+		for _, id := range ep.CredentialIDs {
+			if !want[id] || len(out[id].Endpoints) >= MaxUsageListed {
+				continue
+			}
+			cur := out[id]
+			cur.Endpoints = append(cur.Endpoints, EndpointUse{Endpoint: ep, Accept: acceptOf(fields, ep.Values, id)})
+			out[id] = cur
+		}
+	}
+	builds, err := u.Builds.CountByCredentialIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("the builds they went into: %w", err)
+	}
+	tasks, err := u.Tasks.CountByCredentialIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("the tasks that carried them: %w", err)
+	}
+	for _, id := range ids {
+		cur := out[id]
+		cur.Builds, cur.Tasks = builds[id], tasks[id]
+		out[id] = cur
 	}
 	return out, nil
 }

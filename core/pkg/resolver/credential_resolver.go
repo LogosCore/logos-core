@@ -116,6 +116,7 @@ type credentialResolver struct {
 // *credentialrefs.Resolver.
 type CredentialUsageReader interface {
 	Usage(ctx context.Context, credentialID uuid.UUID) (credentialrefs.Usage, error)
+	UsageMany(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]credentialrefs.Usage, error)
 }
 
 // NewCredentialResolver creates a new credential resolver with the given dependencies.
@@ -241,6 +242,9 @@ func (r *credentialResolver) UpdateCredential(ctx context.Context, id string, in
 	cred, err := r.credRepo.FindByID(ctx, uid)
 	if err != nil {
 		return nil, fmt.Errorf("credential not found: %w", err)
+	}
+	if ctx, err = expectRev(ctx, input.ExpectedRev, cred.Rev); err != nil {
+		return nil, err
 	}
 
 	if err := r.authorizeForOperation(ctx, cred.OperationID, models.OperationRoleOperator); err != nil {
@@ -597,6 +601,7 @@ func (r *credentialResolver) Credentials(ctx context.Context, operationID string
 	}
 
 	filter := repository.CredentialFilter{
+		UpdatedSince: updatedSince(ctx),
 		Tags:         normalizeTags(tags),
 		Validity:     validity,
 		SearchFields: searchFieldsMapped,
@@ -617,7 +622,7 @@ func (r *credentialResolver) Credentials(ctx context.Context, operationID string
 	}
 	filter.Types = types
 
-	total, err := r.credRepo.CountByOperationID(ctx, opUID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.credRepo.CountByOperationID(ctx, opUID, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count credentials: %w", err)
 	}
@@ -732,6 +737,11 @@ func (r *credentialResolver) warmPage(ctx context.Context, creds []models.Creden
 	registerBacklinkPage(ctx, creds, func(c *models.Credential) (uuid.UUID, uuid.UUID) {
 		return c.OperationID, c.CredentialID
 	})
+	ids := make([]uuid.UUID, len(creds))
+	for i := range creds {
+		ids[i] = creds[i].CredentialID
+	}
+	usageBatchFrom(ctx).register(ids)
 	userIDs := make([]uuid.UUID, 0, len(creds))
 	for i := range creds {
 		userIDs = append(userIDs, creds[i].CreatedByID)
@@ -778,6 +788,7 @@ func (r *credentialResolver) MyCredentials(ctx context.Context, operationIDs []s
 	}
 
 	filter := repository.CredentialFilter{
+		UpdatedSince: updatedSince(ctx),
 		Tags:         normalizeTags(tags),
 		Validity:     validity,
 		SearchFields: searchFieldsMapped,
@@ -798,7 +809,7 @@ func (r *credentialResolver) MyCredentials(ctx context.Context, operationIDs []s
 	}
 	filter.Types = types
 
-	total, err := r.credRepo.CountByOperationIDs(ctx, opUIDs, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.credRepo.CountByOperationIDs(ctx, opUIDs, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("failed to count credentials: %w", err)
 	}
@@ -935,7 +946,11 @@ func (r *credentialResolver) Usage(ctx context.Context, obj *models.Credential) 
 	if r.usage == nil {
 		return out, nil
 	}
-	u, err := r.usage.Usage(ctx, obj.CredentialID)
+	// A page's credentials read theirs together (warmPage registered them).
+	u, batched, err := usageBatchFrom(ctx).usage(ctx, r.usage, obj.CredentialID)
+	if !batched {
+		u, err = r.usage.Usage(ctx, obj.CredentialID)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("the credential's usage: %w", err)
 	}

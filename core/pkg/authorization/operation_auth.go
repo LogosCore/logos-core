@@ -2,9 +2,9 @@ package authorization
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
@@ -36,7 +36,7 @@ func AuthorizeOperationRole(ctx context.Context, op *models.Operation, minRole m
 
 	callerUID, err := uuid.Parse(auth.UserID)
 	if err != nil {
-		return fmt.Errorf("forbidden: invalid caller ID")
+		return apierr.Forbidden("invalid caller ID")
 	}
 
 	// Public operation: implicit operator for any authenticated caller.
@@ -46,7 +46,7 @@ func AuthorizeOperationRole(ctx context.Context, op *models.Operation, minRole m
 	// branch should only ever be hit by read paths and wiki mutations.
 	if models.IsPublicOperation(op.OperationID) {
 		if minRole == models.OperationRoleAdmin {
-			return fmt.Errorf("forbidden: public operation has no admins")
+			return apierr.Forbidden("public operation has no admins")
 		}
 		return nil
 	}
@@ -56,11 +56,11 @@ func AuthorizeOperationRole(ctx context.Context, op *models.Operation, minRole m
 			if m.Role.HasAtLeast(minRole) {
 				return nil
 			}
-			return fmt.Errorf("forbidden: requires at least '%s' role in this operation", minRole)
+			return apierr.Forbidden("requires at least '%s' role in this operation", minRole)
 		}
 	}
 
-	return fmt.Errorf("forbidden: not a member of this operation")
+	return apierr.Forbidden("not a member of this operation")
 }
 
 // authorizeAgent resolves an agent-key caller. It mirrors the human path with
@@ -81,7 +81,7 @@ func authorizeAgent(auth gqlctx.AuthInfo, op *models.Operation, minRole models.O
 	agent := auth.Agent
 
 	if !agent.AllowsOperation(op.OperationID) {
-		return fmt.Errorf("forbidden: agent key is not scoped to this operation")
+		return apierr.Forbidden("agent key is not scoped to this operation")
 	}
 
 	capped := func(role models.OperationRole) error {
@@ -89,21 +89,21 @@ func authorizeAgent(auth gqlctx.AuthInfo, op *models.Operation, minRole models.O
 		if effective.HasAtLeast(minRole) {
 			return nil
 		}
-		return fmt.Errorf("forbidden: agent key is capped at '%s' role, this requires '%s'", agent.MaxRole, minRole)
+		return apierr.Forbidden("agent key is capped at '%s' role, this requires '%s'", agent.MaxRole, minRole)
 	}
 
 	// Public operation: implicit operator, same as a human — but still capped,
 	// so a viewer-capped key cannot write to Public.
 	if models.IsPublicOperation(op.OperationID) {
 		if minRole == models.OperationRoleAdmin {
-			return fmt.Errorf("forbidden: public operation has no admins")
+			return apierr.Forbidden("public operation has no admins")
 		}
 		return capped(models.OperationRoleOperator)
 	}
 
 	callerUID, err := uuid.Parse(auth.UserID)
 	if err != nil {
-		return fmt.Errorf("forbidden: invalid caller ID")
+		return apierr.Forbidden("invalid caller ID")
 	}
 
 	for _, m := range op.Members {
@@ -112,7 +112,7 @@ func authorizeAgent(auth gqlctx.AuthInfo, op *models.Operation, minRole models.O
 		}
 	}
 
-	return fmt.Errorf("forbidden: agent owner is not a member of this operation")
+	return apierr.Forbidden("agent owner is not a member of this operation")
 }
 
 // IsAppAdmin returns true if the caller has the app-level "admin" role.

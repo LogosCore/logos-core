@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +20,9 @@ import (
 // --- Fakes ---
 
 type fakeAPIKeyRepo struct {
+	// mu: the middleware's last-used touch runs on a goroutine of its own,
+	// beside the next request's lookup.
+	mu       sync.Mutex
 	byKeyID  map[string]models.APIKey
 	byUserID map[uuid.UUID]models.APIKey
 	touches  int
@@ -32,11 +36,15 @@ func newFakeAPIKeyRepo() *fakeAPIKeyRepo {
 }
 
 func (f *fakeAPIKeyRepo) put(k models.APIKey) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.byKeyID[k.KeyID] = k
 	f.byUserID[k.UserID] = k
 }
 
 func (f *fakeAPIKeyRepo) FindByKeyID(_ context.Context, keyID string) (models.APIKey, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	k, ok := f.byKeyID[keyID]
 	if !ok {
 		return models.APIKey{}, errNotFound
@@ -45,6 +53,8 @@ func (f *fakeAPIKeyRepo) FindByKeyID(_ context.Context, keyID string) (models.AP
 }
 
 func (f *fakeAPIKeyRepo) FindByUserID(_ context.Context, userID uuid.UUID) (models.APIKey, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	k, ok := f.byUserID[userID]
 	if !ok {
 		return models.APIKey{}, errNotFound
@@ -57,8 +67,19 @@ func (f *fakeAPIKeyRepo) Create(_ context.Context, k *models.APIKey) error {
 	return nil
 }
 
-func (f *fakeAPIKeyRepo) UpdateSecret(_ context.Context, userID uuid.UUID, keyID, secretHash string, version int) error {
+func (f *fakeAPIKeyRepo) FindByUserIDs(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]models.APIKey, error) {
+	out := map[uuid.UUID]models.APIKey{}
+	for _, id := range ids {
+		if k, ok := f.byUserID[id]; ok {
+			out[id] = k
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeAPIKeyRepo) UpdateSecret(_ context.Context, userID uuid.UUID, keyID, secretHash string, version int, readOnly bool, expiresAt *time.Time) error {
 	k := f.byUserID[userID]
+	k.ReadOnly, k.ExpiresAt = readOnly, expiresAt
 	delete(f.byKeyID, k.KeyID)
 	k.KeyID = keyID
 	k.SecretHash = secretHash
@@ -70,7 +91,9 @@ func (f *fakeAPIKeyRepo) UpdateSecret(_ context.Context, userID uuid.UUID, keyID
 }
 
 func (f *fakeAPIKeyRepo) SetEnabled(_ context.Context, userID uuid.UUID, enabled bool) error {
+	f.mu.Lock()
 	k := f.byUserID[userID]
+	f.mu.Unlock()
 	k.Enabled = enabled
 	f.put(k)
 	return nil
@@ -86,6 +109,8 @@ func (f *fakeAPIKeyRepo) DeleteByUserID(_ context.Context, userID uuid.UUID) err
 func (f *fakeAPIKeyRepo) BackfillAPIKeyIDs(context.Context) (int64, error) { return 0, nil }
 
 func (f *fakeAPIKeyRepo) TouchLastUsed(_ context.Context, keyID string, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.touches++
 	k := f.byKeyID[keyID]
 	t := at
@@ -180,7 +205,7 @@ func TestAuthN_APIKey_Success(t *testing.T) {
 	userRepo.put(models.User{UserID: uid, Username: "alice", Roles: []string{"user"}, Active: true})
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil))
+	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil, 0))
 	r.GET("/x", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"uid":    c.GetString("userID"),
@@ -219,7 +244,7 @@ func TestAuthN_APIKey_Disabled(t *testing.T) {
 	userRepo.put(models.User{UserID: uid, Active: true, Roles: []string{"user"}})
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil))
+	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil, 0))
 	r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/x", nil)
@@ -245,7 +270,7 @@ func TestAuthN_APIKey_InactiveUser(t *testing.T) {
 	userRepo.put(models.User{UserID: uid, Active: false, Roles: []string{"user"}})
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil))
+	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil, 0))
 	r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/x", nil)
@@ -272,7 +297,7 @@ func TestAuthN_APIKey_WrongSecret(t *testing.T) {
 	userRepo.put(models.User{UserID: uid, Active: true, Roles: []string{"user"}})
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil))
+	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil, 0))
 	r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/x", nil)
@@ -293,7 +318,7 @@ func TestAuthN_APIKey_UnknownKeyID(t *testing.T) {
 	userRepo := newFakeUserRepo()
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil))
+	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil, 0))
 	r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	req := httptest.NewRequest(http.MethodGet, "/x", nil)
@@ -313,7 +338,7 @@ func TestAuthN_APIKey_NoFallbackToJWT(t *testing.T) {
 	userRepo := newFakeUserRepo()
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil))
+	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil, 0))
 	r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	// An obviously broken lgs_ token must NOT fall back to cookie JWT — the
@@ -336,7 +361,7 @@ func TestAuthN_NoAuthorizationHeader_FallsThroughToJWT(t *testing.T) {
 	userRepo := newFakeUserRepo()
 
 	r := gin.New()
-	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil))
+	r.Use(AuthN(stubJWTProvider{}, apiRepo, newFakeAgentKeyRepo(), userRepo, nil, 0))
 	r.GET("/x", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	// No Authorization header at all → JWTAuth path runs and rejects for

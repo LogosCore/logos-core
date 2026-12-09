@@ -108,16 +108,16 @@ func TestRecordings(t *testing.T) {
 
 	two := 2
 	page, err := r.Recordings(as(viewer), task.TaskID.String(), &two, nil)
-	if err != nil || len(page.Recordings) != 2 || page.Recordings[0].Number != 3 || page.Recordings[1].Number != 2 ||
-		page.Before == nil || *page.Before != "2" {
+	if err != nil || len(page.Nodes) != 2 || page.Nodes[0].Number != 3 || page.Nodes[1].Number != 2 ||
+		page.PageInfo.StartCursor == nil || *page.PageInfo.StartCursor != "2" {
 		t.Fatalf("first page %+v %v", page, err)
 	}
-	if got := page.Recordings[1]; got.Path != "/recordings/"+ids[2].String() || got.End == nil || *got.End != "closed" ||
-		got.StartedAt != "2026-11-15T09:00:00Z" || got.Settings.(map[string]any)["quality"] != "best" || page.Recordings[0].End != nil {
+	if got := page.Nodes[1]; got.Path != "/recordings/"+ids[2].String() || got.End == nil || *got.End != "closed" ||
+		got.StartedAt != "2026-11-15T09:00:00Z" || got.Settings.(map[string]any)["quality"] != "best" || page.Nodes[0].End != nil {
 		t.Errorf("recording %+v", got)
 	}
-	page, err = r.Recordings(as(viewer), task.TaskID.String(), &two, page.Before)
-	if err != nil || len(page.Recordings) != 1 || page.Recordings[0].Number != 1 || page.Before != nil {
+	page, err = r.Recordings(as(viewer), task.TaskID.String(), &two, page.PageInfo.StartCursor)
+	if err != nil || len(page.Nodes) != 1 || page.Nodes[0].Number != 1 || page.PageInfo.StartCursor != nil {
 		t.Fatalf("last page %+v %v", page, err)
 	}
 	bad := "x"

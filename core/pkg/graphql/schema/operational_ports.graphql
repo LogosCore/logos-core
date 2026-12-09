@@ -28,7 +28,7 @@ type OperationalPort {
   openedBy: ID!
   # Who opened it, by name when it opened; null for one gone.
   openedByName: String
-  openedAt: String!
+  openedAt: DateTime!
   # Core listens on it (it does not between a restart and its task's
   # check).
   listening: Boolean!
@@ -36,7 +36,7 @@ type OperationalPort {
   open: Int!
   streams: Int!
   # When core stops its task unless a stream opens first; null for none.
-  stopsAt: String
+  stopsAt: DateTime
 }
 
 type OperationalPortEdge {
@@ -46,6 +46,8 @@ type OperationalPortEdge {
 
 type OperationalPortConnection {
   edges: [OperationalPortEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [OperationalPort!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }

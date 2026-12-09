@@ -9,8 +9,18 @@ import (
 	"context"
 
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
+
+// Nodes is the resolver for the nodes field.
+func (r *operationalPortConnectionResolver) Nodes(ctx context.Context, obj *model.OperationalPortConnection) ([]*model.OperationalPort, error) {
+	out := make([]*model.OperationalPort, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
 
 // OperationalPorts is the resolver for the operationalPorts field.
 func (r *queryResolver) OperationalPorts(ctx context.Context, operationID *string, search *string, first *int, after *string, last *int, before *string) (*model.OperationalPortConnection, error) {
@@ -29,3 +39,10 @@ func (r *subscriptionResolver) OperationalPortChanged(ctx context.Context, opera
 	}
 	return stream(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicOperationalPortChanged}, filter, r.operationalPortEvent), nil
 }
+
+// OperationalPortConnection returns generated.OperationalPortConnectionResolver implementation.
+func (r *Resolver) OperationalPortConnection() generated.OperationalPortConnectionResolver {
+	return &operationalPortConnectionResolver{r}
+}
+
+type operationalPortConnectionResolver struct{ *Resolver }

@@ -18,8 +18,8 @@ func (r *queryResolver) FileBrowser(ctx context.Context, sessionID string) (*mod
 }
 
 // FileBrowserEntries is the resolver for the fileBrowserEntries field.
-func (r *queryResolver) FileBrowserEntries(ctx context.Context, sessionID string, path *string, after *string, first *int, search *string, sort *string, desc *bool, showDeleted *bool, foldersOnly *bool) (*model.FsEntryPage, error) {
-	return r.MinionTaskResolver.FileBrowserEntries(ctx, sessionID, path, after, first, search, sort, desc, showDeleted, foldersOnly)
+func (r *queryResolver) FileBrowserEntries(ctx context.Context, sessionID string, path *string, after *string, first *int, search *string, sortBy *string, sortDirection *model.SortDirection, showDeleted *bool, foldersOnly *bool) (*model.FsEntryPage, error) {
+	return r.MinionTaskResolver.FileBrowserEntries(ctx, sessionID, path, after, first, search, sortBy, descending(sortDirection), showDeleted, foldersOnly)
 }
 
 // FileBrowserSearch is the resolver for the fileBrowserSearch field.

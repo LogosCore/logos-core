@@ -75,7 +75,7 @@ func (r *minionTaskResolver) FileBrowserEntries(ctx context.Context, sessionID s
 	if err != nil {
 		return nil, err
 	}
-	out := &model.FsEntryPage{Entries: fsEntriesModel(entries), Next: strPtr(next)}
+	out := &model.FsEntryPage{Nodes: fsEntriesModel(entries), PageInfo: forwardPage(next, deref(after))}
 	if p != "" {
 		folder, err := r.fileBrowser.Folder(ctx, s.OperationID, key, p)
 		if err != nil {
@@ -104,7 +104,7 @@ func (r *minionTaskResolver) FileBrowserSearch(ctx context.Context, sessionID, q
 	if err != nil {
 		return nil, err
 	}
-	return &model.FsEntryPage{Entries: fsEntriesModel(entries), Next: strPtr(next)}, nil
+	return &model.FsEntryPage{Nodes: fsEntriesModel(entries), PageInfo: forwardPage(next, deref(after))}, nil
 }
 
 // MachineOfSession is a subscriber's session's operation and machine.

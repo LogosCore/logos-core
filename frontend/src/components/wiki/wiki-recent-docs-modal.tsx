@@ -21,7 +21,7 @@ import { useWikiRecentDocuments } from "@/graphql/hooks/wiki"
 import { useWikiStore } from "@/stores/wiki"
 import { relativeTime } from "@/lib/relative-time"
 import { cn, isPlainLeftClick } from "@/lib/utils"
-import type { WikiDocumentSort } from "@/graphql/gql/graphql"
+import type { WikiDocumentSortField } from "@/graphql/gql/graphql"
 
 interface WikiRecentDocsModalProps {
   operationId: string
@@ -188,14 +188,14 @@ function ModalBody({ operationId, isOpen, onClose }: ModalBodyProps) {
         </DialogPrimitive.Title>
         <Tabs
           value={sort}
-          onValueChange={(v) => setRecentDocsSort(v as WikiDocumentSort)}
+          onValueChange={(v) => setRecentDocsSort(v as WikiDocumentSortField)}
           className="ml-2"
         >
           <TabsList className="h-7 p-0.5">
-            <TabsTrigger value="RECENTLY_CREATED" className="h-6 px-2 text-xs">
+            <TabsTrigger value="CREATED_AT" className="h-6 px-2 text-xs">
               Created
             </TabsTrigger>
-            <TabsTrigger value="RECENTLY_UPDATED" className="h-6 px-2 text-xs">
+            <TabsTrigger value="UPDATED_AT" className="h-6 px-2 text-xs">
               Updated
             </TabsTrigger>
           </TabsList>
@@ -229,18 +229,18 @@ function ModalBody({ operationId, isOpen, onClose }: ModalBodyProps) {
               if (!hit) return null
               const isActive = item.index === boundedActive
               const timestampSource =
-                sort === "RECENTLY_UPDATED"
+                sort === "UPDATED_AT"
                   ? hit.lastUpdatedAt ?? hit.updatedAt
                   : hit.createdAt
               // Attribution mirrors the active sort tab. lastUpdatedBy falls
               // back to createdBy for legacy documents that predate the
               // attribution field (see wiki.graphql comment on lastUpdatedBy).
               const attributionUser =
-                sort === "RECENTLY_UPDATED"
+                sort === "UPDATED_AT"
                   ? hit.lastUpdatedBy ?? hit.createdBy
                   : hit.createdBy
               const attributionLabel =
-                sort === "RECENTLY_UPDATED" ? "Updated by" : "Created by"
+                sort === "UPDATED_AT" ? "Updated by" : "Created by"
               return (
                 <div
                   key={hit.id}
@@ -299,7 +299,7 @@ function ModalBody({ operationId, isOpen, onClose }: ModalBodyProps) {
                         onClick={handleOpenClick}
                         className="block truncate text-[11px] text-muted-foreground"
                       >
-                        {attributionLabel} {attributionUser.username}
+                        {attributionLabel} {attributionUser?.username ?? "Deleted user"}
                       </Link>
                     </div>
                     <Link
@@ -340,9 +340,9 @@ function ModalBody({ operationId, isOpen, onClose }: ModalBodyProps) {
   )
 }
 
-function EmptyState({ sort }: { sort: WikiDocumentSort }) {
+function EmptyState({ sort }: { sort: WikiDocumentSortField }) {
   const label =
-    sort === "RECENTLY_UPDATED"
+    sort === "UPDATED_AT"
       ? "No documents have been edited yet."
       : "No documents yet."
   return (

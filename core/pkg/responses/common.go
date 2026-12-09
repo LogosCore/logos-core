@@ -2,8 +2,11 @@ package responses
 
 import "fmt"
 
+// ErrorResponse is every REST error's body: its message, and its code
+// (apierr's set; filled in from the status where a handler names none).
 type ErrorResponse struct {
 	Error string `json:"error"`
+	Code  string `json:"code,omitempty"`
 }
 
 type SuccessResponse struct {

@@ -52,7 +52,7 @@ func (a *App) mountPublicRoutes(v1 *gin.RouterGroup, c *controllers) {
 		}
 	}
 	v1.GET("/vpn/client/:platform",
-		unlessVPNKeyed(middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache)),
+		unlessVPNKeyed(middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache, a.env.APIKeyRequestsPerMinute)),
 		unlessVPNKeyed(middleware.CSRF(a.authCfg.csrfEnabled)),
 		unlessVPNKeyed(middleware.RequireHuman()),
 		c.vpn.Client)
@@ -84,7 +84,7 @@ func (a *App) mountPublicRoutes(v1 *gin.RouterGroup, c *controllers) {
 		}
 	}
 	streamAuth := []gin.HandlerFunc{
-		unlessSigned(middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache)),
+		unlessSigned(middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache, a.env.APIKeyRequestsPerMinute)),
 		unlessSigned(middleware.CSRF(a.authCfg.csrfEnabled)),
 		unlessSigned(middleware.RequireHuman()),
 	}
@@ -186,6 +186,10 @@ func (a *App) mountHumanRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 	// up and down. Listing, renaming and deleting them is GraphQL.
 	v1.POST("/operation-files", c.operationFile.Upload)
 	v1.GET("/operation-files/:id", c.operationFile.Download)
+	// The Credentials and Hashes lists as CSV files, with their filters.
+	exports := controller.NewExportController(res.credential, res.hash, a.logger)
+	v1.GET("/exports/credentials.csv", exports.Credentials)
+	v1.GET("/exports/hashes.csv", exports.Hashes)
 	a.mountGraphQLRoutes(v1, res)
 }
 
@@ -269,6 +273,7 @@ func (a *App) mountGraphQLRoutes(v1 *gin.RouterGroup, res *resolvers) {
 		a.presenceTracker, a.minionSync,
 		a.env.CORSAllowedOrigins,
 	)
-	v1.POST("/graphql", gqlHandler)
+	// An Idempotency-Key makes a POST run once (middleware.Idempotency).
+	v1.POST("/graphql", middleware.Idempotency(a.cache), gqlHandler)
 	v1.GET("/graphql/ws", gqlHandler)
 }

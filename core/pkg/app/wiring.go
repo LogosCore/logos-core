@@ -113,6 +113,7 @@ func (a *App) buildControllers() *controllers {
 		GraceEncryptionKey: a.authCfg.graceKey,
 		IsDev:              isDev,
 		LocalLoginEnabled:  a.authCfg.localLoginEnabled,
+		Throttle:           a.cache,
 	}
 
 	c := &controllers{
@@ -193,6 +194,7 @@ func (a *App) buildResolvers() *resolvers {
 		a.eventBus, a.presenceTracker,
 		a.hpClient,
 		wiki.NewDrawingFileRenderer(a.hpClient, a.repos.WikiImage, a.imageStore),
+		a.hpClient,
 		a.hpClient,
 	)
 

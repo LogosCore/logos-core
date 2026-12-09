@@ -190,7 +190,7 @@ func (r *operationFileResolver) OperationFileGroups(ctx context.Context, operati
 	if err != nil {
 		return nil, fmt.Errorf("search files: %w", err)
 	}
-	total, err := r.files.CountGroups(ctx, op, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.files.CountGroups(ctx, op, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("count groups: %w", err)
 	}
@@ -241,7 +241,7 @@ func (r *operationFileResolver) OperationFiles(ctx context.Context, groupID stri
 		return nil, fmt.Errorf("invalid pagination args: %w", err)
 	}
 	filter := repository.OperationFileFilter{Search: strings.TrimSpace(deref(search))}
-	total, err := r.files.Count(ctx, g.GroupID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.files.Count(ctx, g.GroupID, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("count files: %w", err)
 	}
@@ -385,7 +385,7 @@ func (r *operationFileResolver) DistributionRecords(ctx context.Context, groupID
 		}
 		filter.FileIDs = append(filter.FileIDs, fileID)
 	}
-	total, err := r.files.CountRecords(ctx, g.GroupID, filter)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.files.CountRecords(ctx, g.GroupID, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("count distribution records: %w", err)
 	}

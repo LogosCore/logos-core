@@ -113,7 +113,8 @@ export function EditUserDialog() {
                     id="edit-password"
                     name="password"
                     type="password"
-                    placeholder="Leave blank to keep unchanged"
+                    minLength={12}
+                    placeholder="Blank keeps it; 12 characters at least"
                   />
                 </Field>
               )}

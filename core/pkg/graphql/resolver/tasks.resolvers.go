@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/resolver"
 )
 
 // TaskBacklinks is the resolver for the taskBacklinks field on Credential.
@@ -76,7 +77,11 @@ func (r *queryResolver) Task(ctx context.Context, id string) (*models.Task, erro
 }
 
 // Tasks is the resolver for the tasks field.
-func (r *queryResolver) Tasks(ctx context.Context, operationID string, stage *models.TaskStage, excludeStages []models.TaskStage, riskScoreMin *int, riskScoreMax *int, profitScoreMin *int, profitScoreMax *int, search *string, first *int, after *string, last *int, before *string) (*model.TaskConnection, error) {
+func (r *queryResolver) Tasks(ctx context.Context, operationID string, stage *models.TaskStage, excludeStages []models.TaskStage, riskScoreMin *int, riskScoreMax *int, profitScoreMin *int, profitScoreMax *int, search *string, updatedSince *string, first *int, after *string, last *int, before *string) (*model.TaskConnection, error) {
+	ctx, err := resolver.WithUpdatedSince(ctx, updatedSince)
+	if err != nil {
+		return nil, err
+	}
 	return r.TaskResolver.Tasks(ctx, operationID, stage, excludeStages, riskScoreMin, riskScoreMax, profitScoreMin, profitScoreMax, search, first, after, last, before)
 }
 
@@ -88,11 +93,6 @@ func (r *queryResolver) TaskTrash(ctx context.Context, operationID string, first
 // TasksReferencingWikiDocument is the resolver for the tasksReferencingWikiDocument field.
 func (r *queryResolver) TasksReferencingWikiDocument(ctx context.Context, documentID string) ([]*models.Task, error) {
 	return r.TaskResolver.TasksReferencingWikiDocument(ctx, documentID)
-}
-
-// TasksReferencingCredential is the resolver for the tasksReferencingCredential field.
-func (r *queryResolver) TasksReferencingCredential(ctx context.Context, credentialID string) ([]*models.Task, error) {
-	return r.TaskResolver.TasksReferencingCredential(ctx, credentialID)
 }
 
 // TaskChanged is the resolver for the taskChanged field.
@@ -178,6 +178,15 @@ func (r *taskResolver) UpdatedAt(ctx context.Context, obj *models.Task) (string,
 	return r.TaskResolver.UpdatedAt(ctx, obj)
 }
 
+// Nodes is the resolver for the nodes field.
+func (r *taskConnectionResolver) Nodes(ctx context.Context, obj *model.TaskConnection) ([]*models.Task, error) {
+	out := make([]*models.Task, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
 // TaskBacklinks is the resolver for the taskBacklinks field on WikiDocument.
 // Cross-domain field: implemented in the task resolver; the wiki document
 // resolver just delegates.
@@ -188,4 +197,10 @@ func (r *wikiDocumentResolver) TaskBacklinks(ctx context.Context, obj *models.Wi
 // Task returns generated.TaskResolver implementation.
 func (r *Resolver) Task() generated.TaskResolver { return &taskResolver{r} }
 
+// TaskConnection returns generated.TaskConnectionResolver implementation.
+func (r *Resolver) TaskConnection() generated.TaskConnectionResolver {
+	return &taskConnectionResolver{r}
+}
+
 type taskResolver struct{ *Resolver }
+type taskConnectionResolver struct{ *Resolver }

@@ -45,9 +45,10 @@ enum PresenceAction {
 # last_updated_at — the explicit attribution stamp set by metadata mutations
 # and Hocuspocus content persists — falling back to createdAt for legacy rows
 # that predate the field.
-enum WikiDocumentSort {
-  RECENTLY_CREATED
-  RECENTLY_UPDATED
+# What wikiDocuments sorts by, newest first.
+enum WikiDocumentSortField {
+  CREATED_AT
+  UPDATED_AT
 }
 
 # --- Types ---
@@ -119,17 +120,18 @@ type WikiDocument {
   # Walks through trashed ancestors too — each segment carries an isDeleted
   # flag so the client can render them distinctly. Empty for root documents.
   ancestors: [WikiDocumentAncestor!]!
-  createdBy: User!
+  # Null when the account that created it was deleted.
+  createdBy: User
   # Who last persisted this document (metadata change via GraphQL, or content
   # edit via Hocuspocus). Null for legacy documents that predate attribution —
   # clients fall back to createdBy in that case.
   lastUpdatedBy: User
-  lastUpdatedAt: String
-  lastBackupAt: String
-  deletedAt: String
+  lastUpdatedAt: DateTime
+  lastBackupAt: DateTime
+  deletedAt: DateTime
   deletedBy: User
-  createdAt: String!
-  updatedAt: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 # Flattened ancestor segment used for breadcrumb-style rendering. Not a
@@ -155,6 +157,8 @@ type WikiDocumentEdge {
 
 type WikiDocumentConnection {
   edges: [WikiDocumentEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [WikiDocument!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -183,9 +187,9 @@ type WikiSearchHit {
 }
 
 type WikiSearchConnection {
-  hits: [WikiSearchHit!]!
-  total: Int!
-  hasMore: Boolean!
+  nodes: [WikiSearchHit!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
 }
 
 type WikiDocumentBackup {
@@ -205,7 +209,7 @@ type WikiDocumentBackup {
   contentLength: Int!
   # Null for AUTO (system-created) backups and safety backups whose originating user was deleted.
   createdBy: User
-  createdAt: String!
+  createdAt: DateTime!
 }
 
 type WikiDocumentBackupEdge {
@@ -215,6 +219,8 @@ type WikiDocumentBackupEdge {
 
 type WikiDocumentBackupConnection {
   edges: [WikiDocumentBackupEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [WikiDocumentBackup!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -227,7 +233,7 @@ type WikiDocumentPresence {
 type WikiDocumentEditor {
   userId: ID!
   username: String!
-  connectedAt: String!
+  connectedAt: DateTime!
 }
 
 type WikiDocumentPresenceEvent {
@@ -259,7 +265,7 @@ type WikiDocumentEvent {
 type WikiDocumentVisit {
   id: ID!
   document: WikiDocument!
-  visitedAt: String!
+  visitedAt: DateTime!
 }
 
 type WikiDocumentVisitEdge {
@@ -269,6 +275,8 @@ type WikiDocumentVisitEdge {
 
 type WikiDocumentVisitConnection {
   edges: [WikiDocumentVisitEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [WikiDocumentVisit!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -339,7 +347,7 @@ extend type Query {
     operationId: ID!
     parentDocumentId: ID
     search: String
-    sort: WikiDocumentSort = RECENTLY_CREATED
+    sortBy: WikiDocumentSortField = CREATED_AT
     first: Int = 20
     after: String
     last: Int
@@ -436,8 +444,8 @@ extend type Query {
     operationId: ID!
     scope: ID            # optional subtree scope: limit to this parent's descendants
     query: String!
-    offset: Int = 0
-    limit: Int = 20
+    first: Int = 20
+    after: String
   ): WikiSearchConnection!
     @hasPermission(permission: "operation:member")
 
@@ -497,15 +505,51 @@ extend type Query {
   # per user) and the dropdown loads it in one shot.
   wikiDocumentHistory(
     operationId: ID!
-    offset: Int = 0
-    limit: Int = 300
+    first: Int = 300
+    after: String
   ): WikiDocumentVisitConnection!
     @hasPermission(permission: "operation:member")
 }
 
 # --- Mutations ---
 
+# How setWikiDocumentContent writes a body: the whole of it, or added to
+# its end or its start.
+enum WikiContentMode {
+  REPLACE
+  APPEND
+  PREPEND
+}
+
+# What editWikiDocumentContent did.
+type WikiContentEdit {
+  document: WikiDocument!
+  # How many places it changed: 1, or every one with replaceAll.
+  replacements: Int!
+}
+
 extend type Mutation {
+  # setWikiDocumentContent writes a page's body from Markdown (operator
+  # role; a DOCUMENT page, a DRAWING's scene is not Markdown): its whole
+  # body (REPLACE), or added to its end (APPEND) or start (PREPEND); 1 MB
+  # at most. It goes through the page's live room, so open editors see it
+  # at once; wikiDocumentMarkdown reads it back once the room saved it (a
+  # few seconds). An image or a file: upload it (POST /api/v1/wiki/images
+  # or /api/v1/wiki/files with the page's documentId) and put the markdown
+  # the upload returns in the body. A credential is a ```logos-credential
+  # block holding {"id": "<uuid>"}; a page, host or hash a link
+  # [text](logos://doc|host|hash/<uuid>); any other logos:// link, or such
+  # a block that does not read, is refused (BAD_USER_INPUT).
+  setWikiDocumentContent(id: ID!, markdown: String!, mode: WikiContentMode = REPLACE): WikiDocument!
+    @hasPermission(permission: "operation:member")
+
+  # editWikiDocumentContent replaces an exact snippet of a page's Markdown
+  # (as wikiDocumentMarkdown reads it) with newText: the one place it is
+  # (NOT_FOUND when it is nowhere, CONFLICT when it is in more than one,
+  # unless replaceAll), with setWikiDocumentContent's rules for newText.
+  editWikiDocumentContent(id: ID!, oldText: String!, newText: String!, replaceAll: Boolean = false): WikiContentEdit!
+    @hasPermission(permission: "operation:member")
+
   createWikiDocument(operationId: ID!, input: CreateWikiDocumentInput!): WikiDocument!
     @hasPermission(permission: "operation:member")
 

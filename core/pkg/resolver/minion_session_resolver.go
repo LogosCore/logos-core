@@ -287,7 +287,7 @@ func (r *minionSessionResolver) MinionSessions(ctx context.Context, operationID 
 		// Only its presence counts: BuildEdges reads a previous page from it.
 		args.Cursor = &pagination.Cursor{}
 	}
-	total, err := r.sessions.CountByOperationID(ctx, op, q)
+	total, err := countIfSelected(ctx, func() (int64, error) { return r.sessions.CountByOperationID(ctx, op, q) })
 	if err != nil {
 		return nil, fmt.Errorf("count sessions: %w", err)
 	}

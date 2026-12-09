@@ -17,6 +17,7 @@ import {
   type ModuleChangedSubscription,
   type UpdateModuleConfigMutationVariables,
   type InvokeModuleActionMutationVariables,
+  type ModuleStatus,
 } from "@/graphql/gql/graphql"
 
 // Query key factory: the list is keyed by its search and filters.
@@ -36,7 +37,7 @@ export const moduleKeys = {
 export interface ModuleListParams {
   search: string | null
   /** Lifecycle states; all when null. */
-  status: string[] | null
+  status: ModuleStatus[] | null
   /** Module types (channel, factory); all when null. */
   type: string[] | null
 }

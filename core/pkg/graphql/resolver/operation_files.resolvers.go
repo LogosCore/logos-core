@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
 
@@ -35,6 +36,24 @@ func (r *mutationResolver) MoveOperationFile(ctx context.Context, id string, gro
 // DeleteOperationFile is the resolver for the deleteOperationFile field.
 func (r *mutationResolver) DeleteOperationFile(ctx context.Context, id string) (bool, error) {
 	return r.OperationFileResolver.DeleteOperationFile(ctx, id)
+}
+
+// Nodes is the resolver for the nodes field.
+func (r *operationFileConnectionResolver) Nodes(ctx context.Context, obj *model.OperationFileConnection) ([]*model.OperationFile, error) {
+	out := make([]*model.OperationFile, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
+
+// Nodes is the resolver for the nodes field.
+func (r *operationFileGroupConnectionResolver) Nodes(ctx context.Context, obj *model.OperationFileGroupConnection) ([]*model.OperationFileGroup, error) {
+	out := make([]*model.OperationFileGroup, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
 }
 
 // OperationFileGroups is the resolver for the operationFileGroups field.
@@ -67,3 +86,16 @@ func (r *subscriptionResolver) OperationFileChanged(ctx context.Context, operati
 	return streamLatest(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicOperationFileChanged}, filter, operationFileKey, operationFileMerge,
 		r.operationFileEvent), nil
 }
+
+// OperationFileConnection returns generated.OperationFileConnectionResolver implementation.
+func (r *Resolver) OperationFileConnection() generated.OperationFileConnectionResolver {
+	return &operationFileConnectionResolver{r}
+}
+
+// OperationFileGroupConnection returns generated.OperationFileGroupConnectionResolver implementation.
+func (r *Resolver) OperationFileGroupConnection() generated.OperationFileGroupConnectionResolver {
+	return &operationFileGroupConnectionResolver{r}
+}
+
+type operationFileConnectionResolver struct{ *Resolver }
+type operationFileGroupConnectionResolver struct{ *Resolver }

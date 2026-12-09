@@ -101,6 +101,8 @@ func (s CredentialSort) Cursor(c *models.Credential) string {
 // All fields are independent — combining them ANDs them together at the
 // MongoDB query level.
 type CredentialFilter struct {
+	// UpdatedSince keeps the rows made or changed at or after it (nil: all).
+	UpdatedSince *time.Time
 	// Search matches case-insensitively against the fields named in
 	// SearchFields (defaulting to name, username, password, and the values of
 	// operator-defined properties). Property *names* are intentionally
@@ -185,6 +187,8 @@ func NewCredentialRepository(db database.Database) ICredentialRepository {
 	coll := db.Collection(credentialCollection)
 
 	db.EnsureIndexes(context.Background(), credentialCollection, []opts.IndexModel{
+		// updatedSince: the rows changed since a time (a script's change feed).
+		{Key: []string{"operation_id", "-updateAt"}},
 		{Key: []string{"credential_id"}, IndexOptions: new(options.IndexOptions).SetUnique(true)},
 		{Key: []string{"operation_id"}},
 		{Key: []string{"operation_id", "tags"}},
@@ -344,10 +348,10 @@ func (r *credentialRepository) DistinctTagsByOperationIDs(ctx context.Context, o
 func (r *credentialRepository) Update(ctx context.Context, c *models.Credential, updates map[string]interface{}) error {
 	// Defense-in-depth: filter includes operation_id so a resolver bug cannot
 	// accidentally mutate a credential belonging to a different operation.
-	return r.coll.UpdateOne(ctx,
-		bson.M{"credential_id": c.CredentialID, "operation_id": c.OperationID},
+	return revMiss(ctx, r.coll.UpdateOne(ctx,
+		revFilter(ctx, bson.M{"credential_id": c.CredentialID, "operation_id": c.OperationID}),
 		revised(bson.M{"$set": bson.M(updates)}),
-	)
+	))
 }
 
 func (r *credentialRepository) MarkValid(ctx context.Context, operationID, credentialID uuid.UUID) (bool, error) {
@@ -446,6 +450,9 @@ func applyCredentialFilter(q bson.M, f CredentialFilter) bson.M {
 		q["$or"] = or
 	}
 
+	if f.UpdatedSince != nil {
+		q["updateAt"] = bson.M{"$gte": *f.UpdatedSince}
+	}
 	return q
 }
 

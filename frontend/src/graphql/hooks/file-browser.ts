@@ -62,13 +62,13 @@ export function useFileBrowserEntries(
         after: pageParam,
         first: PAGE,
         search: filter.search || null,
-        sort: filter.sort,
-        desc: filter.desc,
+        sortBy: filter.sort,
+        sortDirection: filter.desc ? "DESC" : "ASC",
         showDeleted: filter.showDeleted,
         foldersOnly,
       }),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.fileBrowserEntries.next ?? undefined,
+    getNextPageParam: (last) => last.fileBrowserEntries.pageInfo.endCursor ?? undefined,
     enabled: enabled && sessionId !== "",
     // A new sort or search keeps what was shown until its first page is in.
     placeholderData: keepPreviousData,
@@ -82,7 +82,7 @@ export function useFileBrowserSearch(sessionId: string, query: string, showDelet
     queryFn: ({ pageParam }) =>
       graphqlClient(FileBrowserSearchDocument, { sessionId, query, after: pageParam, first: PAGE, showDeleted }),
     initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.fileBrowserSearch.next ?? undefined,
+    getNextPageParam: (last) => last.fileBrowserSearch.pageInfo.endCursor ?? undefined,
     enabled: sessionId !== "" && query.trim().length >= 2,
     placeholderData: keepPreviousData,
   })

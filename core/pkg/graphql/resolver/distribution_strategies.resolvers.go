@@ -8,8 +8,18 @@ package resolver
 import (
 	"context"
 
+	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
+
+// Nodes is the resolver for the nodes field.
+func (r *distributionRecordConnectionResolver) Nodes(ctx context.Context, obj *model.DistributionRecordConnection) ([]*model.DistributionRecord, error) {
+	out := make([]*model.DistributionRecord, len(obj.Edges))
+	for i, e := range obj.Edges {
+		out[i] = e.Node
+	}
+	return out, nil
+}
 
 // CreateDistributionStrategy is the resolver for the createDistributionStrategy field.
 func (r *mutationResolver) CreateDistributionStrategy(ctx context.Context, groupID string, input model.DistributionStrategyInput) (*model.DistributionStrategy, error) {
@@ -63,3 +73,10 @@ func (r *subscriptionResolver) DistributionChannelChanged(ctx context.Context) (
 	}
 	return stream(ctx, r.EventBus, distributionChannelTopics, nil, r.distributionChannelEvent), nil
 }
+
+// DistributionRecordConnection returns generated.DistributionRecordConnectionResolver implementation.
+func (r *Resolver) DistributionRecordConnection() generated.DistributionRecordConnectionResolver {
+	return &distributionRecordConnectionResolver{r}
+}
+
+type distributionRecordConnectionResolver struct{ *Resolver }

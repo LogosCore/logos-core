@@ -109,6 +109,9 @@ export const UsersQuery = graphql(`
       edges {
         node {
           ...UserFields
+          apiKey {
+            ...APIKeyFields
+          }
         }
         cursor
       }

@@ -3,16 +3,21 @@ package controller
 import (
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/auth"
 	"github.com/logoscore/logos-core/core/pkg/auth/cookies"
 	"github.com/logoscore/logos-core/core/pkg/auth/permissions"
+	"github.com/logoscore/logos-core/core/pkg/cache"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/logger"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/ratelimit"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/requests"
 	"github.com/logoscore/logos-core/core/pkg/responses"
@@ -38,7 +43,19 @@ type AuthControllerConfig struct {
 	// LocalLoginEnabled gates POST /login. When false (SSO-only deployment)
 	// the handler answers 403 before touching the user store.
 	LocalLoginEnabled bool
+	// Throttle counts failed password logins (nil: none counted).
+	Throttle cache.Cache
 }
+
+// Failed password logins a window allows, by username and by client
+// address: past either, POST /login answers 429 before it checks a password
+// (a bcrypt compare is about a second of CPU). A success clears the
+// username's count.
+const (
+	loginWindow          = 15 * time.Minute
+	loginFailsPerUser    = 10
+	loginFailsPerAddress = 30
+)
 
 type authController struct {
 	userRepo     repository.IUserRepository
@@ -96,8 +113,24 @@ func (ctrl *authController) Login(c *gin.Context) {
 		return
 	}
 
+	fails := ratelimit.Window{Cache: ctrl.cfg.Throttle, Prefix: "login", Length: loginWindow}
+	now := time.Now()
+	userKey, addrKey := "user:"+strings.ToLower(req.Username), "addr:"+c.ClientIP()
+	if fails.Count(c.Request.Context(), userKey, now) >= loginFailsPerUser ||
+		fails.Count(c.Request.Context(), addrKey, now) >= loginFailsPerAddress {
+		log.Warn("login: throttled", zap.String("username", req.Username), zap.String("address", c.ClientIP()))
+		c.Header("Retry-After", strconv.Itoa(int(fails.RetryIn(now).Seconds())+1))
+		c.JSON(http.StatusTooManyRequests, responses.ErrorResponse{Error: "too many failed logins: try again later", Code: apierr.CodeRateLimited})
+		return
+	}
+	failed := func() {
+		fails.Take(c.Request.Context(), userKey, 0, now)
+		fails.Take(c.Request.Context(), addrKey, 0, now)
+	}
+
 	user, err := ctrl.userRepo.FindByUsername(c.Request.Context(), req.Username)
 	if err != nil {
+		failed()
 		log.Warn("login: user not found", zap.String("username", req.Username))
 		c.JSON(http.StatusBadRequest, responses.ErrInvalidCredentials)
 		return
@@ -118,6 +151,7 @@ func (ctrl *authController) Login(c *gin.Context) {
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)); err != nil {
+		failed()
 		log.Warn("login: bad password", zap.String("username", req.Username))
 		c.JSON(http.StatusBadRequest, responses.ErrInvalidCredentials)
 		return
@@ -133,6 +167,7 @@ func (ctrl *authController) Login(c *gin.Context) {
 		return
 	}
 
+	fails.Reset(c.Request.Context(), userKey, now)
 	log.Info("login: success", zap.String("user_id", user.UserID.String()))
 	ctrl.eventBus.Publish(eventbus.NewAuthLoginEvent(eventbus.UserActor(user.UserID.String()), eventbus.AuthEventPayload{
 		UserID: user.UserID.String(), Username: user.Username, Method: "password",

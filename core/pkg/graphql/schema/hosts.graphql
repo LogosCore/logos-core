@@ -80,8 +80,8 @@ type Host {
   icon: String!
   color: String!
   createdBy: User
-  createdAt: String!
-  updatedAt: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
 }
 
 type HostEdge {
@@ -91,6 +91,8 @@ type HostEdge {
 
 type HostConnection {
   edges: [HostEdge!]!
+  # The edges' nodes: what most reads want.
+  nodes: [Host!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
@@ -141,6 +143,9 @@ input CreateHostInput {
 # UpdateHostInput is a partial update — every field is nullable. Omit a field to
 # leave it unchanged; pass interfaces/routes/logins to replace the whole list.
 input UpdateHostInput {
+  # The rev it was read at: when given, a row another write moved past it
+  # is not changed (CONFLICT), so no write is lost to another.
+  expectedRev: Int
   hostname: String
   description: String
   interfaces: [NetworkInterfaceInput!]
@@ -163,6 +168,10 @@ extend type Query {
   hosts(
     operationId: ID!
     search: String
+    # Only rows made or changed at or after this time (ISO 8601): a change
+    # feed, read with the newest updatedAt seen. A deletion is not a row:
+    # the *Changed subscriptions say it (DELETED).
+    updatedSince: DateTime
     # Sort column + direction. Cursors are minted per sort mode, so
     # changing the sort restarts pagination (see SortDirection).
     sortBy: HostSortField = CREATED_AT
@@ -192,5 +201,72 @@ extend type Mutation {
 
 extend type Subscription {
   hostChanged(operationId: ID!): HostEvent!
+    @hasPermission(permission: "operation:member")
+}
+
+# What parseHostImport read of a command's output: `ip a`, `ip ro`, `last`,
+# or Windows's `ipconfig /all` (English or Russian). The host's interfaces,
+# routes, logins and name, and each line as it was read, for showing which
+# parts were taken.
+type HostImport {
+  # ip-addr, ip-route, last or ipconfig; null when the output is none of them.
+  command: String
+  # Why no command was recognised; null when one was.
+  commandError: String
+  lines: [HostImportLine!]!
+  interfaces: [HostImportInterface!]!
+  routes: [HostImportRoute!]!
+  logins: [HostImportLogin!]!
+  # The machine's name, when the command says it (ipconfig's Host Name).
+  hostname: String!
+  errorCount: Int!
+  usedCount: Int!
+  skippedCount: Int!
+}
+
+# A line of the output: its text in segments (together, the line), each
+# with how it was read; error says why the line was refused.
+type HostImportLine {
+  raw: String!
+  segments: [HostImportSegment!]!
+  error: String
+}
+
+type HostImportSegment {
+  text: String!
+  role: HostImportRole!
+}
+
+enum HostImportRole {
+  used
+  skipped
+  error
+}
+
+type HostImportInterface {
+  name: String!
+  mac: String!
+  addresses: [String!]!
+}
+
+type HostImportRoute {
+  destination: String!
+  gateway: String!
+  interface: String!
+}
+
+# A user's logins from one place ("" from: local), counted.
+type HostImportLogin {
+  user: String!
+  from: String!
+  tty: String!
+  lastSeen: String!
+  count: Int!
+}
+
+extend type Query {
+  # parseHostImport reads a command's output (1 MiB at most) into what
+  # createHost and updateHost take: the host form's Magic import.
+  parseHostImport(text: String!): HostImport!
     @hasPermission(permission: "operation:member")
 }

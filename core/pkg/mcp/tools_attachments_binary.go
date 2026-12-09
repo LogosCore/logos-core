@@ -13,6 +13,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/controller"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/wiki"
+	"github.com/logoscore/logos-core/core/pkg/wikimd"
 )
 
 // ImageIngestor puts image bytes on a wiki page as an inline image, through
@@ -286,9 +287,5 @@ func (s *Server) placeInlineImage(ctx context.Context, doc *models.WikiDocument,
 // block: `![alt](url " =WxH")`, the Outline size-hint form the serializer
 // writes back. Brackets and parentheses are escaped so the line survives.
 func inlineImageMarkdown(alt, url string, width, height int) string {
-	alt = strings.NewReplacer("[", "\\[", "]", "\\]").Replace(alt)
-	if width > 0 && height > 0 {
-		return fmt.Sprintf("![%s](%s \" =%dx%d\")", alt, url, width, height)
-	}
-	return fmt.Sprintf("![%s](%s)", alt, url)
+	return wikimd.ImageMarkdown(alt, url, width, height)
 }

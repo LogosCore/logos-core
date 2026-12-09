@@ -445,9 +445,10 @@ func (s *Service) convertMedia(ctx context.Context, rec *models.Recording) error
 // ErrNotVideo: the recording is not a video (yet).
 var ErrNotVideo = errors.New("it is not a video")
 
-// Video reads a converted recording's video whole (a few MB: what the
-// browser's player seeks in).
-func (s *Service) Video(ctx context.Context, id uuid.UUID) ([]byte, *models.Recording, error) {
+// Video opens a converted recording's video, from the store: a body that
+// seeks (minio's object reads each range a player asks for), never read
+// whole. The caller closes it.
+func (s *Service) Video(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error) {
 	rec, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return nil, nil, err
@@ -462,9 +463,7 @@ func (s *Service) Video(ctx context.Context, id uuid.UUID) ([]byte, *models.Reco
 	if err != nil {
 		return nil, rec, fmt.Errorf("its video: %w", err)
 	}
-	defer func() { _ = body.Close() }()
-	b, err := io.ReadAll(io.LimitReader(body, maxVideo))
-	return b, rec, err
+	return body, rec, nil
 }
 
 // Keys reads a converted recording's keys (RecordingKeys, as JSON).

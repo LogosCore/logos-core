@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/logoscore/logos-golang-protocol/protocol"
 	"slices"
 	"time"
+
+	"github.com/logoscore/logos-golang-protocol/protocol"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/database"
@@ -126,6 +127,7 @@ type IBuildRepository interface {
 	SetCrypto(ctx context.Context, buildID uuid.UUID, crypto protocol.BuildCrypto) (bool, error)
 	// CountByCredentialID counts the builds a credential went into.
 	CountByCredentialID(ctx context.Context, credentialID uuid.UUID) (int64, error)
+	CountByCredentialIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error)
 	// FindByBuildID returns one build; IsNotFound on a miss.
 	FindByBuildID(ctx context.Context, buildID uuid.UUID) (*models.Build, error)
 	// List returns an operation's builds, newest first, at most limit (0:
@@ -236,6 +238,36 @@ func (r *buildRepository) SetCrypto(ctx context.Context, buildID uuid.UUID, cryp
 
 func (r *buildRepository) CountByCredentialID(ctx context.Context, credentialID uuid.UUID) (int64, error) {
 	return r.coll.Count(ctx, bson.M{"credential_ids": credentialID})
+}
+
+// CountByCredentialIDs: CountByCredentialID for many, in one aggregation.
+func (r *buildRepository) CountByCredentialIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error) {
+	return countByCredentialIDs(ctx, r.coll, ids)
+}
+
+// countByCredentialIDs counts, per credential of ids, the rows whose
+// credential_ids name it: one aggregation for them all.
+func countByCredentialIDs(ctx context.Context, coll database.Collection, ids []uuid.UUID) (map[uuid.UUID]int64, error) {
+	out := make(map[uuid.UUID]int64, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	in := bson.M{"credential_ids": bson.M{"$in": ids}}
+	var rows []struct {
+		ID uuid.UUID `bson:"_id"`
+		N  int64     `bson:"n"`
+	}
+	err := coll.Aggregate(ctx, bson.A{
+		bson.M{"$match": in},
+		bson.M{"$project": bson.M{"credential_ids": 1}},
+		bson.M{"$unwind": "$credential_ids"},
+		bson.M{"$match": in},
+		bson.M{"$group": bson.M{"_id": "$credential_ids", "n": bson.M{"$sum": 1}}},
+	}).All(&rows)
+	for _, r := range rows {
+		out[r.ID] = r.N
+	}
+	return out, err
 }
 
 func (r *buildRepository) FindByBuildID(ctx context.Context, buildID uuid.UUID) (*models.Build, error) {

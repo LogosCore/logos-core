@@ -150,6 +150,10 @@ func newInfrastructure(ctx context.Context, e *environment.EnvironmentSettings, 
 	// must evict that entry, so the repository is wrapped once the cache
 	// exists.
 	repos.AgentKey = repository.NewAgentKeyRepositoryWithAuthCache(repos.AgentKey, c)
+	// Personal API keys likewise, and a change to a key's owner evicts it
+	// too (the key acts as its owner now).
+	repos.APIKey = repository.NewAPIKeyRepositoryWithAuthCache(repos.APIKey, c)
+	repos.User = repository.NewUserRepositoryEvictingAPIKeys(repos.User, repos.APIKey, c)
 
 	return &infrastructure{db: db, repos: repos, cache: c}, nil
 }
@@ -385,12 +389,12 @@ func subscribeEventHandlers(
 	repos *Repositories,
 	bus eventbus.IEventBus,
 	hpClient *wiki.HocuspocusClient,
-) {
+) *events.Logger {
 	// Persist domain events into operation_events so the Timeline page can
 	// render historical activity. New event types are added by appending to
 	// events.Logger.Topics(), no further wiring required here.
 	eventLogger := events.NewLogger(repos.OperationEvent, repos.Operation, repos.Credential, repos.Hash, bus, l)
-	bus.Subscribe(eventLogger.Topics(), eventLogger.Handle)
+	bus.Subscribe(append(eventLogger.Topics(), eventbus.TopicMissed), eventLogger.Handle)
 
 	// Backfill once on first deploy. Idempotent via deterministic event IDs;
 	// non-blocking on partial failure so a slow seed never blocks startup.
@@ -412,6 +416,7 @@ func subscribeEventHandlers(
 	}
 	bus.Subscribe([]eventbus.Topic{eventbus.TopicOperationMemberRemoved}, disconnect)
 	bus.Subscribe([]eventbus.Topic{eventbus.TopicOperationMemberUpdated}, disconnect)
+	return eventLogger
 }
 
 // loadBuiltinProcessMarks reads the deployment's built-in process marks
