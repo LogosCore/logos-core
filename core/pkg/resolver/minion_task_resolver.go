@@ -97,6 +97,7 @@ type IMinionTaskResolver interface {
 	// Desktops' recordings (desktop_recording_resolver.go): a task's, a
 	// page at a time; one deleted.
 	Recordings(ctx context.Context, taskID string, last *int, before *string) (*model.RecordingPage, error)
+	OperationRecordings(ctx context.Context, operationID string, sessionID, front, since *string, last *int, before *string) (*model.RecordingPage, error)
 	SetMinionProcessMark(ctx context.Context, name string, mark *model.MinionSessionMarkInput) (*model.MinionProcessMark, error)
 	ResetMinionProcessMark(ctx context.Context, name string) (*model.MinionProcessMark, error)
 	MinionTaskTable(ctx context.Context, taskID string, search, sort *string, desc *bool, first *int, after *string) (*model.MinionTaskTable, error)

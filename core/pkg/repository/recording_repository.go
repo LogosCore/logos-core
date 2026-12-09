@@ -25,6 +25,9 @@ type IRecordingRepository interface {
 	// ListByTask is a page of a task's recordings, the latest first: those
 	// numbered below before (0: from the latest), at most limit.
 	ListByTask(ctx context.Context, taskID uuid.UUID, before, limit int64) ([]models.Recording, error)
+	// ListInOperation is a page of an operation's recordings, the latest
+	// first, as q narrows them, at most limit.
+	ListInOperation(ctx context.Context, q RecordingQuery, limit int64) ([]models.Recording, error)
 	// Save sets a recording's fields: IsNotFound when it is gone.
 	Save(ctx context.Context, recordingID uuid.UUID, set bson.M) error
 	// SaveKept is Save on a recording that keeps its files: IsNotFound
@@ -72,6 +75,8 @@ func NewRecordingRepository(db database.Database) IRecordingRepository {
 		{Key: []string{"task_id", "-number"}},
 		{Key: []string{"state", "seen_at"}},
 		{Key: []string{"operation_id"}},
+		// An operation's recordings, the latest first (ListInOperation).
+		{Key: []string{"operation_id", "-started_at", "-recording_id"}},
 		// The next to convert: saved, by age.
 		{Key: []string{"state", "started_at"}},
 		// A retention cleanup's: saved, by when they ended.
@@ -100,6 +105,44 @@ func (r *recordingRepository) ListByTask(ctx context.Context, taskID uuid.UUID, 
 	}
 	out := []models.Recording{}
 	err := r.coll.Find(ctx, filter).Sort("-number").Limit(limit).All(&out)
+	return out, err
+}
+
+// RecordingQuery narrows an operation's recordings: a session's, a front's,
+// those started at or after Since; After is the last of the page before
+// (its start and id), the next page starting past it.
+type RecordingQuery struct {
+	OperationID uuid.UUID
+	SessionID   *uuid.UUID
+	Front       string
+	Since       *time.Time
+	AfterAt     *time.Time
+	AfterID     uuid.UUID
+}
+
+func (r *recordingRepository) ListInOperation(ctx context.Context, q RecordingQuery, limit int64) ([]models.Recording, error) {
+	filter := bson.M{"operation_id": q.OperationID}
+	if q.SessionID != nil {
+		filter["session_id"] = *q.SessionID
+	}
+	if q.Front != "" {
+		filter["front"] = q.Front
+	}
+	started := bson.M{}
+	if q.Since != nil {
+		started["$gte"] = *q.Since
+	}
+	if q.AfterAt != nil {
+		filter["$or"] = bson.A{
+			bson.M{"started_at": bson.M{"$lt": *q.AfterAt}},
+			bson.M{"started_at": *q.AfterAt, "recording_id": bson.M{"$lt": q.AfterID}},
+		}
+	}
+	if len(started) > 0 {
+		filter["started_at"] = started
+	}
+	out := []models.Recording{}
+	err := r.coll.Find(ctx, filter).Sort("-started_at", "-recording_id").Limit(limit).All(&out)
 	return out, err
 }
 

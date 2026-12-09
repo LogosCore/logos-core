@@ -474,6 +474,13 @@ var releases = []Release{
 			"get_user_focus says which folder the operator has open in a file browser (fileBrowserPath); browse_files with no session reads it.",
 		},
 	},
+	{
+		Version: 55,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"Recordings: find_recordings lists an operation's, a session's or a task's; read_terminal_recording reads a terminal session as text (its screen, or what was typed, with times; one still recording as far as it came); read_desktop_keys reads what was typed in a desktop; attach_recording_to_wiki_document puts one on a page (a terminal's text, a desktop's video).",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

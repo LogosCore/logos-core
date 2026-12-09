@@ -2082,6 +2082,7 @@ type Query struct {
 type Recording struct {
 	ID         string            `json:"id"`
 	TaskID     string            `json:"taskId"`
+	SessionID  string            `json:"sessionId"`
 	Number     int               `json:"number"`
 	Front      string            `json:"front"`
 	Format     string            `json:"format"`

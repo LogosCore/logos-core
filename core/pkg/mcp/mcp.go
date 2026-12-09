@@ -88,7 +88,9 @@ type Deps struct {
 	MinionTasks resolver.IMinionTaskResolver
 	// MinionFiles are the files minions sent core (read, copied to a page)
 	// and the task files kept for them.
-	MinionFiles       MinionFiles
+	MinionFiles MinionFiles
+	// Recordings are the terminals' and desktops' recordings' files.
+	Recordings        Recordings
 	MinionConnections interface{ Connected(session uuid.UUID) bool }
 
 	// Repositories used where no resolver method fits: listing the operations

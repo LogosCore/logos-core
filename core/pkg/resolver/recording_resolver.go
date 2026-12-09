@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/authorization"
+	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/recordings"
@@ -28,6 +31,7 @@ const (
 // (recordings.Service).
 type TaskRecordings interface {
 	List(ctx context.Context, taskID uuid.UUID, before, limit int64) ([]models.Recording, error)
+	ListInOperation(ctx context.Context, q repository.RecordingQuery, limit int64) ([]models.Recording, error)
 	Recording(ctx context.Context, id uuid.UUID) (*models.Recording, error)
 	Delete(ctx context.Context, id uuid.UUID) (*models.Recording, error)
 }
@@ -112,7 +116,7 @@ func (r *minionTaskResolver) DeleteRecording(ctx context.Context, id string) (bo
 
 // recordingModel is a recording as GraphQL.
 func recordingModel(rec *models.Recording) *model.Recording {
-	m := &model.Recording{ID: rec.RecordingID.String(), TaskID: rec.TaskID.String(), Number: int(rec.Number), Front: rec.Front,
+	m := &model.Recording{ID: rec.RecordingID.String(), TaskID: rec.TaskID.String(), SessionID: rec.SessionID.String(), Number: int(rec.Number), Front: rec.Front,
 		Format: rec.FileFormat(), Username: rec.Username, Client: rec.Client, Stream: int(rec.Stream), Width: rec.Width, Height: rec.Height, Keys: rec.Keys, State: rec.State,
 		StartedAt: rec.StartedAt.UTC().Format(time.RFC3339Nano), EndedAt: taskTime(rec.EndedAt), DurationMs: int(rec.DurationMs),
 		Size: int(rec.Size), Lost: int(rec.Lost), End: strPtr(rec.End), Msg: strPtr(rec.Msg),
@@ -139,4 +143,70 @@ func recordingModel(rec *models.Recording) *model.Recording {
 			Width: int(min(t.Width, 1<<31)), Height: int(min(t.Height, 1<<31)), Rate: int(min(t.Rate, 1<<31)), Channels: int(min(t.Channels, 1<<31))})
 	}
 	return m
+}
+
+// OperationRecordings is a page of an operation's recordings, the latest
+// first, for a viewer of it: a session's, a front's, those started at or
+// after since. Its cursor is the page's last: its start and id.
+func (r *minionTaskResolver) OperationRecordings(ctx context.Context, operationID string, sessionID, front, since *string,
+	last *int, before *string) (*model.RecordingPage, error) {
+	op, err := uuid.Parse(operationID)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid operation ID")
+	}
+	operation, err := gqlctx.LoadOperation(ctx, r.operationRepo, op)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeNotFound, "operation not found")
+	}
+	if err := authorization.AuthorizeOperationRole(ctx, &operation, models.OperationRoleViewer); err != nil {
+		return nil, err
+	}
+	page := &model.RecordingPage{Nodes: []*model.Recording{}, PageInfo: backwardPage(nil)}
+	if r.recordings == nil {
+		return page, nil
+	}
+	q := repository.RecordingQuery{OperationID: op, Front: strings.TrimSpace(deref(front))}
+	if sessionID != nil && *sessionID != "" {
+		sid, err := uuid.Parse(*sessionID)
+		if err != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid session ID")
+		}
+		q.SessionID = &sid
+	}
+	if since != nil && *since != "" {
+		t, err := time.Parse(time.RFC3339Nano, *since)
+		if err != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "since: a date and time, RFC 3339")
+		}
+		t = t.UTC()
+		q.Since = &t
+	}
+	if before != nil && *before != "" {
+		at, id, ok := strings.Cut(*before, "_")
+		nanos, err := strconv.ParseInt(at, 10, 64)
+		rid, idErr := uuid.Parse(id)
+		if !ok || err != nil || idErr != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid cursor")
+		}
+		t := time.Unix(0, nanos).UTC()
+		q.AfterAt, q.AfterID = &t, rid
+	}
+	limit := defaultRecordingPage
+	if last != nil {
+		limit = min(max(*last, 1), maxRecordingPage)
+	}
+	recs, err := r.recordings.ListInOperation(ctx, q, int64(limit)+1)
+	if err != nil {
+		return nil, fmt.Errorf("the operation's recordings: %w", err)
+	}
+	if len(recs) > limit {
+		recs = recs[:limit]
+		end := recs[len(recs)-1]
+		next := strconv.FormatInt(end.StartedAt.UnixNano(), 10) + "_" + end.RecordingID.String()
+		page.PageInfo = backwardPage(&next)
+	}
+	for i := range recs {
+		page.Nodes = append(page.Nodes, recordingModel(&recs[i]))
+	}
+	return page, nil
 }

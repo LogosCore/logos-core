@@ -48,6 +48,12 @@ var toolGroups = []toolGroup{
 		Tools: []string{"browse_files", "search_files", "run_file_action"},
 	},
 	{
+		Title: "Recordings",
+		Intro: "Every terminal and desktop the team opens is recorded. A terminal reads as text (its screen, or what was " +
+			"typed: a command history), live ones too; a desktop as what was typed. Evidence goes onto the page.",
+		Tools: []string{"find_recordings", "read_terminal_recording", "read_desktop_keys", "attach_recording_to_wiki_document"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

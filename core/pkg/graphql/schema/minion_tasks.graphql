@@ -601,6 +601,8 @@ type MinionFileStringPage {
 type Recording {
   id: ID!
   taskId: ID!
+  # The task's session.
+  sessionId: ID!
   # Its number in the task, from 1.
   number: Int!
   # The task's front: rdp, vnc, ssh or telnet (a desktop), or terminal;
@@ -761,6 +763,13 @@ extend type Query {
   # A desktop or terminal task's recordings, the latest first, at most last (50 by
   # default, 200 at most), before a page's cursor. Needs at least viewer.
   recordings(taskId: ID!, last: Int, before: String): RecordingPage!
+    @hasPermission(permission: "operation:member")
+
+  # An operation's recordings, every task's, the latest first: a session's
+  # alone, a front's (rdp, vnc, ssh, telnet, terminal or media), those
+  # started at or after since; at most last (50 by default, 200 at most),
+  # before a page's cursor. Needs at least viewer.
+  operationRecordings(operationId: ID!, sessionId: ID, front: String, since: DateTime, last: Int, before: String): RecordingPage!
     @hasPermission(permission: "operation:member")
 
   # A page of a process_list task's processes (docs: Task Results and

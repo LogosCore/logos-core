@@ -48,6 +48,10 @@ type fakeRecordings struct {
 	deleted []uuid.UUID
 }
 
+func (f *fakeRecordings) ListInOperation(context.Context, repository.RecordingQuery, int64) ([]models.Recording, error) {
+	return nil, nil
+}
+
 func (f *fakeRecordings) List(_ context.Context, taskID uuid.UUID, before, limit int64) ([]models.Recording, error) {
 	var out []models.Recording
 	for _, r := range f.recs {

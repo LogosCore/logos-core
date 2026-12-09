@@ -223,6 +223,11 @@ func (s *Service) List(ctx context.Context, taskID uuid.UUID, before, limit int6
 	return s.repo.ListByTask(ctx, taskID, before, limit)
 }
 
+// ListInOperation is a page of an operation's recordings, the latest first.
+func (s *Service) ListInOperation(ctx context.Context, q repository.RecordingQuery, limit int64) ([]models.Recording, error) {
+	return s.repo.ListInOperation(ctx, q, limit)
+}
+
 // ErrNothing: the recording has nothing to read (its desktop or terminal
 // did not open).
 var ErrNothing = errors.New("it did not open: nothing was recorded")

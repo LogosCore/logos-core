@@ -228,6 +228,11 @@ func (r *queryResolver) Recordings(ctx context.Context, taskID string, last *int
 	return r.MinionTaskResolver.Recordings(ctx, taskID, last, before)
 }
 
+// OperationRecordings is the resolver for the operationRecordings field.
+func (r *queryResolver) OperationRecordings(ctx context.Context, operationID string, sessionID *string, front *string, since *string, last *int, before *string) (*model.RecordingPage, error) {
+	return r.MinionTaskResolver.OperationRecordings(ctx, operationID, sessionID, front, since, last, before)
+}
+
 // MinionTaskProcesses is the resolver for the minionTaskProcesses field.
 func (r *queryResolver) MinionTaskProcesses(ctx context.Context, taskID string, search *string, sortBy *model.MinionProcessOrder, sortDirection *model.SortDirection, first *int, after *string, fold *model.MinionProcessFold, flip []int) (*model.MinionProcessConnection, error) {
 	return r.MinionTaskResolver.MinionTaskProcesses(ctx, taskID, search, sortBy, descending(sortDirection), first, after, fold, flip)

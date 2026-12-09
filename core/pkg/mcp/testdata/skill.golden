@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation.
 metadata:
-  version: "54"
+  version: "55"
 ---
 
 # Logos
@@ -126,6 +126,15 @@ What the team's minions have seen of a machine's files: browsing and searching r
 - `browse_files`
 - `search_files`
 - `run_file_action` **(write)**
+
+## Recordings
+
+Every terminal and desktop the team opens is recorded. A terminal reads as text (its screen, or what was typed: a command history), live ones too; a desktop as what was typed. Evidence goes onto the page.
+
+- `find_recordings`
+- `read_terminal_recording`
+- `read_desktop_keys`
+- `attach_recording_to_wiki_document` **(write)**
 
 ## Credentials
 

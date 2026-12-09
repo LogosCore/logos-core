@@ -2235,6 +2235,7 @@ type ComplexityRoot struct {
 		OperationFileGroup                 func(childComplexity int, id string) int
 		OperationFileGroups                func(childComplexity int, operationID string, search *string, first *int, after *string, last *int, before *string) int
 		OperationFiles                     func(childComplexity int, groupID string, search *string, first *int, after *string, last *int, before *string) int
+		OperationRecordings                func(childComplexity int, operationID string, sessionID *string, front *string, since *string, last *int, before *string) int
 		OperationalPorts                   func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
 		Operations                         func(childComplexity int, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) int
 		ParseHostImport                    func(childComplexity int, text string) int
@@ -2300,6 +2301,7 @@ type ComplexityRoot struct {
 		Msg        func(childComplexity int) int
 		Number     func(childComplexity int) int
 		Path       func(childComplexity int) int
+		SessionID  func(childComplexity int) int
 		Settings   func(childComplexity int) int
 		Size       func(childComplexity int) int
 		StartedAt  func(childComplexity int) int
@@ -3354,6 +3356,7 @@ type QueryResolver interface {
 	MinionSessionCommands(ctx context.Context, sessionID string) ([]*model.BuildCommand, error)
 	MinionDesktopSettings(ctx context.Context, front string) ([]*model.ModuleField, error)
 	Recordings(ctx context.Context, taskID string, last *int, before *string) (*model.RecordingPage, error)
+	OperationRecordings(ctx context.Context, operationID string, sessionID *string, front *string, since *string, last *int, before *string) (*model.RecordingPage, error)
 	MinionTaskProcesses(ctx context.Context, taskID string, search *string, sortBy *model.MinionProcessOrder, sortDirection *model.SortDirection, first *int, after *string, fold *model.MinionProcessFold, flip []int) (*model.MinionProcessConnection, error)
 	MinionTaskTable(ctx context.Context, taskID string, search *string, sortBy *string, sortDirection *model.SortDirection, first *int, after *string) (*model.MinionTaskTable, error)
 	MinionTaskEventSequence(ctx context.Context, taskID string) (*model.MinionTaskEventSequence, error)
@@ -14181,6 +14184,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.OperationFiles(childComplexity, args["groupId"].(string), args["search"].(*string), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
+	case "Query.operationRecordings":
+		if e.ComplexityRoot.Query.OperationRecordings == nil {
+			break
+		}
+
+		args, err := ec.field_Query_operationRecordings_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.OperationRecordings(childComplexity, args["operationId"].(string), args["sessionId"].(*string), args["front"].(*string), args["since"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.operationalPorts":
 		if e.ComplexityRoot.Query.OperationalPorts == nil {
 			break
@@ -14774,6 +14788,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Recording.Path(childComplexity), true
+	case "Recording.sessionId":
+		if e.ComplexityRoot.Recording.SessionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recording.SessionID(childComplexity), true
 	case "Recording.settings":
 		if e.ComplexityRoot.Recording.Settings == nil {
 			break
@@ -22233,6 +22253,8 @@ type MinionFileStringPage {
 type Recording {
   id: ID!
   taskId: ID!
+  # The task's session.
+  sessionId: ID!
   # Its number in the task, from 1.
   number: Int!
   # The task's front: rdp, vnc, ssh or telnet (a desktop), or terminal;
@@ -22393,6 +22415,13 @@ extend type Query {
   # A desktop or terminal task's recordings, the latest first, at most last (50 by
   # default, 200 at most), before a page's cursor. Needs at least viewer.
   recordings(taskId: ID!, last: Int, before: String): RecordingPage!
+    @hasPermission(permission: "operation:member")
+
+  # An operation's recordings, every task's, the latest first: a session's
+  # alone, a front's (rdp, vnc, ssh, telnet, terminal or media), those
+  # started at or after since; at most last (50 by default, 200 at most),
+  # before a page's cursor. Needs at least viewer.
+  operationRecordings(operationId: ID!, sessionId: ID, front: String, since: DateTime, last: Int, before: String): RecordingPage!
     @hasPermission(permission: "operation:member")
 
   # A page of a process_list task's processes (docs: Task Results and
@@ -29565,6 +29594,42 @@ func (ec *executionContext) field_Query_operationFiles_args(ctx context.Context,
 		return nil, err
 	}
 	args["after"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["last"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg5
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_operationRecordings_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "operationId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["operationId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalOID2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "front", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["front"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "since", ec.unmarshalODateTime2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["since"] = arg3
 	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
@@ -95349,6 +95414,71 @@ func (ec *executionContext) fieldContext_Query_recordings(ctx context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_operationRecordings(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_operationRecordings,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().OperationRecordings(ctx, fc.Args["operationId"].(string), fc.Args["sessionId"].(*string), fc.Args["front"].(*string), fc.Args["since"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.RecordingPage
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.RecordingPage
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNRecordingPage2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRecordingPage,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_operationRecordings(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "nodes":
+				return ec.fieldContext_RecordingPage_nodes(ctx, field)
+			case "pageInfo":
+				return ec.fieldContext_RecordingPage_pageInfo(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RecordingPage", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_operationRecordings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_minionTaskProcesses(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -99843,6 +99973,35 @@ func (ec *executionContext) fieldContext_Recording_taskId(_ context.Context, fie
 	return fc, nil
 }
 
+func (ec *executionContext) _Recording_sessionId(ctx context.Context, field graphql.CollectedField, obj *model.Recording) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Recording_sessionId,
+		func(ctx context.Context) (any, error) {
+			return obj.SessionID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Recording_sessionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Recording",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Recording_number(ctx context.Context, field graphql.CollectedField, obj *model.Recording) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -100614,6 +100773,8 @@ func (ec *executionContext) fieldContext_RecordingPage_nodes(_ context.Context, 
 				return ec.fieldContext_Recording_id(ctx, field)
 			case "taskId":
 				return ec.fieldContext_Recording_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_Recording_sessionId(ctx, field)
 			case "number":
 				return ec.fieldContext_Recording_number(ctx, field)
 			case "front":
@@ -138773,6 +138934,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "operationRecordings":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_operationRecordings(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "minionTaskProcesses":
 			field := field
 
@@ -140001,6 +140184,11 @@ func (ec *executionContext) _Recording(ctx context.Context, sel ast.SelectionSet
 			}
 		case "taskId":
 			out.Values[i] = ec._Recording_taskId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sessionId":
+			out.Values[i] = ec._Recording_sessionId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

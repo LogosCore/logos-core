@@ -3626,6 +3626,7 @@ export type Query = {
   operationFileGroup?: Maybe<OperationFileGroup>;
   operationFileGroups: OperationFileGroupConnection;
   operationFiles: OperationFileConnection;
+  operationRecordings: RecordingPage;
   operationalPorts: OperationalPortConnection;
   operations: OperationConnection;
   parseHostImport: HostImport;
@@ -4158,6 +4159,16 @@ export type QueryOperationFilesArgs = {
 };
 
 
+export type QueryOperationRecordingsArgs = {
+  before?: InputMaybe<Scalars['String']['input']>;
+  front?: InputMaybe<Scalars['String']['input']>;
+  last?: InputMaybe<Scalars['Int']['input']>;
+  operationId: Scalars['ID']['input'];
+  sessionId?: InputMaybe<Scalars['ID']['input']>;
+  since?: InputMaybe<Scalars['DateTime']['input']>;
+};
+
+
 export type QueryOperationalPortsArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   before?: InputMaybe<Scalars['String']['input']>;
@@ -4483,6 +4494,7 @@ export type Recording = {
   msg?: Maybe<Scalars['String']['output']>;
   number: Scalars['Int']['output'];
   path: Scalars['String']['output'];
+  sessionId: Scalars['ID']['output'];
   settings?: Maybe<Scalars['JSON']['output']>;
   size: Scalars['Int']['output'];
   startedAt: Scalars['DateTime']['output'];

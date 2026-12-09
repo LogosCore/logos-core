@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/blob"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/qiniu/qmgo"
 	"go.mongodb.org/mongo-driver/bson"
 )
@@ -163,6 +164,36 @@ func (f *Repo) ListByTask(_ context.Context, taskID uuid.UUID, before, limit int
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Number > out[j].Number })
+	if int64(len(out)) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// ListInOperation mirrors the repository's: the latest first, by start
+// then id, past the page before.
+func (f *Repo) ListInOperation(_ context.Context, q repository.RecordingQuery, limit int64) ([]models.Recording, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []models.Recording
+	for _, r := range f.recs {
+		switch {
+		case r.OperationID != q.OperationID,
+			q.SessionID != nil && r.SessionID != *q.SessionID,
+			q.Front != "" && r.Front != q.Front,
+			q.Since != nil && r.StartedAt.Before(*q.Since),
+			q.AfterAt != nil && (r.StartedAt.After(*q.AfterAt) ||
+				r.StartedAt.Equal(*q.AfterAt) && bytes.Compare(r.RecordingID[:], q.AfterID[:]) >= 0):
+			continue
+		}
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].StartedAt.Equal(out[j].StartedAt) {
+			return out[i].StartedAt.After(out[j].StartedAt)
+		}
+		return bytes.Compare(out[i].RecordingID[:], out[j].RecordingID[:]) > 0
+	})
 	if int64(len(out)) > limit {
 		out = out[:limit]
 	}
