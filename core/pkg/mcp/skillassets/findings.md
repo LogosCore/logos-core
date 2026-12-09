@@ -20,12 +20,12 @@ Findings hold the data; the wiki explains it. Record both.
   nothing else: "Windows Server 2019", not "Windows Server 2019, DC, holds
   PKI". The operator sorts and filters on `os`, so a sentence in it sorts
   under nothing.
-- **A secret**: `create_credential`, tagged with the host it came
-  from. Not a wiki page. A hash to crack is a hash, not a HASH credential;
-  a domain goes in `realm`. `validity` stays UNKNOWN until somebody tries it:
-  say VALID once you have used it, INVALID once it was refused. Never
-  claim VALID for one you merely found — UNKNOWN is a real answer and nothing
-  hides it.
+- **A secret**: `create_credential` (a dump: `create_credentials`), tagged
+  with the host it came from, reusing `list_credential_tags`. Not a wiki
+  page. A hash to crack is a hash, not a HASH credential; a domain goes in
+  `realm`. `validity` stays UNKNOWN until somebody tries it (`get_credential`
+  has each target's last login with it): VALID once used, INVALID once
+  refused, never VALID for one you merely found.
 - **A correction**: `update_credential` changes only the fields you send and
   leaves the rest alone. `keys`, `properties` and `tags` are the exception —
   sending one replaces that whole list, and sending `[]` clears it.

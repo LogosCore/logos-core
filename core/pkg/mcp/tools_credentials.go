@@ -5,19 +5,24 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/resolver"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.uber.org/zap"
 )
 
 type findCredentialsArgs struct {
-	OperationID string   `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
-	Search      string   `json:"search,omitempty"       jsonschema:"Free-text match against the name, the one-line fields (username, realm, password, hash, hex, service, algorithm) and property values."`
-	Type        string   `json:"type,omitempty"         jsonschema:"Only credentials of this type."`
-	Tags        []string `json:"tags,omitempty"         jsonschema:"Only credentials carrying all of these tags."`
-	Validity    []string `json:"validity,omitempty"     jsonschema:"Only these states: UNKNOWN, VALID, INVALID. Omit for all."`
-	Limit       int      `json:"limit,omitempty"        jsonschema:"Page size, max 50."`
-	Cursor      string   `json:"cursor,omitempty"       jsonschema:"nextCursor from the previous page."`
+	OperationID  string   `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+	Search       string   `json:"search,omitempty"       jsonschema:"Free-text match against the name, the one-line fields (username, realm, password, hash, hex, service, algorithm) and property values."`
+	Type         string   `json:"type,omitempty"         jsonschema:"Only credentials of this type."`
+	Tags         []string `json:"tags,omitempty"         jsonschema:"Only credentials carrying all of these tags."`
+	Validity     []string `json:"validity,omitempty"     jsonschema:"Only these states: UNKNOWN, VALID, INVALID. Omit for all."`
+	UpdatedSince string   `json:"updated_since,omitempty" jsonschema:"Only those made or changed at or after this time, RFC 3339: what is new since you last looked."`
+	Limit        int      `json:"limit,omitempty"        jsonschema:"Page size, max 50."`
+	Cursor       string   `json:"cursor,omitempty"       jsonschema:"nextCursor from the previous page."`
 }
 
 // credentialKeyArg is one of an OTHER credential's named keys.
@@ -31,7 +36,13 @@ type credentialKeyArg struct {
 // models (credentialTypesDoc).
 type createCredentialArgs struct {
 	IdempotencyKey
-	OperationID string             `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+	OperationID string `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+	CredentialFields
+}
+
+// CredentialFields are one credential as create_credential and
+// create_credentials take it.
+type CredentialFields struct {
 	Name        string             `json:"name"                   jsonschema:"e.g. 'web-01 local admin'"`
 	Type        string             `json:"type"                   jsonschema:"PLAINTEXT, KEY, CERTIFICATE, TICKET, HASH, HEX or OTHER."`
 	Username    string             `json:"username,omitempty"     jsonschema:"Account name."`
@@ -117,9 +128,21 @@ func registerCredentialTools(s *Server) {
 	}, writeTool, handleUpdateCredential)
 
 	register(s, &mcp.Tool{
-		Name:        "get_credential",
-		Description: "One credential in full: keys, properties and comment history.",
+		Name: "create_credentials",
+		Description: "Record many credentials in one call (a dump: secretsdump, a browser store), each as create_credential " +
+			"takes one, 200 at most. Reports each one made, and each refused by its index.",
+	}, writeTool, handleCreateCredentials)
+
+	register(s, &mcp.Tool{
+		Name: "get_credential",
+		Description: "One credential in full: keys, properties, comments, and where it is used " +
+			"(targets and endpoints naming it, each login's result), the hash it was cracked from, tasks and pages linking it.",
 	}, readTool, handleGetCredential)
+
+	register(s, &mcp.Tool{
+		Name:        "list_credential_tags",
+		Description: "Tags in use on the operation's credentials. Check before inventing new tags.",
+	}, readTool, handleListCredentialTags)
 
 	register(s, &mcp.Tool{
 		Name:        "add_credential_comment",
@@ -147,6 +170,9 @@ func handleFindCredentials(ctx context.Context, s *Server, args findCredentialsA
 		credType = &t
 	}
 
+	if ctx, err = resolver.WithUpdatedSince(ctx, optionalString(args.UpdatedSince)); err != nil {
+		return toolResult{}, refuse("updated_since is not an RFC 3339 time, e.g. 2026-12-09T14:30:00Z")
+	}
 	conn, err := s.deps.Credentials.Credentials(ctx, opID.String(), optionalString(args.Search),
 		nil, credType, nil, args.Tags, validity, nil, nil, &limit, optionalString(args.Cursor), nil, nil)
 	if err != nil {
@@ -169,47 +195,55 @@ func handleFindCredentials(ctx context.Context, s *Server, args findCredentialsA
 	}, nil
 }
 
+// input is the credential as the resolver takes it.
+func (f CredentialFields) input() (model.CreateCredentialInput, error) {
+	credType, err := parseCredentialType(f.Type)
+	if err != nil {
+		return model.CreateCredentialInput{}, err
+	}
+
+	input := model.CreateCredentialInput{
+		Name:        f.Name,
+		Type:        credType,
+		Username:    optionalString(f.Username),
+		Realm:       optionalString(f.Realm),
+		Password:    optionalString(f.Password),
+		Key:         optionalString(f.Key),
+		Passphrase:  optionalString(f.Passphrase),
+		Certificate: optionalString(f.Certificate),
+		PrivateKey:  optionalString(f.PrivateKey),
+		Ticket:      optionalString(f.Ticket),
+		Service:     optionalString(f.Service),
+		ExpiresAt:   optionalString(f.ExpiresAt),
+		Hash:        optionalString(f.Hash),
+		Hex:         optionalString(f.Hex),
+		Algorithm:   optionalString(f.Algorithm),
+		Tags:        f.Tags,
+	}
+	if f.Validity != "" {
+		validity, err := parseCredentialValidity(f.Validity)
+		if err != nil {
+			return model.CreateCredentialInput{}, err
+		}
+		input.Validity = &validity
+	}
+	for _, k := range f.Keys {
+		input.Keys = append(input.Keys, &model.CredentialKeyInput{Name: k.Name, Content: k.Content})
+	}
+	for _, prop := range f.Properties {
+		input.Properties = append(input.Properties, &model.CredentialPropertyInput{Name: prop.Name, Value: prop.Value})
+	}
+	return input, nil
+}
+
 func handleCreateCredential(ctx context.Context, s *Server, args createCredentialArgs) (toolResult, error) {
 	opID, err := s.scopedOperation(ctx, args.OperationID, models.OperationRoleOperator)
 	if err != nil {
 		return toolResult{}, err
 	}
-
-	credType, err := parseCredentialType(args.Type)
+	input, err := args.CredentialFields.input()
 	if err != nil {
 		return toolResult{}, err
-	}
-
-	input := model.CreateCredentialInput{
-		Name:        args.Name,
-		Type:        credType,
-		Username:    optionalString(args.Username),
-		Realm:       optionalString(args.Realm),
-		Password:    optionalString(args.Password),
-		Key:         optionalString(args.Key),
-		Passphrase:  optionalString(args.Passphrase),
-		Certificate: optionalString(args.Certificate),
-		PrivateKey:  optionalString(args.PrivateKey),
-		Ticket:      optionalString(args.Ticket),
-		Service:     optionalString(args.Service),
-		ExpiresAt:   optionalString(args.ExpiresAt),
-		Hash:        optionalString(args.Hash),
-		Hex:         optionalString(args.Hex),
-		Algorithm:   optionalString(args.Algorithm),
-		Tags:        args.Tags,
-	}
-	if args.Validity != "" {
-		validity, err := parseCredentialValidity(args.Validity)
-		if err != nil {
-			return toolResult{}, err
-		}
-		input.Validity = &validity
-	}
-	for _, k := range args.Keys {
-		input.Keys = append(input.Keys, &model.CredentialKeyInput{Name: k.Name, Content: k.Content})
-	}
-	for _, prop := range args.Properties {
-		input.Properties = append(input.Properties, &model.CredentialPropertyInput{Name: prop.Name, Value: prop.Value})
 	}
 
 	cred, err := s.deps.Credentials.CreateCredential(ctx, opID.String(), input)
@@ -407,6 +441,13 @@ func handleGetCredential(ctx context.Context, s *Server, args getCredentialArgs)
 		Keys        []credentialKeyView      `json:"keys,omitempty"`
 		Properties  []credentialPropertyView `json:"properties,omitempty"`
 		Comments    []credentialCommentView  `json:"comments,omitempty"`
+		Usage       *credentialUsageView     `json:"usage,omitempty"`
+		// CrackedFrom are the hashes whose plaintext it is.
+		CrackedFrom []hashView `json:"crackedFrom,omitempty"`
+		Tasks       []linkView `json:"tasks,omitempty"`
+		WikiPages   []linkView `json:"wikiPages,omitempty"`
+		// Notes say what could not be read, the rest returned all the same.
+		Notes []string `json:"notes,omitempty"`
 	}{
 		credentialView: toCredentialView(cred),
 		Key:            credentialFieldShown(cred, models.CredentialFieldKey),
@@ -421,10 +462,46 @@ func handleGetCredential(ctx context.Context, s *Server, args getCredentialArgs)
 	for _, prop := range cred.Properties {
 		view.Properties = append(view.Properties, credentialPropertyView{Name: prop.Name, Value: prop.Value})
 	}
+	authors := map[uuid.UUID]string{}
 	for _, c := range cred.Comments {
+		name, ok := authors[c.AuthorID]
+		if !ok && s.deps.UserRepo != nil {
+			if u, err := s.deps.UserRepo.FindByID(ctx, c.AuthorID); err == nil {
+				name = u.Username
+			}
+			authors[c.AuthorID] = name
+		}
 		view.Comments = append(view.Comments, credentialCommentView{
-			Text: c.Text, CreatedAt: formatTime(c.CreatedAt),
+			Text: c.Text, Author: name, CreatedAt: formatTime(c.CreatedAt),
 		})
+	}
+
+	// Where it is used, and what points at it: each best-effort.
+	if u, err := s.deps.Credentials.Usage(ctx, cred); err != nil {
+		view.Notes = append(view.Notes, "where it is used could not be read")
+	} else if u != nil {
+		view.Usage = toCredentialUsageView(u)
+	}
+	if hashes, err := s.deps.Hashes.SourceHashesForCredential(ctx, cred); err != nil {
+		view.Notes = append(view.Notes, "the hashes it was cracked from could not be read")
+	} else {
+		for _, h := range hashes {
+			view.CrackedFrom = append(view.CrackedFrom, toHashListView(h))
+		}
+	}
+	if tasks, err := s.deps.Tasks.TaskBacklinksForCredential(ctx, cred); err != nil {
+		view.Notes = append(view.Notes, "the tasks linking it could not be read")
+	} else {
+		for _, t := range tasks {
+			view.Tasks = append(view.Tasks, linkView{ID: t.TaskID.String(), Name: t.Name, Stage: string(t.Stage)})
+		}
+	}
+	if docs, err := s.deps.WikiDocs.CredentialBacklinks(ctx, cred); err != nil {
+		view.Notes = append(view.Notes, "the wiki pages mentioning it could not be read")
+	} else {
+		for _, d := range docs {
+			view.WikiPages = append(view.WikiPages, linkView{ID: d.DocumentID.String(), Name: d.Title})
+		}
 	}
 
 	return toolResult{
@@ -449,4 +526,109 @@ func handleAddCredentialComment(ctx context.Context, s *Server, args addCredenti
 		OperationID: &cred.OperationID,
 		Summary:     fmt.Sprintf("commented on credential %s", cred.Name),
 	}, nil
+}
+
+// maxBulkCredentials is the most create_credentials takes in one call.
+const maxBulkCredentials = 200
+
+type createCredentialsArgs struct {
+	IdempotencyKey
+	OperationID string             `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+	Credentials []CredentialFields `json:"credentials"            jsonschema:"The credentials, 200 at most, each with create_credential's fields."`
+}
+
+type bulkCredentialMade struct {
+	Index int    `json:"index"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+}
+
+type bulkCredentialRefused struct {
+	Index int    `json:"index"`
+	Error string `json:"error"`
+}
+
+// handleCreateCredentials makes each credential as create_credential would,
+// in order, past those refused: one call, one write against the rate limit.
+func handleCreateCredentials(ctx context.Context, s *Server, args createCredentialsArgs) (toolResult, error) {
+	opID, err := s.scopedOperation(ctx, args.OperationID, models.OperationRoleOperator)
+	if err != nil {
+		return toolResult{}, err
+	}
+	switch n := len(args.Credentials); {
+	case n == 0:
+		return toolResult{}, refuse("credentials is empty: give the credentials to record.")
+	case n > maxBulkCredentials:
+		return toolResult{}, refuse("%d credentials is more than %d a call: send them in parts.", n, maxBulkCredentials)
+	}
+	out := struct {
+		Made    []bulkCredentialMade    `json:"made"`
+		Refused []bulkCredentialRefused `json:"refused,omitempty"`
+	}{Made: []bulkCredentialMade{}}
+	for i, f := range args.Credentials {
+		input, err := f.input()
+		var cred *models.Credential
+		if err == nil {
+			cred, err = s.deps.Credentials.CreateCredential(ctx, opID.String(), input)
+		}
+		if err != nil {
+			_, msg, internal := apierr.Classify(err)
+			if internal {
+				s.deps.Logger.Warn("mcp: a credential of a bulk create failed", zap.Int("index", i), zap.Error(err))
+				msg = "it could not be saved"
+			}
+			if isRefusal(err) {
+				msg = err.Error()
+			}
+			out.Refused = append(out.Refused, bulkCredentialRefused{Index: i, Error: msg})
+			continue
+		}
+		out.Made = append(out.Made, bulkCredentialMade{Index: i, ID: cred.CredentialID.String(), Name: cred.Name})
+	}
+	return toolResult{
+		Payload:     out,
+		OperationID: &opID,
+		Summary:     fmt.Sprintf("recorded %d of %d credentials", len(out.Made), len(args.Credentials)),
+	}, nil
+}
+
+type listCredentialTagsArgs struct {
+	OperationID string `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+}
+
+func handleListCredentialTags(ctx context.Context, s *Server, args listCredentialTagsArgs) (toolResult, error) {
+	opID, err := s.scopedOperation(ctx, args.OperationID, models.OperationRoleViewer)
+	if err != nil {
+		return toolResult{}, err
+	}
+	tags, err := s.deps.Credentials.CredentialTags(ctx, opID.String())
+	if err != nil {
+		return toolResult{}, fmt.Errorf("failed to list credential tags: %w", err)
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	return toolResult{
+		Payload: struct {
+			Tags []string `json:"tags"`
+		}{tags},
+		OperationID: &opID,
+		Summary:     fmt.Sprintf("listed %d credential tags", len(tags)),
+	}, nil
+}
+
+// toCredentialUsageView is a credential's usage as an agent reads it.
+func toCredentialUsageView(u *model.CredentialUsage) *credentialUsageView {
+	out := &credentialUsageView{Builds: u.Builds, Tasks: u.Tasks}
+	for _, t := range u.Targets {
+		v := credentialTargetUseView{ID: t.ID, Name: t.Name, Module: t.ModuleName, Kind: t.Kind}
+		if t.Login != nil {
+			v.Login = &credentialLoginView{Accepted: t.Login.Accepted, At: t.Login.At}
+		}
+		out.Targets = append(out.Targets, v)
+	}
+	for _, e := range u.Endpoints {
+		out.Endpoints = append(out.Endpoints, credentialEndpointUseView{ID: e.ID, Name: e.Name, Module: e.ModuleName, Kind: e.Kind})
+	}
+	return out
 }

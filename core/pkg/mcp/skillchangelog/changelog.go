@@ -430,6 +430,15 @@ var releases = []Release{
 			"PASSWORD, SSH_KEY, API_KEY and TOKEN are gone. Existing credentials became PLAINTEXT (a password alone) or OTHER, which keeps the old type as legacy_type: convert one with update_credential, sending empty what the new type has no room for. mark_hash_cracked records a PLAINTEXT and takes a realm.",
 		},
 	},
+	{
+		Version: 50,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"get_credential says where a credential is used (targets and endpoints naming it, each target's last login with it: accepted or refused), the hash it was cracked from, the tasks and pages linking it, and who wrote each comment.",
+			"create_credentials records up to 200 credentials in one call (a dump), reporting each refused one by its index.",
+			"list_credential_tags lists the tags in use on credentials; find_credentials takes updated_since.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

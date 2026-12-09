@@ -43,3 +43,7 @@ func updatedSince(ctx context.Context) *time.Time {
 	t, _ := ctx.Value(updatedSinceKey{}).(*time.Time)
 	return t
 }
+
+// UpdatedSince is the updatedSince WithUpdatedSince carried, nil for none:
+// for callers outside the package (MCP's tests) that check it was passed.
+func UpdatedSince(ctx context.Context) *time.Time { return updatedSince(ctx) }

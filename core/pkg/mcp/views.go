@@ -113,8 +113,48 @@ type credentialPropertyView struct {
 }
 
 type credentialCommentView struct {
-	Text      string `json:"text"`
+	Text string `json:"text"`
+	// Author is the person who wrote it (an agent writes as its owner).
+	Author    string `json:"author,omitempty"`
 	CreatedAt string `json:"createdAt,omitempty"`
+}
+
+// credentialUsageView is where a credential is used: the targets and
+// endpoints whose values name it (a target with how its last login with it
+// went), and how many builds it went into and tasks carried it.
+type credentialUsageView struct {
+	Targets   []credentialTargetUseView   `json:"targets,omitempty"`
+	Endpoints []credentialEndpointUseView `json:"endpoints,omitempty"`
+	Builds    int                         `json:"builds"`
+	Tasks     int                         `json:"tasks"`
+}
+
+type credentialTargetUseView struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Module string `json:"module"`
+	Kind   string `json:"kind"`
+	// Login is how its last login with the credential went; nil: never tried.
+	Login *credentialLoginView `json:"login,omitempty"`
+}
+
+type credentialLoginView struct {
+	Accepted bool   `json:"accepted"`
+	At       string `json:"at"`
+}
+
+type credentialEndpointUseView struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Module string `json:"module"`
+	Kind   string `json:"kind"`
+}
+
+// linkView is a record another one points at: its id and its name.
+type linkView struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Stage string `json:"stage,omitempty"`
 }
 
 type hashView struct {
