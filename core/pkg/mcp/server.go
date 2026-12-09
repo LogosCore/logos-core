@@ -54,6 +54,7 @@ func New(deps Deps) *Server {
 	registerOperationTools(s)
 	registerHostTools(s)
 	registerCredentialTools(s)
+	registerSessionTools(s)
 	registerHashTools(s)
 	registerTaskTools(s)
 	registerWikiTools(s)

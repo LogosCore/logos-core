@@ -343,6 +343,13 @@ func (r *minionSessionResolver) operatorSession(ctx context.Context, id string) 
 	if gqlctx.AuthFromContext(ctx).Agent != nil {
 		return nil, moduleGQLError(ctx, errCodeForbidden, "forbidden")
 	}
+	return r.operatorOrAgentSession(ctx, id)
+}
+
+// operatorOrAgentSession is operatorSession that an agent key may pass too,
+// as an operator: for the description, which MCP's set_session_description
+// writes (an agent's note on what a session is for, as on a host).
+func (r *minionSessionResolver) operatorOrAgentSession(ctx context.Context, id string) (*models.MinionSession, error) {
 	sid, err := uuid.Parse(id)
 	if err != nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid session ID")
@@ -365,7 +372,7 @@ func (r *minionSessionResolver) operatorSession(ctx context.Context, id string) 
 }
 
 func (r *minionSessionResolver) SetMinionSessionDescription(ctx context.Context, id string, description string) (*model.MinionSession, error) {
-	s, err := r.operatorSession(ctx, id)
+	s, err := r.operatorOrAgentSession(ctx, id)
 	if err != nil {
 		return nil, err
 	}

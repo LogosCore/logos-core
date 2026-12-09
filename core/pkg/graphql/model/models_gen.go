@@ -2034,6 +2034,8 @@ type OperatorFocus struct {
 	CredentialID          *string `json:"credentialId,omitempty"`
 	HashID                *string `json:"hashId,omitempty"`
 	TaskID                *string `json:"taskId,omitempty"`
+	SessionID             *string `json:"sessionId,omitempty"`
+	SessionView           *string `json:"sessionView,omitempty"`
 	FindingsTab           *string `json:"findingsTab,omitempty"`
 	TopologyLens          *string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID *string `json:"topologyFocusedNodeId,omitempty"`
@@ -2051,6 +2053,8 @@ type OperatorFocusInput struct {
 	CredentialID          *string `json:"credentialId,omitempty"`
 	HashID                *string `json:"hashId,omitempty"`
 	TaskID                *string `json:"taskId,omitempty"`
+	SessionID             *string `json:"sessionId,omitempty"`
+	SessionView           *string `json:"sessionView,omitempty"`
 	FindingsTab           *string `json:"findingsTab,omitempty"`
 	TopologyLens          *string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID *string `json:"topologyFocusedNodeId,omitempty"`

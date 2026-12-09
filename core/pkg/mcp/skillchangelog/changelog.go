@@ -439,6 +439,14 @@ var releases = []Release{
 			"list_credential_tags lists the tags in use on credentials; find_credentials takes updated_since.",
 		},
 	},
+	{
+		Version: 51,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"Minion sessions: find_sessions lists them (status live, late or lost, os, folder, seen and opened since), get_session reads one in full with its latest feedback and identity changes, set_session_description writes the team's note on it.",
+			"get_user_focus says which session the operator has open (sessionId, sessionView), and get_session reads it with no id; the operation summary counts sessions.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

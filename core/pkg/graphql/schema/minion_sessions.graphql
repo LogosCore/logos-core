@@ -601,7 +601,8 @@ extend type Mutation {
     @hasPermission(permission: "operation:member")
 
   # Replaces a session's description, at most 500 characters; "" clears it.
-  # Needs at least operator; agent API keys are rejected.
+  # Needs at least operator (an agent key may, through MCP's
+  # set_session_description).
   setMinionSessionDescription(id: ID!, description: String!): MinionSession!
     @hasPermission(permission: "operation:member")
 

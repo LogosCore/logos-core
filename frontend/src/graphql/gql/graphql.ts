@@ -3485,6 +3485,8 @@ export type OperatorFocus = {
   operationId?: Maybe<Scalars['ID']['output']>;
   route: Scalars['String']['output'];
   searchSummary?: Maybe<Scalars['String']['output']>;
+  sessionId?: Maybe<Scalars['ID']['output']>;
+  sessionView?: Maybe<Scalars['String']['output']>;
   taskId?: Maybe<Scalars['ID']['output']>;
   topologyFocusedEdgeId?: Maybe<Scalars['String']['output']>;
   topologyFocusedNodeId?: Maybe<Scalars['String']['output']>;
@@ -3502,6 +3504,8 @@ export type OperatorFocusInput = {
   operationId?: InputMaybe<Scalars['ID']['input']>;
   route: Scalars['String']['input'];
   searchSummary?: InputMaybe<Scalars['String']['input']>;
+  sessionId?: InputMaybe<Scalars['ID']['input']>;
+  sessionView?: InputMaybe<Scalars['String']['input']>;
   taskId?: InputMaybe<Scalars['ID']['input']>;
   topologyFocusedEdgeId?: InputMaybe<Scalars['String']['input']>;
   topologyFocusedNodeId?: InputMaybe<Scalars['String']['input']>;

@@ -79,6 +79,11 @@ type Deps struct {
 	Tasks       resolver.ITaskResolver
 	WikiDocs    resolver.IWikiDocumentResolver
 	Timeline    resolver.ITimelineResolver
+	// MinionSessions are the operation's minion sessions (find_sessions,
+	// get_session, set_session_description); MinionConnections says which
+	// have a persistent connection open (minionsync).
+	MinionSessions    resolver.IMinionSessionResolver
+	MinionConnections interface{ Connected(session uuid.UUID) bool }
 
 	// Repositories used where no resolver method fits: listing the operations
 	// a user belongs to, attachments, and the audit trail. Wiki bodies do not

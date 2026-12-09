@@ -32,12 +32,17 @@ type Focus struct {
 	OperationID string `json:"operationId,omitempty"`
 	// The wiki can target the synthetic Public operation independently of the
 	// scoped one, so it is reported separately rather than folded in.
-	WikiOperationID       string `json:"wikiOperationId,omitempty"`
-	WikiDocumentID        string `json:"wikiDocumentId,omitempty"`
-	HostID                string `json:"hostId,omitempty"`
-	CredentialID          string `json:"credentialId,omitempty"`
-	HashID                string `json:"hashId,omitempty"`
-	TaskID                string `json:"taskId,omitempty"`
+	WikiOperationID string `json:"wikiOperationId,omitempty"`
+	WikiDocumentID  string `json:"wikiDocumentId,omitempty"`
+	HostID          string `json:"hostId,omitempty"`
+	CredentialID    string `json:"credentialId,omitempty"`
+	HashID          string `json:"hashId,omitempty"`
+	TaskID          string `json:"taskId,omitempty"`
+	// The minion session open (its modal, or the Sessions page's work pane
+	// tab in front), and which view of it: overview, connections, feedback,
+	// identity or json (the modal's tabs), console or files (the pane's).
+	SessionID             string `json:"sessionId,omitempty"`
+	SessionView           string `json:"sessionView,omitempty"`
 	FindingsTab           string `json:"findingsTab,omitempty"`
 	TopologyLens          string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID string `json:"topologyFocusedNodeId,omitempty"`

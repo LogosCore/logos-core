@@ -34,6 +34,8 @@ type operationCounts struct {
 	Hashes      int `json:"hashes"`
 	OpenTasks   int `json:"openTasks"`
 	WikiPages   int `json:"wikiPages"`
+	// Sessions are its minion sessions, not archived.
+	Sessions int `json:"sessions"`
 }
 
 func registerOperationTools(s *Server) {
@@ -162,6 +164,12 @@ func (s *Server) countOperation(ctx context.Context, opID uuid.UUID) (operationC
 				return 0, err
 			}
 			return conn.TotalCount, nil
+		}},
+		{"sessions", &counts.Sessions, func() (int, error) {
+			if s.deps.MinionSessions == nil {
+				return 0, nil
+			}
+			return s.deps.MinionSessions.MinionSessionCount(ctx, idStr)
 		}},
 		{"wiki pages", &counts.WikiPages, func() (int, error) {
 			if s.deps.WikiDocRepo != nil {

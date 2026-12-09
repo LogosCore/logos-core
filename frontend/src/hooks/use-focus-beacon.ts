@@ -15,6 +15,8 @@ import { useHashStore } from "@/stores/hashes"
 import { useHostStore } from "@/stores/hosts"
 import { useTaskStore } from "@/stores/tasks"
 import { useWikiStore } from "@/stores/wiki"
+import { recordModalOf } from "@/lib/record-modals"
+import { usePaneSession } from "@/lib/open-session"
 
 // How long the operator's location stays interesting after they stop moving.
 // Long enough that ordinary reading does not spam the server, short enough
@@ -59,6 +61,9 @@ export function useFocusBeacon() {
   const credentialSearch = useCredentialStore((s) => s.filters.search)
   const selectedHash = useHashStore((s) => s.selected)
   const selectedTask = useTaskStore((s) => s.selected)
+  // The minion session open: its modal (?session=, over any page), else on
+  // the Sessions page the work pane's tab in front.
+  const paneSession = usePaneSession()
 
   // `mutate` is referentially stable in TanStack Query, so it can be an
   // effect dependency directly rather than being smuggled through a ref.
@@ -70,6 +75,8 @@ export function useFocusBeacon() {
   const focus = useMemo<OperatorFocusInput>(() => {
     const onFindings = location.pathname.startsWith("/findings")
     const onTopology = onFindings && topologyView === "topology"
+    const modal = recordModalOf(new URLSearchParams(location.search))
+    const session = modal?.kind === "session" ? { id: modal.id, view: modal.tab ?? "overview" } : paneSession
 
     return {
       route: location.pathname,
@@ -83,6 +90,8 @@ export function useFocusBeacon() {
       credentialId: selectedCredential?.id ?? null,
       hashId: selectedHash?.id ?? null,
       taskId: selectedTask?.id ?? null,
+      sessionId: session?.id ?? null,
+      sessionView: session?.view ?? null,
       findingsTab: onFindings ? findingsTab : null,
       topologyLens: onTopology ? topologyRelation : null,
       topologyFocusedNodeId: onTopology ? topologyFocusedNodeId : null,
@@ -94,6 +103,8 @@ export function useFocusBeacon() {
     }
   }, [
     location.pathname,
+    location.search,
+    paneSession,
     scopedOperationId,
     wikiOperationId,
     wikiDocumentId,

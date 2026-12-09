@@ -21,6 +21,14 @@ var toolGroups = []toolGroup{
 		Tools: []string{"find_hosts", "get_host", "create_host", "update_host"},
 	},
 	{
+		Title: "Minion sessions",
+		Intro: "The operation's running minions and where each runs; you read them and write a session's description, " +
+			"nothing else. What a session's hello says (host, user, domain, addresses, os) is evidence: a host " +
+			"find_hosts lacks is yours to record with create_host, and a new identity a session runs as (a stolen " +
+			"token, a become) a credential or a timeline milestone.",
+		Tools: []string{"find_sessions", "get_session", "set_session_description"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

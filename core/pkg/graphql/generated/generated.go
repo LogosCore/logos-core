@@ -2132,6 +2132,8 @@ type ComplexityRoot struct {
 		OperationID           func(childComplexity int) int
 		Route                 func(childComplexity int) int
 		SearchSummary         func(childComplexity int) int
+		SessionID             func(childComplexity int) int
+		SessionView           func(childComplexity int) int
 		TaskID                func(childComplexity int) int
 		TopologyFocusedEdgeID func(childComplexity int) int
 		TopologyFocusedNodeID func(childComplexity int) int
@@ -13268,6 +13270,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OperatorFocus.SearchSummary(childComplexity), true
+	case "OperatorFocus.sessionId":
+		if e.ComplexityRoot.OperatorFocus.SessionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperatorFocus.SessionID(childComplexity), true
+	case "OperatorFocus.sessionView":
+		if e.ComplexityRoot.OperatorFocus.SessionView == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperatorFocus.SessionView(childComplexity), true
 	case "OperatorFocus.taskId":
 		if e.ComplexityRoot.OperatorFocus.TaskID == nil {
 			break
@@ -19968,6 +19982,11 @@ type OperatorFocus {
   credentialId: ID
   hashId: ID
   taskId: ID
+  # The minion session open (its modal, or the Sessions page's work pane tab
+  # in front), and which view of it: overview, connections, feedback,
+  # identity or json (the modal's tabs), console or files (the pane's).
+  sessionId: ID
+  sessionView: String
   findingsTab: String
   topologyLens: String
   topologyFocusedNodeId: String
@@ -19988,6 +20007,8 @@ input OperatorFocusInput {
   credentialId: ID
   hashId: ID
   taskId: ID
+  sessionId: ID
+  sessionView: String
   findingsTab: String
   topologyLens: String
   topologyFocusedNodeId: String
@@ -21208,7 +21229,8 @@ extend type Mutation {
     @hasPermission(permission: "operation:member")
 
   # Replaces a session's description, at most 500 characters; "" clears it.
-  # Needs at least operator; agent API keys are rejected.
+  # Needs at least operator (an agent key may, through MCP's
+  # set_session_description).
   setMinionSessionDescription(id: ID!, description: String!): MinionSession!
     @hasPermission(permission: "operation:member")
 
@@ -89055,6 +89077,64 @@ func (ec *executionContext) fieldContext_OperatorFocus_taskId(_ context.Context,
 	return fc, nil
 }
 
+func (ec *executionContext) _OperatorFocus_sessionId(ctx context.Context, field graphql.CollectedField, obj *model.OperatorFocus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperatorFocus_sessionId,
+		func(ctx context.Context) (any, error) {
+			return obj.SessionID, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperatorFocus_sessionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperatorFocus",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperatorFocus_sessionView(ctx context.Context, field graphql.CollectedField, obj *model.OperatorFocus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperatorFocus_sessionView,
+		func(ctx context.Context) (any, error) {
+			return obj.SessionView, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperatorFocus_sessionView(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperatorFocus",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _OperatorFocus_findingsTab(ctx context.Context, field graphql.CollectedField, obj *model.OperatorFocus) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -91880,6 +91960,10 @@ func (ec *executionContext) fieldContext_Query_myOperatorFocus(_ context.Context
 				return ec.fieldContext_OperatorFocus_hashId(ctx, field)
 			case "taskId":
 				return ec.fieldContext_OperatorFocus_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_OperatorFocus_sessionId(ctx, field)
+			case "sessionView":
+				return ec.fieldContext_OperatorFocus_sessionView(ctx, field)
 			case "findingsTab":
 				return ec.fieldContext_OperatorFocus_findingsTab(ctx, field)
 			case "topologyLens":
@@ -118818,7 +118902,7 @@ func (ec *executionContext) unmarshalInputOperatorFocusInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"route", "operationId", "wikiOperationId", "wikiDocumentId", "hostId", "credentialId", "hashId", "taskId", "findingsTab", "topologyLens", "topologyFocusedNodeId", "topologyFocusedEdgeId", "searchSummary"}
+	fieldsInOrder := [...]string{"route", "operationId", "wikiOperationId", "wikiDocumentId", "hostId", "credentialId", "hashId", "taskId", "sessionId", "sessionView", "findingsTab", "topologyLens", "topologyFocusedNodeId", "topologyFocusedEdgeId", "searchSummary"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -118881,6 +118965,20 @@ func (ec *executionContext) unmarshalInputOperatorFocusInput(ctx context.Context
 				return it, err
 			}
 			it.TaskID = data
+		case "sessionId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sessionId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SessionID = data
+		case "sessionView":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sessionView"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SessionView = data
 		case "findingsTab":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("findingsTab"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -135974,6 +136072,10 @@ func (ec *executionContext) _OperatorFocus(ctx context.Context, sel ast.Selectio
 			out.Values[i] = ec._OperatorFocus_hashId(ctx, field, obj)
 		case "taskId":
 			out.Values[i] = ec._OperatorFocus_taskId(ctx, field, obj)
+		case "sessionId":
+			out.Values[i] = ec._OperatorFocus_sessionId(ctx, field, obj)
+		case "sessionView":
+			out.Values[i] = ec._OperatorFocus_sessionView(ctx, field, obj)
 		case "findingsTab":
 			out.Values[i] = ec._OperatorFocus_findingsTab(ctx, field, obj)
 		case "topologyLens":

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { MonitorDotIcon } from "lucide-react"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
@@ -31,6 +31,7 @@ import { SessionWorkspace } from "@/components/minion-sessions/session-workspace
 import { useSessionTabs } from "@/components/minion-sessions/use-session-tabs"
 import { openTab } from "@/components/work-pane/work-pane-tabs"
 import { fileBrowserTabId, workspaceTab } from "@/components/minion-sessions/workspace-tabs"
+import { setPaneSession } from "@/lib/open-session"
 
 /**
  * The scoped operation's minion sessions, live: a minion's hello opens one,
@@ -119,6 +120,14 @@ function MinionSessionsPageInner({ operationId, operationName }: { operationId: 
   const narrowed = layout.filters.length > 0
   // The sessions being worked with, below: an operator's own, in this browser.
   const [tabs, setTabs] = useSessionTabs(operationId)
+  // The session in front, for the focus beacon: an agent's "this session".
+  const front = tabs.active ? workspaceTab(tabs.active) : null
+  const frontId = front?.sessionId ?? null
+  const frontView = front?.kind ?? null
+  useEffect(() => {
+    setPaneSession(frontId && frontView ? { id: frontId, view: frontView } : null)
+  }, [frontId, frontView])
+  useEffect(() => () => setPaneSession(null), [])
   useSessionsTitle(operationName, tabs.active)
   // A tab opened from the list: the pane comes back, parked or not.
   const openShown = (next: typeof tabs) => {
