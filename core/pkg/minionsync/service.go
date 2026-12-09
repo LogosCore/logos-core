@@ -390,7 +390,7 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 	switch {
 	case from.replaced:
 		s.logger.Info("minion message from a replaced holder", zap.String("session_id", id))
-		items, err = errMessage(protocol.ErrItemSessionReplaced, "another process claimed the session: start over without claiming")
+		items, err = errMessage(protocol.ErrItemSessionReplaced, "")
 		if via != nil {
 			// Its socket is no longer the session's: the process starts
 			// over, and its new session is the socket's.
@@ -400,7 +400,7 @@ func (s *Service) Exchange(ctx context.Context, via *Conn, id, peer string, fram
 	case from.session != nil && from.session.Closed(s.now()):
 		// A tombstone: the one thing to tell its minion.
 		s.logger.Info("minion message under a closed session", zap.String("session_id", id))
-		items, err = errMessage(protocol.ErrItemSessionClosed, "the session is closed: start over")
+		items, err = errMessage(protocol.ErrItemSessionClosed, "")
 		if via != nil {
 			s.conns.drop(from.session.SessionID, via)
 			via.disown(from.session.SessionID)
@@ -1735,7 +1735,9 @@ func (f *sender) readKeys() error {
 	return nil
 }
 
-// errMessage is a reply's one err item about the whole message.
+// errMessage is a reply's one err item about the whole message. The
+// session's ends (session_closed, session_replaced) say their code alone:
+// a minion acts on it, and nobody reads the text on its way.
 func errMessage(code int, msg string) ([]cbor.RawMessage, error) {
 	data, err := protocol.MarshalCBOR(protocol.ErrItem{T: protocol.ItemErr, Code: code, Msg: msg})
 	if err != nil {

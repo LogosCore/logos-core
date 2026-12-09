@@ -648,7 +648,11 @@ type vpnLeg struct {
 	inShut   bool
 	ackDue   bool
 	ackedEnd uint64
-	inSignal chan struct{}
+	// roomSaid is the room core's latest ack said (roomSaidOK: one did):
+	// an ack says it again only when it changed, as the link loses none.
+	roomSaid   uint64
+	roomSaidOK bool
+	inSignal   chan struct{}
 
 	// To the client: the minion's bytes from outBase (the client's next)
 	// not yet acked, sent up to outSent, nothing past outLimit (the

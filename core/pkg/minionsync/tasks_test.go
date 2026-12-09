@@ -535,6 +535,16 @@ func TestMediaStream(t *testing.T) {
 	if len(m.started) != 1 || m.started[0] != "Webcam" || len(m.frames) != 1 || string(m.frames[0].Payload) != "jpeg" || m.frames[0].TS != 40 {
 		t.Fatalf("started %v, frames %+v", m.started, m.frames)
 	}
+	// An item with its track's next frames beside its own: each goes as a
+	// frame of its own, at its time.
+	more := protocol.MediaItem{T: protocol.ItemMedia, Task: id[:], Track: 1, TS: 80, Payload: []byte("f1"),
+		More: []protocol.MediaFrame{{Delta: 40, Payload: []byte("f2")}, {Delta: 40, Key: true, Payload: []byte("f3")}}}
+	if _, err := r.sendUnder(t, sid, r.keys, protocol.NewMessageID(), more); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.frames) != 4 || string(m.frames[2].Payload) != "f2" || m.frames[2].TS != 120 || m.frames[3].TS != 160 || !m.frames[3].Key {
+		t.Fatalf("frames of one item: %+v", m.frames[1:])
+	}
 	reply, err = r.sendUnder(t, sid, r.keys, protocol.NewMessageID(), protocol.MediaItem{T: protocol.ItemMedia, Task: id[:4]})
 	if err != nil || reply == nil {
 		t.Fatalf("a frame that does not read: %v", err)

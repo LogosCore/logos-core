@@ -396,6 +396,10 @@ func (vt *vpnTester) take(f linkFrame) {
 		case protocol.ItemTunnelAck:
 			var a protocol.TunnelAckItem
 			mustRead(vt.t, raw, &a)
+			if a.Room == nil {
+				// Without room, the room is as the last ack said.
+				a.Room = vt.acks[a.Stream].Room
+			}
 			vt.acks[a.Stream] = a
 		case protocol.ItemTunnelClose:
 			var c protocol.TunnelCloseItem

@@ -62,7 +62,12 @@ func (s *Service) takeMedia(ctx context.Context, session *models.MinionSession, 
 	if err := m.Validate(); err != nil {
 		return errItem(protocol.ErrItemBadMessage, err.Error(), i)
 	}
-	s.media.Frame(ctx, session.SessionID, m, s.now())
+	// An item may carry its track's next frames beside its own: each goes
+	// as a frame of its own, in order.
+	now := s.now()
+	for _, f := range m.Frames() {
+		s.media.Frame(ctx, session.SessionID, f, now)
+	}
 	return nil, nil
 }
 

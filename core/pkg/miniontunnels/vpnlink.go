@@ -260,10 +260,16 @@ func (c *VPNClient) nextFrame() (control, frame []byte) {
 		if g.inEOF {
 			room = 0
 		}
-		if !f.put(protocol.TunnelAckItem{T: protocol.ItemTunnelAck, Task: c.t.task[:], Stream: g.id, Next: g.inNext, Room: &room}) {
+		a := protocol.TunnelAckItem{T: protocol.ItemTunnelAck, Task: c.t.task[:], Stream: g.id, Next: g.inNext}
+		if !g.roomSaidOK || room != g.roomSaid {
+			// The room unchanged goes unsaid: the link loses no ack.
+			a.Room = &room
+		}
+		if !f.put(a) {
 			break
 		}
 		g.ackDue, g.ackedEnd = false, g.inNext+room
+		g.roomSaid, g.roomSaidOK = room, true
 	}
 	for len(c.dgrams) > 0 && f.put(c.dgrams[0]) {
 		c.dgramBytes -= len(c.dgrams[0].Data)

@@ -815,6 +815,10 @@ func TestClosedSession(t *testing.T) {
 		if len(msg.Items) != 1 || protocol.UnmarshalCBOR(msg.Items[0], &e) != nil || e.Code != protocol.ErrItemSessionClosed || e.Item != nil {
 			t.Fatalf("%s: %+v", name, msg)
 		}
+		// Its code alone: no text a minion would not read.
+		if e.Msg != "" || len(msg.Items[0]) > 5 {
+			t.Fatalf("%s: the err says %q in %d bytes", name, e.Msg, len(msg.Items[0]))
+		}
 		if r.sessions.rows[0].LastSeenAt != nil {
 			t.Fatalf("%s: a closed session checked in", name)
 		}

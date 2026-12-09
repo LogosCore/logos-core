@@ -336,6 +336,13 @@ type stream struct {
 	downEOF    bool
 	downShut   bool
 	ackDue     bool
+	// roomSaid is the room core's latest ack that said one gave, at
+	// roomSaidAt (roomSaidOK: one did): an ack says it again only when it
+	// changed, or once a resend wait went by (an ack that said it may have
+	// been lost); a minion takes an ack without room as the room unchanged.
+	roomSaid   uint64
+	roomSaidAt time.Time
+	roomSaidOK bool
 	// ackedEnd is the furthest the acks core sent let the minion send to.
 	ackedEnd   uint64
 	downSignal chan struct{}
@@ -945,8 +952,8 @@ func (s *Service) fill(session uuid.UUID, room, most int) (items []cbor.RawMessa
 	}
 	for _, st := range open {
 		if st.opened && st.ackDue {
-			if a := st.ackItem(now); f.put(a) {
-				st.acked(*a.Room, now)
+			if a, room := st.ackItem(now, resend); f.put(a) {
+				st.acked(room, a.Room != nil, now)
 			}
 			if st.capHeld {
 				// No room for the cap: another ack once it allows.
@@ -1170,19 +1177,29 @@ func (st *stream) openItem() protocol.TunnelItem {
 
 // ackItem says how far core has the minion's bytes, and the room past: no
 // more than the tunnel's cap allows now, none while it is over it (another
-// ack gives more once the cap allows).
-func (st *stream) ackItem(now time.Time) protocol.TunnelAckItem {
+// ack gives more once the cap allows). The room goes in the item only when
+// it is not what core said last, or that was resend ago or more (the ack
+// that said it may have been lost): an ack without one leaves the room as
+// it was (6 bytes an ack). room is the room either way.
+func (st *stream) ackItem(now time.Time, resend time.Duration) (protocol.TunnelAckItem, uint64) {
 	room := uint64(max(st.window-len(st.down), 0))
 	if allows := st.t.inAllowsNow(now); allows < room {
 		room, st.capHeld = allows, true
 	}
-	return protocol.TunnelAckItem{T: protocol.ItemTunnelAck, Task: st.t.task[:], Stream: st.id, Next: st.downNext, Room: &room, Ctl: st.ctlIn}
+	a := protocol.TunnelAckItem{T: protocol.ItemTunnelAck, Task: st.t.task[:], Stream: st.id, Next: st.downNext, Ctl: st.ctlIn}
+	if !st.roomSaidOK || room != st.roomSaid || now.Sub(st.roomSaidAt) >= resend {
+		a.Room = &room
+	}
+	return a, room
 }
 
-// acked notes the ack went: the window's end as it said, which the
-// tunnel's cap counts now (capCount).
-func (st *stream) acked(room uint64, now time.Time) {
+// acked notes the ack went: the window's end as it said (or left as it
+// was: said, false), which the tunnel's cap counts now (capCount).
+func (st *stream) acked(room uint64, said bool, now time.Time) {
 	st.ackDue = false
+	if said {
+		st.roomSaid, st.roomSaidAt, st.roomSaidOK = room, now, true
+	}
 	st.ackedEnd = st.downNext + room
 	st.capCount(st.ackedEnd, now)
 }

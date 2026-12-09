@@ -377,7 +377,7 @@ func TestCapBucket(t *testing.T) {
 		t.Error("no cap, a limit")
 	}
 	st := &stream{t: tn, window: downWindow}
-	if a := st.ackItem(now); *a.Room != 0 || !st.capHeld {
+	if a, _ := st.ackItem(now, time.Second); *a.Room != 0 || !st.capHeld {
 		t.Errorf("an ack over the cap: %d %v", *a.Room, st.capHeld)
 	}
 }
@@ -523,7 +523,7 @@ func TestWindowGrows(t *testing.T) {
 func TestWindowGrowsUnderSteadyFlow(t *testing.T) {
 	const rtt = 1240 * time.Millisecond
 	s, st, now := windowRig(t, rtt)
-	st.acked(uint64(st.window), *now) // the open's room
+	st.acked(uint64(st.window), true, *now) // the open's room
 	type mark struct {
 		at  time.Time
 		end uint64
@@ -545,7 +545,8 @@ func TestWindowGrowsUnderSteadyFlow(t *testing.T) {
 			st.roomGrew()
 			_ = s.grow(st)
 			if st.ackDue {
-				st.acked(*st.ackItem(*now).Room, *now)
+				a, room := st.ackItem(*now, time.Second)
+				st.acked(room, a.Room != nil, *now)
 				acks = append(acks, mark{now.Add(rtt / 2), st.ackedEnd})
 			}
 		}

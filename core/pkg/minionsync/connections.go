@@ -725,7 +725,7 @@ func (s *Service) tellClosed(ctx context.Context, c *Conn, from *sender) {
 	s.conns.drop(sid, c)
 	c.disown(sid)
 	s.setConnected(ctx, sid)
-	items, err := errMessage(protocol.ErrItemSessionClosed, "the session is closed: start over")
+	items, err := errMessage(protocol.ErrItemSessionClosed, "")
 	if err == nil {
 		_, err = s.push(ctx, c, from, items)
 	}

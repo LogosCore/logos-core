@@ -340,3 +340,30 @@ func types(items []cbor.RawMessage) []int {
 	}
 	return out
 }
+
+// An ack says its room only when it changed, or once a resend wait went by
+// (the one that said it may have been lost): an ack without one leaves the
+// minion's room as it was.
+func TestAckSaysRoomWhenItChanged(t *testing.T) {
+	now := time.Now()
+	tn := &tunnel{}
+	st := &stream{t: tn, window: downWindow}
+	a, room := st.ackItem(now, time.Second)
+	if a.Room == nil || *a.Room != room {
+		t.Fatal("the first ack says no room")
+	}
+	st.acked(room, true, now)
+	st.downNext += 100
+	if a, r := st.ackItem(now.Add(10*time.Millisecond), time.Second); a.Room != nil || r != room {
+		t.Fatalf("an ack with the room unchanged says it: %v", a.Room)
+	} else {
+		st.acked(r, false, now.Add(10*time.Millisecond))
+	}
+	if a, _ := st.ackItem(now.Add(2*time.Second), time.Second); a.Room == nil {
+		t.Fatal("past a resend wait, the room is not said again")
+	}
+	st.down = make([]byte, 4096)
+	if a, r := st.ackItem(now.Add(20*time.Millisecond), time.Second); a.Room == nil || *a.Room != r || r == room {
+		t.Fatalf("a changed room not said: %v %d", a.Room, r)
+	}
+}
