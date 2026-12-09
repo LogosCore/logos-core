@@ -45,6 +45,9 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
         operationScopes: values.operationScopes ?? undefined,
         maxRole: values.maxRole,
         allowWrites: values.allowWrites,
+        allowCommands: values.allowCommands,
+        approveCommands: values.approveCommands,
+        commands: values.commands,
       })
       setFreshToken(res.createAgentKey.token, res.createAgentKey.agentKey.id)
       closeForm()
@@ -65,6 +68,10 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
           operationScopes: values.operationScopes ?? [],
           maxRole: values.maxRole,
           allowWrites: values.allowWrites,
+          allowCommands: values.allowCommands,
+          approveCommands: values.approveCommands,
+          // [] widens back to any command, as operationScopes does.
+          commands: values.commands,
         },
       })
       closeForm()
@@ -107,6 +114,9 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
                     : editing.operationScopes.map((op) => op.id),
                 maxRole: editing.maxRole,
                 allowWrites: editing.allowWrites,
+                allowCommands: editing.allowCommands,
+                approveCommands: editing.approveCommands,
+                commands: editing.commands,
               }}
               submitLabel="Save"
               pending={update.isPending}

@@ -5,6 +5,8 @@ import {
   fetchMinionTaskOutput,
   useCancelMinionTask,
   useQueueMinionTask,
+  useApproveMinionTask,
+  useRejectMinionTask,
   useRunMinionTaskNow,
   useSetMinionTaskImportant,
 } from "@/graphql/hooks/minion-tasks"
@@ -66,6 +68,8 @@ export function useTaskActions(
   const cancel = useCancelMinionTask()
   const queue = useQueueMinionTask()
   const runNow = useRunMinionTaskNow()
+  const approve = useApproveMinionTask()
+  const reject = useRejectMinionTask()
   const important = useToggleImportant()
   const finished = FINISHED.has(t.state)
   // A composite command's task stops again once stopped: the second stop
@@ -88,6 +92,11 @@ export function useTaskActions(
     // mutateAsync, not mutate's callbacks: a menu that ran it closes, and
     // callbacks do not run once the caller is gone.
     stop: () => void cancel.mutateAsync(t.id).catch((err: unknown) => toast.error(errorMessage(err, "Could not stop the task"))),
+    // An agent's task, held for an operator: any of the operation's decides.
+    canDecide: canWrite && t.state === "AWAITING_APPROVAL",
+    deciding: approve.isPending || reject.isPending,
+    approve: () => void approve.mutateAsync(t.id).catch((err: unknown) => toast.error(errorMessage(err, "Could not approve the task"))),
+    reject: () => void reject.mutateAsync(t.id).catch((err: unknown) => toast.error(errorMessage(err, "Could not reject the task"))),
     // A scheduled task's time dropped: it goes on at once.
     canRunNow: canWrite && t.state === "SCHEDULED",
     runningNow: runNow.isPending,

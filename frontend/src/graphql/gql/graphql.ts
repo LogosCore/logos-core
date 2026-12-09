@@ -92,7 +92,10 @@ export type AgentActivitySummary = {
 };
 
 export type AgentKey = {
+  allowCommands: Scalars['Boolean']['output'];
   allowWrites: Scalars['Boolean']['output'];
+  approveCommands: Scalars['Boolean']['output'];
+  commands: Array<Scalars['String']['output']>;
   createdAt: Scalars['DateTime']['output'];
   enabled: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
@@ -459,7 +462,10 @@ export type ComposeEndState =
   | 'refused';
 
 export type CreateAgentKeyInput = {
+  allowCommands?: Scalars['Boolean']['input'];
   allowWrites?: Scalars['Boolean']['input'];
+  approveCommands?: Scalars['Boolean']['input'];
+  commands?: InputMaybe<Array<Scalars['String']['input']>>;
   maxRole: OperationRole;
   name: Scalars['String']['input'];
   operationScopes?: InputMaybe<Array<Scalars['ID']['input']>>;
@@ -1493,6 +1499,7 @@ export type MinionSession = {
   addrs: Array<Scalars['String']['output']>;
   arch: Scalars['String']['output'];
   archived: Scalars['Boolean']['output'];
+  awaitingApproval: Scalars['Int']['output'];
   bindTarget?: Maybe<MinionTarget>;
   buildDescription: Scalars['String']['output'];
   buildId: Scalars['ID']['output'];
@@ -1823,6 +1830,7 @@ export type MinionTargetInput = {
 export type MinionTask = {
   ackedAt?: Maybe<Scalars['DateTime']['output']>;
   action?: Maybe<Scalars['String']['output']>;
+  approvalUntil?: Maybe<Scalars['DateTime']['output']>;
   args?: Maybe<Scalars['JSON']['output']>;
   as?: Maybe<MinionIdentity>;
   cancelReason?: Maybe<Scalars['String']['output']>;
@@ -1836,6 +1844,9 @@ export type MinionTask = {
   dataProblem?: Maybe<Scalars['String']['output']>;
   dataSize: Scalars['Int']['output'];
   dataTruncated: Scalars['Boolean']['output'];
+  decidedAt?: Maybe<Scalars['DateTime']['output']>;
+  decidedBy?: Maybe<Scalars['ID']['output']>;
+  decidedByName?: Maybe<Scalars['String']['output']>;
   delegate?: Maybe<MinionDelegate>;
   document: Scalars['String']['output'];
   doneAt?: Maybe<Scalars['DateTime']['output']>;
@@ -1853,7 +1864,9 @@ export type MinionTask = {
   importantBy?: Maybe<Scalars['ID']['output']>;
   importantByName?: Maybe<Scalars['String']['output']>;
   issuedBy: Scalars['ID']['output'];
+  issuedByAgent?: Maybe<Scalars['String']['output']>;
   issuedByName?: Maybe<Scalars['String']['output']>;
+  line: Scalars['String']['output'];
   missingParts: Scalars['Int']['output'];
   ok?: Maybe<Scalars['Boolean']['output']>;
   operationId: Scalars['ID']['output'];
@@ -1935,6 +1948,7 @@ export type MinionTaskPage = {
 };
 
 export type MinionTaskState =
+  | 'AWAITING_APPROVAL'
   | 'CANCELLED'
   | 'COMPOSING'
   | 'DONE'
@@ -2335,6 +2349,7 @@ export type Mutation = {
   adminRevokeAllUserSessions: Scalars['Int']['output'];
   adminRevokeSession: Scalars['Boolean']['output'];
   adminSetAPIKeyEnabled: ApiKey;
+  approveMinionTask: MinionTask;
   blockModule: Module;
   bulkImportHashes: BulkImportHashesResult;
   cancelBuild: Build;
@@ -2414,6 +2429,7 @@ export type Mutation = {
   recordIconUse: User;
   regenerateAgentKey: AgentKeyWithSecret;
   regenerateMyAPIKey: ApiKeyWithSecret;
+  rejectMinionTask: MinionTask;
   removeDistributionStrategyFiles: DistributionStrategy;
   removeMinionTarget: Scalars['Boolean']['output'];
   removeOperationMember: Operation;
@@ -2529,6 +2545,11 @@ export type MutationAdminRevokeSessionArgs = {
 export type MutationAdminSetApiKeyEnabledArgs = {
   enabled: Scalars['Boolean']['input'];
   userId: Scalars['ID']['input'];
+};
+
+
+export type MutationApproveMinionTaskArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -2955,6 +2976,11 @@ export type MutationRegenerateAgentKeyArgs = {
 
 export type MutationRegenerateMyApiKeyArgs = {
   input?: InputMaybe<ApiKeyInput>;
+};
+
+
+export type MutationRejectMinionTaskArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -3482,6 +3508,7 @@ export type OperatorFocus = {
   findingsTab?: Maybe<Scalars['String']['output']>;
   hashId?: Maybe<Scalars['ID']['output']>;
   hostId?: Maybe<Scalars['ID']['output']>;
+  minionTaskId?: Maybe<Scalars['ID']['output']>;
   operationId?: Maybe<Scalars['ID']['output']>;
   route: Scalars['String']['output'];
   searchSummary?: Maybe<Scalars['String']['output']>;
@@ -3501,6 +3528,7 @@ export type OperatorFocusInput = {
   findingsTab?: InputMaybe<Scalars['String']['input']>;
   hashId?: InputMaybe<Scalars['ID']['input']>;
   hostId?: InputMaybe<Scalars['ID']['input']>;
+  minionTaskId?: InputMaybe<Scalars['ID']['input']>;
   operationId?: InputMaybe<Scalars['ID']['input']>;
   route: Scalars['String']['input'];
   searchSummary?: InputMaybe<Scalars['String']['input']>;
@@ -5010,7 +5038,10 @@ export type TimelineTopicCount = {
 };
 
 export type UpdateAgentKeyInput = {
+  allowCommands?: InputMaybe<Scalars['Boolean']['input']>;
   allowWrites?: InputMaybe<Scalars['Boolean']['input']>;
+  approveCommands?: InputMaybe<Scalars['Boolean']['input']>;
+  commands?: InputMaybe<Array<Scalars['String']['input']>>;
   maxRole?: InputMaybe<OperationRole>;
   name?: InputMaybe<Scalars['String']['input']>;
   operationScopes?: InputMaybe<Array<Scalars['ID']['input']>>;
@@ -5414,26 +5445,26 @@ export type AgentActivitySubscriptionVariables = Exact<{
 
 export type AgentActivitySubscription = { agentActivity: { operationId: string, agentKeyId: string, agentName: string, agentLabel: string, ownerUserId: string, tool: string, write: boolean, outcome: string, summary: string } };
 
-export type AgentKeyFieldsFragment = { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> };
+export type AgentKeyFieldsFragment = { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> };
 
 export type MyAgentKeysQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type MyAgentKeysQuery = { myAgentKeys: Array<{ id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> }> };
+export type MyAgentKeysQuery = { myAgentKeys: Array<{ id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> }> };
 
 export type CreateAgentKeyMutationVariables = Exact<{
   input: CreateAgentKeyInput;
 }>;
 
 
-export type CreateAgentKeyMutation = { createAgentKey: { token: string, agentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } } };
+export type CreateAgentKeyMutation = { createAgentKey: { token: string, agentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } } };
 
 export type RegenerateAgentKeyMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type RegenerateAgentKeyMutation = { regenerateAgentKey: { token: string, agentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } } };
+export type RegenerateAgentKeyMutation = { regenerateAgentKey: { token: string, agentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } } };
 
 export type UpdateAgentKeyMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5441,7 +5472,7 @@ export type UpdateAgentKeyMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAgentKeyMutation = { updateAgentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } };
+export type UpdateAgentKeyMutation = { updateAgentKey: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } };
 
 export type SetAgentKeyEnabledMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5449,7 +5480,7 @@ export type SetAgentKeyEnabledMutationVariables = Exact<{
 }>;
 
 
-export type SetAgentKeyEnabledMutation = { setAgentKeyEnabled: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } };
+export type SetAgentKeyEnabledMutation = { setAgentKeyEnabled: { id: string, keyId: string, name: string, enabled: boolean, maxRole: OperationRole, allowWrites: boolean, allowCommands: boolean, approveCommands: boolean, commands: Array<string>, lastUsedAt?: string | null, createdAt: string, updatedAt: string, operationScopes: Array<{ id: string, name: string }> } };
 
 export type DeleteAgentKeyMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5876,7 +5907,7 @@ export type MinionTaskQueryVariables = Exact<{
 }>;
 
 
-export type MinionTaskQuery = { minionTask?: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } | null };
+export type MinionTaskQuery = { minionTask?: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } | null };
 
 export type PublishOperatorFocusMutationVariables = Exact<{
   input: OperatorFocusInput;
@@ -6089,7 +6120,7 @@ export type MinionListenerChangedSubscriptionVariables = Exact<{
 
 export type MinionListenerChangedSubscription = { minionListenerChanged: { action: EventAction, id: string, operationId: string, listener?: { id: string, operationId: string, operationName: string, bind: string, listen: number, bound?: string | null, udp: boolean, front: string, to?: string | null, sessionId: string, sessionNumber: number, taskId: string, openedBy: string, openedByName?: string | null, openedAt: string, listening: boolean, open: number, streams: number, stopsAt?: string | null } | null } };
 
-export type MinionSessionFieldsFragment = { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> };
+export type MinionSessionFieldsFragment = { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> };
 
 export type MinionFeedbackFieldsFragment = { id: string, level: MinionFeedbackLevel, msg: string, code?: string | null, taskId?: string | null, at?: string | null, count: number, receivedAt: string, unread: boolean };
 
@@ -6118,7 +6149,7 @@ export type MarkMinionFeedbackReadMutationVariables = Exact<{
 }>;
 
 
-export type MarkMinionFeedbackReadMutation = { markMinionFeedbackRead: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type MarkMinionFeedbackReadMutation = { markMinionFeedbackRead: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type MinionSessionsQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -6133,14 +6164,14 @@ export type MinionSessionsQueryVariables = Exact<{
 }>;
 
 
-export type MinionSessionsQuery = { minionSessions: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type MinionSessionsQuery = { minionSessions: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type MinionSessionChangedSubscriptionVariables = Exact<{
   operationId: Scalars['ID']['input'];
 }>;
 
 
-export type MinionSessionChangedSubscription = { minionSessionChanged: { action: EventAction, sessionId: string, operationId: string, session?: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } | null } };
+export type MinionSessionChangedSubscription = { minionSessionChanged: { action: EventAction, sessionId: string, operationId: string, session?: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } | null } };
 
 export type MinionSessionValuesQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -6170,7 +6201,7 @@ export type SetMinionSessionAddressMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionAddressMutation = { setMinionSessionAddress: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionAddressMutation = { setMinionSessionAddress: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionOutputEncodingMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6178,7 +6209,7 @@ export type SetMinionSessionOutputEncodingMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionOutputEncodingMutation = { setMinionSessionOutputEncoding: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionOutputEncodingMutation = { setMinionSessionOutputEncoding: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionMaxTasksMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6186,7 +6217,7 @@ export type SetMinionSessionMaxTasksMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionMaxTasksMutation = { setMinionSessionMaxTasks: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionMaxTasksMutation = { setMinionSessionMaxTasks: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type MinionSessionRunningTasksQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6200,7 +6231,7 @@ export type MinionSessionQueryVariables = Exact<{
 }>;
 
 
-export type MinionSessionQuery = { minionSession?: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } | null };
+export type MinionSessionQuery = { minionSession?: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } | null };
 
 export type MinionSessionConnectionsQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6215,7 +6246,7 @@ export type SetMinionSessionArchivedMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionArchivedMutation = { setMinionSessionArchived: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionArchivedMutation = { setMinionSessionArchived: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionsArchivedMutationVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -6233,7 +6264,7 @@ export type SetMinionSessionDescriptionMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionDescriptionMutation = { setMinionSessionDescription: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionDescriptionMutation = { setMinionSessionDescription: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionMarkMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6241,7 +6272,7 @@ export type SetMinionSessionMarkMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionSessionMarkMutation = { setMinionSessionMark: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
+export type SetMinionSessionMarkMutation = { setMinionSessionMark: { id: string, rev: number, state: MinionSessionState, archived: boolean, folderId?: string | null, number: number, operationId: string, buildId: string, buildDescription: string, description: string, moduleName: string, target: string, platform: string, staged: boolean, pid: number, os: string, arch: string, host?: string | null, user?: string | null, domain?: string | null, proc?: string | null, machineId?: string | null, integrity?: string | null, addrs: Array<string>, address?: string | null, addressPicked: boolean, outputEncoding?: string | null, sleepInterval?: number | null, sleepJitter?: number | null, lateAt?: string | null, lostAt?: string | null, persisted: boolean, restartCount: number, peerAddress?: string | null, viaSince?: string | null, version?: string | null, roundtripTime?: number | null, x?: unknown | null, createdAt: string, lastSeenAt?: string | null, connected: boolean, codecDownSince?: string | null, conn?: number | null, connKind?: string | null, connCount: number, connectionsChangedAt?: string | null, maxTasks?: number | null, maxTasksSettable: boolean, maxTasksPending?: number | null, maxTasksNotTaken?: number | null, feedbackErrors: number, awaitingApproval: number, feedbackAt?: string | null, feedbackReadAt?: string | null, mark?: { color?: string | null, icon?: string | null, emoji?: string | null } | null, acting?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, restarts: Array<{ at: string, pid: number, host?: string | null, buildId: string }>, peers: Array<{ address: string, firstSeen: string, lastSeen: string, count: number }>, via: Array<{ sessionId: string, number: number, taskId: string }>, connChanges: Array<{ at: string, from?: number | null, to: number, reason?: string | null }> } };
 
 export type SetMinionSessionsMarkMutationVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -6404,7 +6435,7 @@ export type MinionSessionTargetQuery = { minionSession?: { id: string, operation
 
 export type MinionFileFieldsFragment = { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean };
 
-export type MinionTaskFieldsFragment = { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null };
+export type MinionTaskFieldsFragment = { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null };
 
 export type MinionTunnelStreamsQueryVariables = Exact<{
   taskId: Scalars['ID']['input'];
@@ -6476,7 +6507,7 @@ export type MinionTasksQueryVariables = Exact<{
 }>;
 
 
-export type MinionTasksQuery = { minionTasks: { tasks: Array<{ id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null }>, pageInfo: { startCursor?: string | null } } };
+export type MinionTasksQuery = { minionTasks: { tasks: Array<{ id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null }>, pageInfo: { startCursor?: string | null } } };
 
 export type MinionTaskImportantCountQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
@@ -6514,21 +6545,35 @@ export type QueueMinionTaskMutationVariables = Exact<{
 }>;
 
 
-export type QueueMinionTaskMutation = { queueMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type QueueMinionTaskMutation = { queueMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+
+export type ApproveMinionTaskMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type ApproveMinionTaskMutation = { approveMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+
+export type RejectMinionTaskMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type RejectMinionTaskMutation = { rejectMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type RunMinionTaskNowMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type RunMinionTaskNowMutation = { runMinionTaskNow: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type RunMinionTaskNowMutation = { runMinionTaskNow: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type CancelMinionTaskMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type CancelMinionTaskMutation = { cancelMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type CancelMinionTaskMutation = { cancelMinionTask: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type CutMediaRecordingMutationVariables = Exact<{
   taskId: Scalars['ID']['input'];
@@ -6543,7 +6588,7 @@ export type SetMinionTaskImportantMutationVariables = Exact<{
 }>;
 
 
-export type SetMinionTaskImportantMutation = { setMinionTaskImportant: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type SetMinionTaskImportantMutation = { setMinionTaskImportant: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type SetMinionTunnelCapMutationVariables = Exact<{
   taskId: Scalars['ID']['input'];
@@ -6588,7 +6633,7 @@ export type MinionTaskChangedSubscriptionVariables = Exact<{
 }>;
 
 
-export type MinionTaskChangedSubscription = { minionTaskChanged: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
+export type MinionTaskChangedSubscription = { minionTaskChanged: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
 export type MinionTaskProcessesQueryVariables = Exact<{
   taskId: Scalars['ID']['input'];
@@ -7819,6 +7864,9 @@ export const AgentKeyFieldsFragmentDoc = new TypedDocumentString(`
   enabled
   maxRole
   allowWrites
+  allowCommands
+  approveCommands
+  commands
   operationScopes {
     id
     name
@@ -8388,6 +8436,7 @@ export const MinionSessionFieldsFragmentDoc = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }
@@ -8527,12 +8576,17 @@ export const MinionTaskFieldsFragmentDoc = new TypedDocumentString(`
   args
   issuedBy
   issuedByName
+  issuedByAgent
   importantAt
   importantBy
   importantByName
   state
   queuedAt
   scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
   sentAt
   sendCount
   ackedAt
@@ -9825,6 +9879,9 @@ export const MyAgentKeysDocument = new TypedDocumentString(`
   enabled
   maxRole
   allowWrites
+  allowCommands
+  approveCommands
+  commands
   operationScopes {
     id
     name
@@ -9849,6 +9906,9 @@ export const CreateAgentKeyDocument = new TypedDocumentString(`
   enabled
   maxRole
   allowWrites
+  allowCommands
+  approveCommands
+  commands
   operationScopes {
     id
     name
@@ -9873,6 +9933,9 @@ export const RegenerateAgentKeyDocument = new TypedDocumentString(`
   enabled
   maxRole
   allowWrites
+  allowCommands
+  approveCommands
+  commands
   operationScopes {
     id
     name
@@ -9894,6 +9957,9 @@ export const UpdateAgentKeyDocument = new TypedDocumentString(`
   enabled
   maxRole
   allowWrites
+  allowCommands
+  approveCommands
+  commands
   operationScopes {
     id
     name
@@ -9915,6 +9981,9 @@ export const SetAgentKeyEnabledDocument = new TypedDocumentString(`
   enabled
   maxRole
   allowWrites
+  allowCommands
+  approveCommands
+  commands
   operationScopes {
     id
     name
@@ -11779,12 +11848,17 @@ fragment MinionTaskFields on MinionTask {
   args
   issuedBy
   issuedByName
+  issuedByAgent
   importantAt
   importantBy
   importantByName
   state
   queuedAt
   scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
   sentAt
   sendCount
   ackedAt
@@ -12795,6 +12869,7 @@ export const MarkMinionFeedbackReadDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<MarkMinionFeedbackReadMutation, MarkMinionFeedbackReadMutationVariables>;
@@ -12913,6 +12988,7 @@ export const MinionSessionsDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<MinionSessionsQuery, MinionSessionsQueryVariables>;
@@ -13016,6 +13092,7 @@ export const MinionSessionChangedDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<MinionSessionChangedSubscription, MinionSessionChangedSubscriptionVariables>;
@@ -13195,6 +13272,7 @@ export const SetMinionSessionAddressDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<SetMinionSessionAddressMutation, SetMinionSessionAddressMutationVariables>;
@@ -13293,6 +13371,7 @@ export const SetMinionSessionOutputEncodingDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<SetMinionSessionOutputEncodingMutation, SetMinionSessionOutputEncodingMutationVariables>;
@@ -13391,6 +13470,7 @@ export const SetMinionSessionMaxTasksDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<SetMinionSessionMaxTasksMutation, SetMinionSessionMaxTasksMutationVariables>;
@@ -13498,6 +13578,7 @@ export const MinionSessionDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<MinionSessionQuery, MinionSessionQueryVariables>;
@@ -13610,6 +13691,7 @@ export const SetMinionSessionArchivedDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<SetMinionSessionArchivedMutation, SetMinionSessionArchivedMutationVariables>;
@@ -13718,6 +13800,7 @@ export const SetMinionSessionDescriptionDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<SetMinionSessionDescriptionMutation, SetMinionSessionDescriptionMutationVariables>;
@@ -13816,6 +13899,7 @@ export const SetMinionSessionMarkDocument = new TypedDocumentString(`
   maxTasksPending
   maxTasksNotTaken
   feedbackErrors
+  awaitingApproval
   feedbackAt
   feedbackReadAt
 }`) as unknown as TypedDocumentString<SetMinionSessionMarkMutation, SetMinionSessionMarkMutationVariables>;
@@ -14616,12 +14700,17 @@ fragment MinionTaskFields on MinionTask {
   args
   issuedBy
   issuedByName
+  issuedByAgent
   importantAt
   importantBy
   importantByName
   state
   queuedAt
   scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
   sentAt
   sendCount
   ackedAt
@@ -14931,12 +15020,17 @@ fragment MinionTaskFields on MinionTask {
   args
   issuedBy
   issuedByName
+  issuedByAgent
   importantAt
   importantBy
   importantByName
   state
   queuedAt
   scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
   sentAt
   sendCount
   ackedAt
@@ -15110,6 +15204,436 @@ fragment MinionTaskFields on MinionTask {
     resultAt
   }
 }`) as unknown as TypedDocumentString<QueueMinionTaskMutation, QueueMinionTaskMutationVariables>;
+export const ApproveMinionTaskDocument = new TypedDocumentString(`
+    mutation ApproveMinionTask($id: ID!) {
+  approveMinionTask(id: $id) {
+    ...MinionTaskFields
+  }
+}
+    fragment MinionFileFields on MinionFile {
+  id
+  name
+  kind
+  size
+  received
+  sha256
+  state
+  err
+  contentType
+  doneAt
+  width
+  height
+  display
+  thumb
+}
+fragment MinionTaskFields on MinionTask {
+  id
+  rev
+  sessionId
+  operationId
+  command
+  args
+  issuedBy
+  issuedByName
+  issuedByAgent
+  importantAt
+  importantBy
+  importantByName
+  state
+  queuedAt
+  scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
+  sentAt
+  sendCount
+  ackedAt
+  startedAt
+  doneAt
+  cancelRequestedAt
+  cancelReason
+  ok
+  exit
+  err
+  outputSize
+  outputTruncated
+  parts
+  dataParts
+  result
+  action
+  dataSize
+  dataTruncated
+  dataProblem
+  missingParts
+  feedbackErrors
+  feedbackWarnings
+  feedbackInfos
+  recordings
+  as {
+    user
+    domain
+    integrity
+    how
+    credentialId
+    taskId
+    since
+  }
+  file {
+    ...MinionFileFields
+  }
+  upload {
+    fileId
+    name
+    size
+    sha256
+    acked
+    state
+    firstAckAt
+    lastAckAt
+    stream
+    sized
+    received
+    uploaderState
+    from
+    attachedAt
+    uploaderAt
+  }
+  stream {
+    name
+    size
+    sent
+    delivered
+    state
+    sha256
+    announcedAt
+    from
+    attachedAt
+    readerAt
+  }
+  delegate {
+    held
+    serves {
+      moduleName
+      versions
+      kinds
+    }
+    stopIdle
+    usedAt
+    carried
+    waiting
+    connections {
+      n
+      moduleName
+      kind
+      peer
+      openedAt
+      session {
+        id
+        number
+      }
+    }
+  }
+  tunnel {
+    port
+    address
+    front
+    desktop
+    login
+    loginProblem
+    reverse
+    to
+    path
+    source
+    tls
+    program
+    args
+    rows
+    cols
+    socksBind
+    cap
+    bind
+    listen
+    bound
+    udp
+    listening
+    stopsAt
+    open
+    streams
+    maxStreams
+    timeoutMs
+    kept
+    up
+    down
+    rttMs
+    resendAfterMs
+    routes
+    vpnClients {
+      id
+      name
+      user
+      machine
+      os
+      arch
+      version
+      from
+      since
+      connected
+      open
+      streams
+      up
+      down
+    }
+  }
+  parentId
+  subtaskAs
+  connectionText
+  cleanup
+  resultOf
+  composite {
+    status
+    ownOp
+    ownArgs
+    ownEnd {
+      state
+      ok
+      exit
+      err
+      at
+    }
+    subtasksUnderWay
+    subtasksEnded
+    phase
+    timerAt
+    silentSince
+    stoppedAt
+    calls
+  }
+  factory {
+    module
+    instance
+    acceptedAt
+    reportAt
+    waiting
+    waitingSince
+    resultAt
+  }
+}`) as unknown as TypedDocumentString<ApproveMinionTaskMutation, ApproveMinionTaskMutationVariables>;
+export const RejectMinionTaskDocument = new TypedDocumentString(`
+    mutation RejectMinionTask($id: ID!) {
+  rejectMinionTask(id: $id) {
+    ...MinionTaskFields
+  }
+}
+    fragment MinionFileFields on MinionFile {
+  id
+  name
+  kind
+  size
+  received
+  sha256
+  state
+  err
+  contentType
+  doneAt
+  width
+  height
+  display
+  thumb
+}
+fragment MinionTaskFields on MinionTask {
+  id
+  rev
+  sessionId
+  operationId
+  command
+  args
+  issuedBy
+  issuedByName
+  issuedByAgent
+  importantAt
+  importantBy
+  importantByName
+  state
+  queuedAt
+  scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
+  sentAt
+  sendCount
+  ackedAt
+  startedAt
+  doneAt
+  cancelRequestedAt
+  cancelReason
+  ok
+  exit
+  err
+  outputSize
+  outputTruncated
+  parts
+  dataParts
+  result
+  action
+  dataSize
+  dataTruncated
+  dataProblem
+  missingParts
+  feedbackErrors
+  feedbackWarnings
+  feedbackInfos
+  recordings
+  as {
+    user
+    domain
+    integrity
+    how
+    credentialId
+    taskId
+    since
+  }
+  file {
+    ...MinionFileFields
+  }
+  upload {
+    fileId
+    name
+    size
+    sha256
+    acked
+    state
+    firstAckAt
+    lastAckAt
+    stream
+    sized
+    received
+    uploaderState
+    from
+    attachedAt
+    uploaderAt
+  }
+  stream {
+    name
+    size
+    sent
+    delivered
+    state
+    sha256
+    announcedAt
+    from
+    attachedAt
+    readerAt
+  }
+  delegate {
+    held
+    serves {
+      moduleName
+      versions
+      kinds
+    }
+    stopIdle
+    usedAt
+    carried
+    waiting
+    connections {
+      n
+      moduleName
+      kind
+      peer
+      openedAt
+      session {
+        id
+        number
+      }
+    }
+  }
+  tunnel {
+    port
+    address
+    front
+    desktop
+    login
+    loginProblem
+    reverse
+    to
+    path
+    source
+    tls
+    program
+    args
+    rows
+    cols
+    socksBind
+    cap
+    bind
+    listen
+    bound
+    udp
+    listening
+    stopsAt
+    open
+    streams
+    maxStreams
+    timeoutMs
+    kept
+    up
+    down
+    rttMs
+    resendAfterMs
+    routes
+    vpnClients {
+      id
+      name
+      user
+      machine
+      os
+      arch
+      version
+      from
+      since
+      connected
+      open
+      streams
+      up
+      down
+    }
+  }
+  parentId
+  subtaskAs
+  connectionText
+  cleanup
+  resultOf
+  composite {
+    status
+    ownOp
+    ownArgs
+    ownEnd {
+      state
+      ok
+      exit
+      err
+      at
+    }
+    subtasksUnderWay
+    subtasksEnded
+    phase
+    timerAt
+    silentSince
+    stoppedAt
+    calls
+  }
+  factory {
+    module
+    instance
+    acceptedAt
+    reportAt
+    waiting
+    waitingSince
+    resultAt
+  }
+}`) as unknown as TypedDocumentString<RejectMinionTaskMutation, RejectMinionTaskMutationVariables>;
 export const RunMinionTaskNowDocument = new TypedDocumentString(`
     mutation RunMinionTaskNow($id: ID!) {
   runMinionTaskNow(id: $id) {
@@ -15141,12 +15665,17 @@ fragment MinionTaskFields on MinionTask {
   args
   issuedBy
   issuedByName
+  issuedByAgent
   importantAt
   importantBy
   importantByName
   state
   queuedAt
   scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
   sentAt
   sendCount
   ackedAt
@@ -15351,12 +15880,17 @@ fragment MinionTaskFields on MinionTask {
   args
   issuedBy
   issuedByName
+  issuedByAgent
   importantAt
   importantBy
   importantByName
   state
   queuedAt
   scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
   sentAt
   sendCount
   ackedAt
@@ -15566,12 +16100,17 @@ fragment MinionTaskFields on MinionTask {
   args
   issuedBy
   issuedByName
+  issuedByAgent
   importantAt
   importantBy
   importantByName
   state
   queuedAt
   scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
   sentAt
   sendCount
   ackedAt
@@ -15813,12 +16352,17 @@ fragment MinionTaskFields on MinionTask {
   args
   issuedBy
   issuedByName
+  issuedByAgent
   importantAt
   importantBy
   importantByName
   state
   queuedAt
   scheduledAt
+  approvalUntil
+  decidedBy
+  decidedByName
+  decidedAt
   sentAt
   sendCount
   ackedAt

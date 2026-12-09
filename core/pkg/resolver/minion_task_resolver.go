@@ -49,6 +49,8 @@ type IMinionTaskResolver interface {
 	QueueMinionTask(ctx context.Context, sessionID, command string, args any, at *string) (*model.MinionTask, error)
 	// RunMinionTaskNow takes a SCHEDULED task on at once, its time dropped.
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
+	ApproveMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
+	RejectMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
 	CancelMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
 	// CutMediaRecording cuts a running media stream's recording (media_cut.go).
 	CutMediaRecording(ctx context.Context, taskID string) (int, error)
@@ -304,11 +306,44 @@ const (
 )
 
 // session loads a session for role: viewer to read, operator to give or
-// stop tasks (an agent key does neither).
+// stop tasks (an agent key does neither: agentSession is how one may).
 func (r *minionTaskResolver) session(ctx context.Context, id string, role models.OperationRole) (*models.MinionSession, error) {
 	if role != models.OperationRoleViewer && gqlctx.AuthFromContext(ctx).Agent != nil {
 		return nil, moduleGQLError(ctx, errCodeForbidden, "forbidden")
 	}
+	return r.loadSession(ctx, id, role)
+}
+
+// agentSession is session for the changes an agent key may make (through
+// MCP): it may when allowed says so of it; a person as session.
+func (r *minionTaskResolver) agentSession(ctx context.Context, id string, role models.OperationRole,
+	allowed func(*gqlctx.AgentInfo) bool) (*models.MinionSession, error) {
+	if agent := gqlctx.AuthFromContext(ctx).Agent; agent != nil && !allowed(agent) {
+		return nil, moduleGQLError(ctx, errCodeForbidden, "forbidden")
+	}
+	return r.loadSession(ctx, id, role)
+}
+
+// mayCommand: an agent key that may give minions commands.
+func mayCommand(a *gqlctx.AgentInfo) bool { return a.AllowCommands }
+
+// anyAgent: any agent key (MCP checks it may write).
+func anyAgent(*gqlctx.AgentInfo) bool { return true }
+
+// issuedVia is the agent key a task is given through, nil for a person.
+func issuedVia(ctx context.Context) *models.TaskAgent {
+	agent := gqlctx.AuthFromContext(ctx).Agent
+	if agent == nil {
+		return nil
+	}
+	id, err := uuid.Parse(agent.AgentKeyID)
+	if err != nil {
+		return nil
+	}
+	return &models.TaskAgent{KeyID: id, Name: agent.Name}
+}
+
+func (r *minionTaskResolver) loadSession(ctx context.Context, id string, role models.OperationRole) (*models.MinionSession, error) {
 	sid, err := uuid.Parse(id)
 	if err != nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid session ID")
@@ -499,7 +534,7 @@ func (r *minionTaskResolver) MinionDesktopSettings(_ context.Context, front stri
 }
 
 func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, command string, args any, at *string) (*model.MinionTask, error) {
-	s, err := r.session(ctx, sessionID, models.OperationRoleOperator)
+	s, err := r.agentSession(ctx, sessionID, models.OperationRoleOperator, mayCommand)
 	if err != nil {
 		return nil, err
 	}
@@ -522,6 +557,22 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	i := slices.IndexFunc(commands, func(c protocol.BuildCommand) bool { return c.ID == command })
 	if i < 0 {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("the session's minion has no %q command", command))
+	}
+	if agent := gqlctx.AuthFromContext(ctx).Agent; agent != nil && !agent.MayRun(command) {
+		return nil, moduleGQLError(ctx, errCodeForbidden, fmt.Sprintf("this agent key may not run %s: its commands are %s",
+			command, strings.Join(agent.Commands, ", ")))
+	}
+	// A command held for approval waits as a scheduled one does: what
+	// cannot be scheduled cannot wait either (core's own commands run at
+	// once, a tunnel's port opens as it is queued).
+	if needsApproval(ctx) && command != protocol.CommandHelp {
+		switch {
+		case models.IsCoreCommand(command):
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("core runs %s itself, at once: it cannot wait for approval", command))
+		case protocol.IsTunnelAction(commands[i].Action):
+			return nil, moduleGQLError(ctx, errCodeBadUserInput,
+				fmt.Sprintf("%s opens its port as it is queued: it cannot wait for approval", command))
+		}
 	}
 	// Core runs its own commands at once; a tunnel's port opens as it is
 	// queued, so neither waits for a time (docs: Scheduled tasks).
@@ -571,10 +622,11 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 		if err != nil {
 			return nil, err
 		}
-		if t.State != models.MinionTaskScheduled {
+		if !t.Held() {
 			r.factory.Queued(t)
 		}
 		r.publish(t)
+		r.publishHeld(t)
 		return r.toModel(ctx, t, r.names(ctx, []models.MinionTask{*t}))
 	}
 	if commands[i].Composite && r.composites == nil {
@@ -584,10 +636,11 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	if err != nil {
 		return nil, err
 	}
-	if t.Composite != nil && t.State != models.MinionTaskScheduled {
+	if t.Composite != nil && !t.Held() {
 		r.composites.Started(t)
 	}
 	r.publish(t)
+	r.publishHeld(t)
 	return r.toModel(ctx, t, r.names(ctx, []models.MinionTask{*t}))
 }
 
@@ -709,7 +762,7 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 	}
 	t := &models.MinionTask{TaskID: taskID, OperationID: s.OperationID, SessionID: s.SessionID, Command: cmd.ID,
 		Op: cmd.Op, Args: values, CredentialIDs: credentialIDs, WireArgs: wireBytes, Result: cmd.Result, Action: cmd.Action,
-		IssuedBy: uid, State: models.MinionTaskQueued, QueuedAt: time.Now().UTC(), Upload: upload, LineRest: lineRest(cmd.Params)}
+		IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskQueued, QueuedAt: time.Now().UTC(), Upload: upload, LineRest: lineRest(cmd.Params)}
 	switch {
 	case q.sub != nil:
 		t.ParentID, t.SubtaskKey, t.SubtaskAs, t.Cleanup = &q.parent.TaskID, q.sub.Key, q.sub.As, q.sub.Cleanup
@@ -726,6 +779,7 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 		// (StartState: COMPOSING for a composite's, else QUEUED).
 		t.State, t.ScheduledAt = models.MinionTaskScheduled, q.at
 	}
+	holdForApproval(ctx, t)
 	t.LineJSON = lineJSON(cmd.Params, t.Args)
 	t.ConnectionText = r.connectionText(ctx, s, cmd.Params, t.Args)
 	if err := r.tasks.Insert(ctx, t); err != nil {
@@ -1187,7 +1241,7 @@ func streamNameOf(wire map[string]any) (string, bool) {
 func (r *minionTaskResolver) answerHelp(ctx context.Context, s *models.MinionSession, uid uuid.UUID, values map[string]any, text string) (*model.MinionTask, error) {
 	now := time.Now().UTC()
 	t := &models.MinionTask{TaskID: uuid.New(), OperationID: s.OperationID, SessionID: s.SessionID, Command: protocol.CommandHelp,
-		Args: values, IssuedBy: uid, State: models.MinionTaskRunning, QueuedAt: now, AckedAt: &now, StartedAt: &now}
+		Args: values, IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskRunning, QueuedAt: now, AckedAt: &now, StartedAt: &now}
 	if err := r.tasks.Insert(ctx, t); err != nil {
 		return nil, fmt.Errorf("keep the help task: %w", err)
 	}
@@ -1228,19 +1282,23 @@ func (r *minionTaskResolver) CancelMinionTask(ctx context.Context, id string) (*
 		}
 		return nil, err
 	}
-	if _, err := r.session(ctx, t.SessionID.String(), models.OperationRoleOperator); err != nil {
+	if _, err := r.agentSession(ctx, t.SessionID.String(), models.OperationRoleOperator, mayCommand); err != nil {
 		return nil, err
 	}
 	if models.IsCoreCommand(t.Command) && !t.Finished() {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("core runs %s itself: it ends on its own", t.Command))
 	}
-	if t.State == models.MinionTaskScheduled {
+	if t.Held() {
 		// Nothing of it went anywhere: cancelled at once, whatever its
 		// command (docs: Scheduled tasks).
+		held := t.State == models.MinionTaskAwaitingApproval
 		if t, err = r.tasks.RequestCancel(ctx, tid, time.Now().UTC()); err != nil {
 			return nil, fmt.Errorf("cancel the task: %w", err)
 		}
 		r.publish(t)
+		if held {
+			r.publishSession(t)
+		}
 		return r.toModel(ctx, t, r.names(ctx, []models.MinionTask{*t}))
 	}
 	if t.InFactory() && r.factory != nil {
@@ -1294,7 +1352,7 @@ func (r *minionTaskResolver) SetMinionTaskImportant(ctx context.Context, id stri
 		}
 		return nil, err
 	}
-	if _, err := r.session(ctx, t.SessionID.String(), models.OperationRoleOperator); err != nil {
+	if _, err := r.agentSession(ctx, t.SessionID.String(), models.OperationRoleOperator, anyAgent); err != nil {
 		return nil, err
 	}
 	uid, err := callerUserID(ctx)
@@ -1565,6 +1623,9 @@ func (r *minionTaskResolver) names(ctx context.Context, tasks []models.MinionTas
 		if t.ImportantBy != nil && !slices.Contains(ids, *t.ImportantBy) {
 			ids = append(ids, *t.ImportantBy)
 		}
+		if t.DecidedBy != nil && !slices.Contains(ids, *t.DecidedBy) {
+			ids = append(ids, *t.DecidedBy)
+		}
 	}
 	if len(ids) == 0 || r.users == nil {
 		return out
@@ -1584,6 +1645,7 @@ func (r *minionTaskResolver) names(ctx context.Context, tasks []models.MinionTas
 func (r *minionTaskResolver) toModel(ctx context.Context, t *models.MinionTask, names map[uuid.UUID]string) (*model.MinionTask, error) {
 	m := &model.MinionTask{
 		ID: t.TaskID.String(), Rev: int(t.Rev), SessionID: t.SessionID.String(), OperationID: t.OperationID.String(), Command: t.Command,
+		Line:     models.MinionTaskSearchText(t),
 		IssuedBy: t.IssuedBy.String(), State: t.State, QueuedAt: t.QueuedAt.UTC().Format(time.RFC3339Nano),
 		ScheduledAt: taskTime(t.ScheduledAt), SentAt: taskTime(t.SentAt), SendCount: t.SendCount, AckedAt: taskTime(t.AckedAt), StartedAt: taskTime(t.StartedAt),
 		DoneAt: taskTime(t.DoneAt), CancelRequestedAt: taskTime(t.CancelRequestedAt), CancelReason: strPtr(t.CancelReason), Ok: t.OK, Err: strPtr(t.Err),
@@ -1594,6 +1656,9 @@ func (r *minionTaskResolver) toModel(ctx context.Context, t *models.MinionTask, 
 	}
 	if name, ok := names[t.IssuedBy]; ok {
 		m.IssuedByName = &name
+	}
+	if t.IssuedByAgent != nil {
+		m.IssuedByAgent = &t.IssuedByAgent.Name
 	}
 	if t.ImportantAt != nil {
 		m.ImportantAt = taskTime(t.ImportantAt)
@@ -1607,6 +1672,14 @@ func (r *minionTaskResolver) toModel(ctx context.Context, t *models.MinionTask, 
 	}
 	if len(t.Args) > 0 {
 		m.Args = map[string]any(t.Args)
+	}
+	m.ApprovalUntil, m.DecidedAt = taskTime(t.ApprovalUntil), taskTime(t.DecidedAt)
+	if t.DecidedBy != nil {
+		by := t.DecidedBy.String()
+		m.DecidedBy = &by
+		if name, ok := names[*t.DecidedBy]; ok {
+			m.DecidedByName = &name
+		}
 	}
 	if t.Exit != nil {
 		exit := int(*t.Exit)

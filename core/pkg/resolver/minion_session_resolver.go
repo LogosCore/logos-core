@@ -114,6 +114,9 @@ type SessionSchemas interface {
 type SessionTasks interface {
 	CountSlots(ctx context.Context, sessionID uuid.UUID) (int, error)
 	CountTunnels(ctx context.Context, sessionID uuid.UUID) (int, error)
+	// CountAwaitingApproval counts the sessions' tasks awaiting an
+	// operator's approval, by session, in one read.
+	CountAwaitingApproval(ctx context.Context, sessionIDs []uuid.UUID) (map[uuid.UUID]int, error)
 }
 
 // MaxTasksSetter sets the operator's limit of tasks a session's minion runs
@@ -296,11 +299,13 @@ func (r *minionSessionResolver) MinionSessions(ctx context.Context, operationID 
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
 	marks := r.marksFor(ctx, rows)
+	awaiting := r.awaitingFor(ctx, rows)
 	edges, pageInfo := pagination.BuildEdges(rows, args,
 		func(s *models.MinionSession) string { return repository.MinionSessionCursor(s, q.Sort) },
 		func(s *models.MinionSession, cursor string) *model.MinionSessionEdge {
 			node := toMinionSessionModel(s)
 			node.Mark = marks[s.SessionID]
+			node.AwaitingApproval = awaiting[s.SessionID]
 			return &model.MinionSessionEdge{Node: node, Cursor: cursor}
 		})
 	return &model.MinionSessionConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total)}, nil
@@ -875,6 +880,24 @@ func (r *minionSessionResolver) marksFor(ctx context.Context, rows []models.Mini
 func (r *minionSessionResolver) withMark(ctx context.Context, s *models.MinionSession) *model.MinionSession {
 	out := toMinionSessionModel(s)
 	out.Mark = r.marksFor(ctx, []models.MinionSession{*s})[s.SessionID]
+	out.AwaitingApproval = r.awaitingFor(ctx, []models.MinionSession{*s})[s.SessionID]
+	return out
+}
+
+// awaitingFor counts each session's tasks awaiting approval, in one read; a
+// failed read counts none (the console still shows each task).
+func (r *minionSessionResolver) awaitingFor(ctx context.Context, rows []models.MinionSession) map[uuid.UUID]int {
+	if r.tasks == nil || len(rows) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].SessionID
+	}
+	out, err := r.tasks.CountAwaitingApproval(ctx, ids)
+	if err != nil {
+		return nil
+	}
 	return out
 }
 

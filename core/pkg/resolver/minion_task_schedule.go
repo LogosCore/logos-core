@@ -55,6 +55,15 @@ func (r *minionTaskResolver) startScheduled(ctx context.Context, t *models.Minio
 	if err != nil {
 		return nil, fmt.Errorf("take the scheduled task on: %w", err)
 	}
+	r.started(after)
+	return after, nil
+}
+
+// started does what queueing does once a held task goes on: a composite
+// command's factory's code called, a factory command offered to its
+// factory, and the task published, so a minion's goes out where its minion
+// keeps a connection.
+func (r *minionTaskResolver) started(after *models.MinionTask) {
 	switch {
 	case after.Composite != nil && r.composites != nil:
 		r.composites.Started(after)
@@ -62,7 +71,6 @@ func (r *minionTaskResolver) startScheduled(ctx context.Context, t *models.Minio
 		r.factory.Queued(after)
 	}
 	r.publish(after)
-	return after, nil
 }
 
 // RunMinionTaskNow takes a SCHEDULED task on at once, its time dropped

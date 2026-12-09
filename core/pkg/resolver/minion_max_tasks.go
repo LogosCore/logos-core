@@ -54,7 +54,7 @@ func (r *minionTaskResolver) runMaxTasks(ctx context.Context, s *models.MinionSe
 	now := time.Now().UTC()
 	values["max"] = max
 	t := &models.MinionTask{TaskID: uuid.New(), OperationID: s.OperationID, SessionID: s.SessionID, Command: protocol.CommandMaxTasks,
-		Args: values, IssuedBy: uid, State: models.MinionTaskRunning, QueuedAt: now, AckedAt: &now, StartedAt: &now}
+		Args: values, IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskRunning, QueuedAt: now, AckedAt: &now, StartedAt: &now}
 	if err := r.tasks.Insert(ctx, t); err != nil {
 		return nil, fmt.Errorf("keep the max_tasks task: %w", err)
 	}

@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import {
   CableIcon,
   CircleAlertIcon,
+  HandIcon,
   PhoneIncomingIcon,
   PinIcon,
   PlugIcon,
@@ -42,6 +43,8 @@ export interface CellContext {
   matchAddress: (addrs: readonly string[]) => string | undefined
   /** Picks a session's shown address; absent where the viewer may not. */
   pickAddress?: (s: MinionSessionFieldsFragment, address: string) => void
+  /** Opens a session's console (its tasks awaiting approval are there). */
+  openConsole?: (s: MinionSessionFieldsFragment) => void
 }
 
 const muted = (text: string) => <span className="text-muted-foreground">{text}</span>
@@ -174,6 +177,7 @@ export function SessionCell({ id, session: s, ctx }: { id: SessionColumnId; sess
           {/* One icon after the number: unread errors' while there are
               some, else the caller's mark, in its color's tone (the row
               sets it). */}
+          {s.awaitingApproval > 0 && <ApprovalFlag s={s} open={ctx.openConsole} />}
           {s.feedbackErrors > 0 ? (
             <FeedbackFlag s={s} />
           ) : (
@@ -296,6 +300,31 @@ function buildTitle(s: MinionSessionFieldsFragment): string {
   ]
     .filter(Boolean)
     .join("\n")
+}
+
+/**
+ * A session's tasks an agent gave that await an operator's approval, beside
+ * its number: how many, and a click opens its console, where each is
+ * approved or rejected.
+ */
+function ApprovalFlag({ s, open }: { s: MinionSessionFieldsFragment; open?: (s: MinionSessionFieldsFragment) => void }) {
+  const n = s.awaitingApproval
+  const what = `${n} command${n === 1 ? "" : "s"} an agent gave await${n === 1 ? "s" : ""} approval`
+  return (
+    <button
+      type="button"
+      className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 self-center rounded px-0.5 text-xs hover:bg-muted"
+      title={open ? `${what}. Open the console to approve or reject` : what}
+      aria-label={what}
+      onClick={(e) => {
+        e.stopPropagation()
+        open?.(s)
+      }}
+    >
+      <HandIcon className="size-3.5" aria-hidden />
+      {n}
+    </button>
+  )
 }
 
 /**

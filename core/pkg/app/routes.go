@@ -121,6 +121,7 @@ func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 		Timeline:          res.timeline,
 		MinionSessions:    res.minionSessions,
 		MinionConnections: a.minionSync,
+		MinionTasks:       res.minionTasks,
 		OperationRepo:     a.repos.Operation,
 		WikiFileRepo:      a.repos.WikiFile,
 		AgentActionRepo:   a.repos.AgentAction,

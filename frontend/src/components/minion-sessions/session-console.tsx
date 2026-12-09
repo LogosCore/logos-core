@@ -1,4 +1,5 @@
-import { useMemo, useState, type KeyboardEvent } from "react"
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react"
+import { setConsoleTask } from "@/lib/open-session"
 import { SquareTerminalIcon } from "lucide-react"
 import { SplitPane } from "@/components/ui/split-pane"
 import { useCanBuild } from "@/components/builds/build-access"
@@ -98,6 +99,10 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
   const selection = picked.key === filterKey ? picked.sel : carriedSelection(tasks, picked.sel)
   const setSelection = (sel: ConsoleSelection) => setPicked({ key: filterKey, sel })
   const selected = selectedTask(tasks, selection)
+  // The task selected, for the focus beacon: an agent's "this task".
+  const selectedId = selected?.id ?? null
+  useEffect(() => setConsoleTask(sessionId, selectedId), [sessionId, selectedId])
+  useEffect(() => () => setConsoleTask(sessionId, null), [sessionId])
   const moved = newestMoved(tasks, selection)
   // A task the operator runs is the newest: shown, and followed, in the
   // whole list.

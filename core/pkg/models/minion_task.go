@@ -56,6 +56,9 @@ type MinionTask struct {
 	WireArgs []byte `bson:"wire_args,omitempty" json:"-"`
 	// IssuedBy is the operator who gave it.
 	IssuedBy uuid.UUID `bson:"issued_by" json:"issued_by"`
+	// IssuedByAgent is the agent key that gave it for IssuedBy (MCP's
+	// queue_minion_task); nil when they did themselves.
+	IssuedByAgent *TaskAgent `bson:"issued_by_agent,omitempty" json:"issued_by_agent,omitempty"`
 	// ImportantAt and ImportantBy: an operator marked it important, when
 	// and who (a star in every console: the team's); nil when it is not.
 	ImportantAt *time.Time `bson:"important_at,omitempty" json:"important_at,omitempty"`
@@ -86,8 +89,15 @@ type MinionTask struct {
 	// contracts/minion-messages/tasks-and-results, Scheduled tasks): it
 	// waits SCHEDULED until then. Kept once it went on; Run now drops it.
 	ScheduledAt *time.Time `bson:"scheduled_at,omitempty" json:"scheduled_at,omitempty"`
-	SentAt      *time.Time `bson:"sent_at,omitempty" json:"sent_at,omitempty"`
-	SendCount   int        `bson:"send_count,omitempty" json:"send_count,omitempty"`
+	// ApprovalUntil: an agent whose key needs approval gave it, and it waits
+	// AWAITING_APPROVAL for an operator until then (ApprovalWait after it was
+	// queued), cancelled when nobody decided. DecidedBy and DecidedAt: who
+	// approved or rejected it, and when (nil: nobody, or it never waited).
+	ApprovalUntil *time.Time `bson:"approval_until,omitempty" json:"approval_until,omitempty"`
+	DecidedBy     *uuid.UUID `bson:"decided_by,omitempty" json:"decided_by,omitempty"`
+	DecidedAt     *time.Time `bson:"decided_at,omitempty" json:"decided_at,omitempty"`
+	SentAt        *time.Time `bson:"sent_at,omitempty" json:"sent_at,omitempty"`
+	SendCount     int        `bson:"send_count,omitempty" json:"send_count,omitempty"`
 	// AckedAt: the minion acked it, or a result for it came.
 	AckedAt   *time.Time `bson:"acked_at,omitempty" json:"acked_at,omitempty"`
 	StartedAt *time.Time `bson:"started_at,omitempty" json:"started_at,omitempty"`
@@ -486,9 +496,15 @@ const (
 	// minion, its factory's code, its factory), and goes on at its time in
 	// the state it would have been queued in (StartState).
 	MinionTaskScheduled = "SCHEDULED"
-	MinionTaskQueued    = "QUEUED"
-	MinionTaskSent      = "SENT"
-	MinionTaskRunning   = "RUNNING"
+	// MinionTaskAwaitingApproval is a task an agent gave through a key that
+	// needs approval: it waits in core, nothing of it gone anywhere, until
+	// an operator approves it (it goes on as queued then, or SCHEDULED when
+	// its time has not come) or rejects it (CANCELLED), or ApprovalWait
+	// passes (CANCELLED).
+	MinionTaskAwaitingApproval = "AWAITING_APPROVAL"
+	MinionTaskQueued           = "QUEUED"
+	MinionTaskSent             = "SENT"
+	MinionTaskRunning          = "RUNNING"
 	// MinionTaskComposing is a composite command's task while it waits in
 	// core for its factory's code: it never goes to the minion, and takes
 	// none of its room. Its own op, when a decision sends it, makes it
@@ -507,8 +523,17 @@ const (
 )
 
 // MinionTaskOpenStates are the states of a task that has not ended.
-var MinionTaskOpenStates = []string{MinionTaskScheduled, MinionTaskQueued, MinionTaskSent, MinionTaskRunning, MinionTaskComposing,
+var MinionTaskOpenStates = []string{MinionTaskAwaitingApproval, MinionTaskScheduled, MinionTaskQueued, MinionTaskSent, MinionTaskRunning, MinionTaskComposing,
 	MinionTaskFactory}
+
+// ApprovalWait is how long a task waits for an operator's approval.
+const ApprovalWait = 30 * time.Minute
+
+// Held reports whether t waits in core, nothing of it gone anywhere:
+// SCHEDULED, or AWAITING_APPROVAL.
+func (t MinionTask) Held() bool {
+	return t.State == MinionTaskScheduled || t.State == MinionTaskAwaitingApproval
+}
 
 // StartState is the state a SCHEDULED task goes on in at its time, the one
 // it would have been queued in: COMPOSING for a composite command's (its
@@ -594,3 +619,10 @@ const AppliedParts = 64
 // PartCost is what each part kept takes of a task's output budget besides
 // its bytes: a part that keeps nothing still costs one.
 const PartCost = 64
+
+// TaskAgent is the agent key a task was given through: its id and its name
+// when it gave it.
+type TaskAgent struct {
+	KeyID uuid.UUID `bson:"key_id" json:"key_id"`
+	Name  string    `bson:"name"   json:"name"`
+}

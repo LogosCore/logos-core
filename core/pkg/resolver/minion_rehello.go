@@ -36,7 +36,7 @@ func rehelloCommand() protocol.BuildCommand {
 func (r *minionTaskResolver) runRehello(ctx context.Context, s *models.MinionSession, uid uuid.UUID, values map[string]any) (*model.MinionTask, error) {
 	now := time.Now().UTC()
 	t := &models.MinionTask{TaskID: uuid.New(), OperationID: s.OperationID, SessionID: s.SessionID, Command: models.CommandRehello,
-		Args: values, IssuedBy: uid, State: models.MinionTaskRunning, QueuedAt: now, AckedAt: &now, StartedAt: &now}
+		Args: values, IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskRunning, QueuedAt: now, AckedAt: &now, StartedAt: &now}
 	if err := r.tasks.Insert(ctx, t); err != nil {
 		return nil, fmt.Errorf("keep the rehello task: %w", err)
 	}

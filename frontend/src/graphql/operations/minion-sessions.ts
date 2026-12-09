@@ -92,6 +92,7 @@ export const MinionSessionFields = graphql(`
     maxTasksPending
     maxTasksNotTaken
     feedbackErrors
+    awaitingApproval
     feedbackAt
     feedbackReadAt
   }

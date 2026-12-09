@@ -32,9 +32,25 @@ func (f *fakeTasks) ScheduledDue(_ context.Context, now time.Time, limit int) ([
 	return out, nil
 }
 
+func (f *fakeTasks) ApprovalsExpired(_ context.Context, now time.Time, limit int) ([]models.MinionTask, error) {
+	var out []models.MinionTask
+	for _, t := range f.rows {
+		if t.State == models.MinionTaskAwaitingApproval && !t.ApprovalUntil.After(now) && len(out) < limit {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 type fakeStarter struct {
 	started []uuid.UUID
+	expired []uuid.UUID
 	fail    uuid.UUID
+}
+
+func (f *fakeStarter) ExpireApproval(_ context.Context, t *models.MinionTask) error {
+	f.expired = append(f.expired, t.TaskID)
+	return nil
 }
 
 func (f *fakeStarter) StartScheduled(_ context.Context, t *models.MinionTask) error {
@@ -71,6 +87,24 @@ func TestLook(t *testing.T) {
 	s.Look(context.Background())
 	if len(starter.started) != 1 {
 		t.Fatalf("started %v with the store down", starter.started)
+	}
+}
+
+// A look cancels the tasks whose wait for approval is over, and no other.
+func TestLookExpiresApprovals(t *testing.T) {
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) *time.Time { x := now.Add(d); return &x }
+	over, waiting := uuid.New(), uuid.New()
+	tasks := &fakeTasks{rows: []models.MinionTask{
+		{TaskID: over, State: models.MinionTaskAwaitingApproval, ApprovalUntil: at(-time.Second)},
+		{TaskID: waiting, State: models.MinionTaskAwaitingApproval, ApprovalUntil: at(time.Minute)},
+	}}
+	starter := &fakeStarter{}
+	s := New(tasks, zap.NewNop()).WithStarter(starter)
+	s.now = func() time.Time { return now }
+	s.Look(context.Background())
+	if !slices.Equal(starter.expired, []uuid.UUID{over}) || len(starter.started) != 0 {
+		t.Fatalf("expired %v started %v", starter.expired, starter.started)
 	}
 }
 

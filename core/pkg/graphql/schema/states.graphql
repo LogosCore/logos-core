@@ -7,7 +7,7 @@
 # (gqlgen.yml binds them to graphql.String): the schema says the set, and
 # an input outside it is refused.
 
-enum MinionTaskState { SCHEDULED QUEUED SENT RUNNING COMPOSING FACTORY DONE FAILED CANCELLED }
+enum MinionTaskState { AWAITING_APPROVAL SCHEDULED QUEUED SENT RUNNING COMPOSING FACTORY DONE FAILED CANCELLED }
 enum MinionFileState { RECEIVING JOINING COMPLETE FAILED CANCELLED }
 enum MinionUploadState { WAITING SENDING SENT DONE FAILED CANCELLED }
 enum MinionStreamState { WAITING STREAMING PAUSED DONE FAILED CANCELLED }

@@ -122,6 +122,13 @@ export function StateLabel({ t, held }: { t: Task; held?: string | null }) {
   const muted = "text-muted-foreground"
   let text: React.ReactNode
   switch (t.state) {
+    case "AWAITING_APPROVAL":
+      text = (
+        <span title={`${t.issuedByAgent ?? "An agent"} gave it; nothing of it goes to the minion until an operator approves it. Not decided by then, it is cancelled.`}>
+          awaits approval{t.approvalUntil ? ` until ${formatDateTime(t.approvalUntil)}` : ""}
+        </span>
+      )
+      break
     case "SCHEDULED":
       text = (
         <span title="Core keeps it until then; then it goes on as one queued at that time (Run now: at once)">
@@ -218,10 +225,19 @@ function FactoryStandText({ t }: { t: Task }) {
   }
 }
 
+/** What became of an agent's task held for approval: who decided, how. */
+function decisionWord(t: Task): string {
+  if (!t.decidedBy) return "not approved in time"
+  const how = t.state === "CANCELLED" && t.cancelReason?.startsWith("rejected") ? "rejected" : "approved"
+  return t.decidedByName ? `${how} by ${t.decidedByName}` : how
+}
+
 /** The times a task went through, short, each with its full time on hover. */
 export function TaskTimes({ t }: { t: Task }) {
   const times = [
     ["queued", t.queuedAt],
+    // Who let an agent's task go on, or stopped it.
+    [decisionWord(t), t.decidedAt],
     // The time it was queued with, kept once it went on.
     [t.state === "SCHEDULED" ? "scheduled for" : "scheduled", t.scheduledAt],
     ["sent", t.sentAt],

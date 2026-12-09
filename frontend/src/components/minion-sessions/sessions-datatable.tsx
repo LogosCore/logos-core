@@ -265,8 +265,9 @@ export function SessionsDatatable({
       pickAddress: canWrite
         ? (s: MinionSessionFieldsFragment, address: string) => pick({ id: s.id, address })
         : undefined,
+      openConsole: onInteract,
     }),
-    [icons, matchAddress, canWrite, pick],
+    [icons, matchAddress, canWrite, pick, onInteract],
   )
 
   // The selection for bulk actions, made under this view and these filters

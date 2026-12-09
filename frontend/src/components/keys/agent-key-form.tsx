@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch"
 // than reimplemented.
 import { OperationMultiSelect } from "@/components/findings/operation-multi-select"
 import type { OperationRole } from "@/graphql/gql/graphql"
+import { parseCommandIds } from "@/lib/agent-rows"
 
 export interface AgentKeyFormValues {
   name: string
@@ -24,7 +25,26 @@ export interface AgentKeyFormValues {
   operationScopes: string[] | null
   maxRole: OperationRole
   allowWrites: boolean
+  allowCommands: boolean
+  // Each command it gives waits for an operator's approval.
+  approveCommands: boolean
+  // The only command ids the key may give; empty: any.
+  commands: string[]
 }
+
+type CommandsMode = "none" | "ask" | "run"
+
+// What the agent may do with sessions' minions: the key's allowCommands and
+// approveCommands as one choice.
+const COMMAND_MODES: { value: CommandsMode; label: string; hint: string }[] = [
+  { value: "none", label: "No commands", hint: "It reads the results, and runs nothing" },
+  {
+    value: "ask",
+    label: "Commands, ask first",
+    hint: "Each command waits in the session's console until an operator approves it; not approved within 30 minutes, it is cancelled",
+  },
+  { value: "run", label: "Commands, without asking", hint: "Each command goes to the minion at its next check-in" },
+]
 
 // ADMIN is absent by design: agent keys work inside an operation, they do not
 // administer one. The server rejects it too — this just keeps the UI from
@@ -55,6 +75,11 @@ export function AgentKeyForm({
   )
   const [maxRole, setMaxRole] = useState<OperationRole>(initial?.maxRole ?? "VIEWER")
   const [allowWrites, setAllowWrites] = useState(initial?.allowWrites ?? false)
+  const [mode, setMode] = useState<CommandsMode>(
+    !initial?.allowCommands ? "none" : initial.approveCommands ? "ask" : "run",
+  )
+  const allowCommands = mode !== "none"
+  const [commandsText, setCommandsText] = useState((initial?.commands ?? []).join(", "))
 
   const trimmedName = name.trim()
   const canSubmit = trimmedName.length > 0 && !pending
@@ -63,6 +88,7 @@ export function AgentKeyForm({
   // them anyway. Surfacing that here stops an operator building a key that
   // silently cannot do what they configured.
   const writesInert = maxRole === "VIEWER" && allowWrites
+  const commandsInert = maxRole === "VIEWER" && allowCommands
 
   return (
     <form
@@ -70,7 +96,15 @@ export function AgentKeyForm({
       onSubmit={(e) => {
         e.preventDefault()
         if (!canSubmit) return
-        onSubmit({ name: trimmedName, operationScopes, maxRole, allowWrites })
+        onSubmit({
+          name: trimmedName,
+          operationScopes,
+          maxRole,
+          allowWrites,
+          allowCommands,
+          approveCommands: mode === "ask",
+          commands: parseCommandIds(commandsText),
+        })
       }}
     >
       <div className="space-y-1.5">
@@ -145,6 +179,54 @@ export function AgentKeyForm({
           checked={allowWrites}
           onCheckedChange={setAllowWrites}
         />
+      </div>
+
+      <div className="space-y-3 rounded-md border p-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="agent-key-commands" className="text-sm">
+            Commands
+          </Label>
+          <Select value={mode} onValueChange={(val) => setMode(val as CommandsMode)}>
+            <SelectTrigger id="agent-key-commands">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {COMMAND_MODES.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {COMMAND_MODES.find((o) => o.value === mode)?.hint}. Commands run code
+            on the targets, shown as the agent&apos;s, via you.
+          </p>
+          {commandsInert && (
+            <p className="text-xs text-muted-foreground">
+              A viewer-capped key cannot give commands. Raise the maximum role to
+              operator for this to take effect.
+            </p>
+          )}
+        </div>
+        {allowCommands && (
+          <div className="space-y-1.5">
+            <Label htmlFor="agent-key-command-ids" className="text-xs">
+              Only these commands
+            </Label>
+            <Input
+              id="agent-key-command-ids"
+              value={commandsText}
+              onChange={(e) => setCommandsText(e.target.value)}
+              placeholder="Any command"
+              className="font-mono text-xs"
+            />
+            <p className="text-xs text-muted-foreground">
+              Command ids, as a session&apos;s console names them (list_processes,
+              screenshot): the agent gives those alone.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* At the point of decision, not in a collapsed panel elsewhere. What an

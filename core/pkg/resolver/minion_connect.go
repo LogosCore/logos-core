@@ -65,7 +65,7 @@ func (r *minionTaskResolver) runConnect(ctx context.Context, s *models.MinionSes
 	}
 	now := time.Now().UTC()
 	t := &models.MinionTask{TaskID: uuid.New(), OperationID: s.OperationID, SessionID: s.SessionID, Command: command,
-		Args: values, IssuedBy: uid, State: models.MinionTaskRunning, QueuedAt: now, AckedAt: &now, StartedAt: &now}
+		Args: values, IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskRunning, QueuedAt: now, AckedAt: &now, StartedAt: &now}
 	if err := r.tasks.Insert(ctx, t); err != nil {
 		return nil, fmt.Errorf("keep the %s task: %w", command, err)
 	}

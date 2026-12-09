@@ -102,12 +102,13 @@ func (r *minionTaskResolver) queueFactory(ctx context.Context, s *models.MinionS
 	}
 	now := time.Now().UTC()
 	t := &models.MinionTask{TaskID: uuid.New(), OperationID: s.OperationID, SessionID: s.SessionID, Command: fc.ID, Args: values,
-		CredentialIDs: credentialIDs, Result: fc.Result, IssuedBy: uid, State: models.MinionTaskFactory, QueuedAt: now,
+		CredentialIDs: credentialIDs, Result: fc.Result, IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskFactory, QueuedAt: now,
 		LineRest: lineRest(fc.Params), Factory: &models.MinionFactoryRun{Module: b.ModuleName, Args: args, Files: files, OfferAt: &now}}
 	if at != nil {
 		// Offered once its time comes (its offer due then: StartState).
 		t.State, t.ScheduledAt = models.MinionTaskScheduled, at
 	}
+	holdForApproval(ctx, t)
 	t.LineJSON = lineJSON(fc.Params, t.Args)
 	t.ConnectionText = r.connectionText(ctx, s, fc.Params, t.Args)
 	if err := r.tasks.Insert(ctx, t); err != nil {

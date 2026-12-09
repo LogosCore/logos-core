@@ -3,6 +3,7 @@ import {
   buildAgentRows,
   countAgents,
   filterAgentRows,
+  parseCommandIds,
   sortAgentRows,
   type AgentActivityInput,
   type AgentKeyInput,
@@ -92,6 +93,21 @@ describe("buildAgentRows", () => {
       [],
     )
     expect(operator.canWrite).toBe(true)
+  })
+
+  // Commands follow the same rule: a viewer cap refuses them whatever the
+  // switch says; an empty list is any command.
+  it("gives the commands a key may run", () => {
+    const rows = buildAgentRows(
+      [
+        key({ id: "a", maxRole: "VIEWER", allowCommands: true }),
+        key({ id: "b", maxRole: "OPERATOR", allowCommands: true, commands: [] }),
+        key({ id: "c", maxRole: "OPERATOR", allowCommands: true, commands: ["screenshot"] }),
+        key({ id: "d", maxRole: "OPERATOR", allowCommands: false, commands: ["shell"] }),
+      ],
+      [],
+    )
+    expect(rows.map((r) => r.canCommand)).toEqual([null, [], ["screenshot"], null])
   })
 })
 
@@ -195,5 +211,12 @@ describe("countAgents", () => {
       paused: 1,
       unused: 2,
     })
+  })
+})
+
+describe("parseCommandIds", () => {
+  it("splits on commas and spaces, each id once", () => {
+    expect(parseCommandIds(" shell, screenshot  list_processes,shell ")).toEqual(["shell", "screenshot", "list_processes"])
+    expect(parseCommandIds("")).toEqual([])
   })
 })

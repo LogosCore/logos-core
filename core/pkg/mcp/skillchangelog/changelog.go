@@ -447,6 +447,16 @@ var releases = []Release{
 			"get_user_focus says which session the operator has open (sessionId, sessionView), and get_session reads it with no id; the operation summary counts sessions.",
 		},
 	},
+	{
+		Version: 52,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"Minion commands: find_session_tasks and get_minion_task read a session's tasks and their results (output windows, process lists, tables, event sequences; wait_seconds for one running), list_session_commands what its minion takes, set_task_important stars one.",
+			"With a key that allows commands: queue_minion_task gives one (shown as yours, via the operator) and cancel_minion_task stops one. A new guide, commands.md, says how.",
+			"A key may need approval: each command then waits AWAITING_APPROVAL until an operator approves it (30 minutes at most); queue_minion_task says so.",
+			"get_user_focus says which task the operator has open in a console (minionTaskId); get_minion_task reads it with no id.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

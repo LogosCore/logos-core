@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import {
   BracesIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CopyIcon,
@@ -65,6 +66,7 @@ import { OutputEncodingDialog } from "./output-encoding-dialog"
 import { encodingName } from "./output-encoding-values"
 import { FACTORY } from "./factory-values"
 import { ResultFilesView } from "./result-files-view"
+import { issuerOf } from "./task-issuer"
 
 // The right of a session's console: the task picked in the list, whole
 // (its command is the list's row): where it stands and who gave it, what can be done with it,
@@ -104,9 +106,6 @@ function saveFlag(key: string, on: boolean) {
 }
 
 const noChange = () => {}
-
-/** Who core's own tasks are issued by: no user (a delegate task core queued). */
-const NO_ISSUER = "00000000-0000-0000-0000-000000000000"
 
 export function TaskDetail({
   task: t,
@@ -412,7 +411,7 @@ export function TaskDetail({
             </span>
           )}
           <span className="text-xs text-muted-foreground" title={`Queued ${formatAbsolute(t.queuedAt)}`}>
-            by {t.issuedBy === NO_ISSUER ? "core" : (t.issuedByName ?? "someone gone")}
+            by {issuerOf(t)}
           </span>
           <TaskAs as={t.as} />
           <TaskTimes t={t} />
@@ -486,6 +485,18 @@ export function TaskDetail({
               </span>
             )
           )}
+          {actions.canDecide && (
+            <>
+              <Button variant="outline" size="xs" title="Let it go to the minion" disabled={actions.deciding} onClick={actions.approve}>
+                <CheckIcon />
+                Approve
+              </Button>
+              <Button variant="outline" size="xs" title="Cancel it: nothing of it ran" disabled={actions.deciding} onClick={actions.reject}>
+                <XIcon />
+                Reject
+              </Button>
+            </>
+          )}
           {actions.canRunNow && (
             <Button variant="ghost" size="icon-xs" title="Run it now: its time dropped, it goes on at once" aria-label="Run the task now"
               disabled={actions.runningNow} onClick={actions.runNow}>
@@ -544,7 +555,9 @@ export function TaskDetail({
           loading={outputQ.isLoading}
           running={!FINISHED.has(t.state)}
           empty={
-            t.state === "SCHEDULED"
+            t.state === "AWAITING_APPROVAL"
+              ? "No output: an agent gave it, and it awaits an operator's approval."
+              : t.state === "SCHEDULED"
               ? "No output yet: it is scheduled, and goes on at its time."
               : t.state === "QUEUED" || t.state === "SENT"
               ? "No output yet."

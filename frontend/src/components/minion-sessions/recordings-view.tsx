@@ -43,6 +43,7 @@ const VideoRecordingPlayer = lazy(() => import("./video-recording-player"))
 const MediaRecordingPlayer = lazy(() => import("./media-recording-player"))
 import { preloadTerminalRecordingPlayer } from "./terminal-recording-code"
 import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
+import { issuerOf } from "./task-issuer"
 
 // A desktop or terminal task's recordings (docs:
 // contracts/tunnel-fronts.md, Recordings): each desktop opened in
@@ -69,9 +70,6 @@ const GRID_COLS =
 
 type Task = MinionTaskFieldsFragment
 
-/** Core's own tasks' issuer. */
-const NO_ISSUER = "00000000-0000-0000-0000-000000000000"
-
 export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: boolean }) {
   const q = useRecordings(t.id, String(t.rev))
   const recordings = q.data?.pages.flatMap((p) => p.recordings.recordings) ?? []
@@ -79,7 +77,7 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
   const terminal = front === FRONT_TERMINAL
   const media = t.result === "media_stream"
   // A media stream's recordings are its task's: who started it.
-  const startedBy = t.issuedBy === NO_ISSUER ? "core" : (t.issuedByName ?? "someone gone")
+  const startedBy = issuerOf(t)
   const fields = useMinionDesktopSettings(front).data?.minionDesktopSettings ?? []
   const [playing, setPlaying] = useState<Recording | null>(null)
   const [deleting, setDeleting] = useState<Recording | null>(null)

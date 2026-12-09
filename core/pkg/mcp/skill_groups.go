@@ -29,6 +29,13 @@ var toolGroups = []toolGroup{
 		Tools: []string{"find_sessions", "get_session", "set_session_description"},
 	},
 	{
+		Title: "Minion commands",
+		Intro: "A session's tasks and their results; with a key that allows commands, giving one and stopping it. " +
+			"Read commands.md before giving one.",
+		Tools: []string{"find_session_tasks", "get_minion_task", "list_session_commands", "set_task_important",
+			"queue_minion_task", "cancel_minion_task"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

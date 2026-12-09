@@ -392,6 +392,9 @@ type CreateAgentKeyInput struct {
 	OperationScopes []string             `json:"operationScopes,omitempty"`
 	MaxRole         models.OperationRole `json:"maxRole"`
 	AllowWrites     bool                 `json:"allowWrites"`
+	AllowCommands   bool                 `json:"allowCommands"`
+	Commands        []string             `json:"commands,omitempty"`
+	ApproveCommands bool                 `json:"approveCommands"`
 }
 
 type CreateCredentialInput struct {
@@ -1226,6 +1229,7 @@ type MinionSession struct {
 	RunningTasks         int                     `json:"runningTasks"`
 	RunningTunnels       int                     `json:"runningTunnels"`
 	FeedbackErrors       int                     `json:"feedbackErrors"`
+	AwaitingApproval     int                     `json:"awaitingApproval"`
 	FeedbackAt           *string                 `json:"feedbackAt,omitempty"`
 	FeedbackReadAt       *string                 `json:"feedbackReadAt,omitempty"`
 	Via                  []*MinionSessionVia     `json:"via"`
@@ -1483,16 +1487,22 @@ type MinionTask struct {
 	SessionID         string                  `json:"sessionId"`
 	OperationID       string                  `json:"operationId"`
 	Command           string                  `json:"command"`
+	Line              string                  `json:"line"`
 	Args              any                     `json:"args,omitempty"`
 	As                *MinionIdentity         `json:"as,omitempty"`
 	IssuedBy          string                  `json:"issuedBy"`
 	IssuedByName      *string                 `json:"issuedByName,omitempty"`
+	IssuedByAgent     *string                 `json:"issuedByAgent,omitempty"`
 	ImportantAt       *string                 `json:"importantAt,omitempty"`
 	ImportantBy       *string                 `json:"importantBy,omitempty"`
 	ImportantByName   *string                 `json:"importantByName,omitempty"`
 	State             string                  `json:"state"`
 	QueuedAt          string                  `json:"queuedAt"`
 	ScheduledAt       *string                 `json:"scheduledAt,omitempty"`
+	ApprovalUntil     *string                 `json:"approvalUntil,omitempty"`
+	DecidedBy         *string                 `json:"decidedBy,omitempty"`
+	DecidedByName     *string                 `json:"decidedByName,omitempty"`
+	DecidedAt         *string                 `json:"decidedAt,omitempty"`
 	SentAt            *string                 `json:"sentAt,omitempty"`
 	SendCount         int                     `json:"sendCount"`
 	AckedAt           *string                 `json:"ackedAt,omitempty"`
@@ -2036,6 +2046,7 @@ type OperatorFocus struct {
 	TaskID                *string `json:"taskId,omitempty"`
 	SessionID             *string `json:"sessionId,omitempty"`
 	SessionView           *string `json:"sessionView,omitempty"`
+	MinionTaskID          *string `json:"minionTaskId,omitempty"`
 	FindingsTab           *string `json:"findingsTab,omitempty"`
 	TopologyLens          *string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID *string `json:"topologyFocusedNodeId,omitempty"`
@@ -2055,6 +2066,7 @@ type OperatorFocusInput struct {
 	TaskID                *string `json:"taskId,omitempty"`
 	SessionID             *string `json:"sessionId,omitempty"`
 	SessionView           *string `json:"sessionView,omitempty"`
+	MinionTaskID          *string `json:"minionTaskId,omitempty"`
 	FindingsTab           *string `json:"findingsTab,omitempty"`
 	TopologyLens          *string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID *string `json:"topologyFocusedNodeId,omitempty"`
@@ -2405,6 +2417,9 @@ type UpdateAgentKeyInput struct {
 	OperationScopes []string              `json:"operationScopes,omitempty"`
 	MaxRole         *models.OperationRole `json:"maxRole,omitempty"`
 	AllowWrites     *bool                 `json:"allowWrites,omitempty"`
+	AllowCommands   *bool                 `json:"allowCommands,omitempty"`
+	Commands        []string              `json:"commands,omitempty"`
+	ApproveCommands *bool                 `json:"approveCommands,omitempty"`
 }
 
 type UpdateCredentialInput struct {

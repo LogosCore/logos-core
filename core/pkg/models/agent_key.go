@@ -66,6 +66,15 @@ type AgentKey struct {
 	// AllowWrites gates every mutating MCP tool. False makes the key strictly
 	// observational even where MaxRole would otherwise permit changes.
 	AllowWrites bool `bson:"allow_writes" json:"allow_writes"`
+	// AllowCommands lets the key give minions commands and stop them (MCP's
+	// queue_minion_task, cancel_minion_task), apart from AllowWrites: off
+	// by default. Commands, when not empty, are the only command ids
+	// (BuildCommand.id: "shell") it may give.
+	AllowCommands bool     `bson:"allow_commands" json:"allow_commands"`
+	Commands      []string `bson:"commands,omitempty" json:"commands,omitempty"`
+	// ApproveCommands: each command the key gives waits for an operator's
+	// approval (AWAITING_APPROVAL) before anything of it goes out.
+	ApproveCommands bool `bson:"approve_commands" json:"approve_commands"`
 
 	// LastUsedAt is updated lazily by the auth middleware, debounced to once
 	// per minute. Nullable: never used → nil.

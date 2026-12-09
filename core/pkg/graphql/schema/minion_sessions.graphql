@@ -167,6 +167,8 @@ type MinionSession {
   # information are counted nowhere; when the latest feedback came, of any
   # level, and when it was marked read. Entries: minionFeedback.
   feedbackErrors: Int!
+  # How many of its tasks an agent gave await an operator's approval.
+  awaitingApproval: Int!
   feedbackAt: DateTime
   feedbackReadAt: DateTime
 }

@@ -41,8 +41,10 @@ type Focus struct {
 	// The minion session open (its modal, or the Sessions page's work pane
 	// tab in front), and which view of it: overview, connections, feedback,
 	// identity or json (the modal's tabs), console or files (the pane's).
-	SessionID             string `json:"sessionId,omitempty"`
-	SessionView           string `json:"sessionView,omitempty"`
+	SessionID   string `json:"sessionId,omitempty"`
+	SessionView string `json:"sessionView,omitempty"`
+	// The minion task open in the session's console (its selected task).
+	MinionTaskID          string `json:"minionTaskId,omitempty"`
 	FindingsTab           string `json:"findingsTab,omitempty"`
 	TopologyLens          string `json:"topologyLens,omitempty"`
 	TopologyFocusedNodeID string `json:"topologyFocusedNodeId,omitempty"`

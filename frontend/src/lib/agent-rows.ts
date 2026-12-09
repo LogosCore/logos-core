@@ -29,6 +29,9 @@ export interface AgentKeyInput {
   enabled: boolean
   maxRole: OperationRole
   allowWrites: boolean
+  allowCommands?: boolean
+  approveCommands?: boolean
+  commands?: string[]
   operationScopes: { id: string; name: string }[]
   lastUsedAt?: string | null
   createdAt: string
@@ -48,6 +51,11 @@ export interface AgentRow {
   enabled: boolean
   maxRole: OperationRole
   allowWrites: boolean
+  allowCommands: boolean
+  /** Each command it gives waits for an operator's approval. */
+  approveCommands: boolean
+  /** The only commands it may give; empty: any. */
+  commands: string[]
   /** Empty means "every operation the owner belongs to" — the widest setting. */
   operationScopes: { id: string; name: string }[]
   createdAt: string
@@ -58,6 +66,11 @@ export interface AgentRow {
    * claiming a capability the server will not honour.
    */
   canWrite: boolean
+  /**
+   * The commands the key may give minions: null for none (commands off, or a
+   * viewer cap, which the server refuses them under), [] for any.
+   */
+  canCommand: string[] | null
   /** Calls recorded for this key, across every operation. */
   actions: number
   /** Operations it has actually touched — not the ones it is scoped to. */
@@ -89,9 +102,13 @@ export function buildAgentRows(
       enabled: key.enabled,
       maxRole: key.maxRole,
       allowWrites: key.allowWrites,
+      allowCommands: key.allowCommands ?? false,
+      approveCommands: key.approveCommands ?? false,
+      commands: key.commands ?? [],
       operationScopes: key.operationScopes,
       createdAt: key.createdAt,
       canWrite: key.allowWrites && key.maxRole !== "VIEWER",
+      canCommand: key.allowCommands && key.maxRole !== "VIEWER" ? (key.commands ?? []) : null,
       actions: seen?.actions ?? 0,
       operationsTouched: seen?.operations ?? 0,
       lastSeen,
@@ -193,4 +210,9 @@ export function countAgents(rows: AgentRow[]): AgentCounts {
     paused: rows.filter((r) => !r.enabled).length,
     unused: rows.filter((r) => r.neverUsed).length,
   }
+}
+
+/** Command ids as typed: split on commas and spaces, each once. */
+export function parseCommandIds(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).filter(Boolean))]
 }

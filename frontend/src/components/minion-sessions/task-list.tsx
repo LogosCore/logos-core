@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
 import {
   ArrowDownIcon,
+  CheckIcon,
   CopyIcon,
   CornerLeftUpIcon,
   ListTreeIcon,
@@ -33,6 +34,7 @@ import { useTaskWaiting } from "@/components/targets/use-task-waiting"
 import { TaskAs } from "./task-as"
 import { subtaskText } from "./composite-values"
 import { dayHeadings, type TaskTreePlace, type TaskTreeRow } from "./task-tree"
+import { issuerOf } from "./task-issuer"
 
 // The left of a session's console: its tasks, a row each, oldest at the
 // top and the newest at the bottom by the command line, under a heading
@@ -396,7 +398,7 @@ function TaskRow({
   const status = t.composite?.status
   // The status changes as the factory's code goes: held while hovered (useSteadyTitle).
   const hover = useSteadyTitle(
-    `${line}${t.connectionText ? `\nConnection ${t.connectionText}` : ""}${t.parentId ? `\nA subtask of a composite task${sub ? `: ${sub}` : ""}` : ""}${status ? `\n${status}` : ""}\n${t.issuedBy === "00000000-0000-0000-0000-000000000000" ? "core" : (t.issuedByName ?? "someone gone")} · queued ${formatAbsolute(t.queuedAt)}${t.state === "SCHEDULED" && t.scheduledAt ? `\nScheduled for ${formatAbsolute(t.scheduledAt)}` : ""}${t.importantAt ? `\nMarked important by ${markedBy(t)}` : ""}`,
+    `${line}${t.connectionText ? `\nConnection ${t.connectionText}` : ""}${t.parentId ? `\nA subtask of a composite task${sub ? `: ${sub}` : ""}` : ""}${status ? `\n${status}` : ""}\n${issuerOf(t)} · queued ${formatAbsolute(t.queuedAt)}${t.state === "SCHEDULED" && t.scheduledAt ? `\nScheduled for ${formatAbsolute(t.scheduledAt)}` : ""}${t.importantAt ? `\nMarked important by ${markedBy(t)}` : ""}`,
   )
   return (
     <ContextMenu>
@@ -488,6 +490,18 @@ function TaskMenu({
         <SquareIcon />
         {actions.stopLabel}
       </ContextMenuItem>
+      {actions.canDecide && (
+        <>
+          <ContextMenuItem disabled={actions.deciding} onClick={actions.approve}>
+            <CheckIcon />
+            Approve
+          </ContextMenuItem>
+          <ContextMenuItem disabled={actions.deciding} onClick={actions.reject}>
+            <XIcon />
+            Reject
+          </ContextMenuItem>
+        </>
+      )}
       {actions.canRunNow && (
         <ContextMenuItem disabled={actions.runningNow} onClick={actions.runNow}>
           <PlayIcon />

@@ -389,7 +389,7 @@ func (s *Service) carriedRun(ctx context.Context, c *Conn) bool {
 		case err != nil && !repository.IsNotFound(err):
 			return true // not known now: kept as running
 		case err == nil && !task.Finished() && task.State != models.MinionTaskQueued && task.State != models.MinionTaskComposing &&
-			task.State != models.MinionTaskScheduled:
+			!task.Held():
 			return true
 		}
 		c.mu.Lock()

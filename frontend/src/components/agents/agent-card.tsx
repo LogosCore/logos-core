@@ -132,6 +132,17 @@ export function AgentCard({ row }: { row: AgentRow }) {
             Read only{row.allowWrites && " ⚠"}
           </Badge>
         )}
+        {row.canCommand && (
+          <Badge
+            variant="secondary"
+            title={row.canCommand.length > 0 ? `Only ${row.canCommand.join(", ")}` : "Any command a session's minion takes"}
+          >
+            {row.canCommand.length === 0
+              ? "Runs commands"
+              : `Runs ${row.canCommand.length} command${row.canCommand.length === 1 ? "" : "s"}`}
+            {row.approveCommands && ", asks first"}
+          </Badge>
+        )}
         <ScopeBadges scopes={row.operationScopes} />
       </div>
 

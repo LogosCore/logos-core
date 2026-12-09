@@ -46,6 +46,17 @@ type AgentKey {
   # Gates every mutating MCP tool. False makes the key strictly observational
   # even where maxRole would otherwise permit changes.
   allowWrites: Boolean!
+  # Lets the key give minions commands and stop them (MCP's
+  # queue_minion_task, cancel_minion_task), apart from allowWrites; off by
+  # default. An operator's role still needed (maxRole OPERATOR, and the
+  # owner's).
+  allowCommands: Boolean!
+  # The only command ids (BuildCommand.id: "shell") it may give; empty: any
+  # a session's minion takes.
+  commands: [String!]!
+  # Each command it gives waits AWAITING_APPROVAL until an operator of the
+  # operation approves it (or rejects it, or 30 minutes pass).
+  approveCommands: Boolean!
   lastUsedAt: DateTime # ISO 8601 — null if never used
   createdAt: DateTime!
   updatedAt: DateTime!
@@ -64,6 +75,10 @@ input CreateAgentKeyInput {
   operationScopes: [ID!]
   maxRole: OperationRole! # VIEWER or OPERATOR; ADMIN is rejected
   allowWrites: Boolean! = false
+  allowCommands: Boolean! = false
+  # Omit or pass an empty list for any command.
+  commands: [String!]
+  approveCommands: Boolean! = false
 }
 
 # Every field optional — only what is provided is changed. Passing an empty
@@ -74,6 +89,10 @@ input UpdateAgentKeyInput {
   operationScopes: [ID!]
   maxRole: OperationRole
   allowWrites: Boolean
+  allowCommands: Boolean
+  # An empty list: any command again.
+  commands: [String!]
+  approveCommands: Boolean
 }
 
 extend type Query {

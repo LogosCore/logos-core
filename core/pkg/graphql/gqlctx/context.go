@@ -63,6 +63,28 @@ type AgentInfo struct {
 	OperationScopes []uuid.UUID
 	MaxRole         models.OperationRole
 	AllowWrites     bool
+	// AllowCommands lets the key give minions commands and stop them;
+	// Commands, when not empty, the only command ids it may give.
+	AllowCommands bool
+	Commands      []string
+	// ApproveCommands: each command it gives waits for an operator.
+	ApproveCommands bool
+}
+
+// MayRun reports whether the key may give a minion the command (its id).
+func (a *AgentInfo) MayRun(command string) bool {
+	if a == nil || !a.AllowCommands {
+		return false
+	}
+	if len(a.Commands) == 0 {
+		return true
+	}
+	for _, c := range a.Commands {
+		if c == command {
+			return true
+		}
+	}
+	return false
 }
 
 // AllowsOperation reports whether the key may act in the given operation.

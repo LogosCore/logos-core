@@ -34,6 +34,8 @@ var (
 	iconsMD string
 	//go:embed skillassets/skills.md
 	skillsMD string
+	//go:embed skillassets/commands.md
+	commandsMD string
 
 	skillTemplate = template.Must(template.New("skill").Parse(skillTemplateSource))
 )
@@ -56,6 +58,7 @@ var referenceGuides = []referenceGuide{
 	{"structure", "one subject per page, placed in the tree", structureMD},
 	{"wiki", "reading, editing and templating pages", wikiMD},
 	{"findings", "recording hosts, credentials and hashes", findingsMD},
+	{"commands", "reading a session's results, and giving its minion commands", commandsMD},
 	{"tasks", "proposing, linking and closing tasks", tasksMD},
 	{"drawings", "reading and editing a page's canvas", drawingsMD},
 	{"attachments", "reading and adding files on a page", attachmentsMD},

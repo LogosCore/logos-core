@@ -35,12 +35,17 @@ export const MinionTaskFields = graphql(`
     args
     issuedBy
     issuedByName
+    issuedByAgent
     importantAt
     importantBy
     importantByName
     state
     queuedAt
     scheduledAt
+    approvalUntil
+    decidedBy
+    decidedByName
+    decidedAt
     sentAt
     sendCount
     ackedAt
@@ -438,6 +443,24 @@ export const MinionDesktopSettingsQuery = graphql(`
 export const QueueMinionTaskMutation = graphql(`
   mutation QueueMinionTask($sessionId: ID!, $command: String!, $args: JSON, $at: DateTime) {
     queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at) {
+      ...MinionTaskFields
+    }
+  }
+`)
+
+// Lets a task an agent gave, awaiting approval, go on.
+export const ApproveMinionTaskMutation = graphql(`
+  mutation ApproveMinionTask($id: ID!) {
+    approveMinionTask(id: $id) {
+      ...MinionTaskFields
+    }
+  }
+`)
+
+// Cancels a task an agent gave, awaiting approval.
+export const RejectMinionTaskMutation = graphql(`
+  mutation RejectMinionTask($id: ID!) {
+    rejectMinionTask(id: $id) {
       ...MinionTaskFields
     }
   }

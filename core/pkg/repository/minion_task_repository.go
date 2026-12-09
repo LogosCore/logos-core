@@ -110,6 +110,20 @@ type IMinionTaskRepository interface {
 	// its time dropped when drop (Run now). IsNotFound when it is not
 	// SCHEDULED any more: stopped, or gone on already.
 	StartScheduled(ctx context.Context, taskID uuid.UUID, state string, drop bool) (*models.MinionTask, error)
+	// Approve takes an AWAITING_APPROVAL task on in state (its StartState,
+	// its time dropped when drop, or SCHEDULED), saying who decided.
+	// IsNotFound when it is not awaiting approval any more.
+	Approve(ctx context.Context, taskID uuid.UUID, state string, drop bool, by uuid.UUID, at time.Time) (*models.MinionTask, error)
+	// Reject cancels an AWAITING_APPROVAL task with why, saying who decided
+	// (nil: nobody, its wait over). IsNotFound when it is not awaiting
+	// approval any more.
+	Reject(ctx context.Context, taskID uuid.UUID, by *uuid.UUID, at time.Time, why string) (*models.MinionTask, error)
+	// ApprovalsExpired returns the AWAITING_APPROVAL tasks whose wait was
+	// over by now, at most limit.
+	ApprovalsExpired(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error)
+	// CountAwaitingApproval counts the sessions' tasks awaiting approval, by
+	// session (none: absent).
+	CountAwaitingApproval(ctx context.Context, sessionIDs []uuid.UUID) (map[uuid.UUID]int, error)
 	// OpenWithAction returns the session's tasks of an action (a command's
 	// action when queued) that have not ended.
 	OpenWithAction(ctx context.Context, sessionID uuid.UUID, action string) ([]models.MinionTask, error)
@@ -313,6 +327,10 @@ func NewMinionTaskRepository(db database.Database) IMinionTaskRepository {
 		// queued with a time alone.
 		{Key: []string{"state", "scheduled_at"}, IndexOptions: new(options.IndexOptions).
 			SetPartialFilterExpression(bson.M{"scheduled_at": bson.M{"$exists": true}})},
+		// The tasks whose wait for approval is over (ApprovalsExpired): the
+		// tasks ever held for approval alone.
+		{Key: []string{"state", "approval_until"}, IndexOptions: new(options.IndexOptions).
+			SetPartialFilterExpression(bson.M{"approval_until": bson.M{"$exists": true}})},
 	})
 	db.EnsureIndexes(context.Background(), minionTaskPartCollection, []opts.IndexModel{
 		{Key: []string{"task_id", "seq"}, IndexOptions: new(options.IndexOptions).SetUnique(true)},
@@ -438,6 +456,63 @@ func (r *minionTaskRepository) StartScheduled(ctx context.Context, taskID uuid.U
 		return nil, err
 	}
 	return &after, nil
+}
+
+func (r *minionTaskRepository) Approve(ctx context.Context, taskID uuid.UUID, state string, drop bool, by uuid.UUID, at time.Time) (*models.MinionTask, error) {
+	update := bson.M{"$set": bson.M{"state": state, "decided_by": by, "decided_at": at}, "$inc": bumpRev}
+	if drop {
+		update["$unset"] = bson.M{"scheduled_at": ""}
+	}
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{"task_id": taskID, "state": models.MinionTaskAwaitingApproval}).
+		Apply(qmgo.Change{Update: update, ReturnNew: true}, &after)
+	if err != nil {
+		return nil, err
+	}
+	return &after, nil
+}
+
+func (r *minionTaskRepository) Reject(ctx context.Context, taskID uuid.UUID, by *uuid.UUID, at time.Time, why string) (*models.MinionTask, error) {
+	set := bson.M{"state": models.MinionTaskCancelled, "done_at": at, "cancel_requested_at": at, "cancel_reason": why, "decided_at": at}
+	if by != nil {
+		set["decided_by"] = *by
+	}
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{"task_id": taskID, "state": models.MinionTaskAwaitingApproval}).
+		Apply(qmgo.Change{Update: bson.M{"$set": set, "$inc": bumpRev}, ReturnNew: true}, &after)
+	if err != nil {
+		return nil, err
+	}
+	return &after, nil
+}
+
+func (r *minionTaskRepository) ApprovalsExpired(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error) {
+	var out []models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{"state": models.MinionTaskAwaitingApproval, "approval_until": bson.M{"$lte": now}}).
+		Sort("approval_until").Limit(int64(limit)).All(&out)
+	return out, err
+}
+
+func (r *minionTaskRepository) CountAwaitingApproval(ctx context.Context, sessionIDs []uuid.UUID) (map[uuid.UUID]int, error) {
+	out := map[uuid.UUID]int{}
+	if len(sessionIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		SessionID uuid.UUID `bson:"_id"`
+		N         int       `bson:"n"`
+	}
+	err := r.tasks.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"session_id": bson.M{"$in": uuidsIn(sessionIDs)}, "state": models.MinionTaskAwaitingApproval}}},
+		{{Key: "$group", Value: bson.M{"_id": "$session_id", "n": bson.M{"$sum": 1}}}},
+	}).All(&rows)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.SessionID] = row.N
+	}
+	return out, nil
 }
 
 func uuidsIn(ids []uuid.UUID) bson.A {
@@ -811,6 +886,7 @@ func (r *minionTaskRepository) RequestCancelWhy(ctx context.Context, taskID uuid
 	// nothing of it gone out: cancelled now, whatever its command.
 	notOut := bson.M{"task_id": taskID, "$or": bson.A{
 		bson.M{"state": models.MinionTaskScheduled},
+		bson.M{"state": models.MinionTaskAwaitingApproval},
 		bson.M{"state": models.MinionTaskQueued, "composite": bson.M{"$exists": false}},
 	}}
 	err := r.tasks.Find(ctx, notOut).Apply(qmgo.Change{

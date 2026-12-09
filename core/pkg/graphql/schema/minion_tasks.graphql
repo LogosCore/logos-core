@@ -25,6 +25,9 @@ type MinionTask {
   operationId: ID!
   # One of the session's build's commands (minionSessionCommands).
   command: String!
+  # Its line as the console shows it ("shell whoami", "--timeout=30s"):
+  # what minionTasks' search matches.
+  line: String!
   # Its params' values as the operator gave them; the task carries them
   # with the params' defaults filled in.
   args: JSON
@@ -35,12 +38,17 @@ type MinionTask {
   issuedBy: ID!
   # The operator's username; null when the user is gone.
   issuedByName: String
+  # The agent key's name when an agent gave it for issuedBy (MCP's
+  # queue_minion_task); null when they did.
+  issuedByAgent: String
   # Marked important by an operator (setMinionTaskImportant): a star in
   # every console, the team's. When and by whom; null when it is not.
   importantAt: DateTime
   importantBy: ID
   # Their username; null when the user is gone.
   importantByName: String
+  # AWAITING_APPROVAL (an agent gave it through a key that needs approval:
+  # nothing of it went anywhere until an operator approves it),
   # SCHEDULED (queued with a time that has not come: nothing of it went
   # anywhere), QUEUED (waiting for the minion to ask), SENT (not acked
   # yet), RUNNING (the minion has it: acked, or its output coming),
@@ -50,6 +58,14 @@ type MinionTask {
   # When a task queued with a time goes on (queueMinionTask's at): SCHEDULED
   # until then. Kept once it went on; Run now drops it.
   scheduledAt: DateTime
+  # Until when a task AWAITING_APPROVAL waits for an operator (30 minutes
+  # after it was queued): cancelled then, nobody having decided.
+  approvalUntil: DateTime
+  # Who approved or rejected it, and when; null when nobody did (it never
+  # waited, or its wait ran out).
+  decidedBy: ID
+  decidedByName: String
+  decidedAt: DateTime
   # When it first went out, and how many times it did.
   sentAt: DateTime
   sendCount: Int!
@@ -800,8 +816,8 @@ extend type Mutation {
   # command's params and the task waits for the minion's next check-in.
   # With at (RFC 3339, after now) it waits SCHEDULED until then, nothing of
   # it gone anywhere (docs: Tasks and Results, Scheduled tasks); core's own
-  # commands and tunnels take none. Needs operator; agent API keys are
-  # rejected.
+  # commands and tunnels take none. Needs operator; an agent key (through
+  # MCP) when it allows commands, and lists this one if it lists any.
   queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime): MinionTask!
     @hasPermission(permission: "operation:member")
 
@@ -810,9 +826,20 @@ extend type Mutation {
   runMinionTaskNow(id: ID!): MinionTask!
     @hasPermission(permission: "operation:member")
 
+  # Lets a task AWAITING_APPROVAL go on: as one queued now, or SCHEDULED
+  # until its time when that has not come. Needs operator (any of the
+  # operation's); an agent key approves nothing.
+  approveMinionTask(id: ID!): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Cancels a task AWAITING_APPROVAL, its reason saying who rejected it.
+  # Needs operator; an agent key rejects nothing.
+  rejectMinionTask(id: ID!): MinionTask!
+    @hasPermission(permission: "operation:member")
+
   # Stops a task: one not sent yet is cancelled at once, one sent is asked
   # to stop (it still sends its end). Nothing for one that ended. Needs
-  # operator.
+  # operator; an agent key (through MCP) when it allows commands.
   cancelMinionTask(id: ID!): MinionTask!
     @hasPermission(permission: "operation:member")
   # Cuts a running media stream task's recording (docs: media_stream, The
@@ -824,8 +851,8 @@ extend type Mutation {
 
   # Marks a task important, or no longer: a star in every operator's
   # console, with who marked it and when (one marked already keeps who did
-  # first). A task of any session, open or closed. Needs operator; agent
-  # API keys are rejected.
+  # first). A task of any session, open or closed. Needs operator (an
+  # agent key through MCP's set_task_important).
   setMinionTaskImportant(id: ID!, important: Boolean!): MinionTask!
     @hasPermission(permission: "operation:member")
 

@@ -22,7 +22,14 @@ type toolKind int
 const (
 	readTool toolKind = iota
 	writeTool
+	// commandTool gives a minion a command or stops one: limited and
+	// audited as a write, gated by the key's allowCommands (requireCommands)
+	// instead of allowWrites.
+	commandTool
 )
+
+// writes reports whether a call of the kind changes something.
+func (k toolKind) writes() bool { return k != readTool }
 
 // toolResult is what a tool handler returns: the payload to encode, plus the
 // operation it touched so the dispatcher can attribute the call without every
@@ -59,7 +66,7 @@ func register[A any](s *Server, tool *mcp.Tool, kind toolKind, fn handlerFunc[A]
 	s.tools = append(s.tools, toolDoc{
 		Name:        tool.Name,
 		Description: tool.Description,
-		Write:       kind == writeTool,
+		Write:       kind.writes(),
 	})
 
 	mcp.AddTool(s.server, tool, func(ctx context.Context, req *mcp.CallToolRequest, args A) (*mcp.CallToolResult, any, error) {
@@ -147,8 +154,13 @@ func invoke[A any](
 		return toolResult{}, limitErr
 	}
 
-	if kind == writeTool {
+	switch kind {
+	case writeTool:
 		if gateErr := requireWrites(ctx); gateErr != nil {
+			return toolResult{}, gateErr
+		}
+	case commandTool:
+		if gateErr := requireCommands(ctx); gateErr != nil {
 			return toolResult{}, gateErr
 		}
 	}
@@ -202,7 +214,7 @@ func (s *Server) record(ctx context.Context, e auditEntry) {
 		AgentName:   agent.Name,
 		OperationID: e.result.OperationID,
 		Tool:        e.tool,
-		Write:       e.kind == writeTool,
+		Write:       e.kind.writes(),
 		Arguments:   encodeArgs(auditForm(e.args)),
 		Outcome:     outcome,
 		Error:       errText,

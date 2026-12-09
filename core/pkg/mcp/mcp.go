@@ -82,7 +82,10 @@ type Deps struct {
 	// MinionSessions are the operation's minion sessions (find_sessions,
 	// get_session, set_session_description); MinionConnections says which
 	// have a persistent connection open (minionsync).
-	MinionSessions    resolver.IMinionSessionResolver
+	MinionSessions resolver.IMinionSessionResolver
+	// MinionTasks are sessions' tasks: read, and given or stopped by a key
+	// that allows commands.
+	MinionTasks       resolver.IMinionTaskResolver
 	MinionConnections interface{ Connected(session uuid.UUID) bool }
 
 	// Repositories used where no resolver method fits: listing the operations

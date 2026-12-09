@@ -123,6 +123,16 @@ func (r *mutationResolver) RunMinionTaskNow(ctx context.Context, id string) (*mo
 	return r.MinionTaskResolver.RunMinionTaskNow(ctx, id)
 }
 
+// ApproveMinionTask is the resolver for the approveMinionTask field.
+func (r *mutationResolver) ApproveMinionTask(ctx context.Context, id string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.ApproveMinionTask(ctx, id)
+}
+
+// RejectMinionTask is the resolver for the rejectMinionTask field.
+func (r *mutationResolver) RejectMinionTask(ctx context.Context, id string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.RejectMinionTask(ctx, id)
+}
+
 // CancelMinionTask is the resolver for the cancelMinionTask field.
 func (r *mutationResolver) CancelMinionTask(ctx context.Context, id string) (*model.MinionTask, error) {
 	return r.MinionTaskResolver.CancelMinionTask(ctx, id)

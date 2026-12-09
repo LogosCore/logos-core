@@ -53,7 +53,7 @@ interface MediaTask {
   state: string
 }
 
-const RUNNING = new Set(["QUEUED", "SENT", "RUNNING", "SCHEDULED"])
+const RUNNING = new Set(["QUEUED", "SENT", "RUNNING", "SCHEDULED", "AWAITING_APPROVAL"])
 
 const PHASE_TEXT: Record<Phase, string> = {
   connecting: "connecting",

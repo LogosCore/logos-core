@@ -237,6 +237,7 @@ describe("live updates", () => {
     connChanges: [],
     maxTasksSettable: false,
     feedbackErrors: 0,
+    awaitingApproval: 0,
     ...patch,
   })
   const listData = (...rows: MinionSessionFieldsFragment[]) => ({

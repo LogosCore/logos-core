@@ -15,6 +15,8 @@ import {
   CancelMinionTaskDocument,
   CutMediaRecordingDocument,
   RunMinionTaskNowDocument,
+  ApproveMinionTaskDocument,
+  RejectMinionTaskDocument,
   CreateMinionVpnKeyDocument,
   DeleteRecordingDocument,
   RecordingsDocument,
@@ -520,6 +522,24 @@ export function useQueueMinionTask() {
     mutationFn: (vars: { sessionId: string; command: string; args: Record<string, unknown> | null; at?: string | null }) =>
       graphqlClient(QueueMinionTaskDocument, vars),
     onSuccess: (data) => upsertMinionTask(queryClient, data.queueMinionTask),
+  })
+}
+
+/** Lets a task an agent gave go on: it was awaiting an operator's approval. */
+export function useApproveMinionTask() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => graphqlClient(ApproveMinionTaskDocument, { id }),
+    onSuccess: (data) => upsertMinionTask(queryClient, data.approveMinionTask),
+  })
+}
+
+/** Cancels a task an agent gave, awaiting an operator's approval. */
+export function useRejectMinionTask() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => graphqlClient(RejectMinionTaskDocument, { id }),
+    onSuccess: (data) => upsertMinionTask(queryClient, data.rejectMinionTask),
   })
 }
 

@@ -8,6 +8,9 @@ export const AgentKeyFields = graphql(`
     enabled
     maxRole
     allowWrites
+    allowCommands
+    approveCommands
+    commands
     operationScopes {
       id
       name

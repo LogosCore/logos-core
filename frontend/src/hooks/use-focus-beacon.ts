@@ -92,6 +92,7 @@ export function useFocusBeacon() {
       taskId: selectedTask?.id ?? null,
       sessionId: session?.id ?? null,
       sessionView: session?.view ?? null,
+      minionTaskId: modal?.kind === "session" ? null : (paneSession?.taskId ?? null),
       findingsTab: onFindings ? findingsTab : null,
       topologyLens: onTopology ? topologyRelation : null,
       topologyFocusedNodeId: onTopology ? topologyFocusedNodeId : null,

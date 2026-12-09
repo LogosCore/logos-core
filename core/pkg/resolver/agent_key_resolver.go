@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/auth"
 	"github.com/logoscore/logos-core/core/pkg/authorization"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
@@ -91,6 +92,11 @@ func (r *agentKeyResolver) CreateAgentKey(ctx context.Context, input model.Creat
 		return nil, fmt.Errorf("failed to generate agent key: %w", err)
 	}
 
+	commands, err := validateAgentCommands(input.Commands)
+	if err != nil {
+		return nil, err
+	}
+
 	key := &models.AgentKey{
 		AgentKeyID:      uuid.New(),
 		KeyID:           keyID,
@@ -101,6 +107,9 @@ func (r *agentKeyResolver) CreateAgentKey(ctx context.Context, input model.Creat
 		OperationScopes: scopes,
 		MaxRole:         input.MaxRole,
 		AllowWrites:     input.AllowWrites,
+		AllowCommands:   input.AllowCommands,
+		Commands:        commands,
+		ApproveCommands: input.ApproveCommands,
 		Version:         1,
 	}
 	if err := r.repo.Create(ctx, key); err != nil {
@@ -171,6 +180,19 @@ func (r *agentKeyResolver) UpdateAgentKey(ctx context.Context, id string, input 
 	}
 	if input.AllowWrites != nil {
 		set["allow_writes"] = *input.AllowWrites
+	}
+	if input.AllowCommands != nil {
+		set["allow_commands"] = *input.AllowCommands
+	}
+	if input.ApproveCommands != nil {
+		set["approve_commands"] = *input.ApproveCommands
+	}
+	if input.Commands != nil {
+		commands, err := validateAgentCommands(input.Commands)
+		if err != nil {
+			return nil, err
+		}
+		set["commands"] = commands
 	}
 	if input.OperationScopes != nil {
 		scopes, err := r.validateScopes(ctx, input.OperationScopes)
@@ -316,4 +338,29 @@ func (r *agentKeyResolver) CreatedAt(_ context.Context, obj *models.AgentKey) (s
 
 func (r *agentKeyResolver) UpdatedAt(_ context.Context, obj *models.AgentKey) (string, error) {
 	return obj.UpdateAt.UTC().Format(time.RFC3339), nil
+}
+
+// maxAgentCommands is the most command ids an agent key lists.
+const maxAgentCommands = 64
+
+// validateAgentCommands is an agent key's command ids, trimmed, each once,
+// in order; an id is a command's (BuildCommand.id), up to 64 characters.
+func validateAgentCommands(in []string) ([]string, error) {
+	out := make([]string, 0, len(in))
+	seen := map[string]bool{}
+	for _, c := range in {
+		c = strings.TrimSpace(c)
+		switch {
+		case c == "" || seen[c]:
+			continue
+		case len(c) > 64 || strings.ContainsAny(c, " \t\n"):
+			return nil, apierr.BadInput("%q is not a command id", c)
+		}
+		seen[c] = true
+		out = append(out, c)
+	}
+	if len(out) > maxAgentCommands {
+		return nil, apierr.BadInput("an agent key lists at most %d commands", maxAgentCommands)
+	}
+	return out, nil
 }

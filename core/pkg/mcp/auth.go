@@ -45,6 +45,9 @@ func authInfoFromGin(c *gin.Context) (gqlctx.AuthInfo, error) {
 			OperationScopes: key.OperationScopes,
 			MaxRole:         key.MaxRole,
 			AllowWrites:     key.AllowWrites,
+			AllowCommands:   key.AllowCommands,
+			Commands:        key.Commands,
+			ApproveCommands: key.ApproveCommands,
 		},
 	}, nil
 }
@@ -81,6 +84,20 @@ func requireWrites(ctx context.Context) error {
 	}
 	if !agent.AllowWrites {
 		return refuse("this agent key is read-only; ask the operator to enable writes on it")
+	}
+	return nil
+}
+
+// requireCommands gates the tools that give a minion a command or stop one:
+// the key's allowCommands, apart from allowWrites (recording findings does
+// not open running commands on targets, nor the other way round).
+func requireCommands(ctx context.Context) error {
+	agent, err := agentFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	if !agent.AllowCommands {
+		return refuse("this agent key may not run commands; ask the operator to allow commands on it")
 	}
 	return nil
 }

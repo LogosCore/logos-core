@@ -36,6 +36,8 @@ type OperatorFocus {
   # identity or json (the modal's tabs), console or files (the pane's).
   sessionId: ID
   sessionView: String
+  # The minion task open in that session's console (the task selected).
+  minionTaskId: ID
   findingsTab: String
   topologyLens: String
   topologyFocusedNodeId: String
@@ -58,6 +60,7 @@ input OperatorFocusInput {
   taskId: ID
   sessionId: ID
   sessionView: String
+  minionTaskId: ID
   findingsTab: String
   topologyLens: String
   topologyFocusedNodeId: String

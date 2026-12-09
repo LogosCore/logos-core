@@ -86,7 +86,7 @@ func (s *Server) checkRateLimit(ctx context.Context, kind toolKind) error {
 
 	window := time.Now().UTC().Truncate(rateWindow)
 
-	if kind != writeTool {
+	if !kind.writes() {
 		return s.bump(ctx, "calls", "tool calls", agent.AgentKeyID, window, s.limits.callsPerWindow())
 	}
 
