@@ -18,8 +18,8 @@
 # the current schema when saved, and again on every read.
 #
 # Viewers of an operation read its endpoints; operators and admins change
-# them. Agent API keys have no access: they reach only the MCP routes, never
-# GraphQL (router.go, RequireHuman).
+# them. An agent key reaches endpoints through MCP alone, never GraphQL
+# (router.go, RequireHuman), with a key that allows writes.
 
 extend type Module {
   # The minion connection schema this instance declared; null when it declared
@@ -180,8 +180,7 @@ extend type Query {
 extend type Mutation {
   # Validated against the connection kind's fields in the channel kind's
   # current schema; field problems are in the
-  # error's extensions.problems. Needs at least operator in the operation;
-  # agent API keys are rejected.
+  # error's extensions.problems. Needs at least operator in the operation.
   createChannelEndpoint(operationId: ID!, moduleName: String!, input: ChannelEndpointInput!): ChannelEndpoint!
     @hasPermission(permission: "operation:member")
 

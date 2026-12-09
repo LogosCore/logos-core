@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation.
 metadata:
-  version: "56"
+  version: "57"
 ---
 
 # Logos
@@ -63,6 +63,7 @@ reaches a system outside Logos. If a tool does not exist, say so.
 - `reference/wiki.md` — reading, editing and templating pages.
 - `reference/findings.md` — recording hosts, credentials and hashes.
 - `reference/commands.md` — reading a session's results, and giving its minion commands.
+- `reference/builds.md` — channel endpoints, and building a minion from its target to its artifact.
 - `reference/tasks.md` — proposing, linking and closing tasks.
 - `reference/drawings.md` — drawing pages: draw with a few lines of diagram text, no coordinates.
 - `reference/attachments.md` — reading and adding files on a page.
@@ -143,6 +144,30 @@ The paths the team's minions open into their networks: proxies, forwards, VPNs, 
 - `find_tunnels`
 - `get_tunnel_streams`
 - `open_proxy` **(write)**
+
+## Channel endpoints
+
+Ready-made connection settings a minion is built with. See builds.md.
+
+- `find_endpoints`
+- `get_endpoint`
+- `list_channel_kinds`
+- `create_endpoint` **(write)**
+- `update_endpoint` **(write)**
+
+## Builds
+
+What the factories build: minions, with the targets, commands and connections given. A succeeded build's artifact is fetched over HTTP with your agent key. See builds.md.
+
+- `get_build_schema`
+- `find_builds`
+- `get_build`
+- `create_build` **(write)**
+- `cancel_build` **(write)**
+- `update_build` **(write)**
+- `delete_build` **(write)**
+- `list_build_files`
+- `delete_build_file` **(write)**
 
 ## Credentials
 
@@ -572,6 +597,62 @@ that. A task that runs too long: `cancel_minion_task`.
 
 Every task you give is the operator's, through you: the console shows
 "<agent> (via <operator>)", and the activity rail each call.
+==================== logos/reference/builds.md
+# Builds: making a minion, and the endpoints it reaches core through
+
+A factory builds minions. A build asks one for a minion: a target, the
+values of its fields, the commands it can do, the connections it reaches
+core through. A succeeded build leaves an artifact. An endpoint is a saved
+set of connection settings, reused by builds.
+
+Changing anything here needs a key that allows writes.
+
+## Endpoints
+
+- `list_channel_kinds`: the channel kinds (http, tcp...) and the connection
+  kinds each carries; with `channel_kind`, the fields an endpoint's values
+  follow.
+- `find_endpoints` lists the operation's; `get_endpoint` reads one: its
+  values, whether it still fits its kind's schema (`problems`), its
+  `revision`.
+- `create_endpoint` saves one. `update_endpoint` changes one: send only what
+  changes; `values` replace the stored ones, so send every key to keep.
+  `expected_revision` (the one read) refuses a change that raced another.
+
+## Building
+
+1. `get_build_schema`: the factory kinds. With `factory`, what a build of it
+   takes: `targets` (their platforms, fields and channels), `commands` (the
+   ones a build may pick), `channels` (the factory's parameters, by
+   connection kind), and whether it takes persisted sessions, failover,
+   max_tasks, compression and error codes per build. With `target`, that
+   target alone.
+2. Each connection takes a channel, a connection kind, `settings` (the
+   channel's connection fields: `list_channel_kinds` with `channel_kind`;
+   an endpoint's values are these) and `values` (the factory's parameters
+   for it: `get_build_schema`'s `channels`).
+3. A `file` field takes a build file's id: `POST /api/v1/mcp/build-files`
+   (multipart: `operationId`, `file`) answers it, `list_build_files` lists
+   them. A `credential` field takes a credential's id.
+4. `create_build` queues it. `from_build` builds again from an earlier
+   build, with what you send in place of its settings.
+5. `get_build` follows it: `stages`, and its `log` a page at a time
+   (`log_after`), until `state` is SUCCEEDED, FAILED or CANCELLED. A failed
+   one says why in `error`.
+6. A succeeded build's `artifact.downloadUrl` is fetched as a file with the
+   agent key (`Authorization: Bearer …`). It holds the minion's keys.
+
+`cancel_build` stops one that has not finished. `update_build` changes what
+a build is for. `delete_build` deletes one, many, or every one a filter
+matches; `artifact_only` removes the bytes and keeps the build. A minion of
+a deleted build can no longer check in. `delete_build_file` removes a file
+no build refers to.
+
+`get_build` with `request: true` shows the request its factory got, the
+minion's keys and its credentials' secrets among it: ask when needed.
+
+Build what the operator asked for, with the connections they named: a
+minion reaches core where its connections say.
 ==================== logos/reference/tasks.md
 # Tasks
 

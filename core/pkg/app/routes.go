@@ -119,6 +119,10 @@ func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 		Tasks:             res.task,
 		WikiDocs:          res.wikiDoc,
 		Timeline:          res.timeline,
+		Endpoints:         res.endpoint,
+		Builds:            res.builds,
+		BuildBytes:        a.builds,
+		BuildFileMaxSize:  a.env.BuildFileMaxSize,
 		MinionSessions:    res.minionSessions,
 		MinionConnections: a.minionSync,
 		MinionTasks:       res.minionTasks,
@@ -159,6 +163,11 @@ func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 	// audited under the tool names publish_skill and download_skill.
 	v1.POST("/mcp/skills/upload", mcpServer.PublishSkillHandler())
 	v1.GET("/mcp/skills/download", mcpServer.DownloadSkillHandler())
+	// The byte side of minion builds, which no tool result could carry: a
+	// build file up (gated and audited as a write), a succeeded build's
+	// artifact down (an operator's, audited as a read). Both agent-only.
+	v1.POST("/mcp/build-files", mcpServer.BuildFileHandler())
+	v1.GET("/mcp/builds/:id/artifact", mcpServer.BuildArtifactHandler())
 	// The other two Streamable HTTP methods, answered rather than left to the
 	// router's 404. A client that probes with GET and sees 404 reads it as
 	// "no MCP server here"; 405 + Allow tells it to use POST. OPTIONS is for

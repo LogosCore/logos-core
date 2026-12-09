@@ -123,16 +123,28 @@ func TestChannelEndpointRoles(t *testing.T) {
 		t.Errorf("operator update: %v (writes %d)", err, eps.writes)
 	}
 
-	// An agent key reads but never writes, whatever its role.
-	agentCtx := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{
-		UserID: caller.String(),
-		Agent:  &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleAdmin, AllowWrites: true, OperationScopes: []uuid.UUID{opID}},
-	})
-	r, eps = newResolver(models.OperationRoleAdmin)
-	if _, err := r.CreateChannelEndpoint(agentCtx, opID.String(), "http", input); err == nil || eps.writes != 0 {
-		t.Errorf("agent created an endpoint: %v", err)
+	// An agent key reads; it writes only when its key allows writes, whatever
+	// its role.
+	newAgentCtx := func(allowWrites bool) context.Context {
+		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{
+			UserID: caller.String(),
+			Agent:  &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleAdmin, AllowWrites: allowWrites, OperationScopes: []uuid.UUID{opID}},
+		})
 	}
-	if _, err := r.ChannelEndpointExport(agentCtx, "x"); err != nil {
+	readOnly := newAgentCtx(false)
+	r, eps = newResolver(models.OperationRoleAdmin)
+	if _, err := r.CreateChannelEndpoint(readOnly, opID.String(), "http", input); err == nil || eps.writes != 0 {
+		t.Errorf("a read-only agent key created an endpoint: %v (writes %d)", err, eps.writes)
+	}
+	if _, err := r.ChannelEndpointExport(readOnly, "x"); err != nil {
 		t.Errorf("agent export: %v", err)
+	}
+
+	writing := newAgentCtx(true)
+	if _, err := r.CreateChannelEndpoint(writing, opID.String(), "http", input); err != nil || eps.writes != 1 {
+		t.Errorf("agent create: %v (writes %d)", err, eps.writes)
+	}
+	if _, err := r.UpdateChannelEndpoint(writing, "x", input, 1); err != nil || eps.writes != 2 {
+		t.Errorf("agent update: %v (writes %d)", err, eps.writes)
 	}
 }

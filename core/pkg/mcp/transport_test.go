@@ -243,6 +243,9 @@ func TestServer_ToolSurface(t *testing.T) {
 		"list_wiki_attachments", "read_wiki_attachment",
 		"get_timeline", "create_timeline_event",
 		"get_user_focus",
+		"find_endpoints", "get_endpoint", "list_channel_kinds", "create_endpoint", "update_endpoint",
+		"get_build_schema", "find_builds", "get_build", "create_build", "cancel_build", "update_build", "delete_build",
+		"list_build_files", "delete_build_file",
 	}
 	for _, name := range want {
 		// tools/list returns names as real JSON fields. (The identity test

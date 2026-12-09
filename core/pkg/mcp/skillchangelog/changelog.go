@@ -489,6 +489,16 @@ var releases = []Release{
 			"A key now opens tunnels (and delegates) only when it allows tunnels: open_proxy opens a SOCKS or HTTP proxy or a forward for your own tools and says where to reach it.",
 		},
 	},
+	{
+		Version: 57,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"Channel endpoints: find_endpoints lists an operation's, get_endpoint reads one, list_channel_kinds gives the fields an endpoint's values follow; with writes allowed, create_endpoint and update_endpoint keep them.",
+			"Builds: get_build_schema says what the factories build (targets, fields, commands, connection parameters), find_builds and get_build read an operation's builds with their stages and log.",
+			"With writes allowed, create_build queues a build with the parameters given or from an earlier one (from_build), cancel_build stops it, update_build and delete_build change or remove it, list_build_files and delete_build_file manage its files.",
+			"A build file goes up with POST /api/v1/mcp/build-files, and a succeeded build's artifact comes down from its downloadUrl (GET /api/v1/mcp/builds/<id>/artifact) with your agent key. builds.md covers the flow.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

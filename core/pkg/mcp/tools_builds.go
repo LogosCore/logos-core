@@ -1,0 +1,836 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/graphql/model"
+	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-golang-protocol/protocol"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// Minion builds (docs: contracts/minion-build): the factory kinds and what
+// they build, an operation's builds with their logs, and, for a key that
+// allows writes, builds queued ("Build again" included), cancelled, described
+// and deleted, and their files. Bytes do not go through a tool result: a
+// build file is posted and an artifact fetched over HTTP with the agent key
+// (builds_transport.go); get_build and list_build_files say where.
+
+type getBuildSchemaArgs struct {
+	Factory  string `json:"factory,omitempty" jsonschema:"The factory kind (module name). Omitted: every kind, to choose from."`
+	Instance string `json:"instance,omitempty" jsonschema:"With factory: this instance's schema, which a build pinned to it follows."`
+	Target   string `json:"target,omitempty" jsonschema:"With factory: only this target, its fields and the commands its builds can have."`
+}
+
+type findBuildsArgs struct {
+	OperationID string   `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+	Search      string   `json:"search,omitempty" jsonschema:"Matches the factory, target, id, description, platform, state, instance, who started it, its steps, error, artifact name, values, commands and connections."`
+	States      []string `json:"states,omitempty" jsonschema:"QUEUED, BUILDING, SUCCEEDED, FAILED or CANCELLED."`
+	Factories   []string `json:"factories,omitempty" jsonschema:"Only these factory kinds (module names)."`
+	Limit       int      `json:"limit,omitempty" jsonschema:"Page size, max 50."`
+	Cursor      string   `json:"cursor,omitempty" jsonschema:"nextCursor from the previous page."`
+}
+
+type getBuildArgs struct {
+	BuildID  string `json:"build_id" jsonschema:"Build id (find_builds, create_build, or a session's build)."`
+	LogAfter *int   `json:"log_after,omitempty" jsonschema:"Read the log on from this cursor (log.cursor of the page read); omitted: from its start."`
+	Request  bool   `json:"request,omitempty" jsonschema:"Also the factory.build request as it went: all the factory got, the minion's keys and its credentials' secrets among them."`
+}
+
+// connectionFailoverArg is a connection's own failover settings; what is left
+// out is the build's.
+type connectionFailoverArg struct {
+	Auto      *bool `json:"auto,omitempty" jsonschema:"Failover may move the minion to this connection; default true."`
+	FailAfter *int  `json:"fail_after,omitempty" jsonschema:"Failures in a row before it moves off this connection; default: the build's."`
+}
+
+type buildConnectionArg struct {
+	Channel     string                 `json:"channel" jsonschema:"The channel kind (module name), one the target connects through; get_build_schema says which."`
+	Kind        string                 `json:"kind,omitempty" jsonschema:"The connection kind; omitted: the first the target and the channel both support."`
+	Name        string                 `json:"name,omitempty" jsonschema:"What the minion calls it; omitted: <channel>-<position>."`
+	Description string                 `json:"description,omitempty" jsonschema:"A note for the team on what it is for; never sent to the factory."`
+	Settings    map[string]any         `json:"settings,omitempty" jsonschema:"The channel's connection settings by field key (list_channel_kinds); keys left out take their defaults."`
+	Values      map[string]any         `json:"values,omitempty" jsonschema:"The factory's parameters for the connection by key (get_build_schema: channels); keys left out take their defaults."`
+	Failover    *connectionFailoverArg `json:"failover,omitempty" jsonschema:"The connection's own failover settings."`
+}
+
+// buildFailoverArg is how the minion moves between its connections on its
+// own; what is left out takes its default.
+type buildFailoverArg struct {
+	Enabled       *bool   `json:"enabled,omitempty" jsonschema:"It moves on its own; default true."`
+	FailAfter     *int    `json:"fail_after,omitempty" jsonschema:"Exchanges failed in a row on a connection before it moves; default 5."`
+	FailFor       *string `json:"fail_for,omitempty" jsonschema:"How long they must also have been failing, e.g. 30s; default 0s: the count alone decides."`
+	Wrap          *bool   `json:"wrap,omitempty" jsonschema:"After the last connection, the first again; default true."`
+	CyclePause    *string `json:"cycle_pause,omitempty" jsonschema:"How long it waits once every connection failed in a row; default 5m."`
+	FailbackAfter *string `json:"failback_after,omitempty" jsonschema:"How long it stays away from the first connection before trying it again; default 1h."`
+}
+
+type createBuildArgs struct {
+	IdempotencyKey
+	OperationID         string               `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+	Factory             string               `json:"factory,omitempty" jsonschema:"The factory kind (module name); omitted with from_build."`
+	Description         string               `json:"description,omitempty" jsonschema:"What the build is for, 1 to 500 characters: the team's note. With from_build, omitted: the earlier build's."`
+	Target              string               `json:"target,omitempty" jsonschema:"What to build (get_build_schema: targets)."`
+	Platform            string               `json:"platform,omitempty" jsonschema:"The target's platform, os/arch (get_build_schema: platforms)."`
+	Values              map[string]any       `json:"values,omitempty" jsonschema:"Values by field key (get_build_schema: fields); keys left out take their defaults. A file field takes a build file's id, a credential field a credential's."`
+	Commands            []string             `json:"commands,omitempty" jsonschema:"What the minion can do, by command id; the target's required ones are added. Omitted: the target's defaults."`
+	Connections         []buildConnectionArg `json:"connections,omitempty" jsonschema:"How the minion reaches core, in the order it tries them."`
+	PersistedSession    string               `json:"persisted_session,omitempty" jsonschema:"The open session the minion claims when it starts, for a factory with persistedSessions; not with new_persisted_session."`
+	NewPersistedSession *bool                `json:"new_persisted_session,omitempty" jsonschema:"Reserve a new session with the build for its minion to claim. With from_build: false builds a minion that opens new sessions."`
+	Failover            *buildFailoverArg    `json:"failover,omitempty" jsonschema:"How the minion moves between its connections on its own."`
+	MaxTasks            *int                 `json:"max_tasks,omitempty" jsonschema:"How many tasks the minion runs at once as it starts, 0 to 64; default 5."`
+	Compression         *bool                `json:"compression,omitempty" jsonschema:"It packs its messages; default on where the factory's minions inflate."`
+	UniqueErrorCodes    *bool                `json:"unique_error_codes,omitempty" jsonschema:"Core draws the build's own exit codes; default on where the factory takes them."`
+	Instance            string               `json:"instance,omitempty" jsonschema:"The factory instance to build it; \"auto\" or omitted: any that is not a development one."`
+	FromBuild           string               `json:"from_build,omitempty" jsonschema:"Build again: an earlier build of this operation whose settings this one starts from. What you send replaces its."`
+}
+
+type cancelBuildArgs struct {
+	IdempotencyKey
+	BuildID string `json:"build_id" jsonschema:"Build id."`
+}
+
+type updateBuildArgs struct {
+	IdempotencyKey
+	BuildID     string `json:"build_id" jsonschema:"Build id."`
+	Description string `json:"description" jsonschema:"What the build is for, 1 to 500 characters: the team's note."`
+}
+
+type deleteBuildArgs struct {
+	IdempotencyKey
+	BuildID      string   `json:"build_id,omitempty" jsonschema:"One build: delete it, with the minion it made and its artifact."`
+	BuildIDs     []string `json:"build_ids,omitempty" jsonschema:"Many builds of operation_id, at most 500."`
+	OperationID  string   `json:"operation_id,omitempty" jsonschema:"With build_ids or a filter; omit for the operator's current one."`
+	Search       string   `json:"search,omitempty" jsonschema:"A filter, as find_builds takes it: delete every build of operation_id it matches."`
+	States       []string `json:"states,omitempty" jsonschema:"QUEUED, BUILDING, SUCCEEDED, FAILED or CANCELLED."`
+	Factories    []string `json:"factories,omitempty" jsonschema:"Factory kinds (module names)."`
+	ArtifactOnly bool     `json:"artifact_only,omitempty" jsonschema:"With build_id: remove a finished build's artifact bytes, and keep its record and minion."`
+}
+
+type listBuildFilesArgs struct {
+	OperationID string `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+}
+
+type deleteBuildFileArgs struct {
+	IdempotencyKey
+	FileID string `json:"file_id" jsonschema:"Build file id (list_build_files)."`
+}
+
+func registerBuildTools(s *Server) {
+	register(s, &mcp.Tool{
+		Name: "get_build_schema",
+		Description: "What can be built: the factory kinds, their targets and instances; with factory, the fields, commands and " +
+			"connection parameters a build of it takes.",
+	}, readTool, handleGetBuildSchema)
+
+	register(s, &mcp.Tool{
+		Name:        "find_builds",
+		Description: "An operation's minion builds, newest first. Compact rows; get_build has one in full, with its log.",
+	}, readTool, handleFindBuilds)
+
+	register(s, &mcp.Tool{
+		Name: "get_build",
+		Description: "One build in full: its stages, log, values, connections and error; a succeeded one says where its artifact " +
+			"is fetched (GET with your agent key). Read it again to follow a queued or running build.",
+	}, readTool, handleGetBuild)
+
+	register(s, &mcp.Tool{
+		Name: "create_build",
+		Description: "Queue a build: a factory makes a minion with the target, fields, commands and connections given, or an " +
+			"earlier build's (from_build). get_build follows it; a succeeded one has an artifact to fetch.",
+	}, writeTool, handleCreateBuild)
+
+	register(s, &mcp.Tool{
+		Name:        "cancel_build",
+		Description: "Stop a queued or running build.",
+	}, writeTool, handleCancelBuild)
+
+	register(s, &mcp.Tool{
+		Name:        "update_build",
+		Description: "Change what a build is for: its description, whatever its state.",
+	}, writeTool, handleUpdateBuild)
+
+	register(s, &mcp.Tool{
+		Name: "delete_build",
+		Description: "Delete builds: one, many, or every one a filter matches. A minion of a deleted build can no longer check in; " +
+			"artifact_only keeps the build and removes its artifact.",
+	}, writeTool, handleDeleteBuild)
+
+	register(s, &mcp.Tool{
+		Name:        "list_build_files",
+		Description: "The operation's build files, for a build's file fields; each is a value create_build takes.",
+	}, readTool, handleListBuildFiles)
+
+	register(s, &mcp.Tool{
+		Name:        "delete_build_file",
+		Description: "Remove a build file no build refers to.",
+	}, writeTool, handleDeleteBuildFile)
+}
+
+// --- views ---
+
+// artifactView is a build's artifact: what its factory made, and where an
+// agent's own tools fetch it.
+type artifactView struct {
+	Filename    string `json:"filename"`
+	Size        int64  `json:"size"`
+	SHA256      string `json:"sha256"`
+	MediaType   string `json:"mediaType,omitempty"`
+	Deleted     bool   `json:"deleted,omitempty"`
+	DownloadURL string `json:"downloadUrl,omitempty"`
+}
+
+type buildErrorView struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// buildRowView is one build as the list shows it.
+type buildRowView struct {
+	ID          string          `json:"id"`
+	Description string          `json:"description"`
+	Factory     string          `json:"factory"`
+	Target      string          `json:"target"`
+	Platform    string          `json:"platform"`
+	State       string          `json:"state"`
+	Instance    string          `json:"instance,omitempty"`
+	Error       *buildErrorView `json:"error,omitempty"`
+	Artifact    *artifactView   `json:"artifact,omitempty"`
+	CreatedBy   string          `json:"createdBy"`
+	CreatedAt   string          `json:"createdAt"`
+	StartedAt   string          `json:"startedAt,omitempty"`
+	FinishedAt  string          `json:"finishedAt,omitempty"`
+}
+
+type buildStageView struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	State      string `json:"state"`
+	Message    string `json:"message,omitempty"`
+	StartedAt  string `json:"startedAt,omitempty"`
+	FinishedAt string `json:"finishedAt,omitempty"`
+}
+
+// buildConnectionView is one connection as the factory got it: the channel's
+// settings, and the factory's parameters for it.
+type buildConnectionView struct {
+	Channel     string         `json:"channel"`
+	Kind        string         `json:"kind"`
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Settings    map[string]any `json:"settings"`
+	Values      map[string]any `json:"values,omitempty"`
+	Failover    map[string]any `json:"failover,omitempty"`
+}
+
+type buildFailoverView struct {
+	Enabled       bool   `json:"enabled"`
+	FailAfter     int    `json:"failAfter"`
+	FailFor       string `json:"failFor"`
+	Wrap          bool   `json:"wrap"`
+	CyclePause    string `json:"cyclePause"`
+	FailbackAfter string `json:"failbackAfter"`
+}
+
+type buildExitCodeView struct {
+	ExitCode    int    `json:"exitCode"`
+	Code        int    `json:"code"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+}
+
+// buildLogView is a page of a build's log as text. A page is larger than the
+// room it has here when a factory sends big chunks: what does not fit is left
+// out from the page's start (its end is where a failure says why), and said.
+type buildLogView struct {
+	Live    bool   `json:"live"`
+	Text    string `json:"text"`
+	Cursor  int    `json:"cursor"`
+	More    bool   `json:"more,omitempty"`
+	Trimmed int    `json:"trimmed,omitempty"`
+	LeftOut int    `json:"linesLeftOut,omitempty"`
+}
+
+// buildDetailView is one build in full: the row, and what its page shows
+// beside it.
+type buildDetailView struct {
+	buildRowView
+	SchemaVersion    int                   `json:"schemaVersion"`
+	CurrentStage     string                `json:"currentStage,omitempty"`
+	Stages           []buildStageView      `json:"stages,omitempty"`
+	Commands         []string              `json:"commands,omitempty"`
+	Values           map[string]any        `json:"values,omitempty"`
+	Connections      []buildConnectionView `json:"connections,omitempty"`
+	Failover         *buildFailoverView    `json:"failover,omitempty"`
+	MaxTasks         *int                  `json:"maxTasks,omitempty"`
+	Compression      string                `json:"compression,omitempty"`
+	UniqueErrorCodes bool                  `json:"uniqueErrorCodes,omitempty"`
+	ErrorCodes       []buildExitCodeView   `json:"errorCodes,omitempty"`
+	PersistedSession string                `json:"persistedSession,omitempty"`
+	PinnedInstance   string                `json:"pinnedInstance,omitempty"`
+	FactoryVersion   string                `json:"factoryVersion,omitempty"`
+	Deadline         string                `json:"deadline"`
+	Warnings         []string              `json:"warnings,omitempty"`
+	CancelledBy      string                `json:"cancelledBy,omitempty"`
+	Log              *buildLogView         `json:"log,omitempty"`
+	// Request is the factory.build payload as it went, when asked for.
+	Request string   `json:"request,omitempty"`
+	Notes   []string `json:"notes,omitempty"`
+}
+
+// buildResultView is what a write on a build answers: the build as it is
+// now, and what to do next where there is a next.
+type buildResultView struct {
+	buildRowView
+	Notes []string `json:"notes,omitempty"`
+}
+
+func toArtifactView(buildID string, a *model.BuildArtifact) *artifactView {
+	return &artifactView{Filename: a.Filename, Size: int64(a.Size), SHA256: a.Sha256, MediaType: deref(a.MediaType), Deleted: a.Deleted,
+		DownloadURL: strings.ReplaceAll(buildArtifactPath, ":id", buildID)}
+}
+
+func toBuildRowView(b *model.Build) buildRowView {
+	v := buildRowView{ID: b.ID, Description: b.Description, Factory: b.ModuleName, Target: b.Target, Platform: b.Platform, State: b.State,
+		// The instance that built it, or the one it is pinned to while queued.
+		Instance: firstOf(b.Instance, b.PinnedInstance), CreatedBy: actorName(b.CreatedBy), CreatedAt: b.CreatedAt,
+		StartedAt: deref(b.StartedAt), FinishedAt: deref(b.FinishedAt)}
+	if b.Error != nil {
+		v.Error = &buildErrorView{Code: b.Error.Code, Message: b.Error.Message}
+	}
+	if a := b.Artifact; a != nil && !a.Deleted {
+		v.Artifact = toArtifactView(b.ID, a)
+	}
+	return v
+}
+
+func toBuildDetailRow(b *model.Build) *buildDetailView {
+	v := &buildDetailView{buildRowView: toBuildRowView(b), SchemaVersion: b.SchemaVersion, CurrentStage: currentStage(b.Stages),
+		Commands: b.Commands, Values: valuesOf(b.Values), MaxTasks: b.MaxTasks, Compression: deref(b.Compression),
+		UniqueErrorCodes: b.UniqueErrorCodes, PersistedSession: deref(b.PersistedSession), PinnedInstance: deref(b.PinnedInstance),
+		FactoryVersion: deref(b.FactoryVersion), Deadline: b.Deadline, Warnings: b.Warnings, CancelledBy: actorName(b.CancelledBy)}
+	if b.Artifact != nil && b.Artifact.Deleted {
+		v.Artifact = toArtifactView(b.ID, b.Artifact)
+	}
+	for _, st := range b.Stages {
+		v.Stages = append(v.Stages, buildStageView{ID: st.ID, Label: st.Label, State: st.State, Message: deref(st.Message),
+			StartedAt: deref(st.StartedAt), FinishedAt: deref(st.FinishedAt)})
+	}
+	v.Connections = connectionViews(b)
+	if f, ok := b.Failover.(protocol.BuildFailover); ok {
+		v.Failover = &buildFailoverView{Enabled: f.Enabled, FailAfter: f.FailAfter, FailFor: f.FailFor, Wrap: f.Wrap,
+			CyclePause: f.CyclePause, FailbackAfter: f.FailbackAfter}
+	}
+	for _, e := range b.ErrorCodes {
+		v.ErrorCodes = append(v.ErrorCodes, buildExitCodeView{ExitCode: e.ExitCode, Code: e.Code, Label: e.Label, Description: deref(e.Description)})
+	}
+	return v
+}
+
+// currentStage is the stage a running build is on: the first not done, or
+// the last.
+func currentStage(stages []*model.BuildStage) string {
+	for i, st := range stages {
+		if st.State == "RUNNING" || st.State == "PENDING" {
+			return st.Label
+		}
+		if i == len(stages)-1 {
+			return st.Label
+		}
+	}
+	return ""
+}
+
+// connectionViews reads a build's connections as the resolver maps them
+// ([]protocol.BuildConnection, what the factory got) with the operators' notes
+// beside them.
+func connectionViews(b *model.Build) []buildConnectionView {
+	items, _ := b.Connections.([]protocol.BuildConnection)
+	out := make([]buildConnectionView, 0, len(items))
+	for i, c := range items {
+		v := buildConnectionView{Channel: c.Endpoint.Channel.ModuleName, Kind: c.Endpoint.Kind, Name: c.Endpoint.Name,
+			Settings: valuesOf(c.Endpoint.Params)}
+		// The factory's parameters as it got them; none is no key, not {}.
+		if c.Values != nil {
+			v.Values = valuesOf(c.Values)
+		}
+		if i < len(b.ConnectionDescriptions) {
+			v.Description = b.ConnectionDescriptions[i]
+		}
+		if c.Failover != nil {
+			m := map[string]any{"fail_after": c.Failover.FailAfter}
+			if c.Failover.Auto != nil {
+				m["auto"] = *c.Failover.Auto
+			}
+			v.Failover = m
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// --- reading ---
+
+// factoryKindView is a factory kind as the list of them shows it: what it
+// builds and on which instances.
+type factoryKindView struct {
+	Factory           string                `json:"factory"`
+	Version           int                   `json:"version"`
+	PersistedSessions bool                  `json:"persistedSessions,omitempty"`
+	Failover          bool                  `json:"failover,omitempty"`
+	MaxTasks          bool                  `json:"maxTasks,omitempty"`
+	Compression       []string              `json:"compression,omitempty"`
+	Targets           []factoryTargetView   `json:"targets"`
+	Instances         []factoryInstanceView `json:"instances,omitempty"`
+}
+
+type factoryTargetView struct {
+	ID        string   `json:"id"`
+	Label     string   `json:"label"`
+	Format    string   `json:"format,omitempty"`
+	Platforms []string `json:"platforms"`
+	Channels  []string `json:"channels,omitempty"`
+}
+
+type factoryInstanceView struct {
+	Instance string `json:"instance"`
+	Version  string `json:"version"`
+	Dev      bool   `json:"dev,omitempty"`
+	Current  bool   `json:"current"`
+}
+
+func toFactoryKindView(k *model.FactoryKind) factoryKindView {
+	v := factoryKindView{Factory: k.ModuleName}
+	if s := k.Schema; s != nil {
+		v.Version, v.PersistedSessions, v.Failover, v.MaxTasks, v.Compression = s.Version, s.PersistedSessions, s.Failover, s.MaxTasks, s.Compression
+		for _, t := range s.Targets {
+			tv := factoryTargetView{ID: t.ID, Label: t.Label, Format: t.Format, Platforms: t.Platforms}
+			for _, c := range t.Channels {
+				tv.Channels = append(tv.Channels, c.ModuleName)
+			}
+			v.Targets = append(v.Targets, tv)
+		}
+	}
+	for _, i := range k.Instances {
+		v.Instances = append(v.Instances, factoryInstanceView{Instance: i.Instance, Version: i.Version, Dev: i.Dev, Current: i.Current})
+	}
+	return v
+}
+
+// buildSchemaView is one factory's build schema as a build follows it: what
+// create_build takes for it.
+type buildSchemaView struct {
+	Factory            string               `json:"factory"`
+	Instance           string               `json:"instance,omitempty"`
+	Version            int                  `json:"version"`
+	PersistedSessions  bool                 `json:"persistedSessions,omitempty"`
+	Failover           bool                 `json:"failover,omitempty"`
+	MaxTasks           bool                 `json:"maxTasks,omitempty"`
+	Compression        []string             `json:"compression,omitempty"`
+	ErrorCodesPerBuild bool                 `json:"errorCodesPerBuild,omitempty"`
+	Fields             []fieldView          `json:"fields,omitempty"`
+	Targets            []buildTargetView    `json:"targets"`
+	Commands           []buildCommandView   `json:"commands,omitempty"`
+	ErrorCodes         []buildErrorCodeView `json:"errorCodes,omitempty"`
+	Channels           []buildChannelView   `json:"channels,omitempty"`
+	Notes              []string             `json:"notes,omitempty"`
+}
+
+// buildErrorCodeView is a factory's error code as its schema declares it: a
+// build's minion exits with it (buildExitCodeView is the one a build drew).
+type buildErrorCodeView struct {
+	Code        int    `json:"code"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+	Fixed       bool   `json:"fixed,omitempty"`
+}
+
+type buildTargetView struct {
+	ID          string                   `json:"id"`
+	Label       string                   `json:"label"`
+	Description string                   `json:"description,omitempty"`
+	Format      string                   `json:"format,omitempty"`
+	Platforms   []string                 `json:"platforms"`
+	Fields      []fieldView              `json:"fields,omitempty"`
+	Channels    []buildTargetChannelView `json:"channels,omitempty"`
+}
+
+type buildTargetChannelView struct {
+	Channel  string   `json:"channel"`
+	Versions []int    `json:"versions,omitempty"`
+	Kinds    []string `json:"kinds"`
+}
+
+// buildCommandView is a command as a build picks it; its params are what
+// queue_minion_task takes, not what a build does.
+type buildCommandView struct {
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Description string   `json:"description,omitempty"`
+	Default     bool     `json:"default,omitempty"`
+	Required    bool     `json:"required,omitempty"`
+	Legacy      bool     `json:"legacy,omitempty"`
+	Composite   bool     `json:"composite,omitempty"`
+	Uses        []string `json:"uses,omitempty"`
+	// Platforms when the command is on some alone; empty: every one.
+	Platforms []string `json:"platforms,omitempty"`
+}
+
+// buildChannelView is a channel as a factory's build takes its parameters:
+// by connection kind.
+type buildChannelView struct {
+	Channel  string                 `json:"channel"`
+	Versions []int                  `json:"versions,omitempty"`
+	Kinds    []buildChannelKindView `json:"kinds"`
+}
+
+type buildChannelKindView struct {
+	Kind   string      `json:"kind"`
+	Fields []fieldView `json:"fields"`
+}
+
+// Without factory the kinds are listed, to choose from; with it, the schema a
+// build follows: the kind's, or an instance's (a build pinned to it follows
+// that one), for one target when one is named.
+func handleGetBuildSchema(ctx context.Context, s *Server, args getBuildSchemaArgs) (toolResult, error) {
+	kinds, err := s.deps.Builds.FactoryKinds(ctx)
+	if err != nil {
+		return toolResult{}, fmt.Errorf("failed to read factory kinds: %w", err)
+	}
+	if args.Factory == "" {
+		out := make([]factoryKindView, 0, len(kinds))
+		for _, k := range kinds {
+			out = append(out, toFactoryKindView(k))
+		}
+		notes := []string(nil)
+		if len(out) == 0 {
+			notes = append(notes, "no factory declared a build schema")
+		} else {
+			notes = append(notes, "Call with factory for a kind's fields, commands and connection parameters.")
+		}
+		return toolResult{
+			Payload: struct {
+				Factories []factoryKindView `json:"factories"`
+				Notes     []string          `json:"notes,omitempty"`
+			}{out, notes},
+			Summary: fmt.Sprintf("listed %d factory kinds", len(out)),
+		}, nil
+	}
+
+	k, err := findFactoryKind(kinds, args.Factory)
+	if err != nil {
+		return toolResult{}, err
+	}
+	schema := k.Schema
+	if inst := strings.TrimSpace(args.Instance); inst != "" {
+		found := false
+		for _, i := range k.Instances {
+			if strings.EqualFold(i.Instance, inst) {
+				schema, found = i.Schema, true
+			}
+		}
+		if !found {
+			return toolResult{}, refuse("factory %s has no instance %q; get_build_schema with factory %s lists them", k.ModuleName, inst, k.ModuleName)
+		}
+	}
+	view, err := toBuildSchemaView(k.ModuleName, args.Instance, schema, args.Target)
+	if err != nil {
+		return toolResult{}, err
+	}
+	return toolResult{
+		Payload: view,
+		Summary: fmt.Sprintf("read the build schema of %s", k.ModuleName),
+	}, nil
+}
+
+func findFactoryKind(kinds []*model.FactoryKind, name string) (*model.FactoryKind, error) {
+	for _, k := range kinds {
+		if strings.EqualFold(k.ModuleName, strings.TrimSpace(name)) {
+			return k, nil
+		}
+	}
+	return nil, refuse("no factory kind %q declared a build schema; have: %s", name, strings.Join(kindNames(kinds), ", "))
+}
+
+func kindNames(kinds []*model.FactoryKind) []string {
+	names := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		names = append(names, k.ModuleName)
+	}
+	return names
+}
+
+func toBuildSchemaView(factory, instance string, schema *model.BuildSchema, target string) (*buildSchemaView, error) {
+	if schema == nil {
+		return nil, refuse("factory %s declares no build schema now", factory)
+	}
+	v := &buildSchemaView{Factory: factory, Instance: instance, Version: schema.Version, PersistedSessions: schema.PersistedSessions,
+		Failover: schema.Failover, MaxTasks: schema.MaxTasks, Compression: schema.Compression, ErrorCodesPerBuild: schema.ErrorCodesPerBuild,
+		Fields: fieldViews(schema.Fields), Targets: []buildTargetView{}, Commands: []buildCommandView{}}
+	var ids []string
+	for _, t := range schema.Targets {
+		ids = append(ids, t.ID)
+		if target != "" && !strings.EqualFold(t.ID, target) {
+			continue
+		}
+		tv := buildTargetView{ID: t.ID, Label: t.Label, Description: deref(t.Description), Format: t.Format, Platforms: t.Platforms,
+			Fields: fieldViews(t.Fields)}
+		for _, c := range t.Channels {
+			tv.Channels = append(tv.Channels, buildTargetChannelView{Channel: c.ModuleName, Versions: c.Versions, Kinds: c.Kinds})
+		}
+		v.Targets = append(v.Targets, tv)
+	}
+	if target != "" && len(v.Targets) == 0 {
+		return nil, refuse("factory %s builds no target %q; have: %s", factory, target, strings.Join(ids, ", "))
+	}
+	for _, c := range schema.Commands {
+		if !forTarget(c, target) {
+			continue
+		}
+		v.Commands = append(v.Commands, buildCommandView{ID: c.ID, Label: c.Label, Description: deref(c.Description), Default: c.Default,
+			Required: c.Required, Legacy: c.Legacy, Composite: c.Composite, Uses: c.Uses, Platforms: listFilter(c.Platforms)})
+	}
+	for _, e := range schema.ErrorCodes {
+		v.ErrorCodes = append(v.ErrorCodes, buildErrorCodeView{Code: e.Code, Label: e.Label, Description: deref(e.Description), Fixed: e.Fixed})
+	}
+	// The factory's parameters for a connection, by the connection kind: the
+	// target's channels alone when one is named.
+	for _, ch := range schema.Channels {
+		if target != "" && !targetHasChannel(v.Targets, ch.ModuleName) {
+			continue
+		}
+		cv := buildChannelView{Channel: ch.ModuleName, Versions: ch.Versions, Kinds: []buildChannelKindView{}}
+		for _, kind := range ch.Kinds {
+			cv.Kinds = append(cv.Kinds, buildChannelKindView{Kind: kind.Kind, Fields: fieldViews(kind.Fields)})
+		}
+		v.Channels = append(v.Channels, cv)
+	}
+	v.Notes = fieldNotes(schema)
+	return v, nil
+}
+
+// forTarget says whether a command is among a target's builds' commands: the
+// resolver computed that (Targets); with no target named, every command is.
+func forTarget(c *model.BuildCommand, target string) bool {
+	if target == "" {
+		return true
+	}
+	return containsFold(c.Targets, target)
+}
+
+func targetHasChannel(targets []buildTargetView, channel string) bool {
+	for _, t := range targets {
+		for _, c := range t.Channels {
+			if strings.EqualFold(c.Channel, channel) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fieldNotes say what the values of special fields are, once each: a file
+// field's a build file's id, a credential field's a credential's.
+func fieldNotes(s *model.BuildSchema) []string {
+	is := func(want protocol.FieldType) bool {
+		fields := append([]*model.ModuleField{}, s.Fields...)
+		for _, t := range s.Targets {
+			fields = append(fields, t.Fields...)
+		}
+		for _, f := range fields {
+			if f != nil && f.Type == string(want) {
+				return true
+			}
+		}
+		return false
+	}
+	var notes []string
+	if is(protocol.FieldFile) {
+		notes = append(notes, "a file field takes a build file's id: POST /api/v1/mcp/build-files answers it, list_build_files lists the operation's")
+	}
+	if is(protocol.FieldCredential) || is(protocol.FieldCredentialList) {
+		notes = append(notes, "a credential field takes a credential's id")
+	}
+	return notes
+}
+
+func boolCount(values ...bool) int {
+	n := 0
+	for _, v := range values {
+		if v {
+			n++
+		}
+	}
+	return n
+}
+
+func handleFindBuilds(ctx context.Context, s *Server, args findBuildsArgs) (toolResult, error) {
+	if err := checkBuildStates(args.States); err != nil {
+		return toolResult{}, err
+	}
+	opID, err := s.scopedOperation(ctx, args.OperationID, models.OperationRoleViewer)
+	if err != nil {
+		return toolResult{}, err
+	}
+	limit := clampPageSize(args.Limit)
+	conn, err := s.deps.Builds.Builds(ctx, opID.String(), optionalString(args.Search), listFilter(args.States), listFilter(args.Factories),
+		&limit, optionalString(args.Cursor), nil, nil)
+	if err != nil {
+		return toolResult{}, toolError("failed to list builds", err)
+	}
+	items := make([]buildRowView, 0, len(conn.Nodes))
+	for _, n := range conn.Nodes {
+		items = append(items, toBuildRowView(n))
+	}
+	var notes []string
+	if len(items) == 0 && conn.TotalCount == 0 {
+		notes = append(notes, "no build matches")
+	}
+	result, err := newPage(items, endCursor(conn.PageInfo), append(notes, totalNote(conn.TotalCount, len(items))...)...)
+	if err != nil {
+		return toolResult{}, err
+	}
+	return toolResult{
+		Payload:     result,
+		OperationID: &opID,
+		Summary:     fmt.Sprintf("listed builds (%d shown of %d)", len(items), conn.TotalCount),
+	}, nil
+}
+
+// loadBuild fetches a build and applies the key's scope and role ceiling, as
+// loadHost does: the resolver authorizes the owner against the build's
+// operation, but it knows nothing of the key's scope list.
+func (s *Server) loadBuild(ctx context.Context, id string, minRole models.OperationRole) (*model.Build, *uuid.UUID, error) {
+	b, err := s.deps.Builds.Build(ctx, id)
+	if err != nil {
+		return nil, nil, toolError("failed to read build", err)
+	}
+	if b == nil {
+		return nil, nil, refuseNotFound("build not found: %s (find_builds lists the operation's)", id)
+	}
+	opID, err := s.authorizeRecordOperation(ctx, b.OperationID, minRole)
+	if err != nil {
+		return nil, nil, err
+	}
+	return b, opID, nil
+}
+
+func handleGetBuild(ctx context.Context, s *Server, args getBuildArgs) (toolResult, error) {
+	b, opID, err := s.loadBuild(ctx, args.BuildID, models.OperationRoleViewer)
+	if err != nil {
+		return toolResult{}, err
+	}
+	view, err := s.buildDetail(ctx, b, args.LogAfter, args.Request)
+	if err != nil {
+		return toolResult{}, err
+	}
+	return toolResult{
+		Payload:     view,
+		OperationID: opID,
+		Summary:     fmt.Sprintf("read build %s (%s, %s)", shortID(b.ID), b.State, b.Target),
+	}, nil
+}
+
+// buildDetail is one build in full: the record as its page shows it, a page
+// of its log, and when asked the request its factory got.
+func (s *Server) buildDetail(ctx context.Context, b *model.Build, logAfter *int, request bool) (*buildDetailView, error) {
+	v := toBuildDetailRow(b)
+	if b.State != models.BuildStateQueued {
+		log, err := s.deps.Builds.BuildLog(ctx, b.ID, logAfter)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the build log: %w", err)
+		}
+		if log != nil {
+			v.Log = logViewOf(log, maxBuildLogBytes)
+		}
+	}
+	if request && b.Request != nil {
+		v.Request = *b.Request
+		if len(v.Request) > maxBuildRequestBytes {
+			v.Request = v.Request[:maxBuildRequestBytes]
+			v.Notes = append(v.Notes, fmt.Sprintf(
+				"The request is %d bytes; its first %d are shown, and all of it is on the build's JSON tab", len(*b.Request), maxBuildRequestBytes))
+		}
+	}
+	shrinkToFit(v)
+	if a := v.Artifact; a != nil && a.DownloadURL != "" {
+		v.Notes = append(v.Notes, "the artifact is fetched from artifact.downloadUrl with your agent key (Authorization: Bearer)")
+	}
+	return v, nil
+}
+
+// Room a get_build gives its two texts. The log is read a page at a time, so
+// what is left out here is kept short; the request is shown whole when it
+// fits, and its end is on the build's JSON tab when it does not.
+const (
+	maxBuildLogBytes     = 16 << 10
+	maxBuildRequestBytes = 28 << 10
+)
+
+// logViewOf renders a page of a build's log as text, its last lines within
+// maxBytes; the rest of the page is left out and counted.
+func logViewOf(page *model.BuildLog, maxBytes int) *buildLogView {
+	lines := make([]string, 0, len(page.Lines))
+	for _, l := range page.Lines {
+		switch {
+		case l.Missing != nil && *l.Missing > 0:
+			lines = append(lines, fmt.Sprintf("-- %d lines missing --", *l.Missing))
+		case l.Missing != nil:
+			lines = append(lines, "-- lines missing --")
+		case deref(l.Step) != "":
+			lines = append(lines, "["+*l.Step+"] "+l.Text)
+		default:
+			lines = append(lines, l.Text)
+		}
+	}
+	v := &buildLogView{Live: page.Live, Cursor: page.Cursor, More: page.More, Trimmed: page.Trimmed}
+	v.Text, v.LeftOut = lastLines(lines, maxBytes)
+	return v
+}
+
+// lastLines is the end of lines that fits in maxBytes, and how many of them
+// went before it.
+func lastLines(lines []string, maxBytes int) (string, int) {
+	total, first := 0, len(lines)
+	for first > 0 && total+len(lines[first-1])+1 <= maxBytes {
+		first--
+		total += len(lines[first]) + 1
+	}
+	return strings.Join(lines[first:], "\n"), first
+}
+
+// shrinkToFit keeps a build in the tool result's budget when its record is a
+// large one: the log gives up its first lines (a page is read again with
+// log_after), then the request its end. A record that is over the budget
+// alone goes as it is, as any other tool's would.
+func shrinkToFit(v *buildDetailView) {
+	size := func() int {
+		log, request := v.Log, v.Request
+		v.Log, v.Request = nil, ""
+		encoded, err := encodeResult(v)
+		v.Log, v.Request = log, request
+		if err != nil {
+			return 0
+		}
+		return len(encoded)
+	}
+	record := size()
+	if v.Log != nil {
+		room := min(maxBuildLogBytes, max(0, MaxResponseBytes-record-len(v.Request)))
+		text, leftOut := lastLines(strings.Split(v.Log.Text, "\n"), room)
+		v.Log.Text, v.Log.LeftOut = text, v.Log.LeftOut+leftOut
+	}
+	for len(v.Request) > 0 && size() > MaxResponseBytes {
+		v.Request = v.Request[:len(v.Request)/2]
+	}
+}
+
+func shortID(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}

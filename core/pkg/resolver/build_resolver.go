@@ -26,8 +26,9 @@ import (
 // Minion builds over GraphQL (builds.graphql): factory kinds, an operation's
 // build files, builds and minions. The logic is builds.Service; this
 // resolver authorizes by operation role (viewer reads, operator writes) and
-// maps the results. Agent keys never get here: GraphQL is closed to them
-// (router.go, RequireHuman).
+// maps the results. An agent key reaches it through MCP alone (GraphQL is
+// closed to agent keys, router.go RequireHuman), with a key that allows
+// writes.
 
 // BuildManager is the build surface the resolver needs. Satisfied by
 // *builds.Service.
@@ -54,6 +55,10 @@ type IBuildResolver interface {
 	ModuleBuild(ctx context.Context, obj *models.Module) (*model.BuildSchema, error)
 	FactoryKinds(ctx context.Context) ([]*model.FactoryKind, error)
 	BuildFiles(ctx context.Context, operationID string) ([]*model.BuildFile, error)
+	// BuildFile reads one build file by its id. No GraphQL field asks for it
+	// (an operation's list is BuildFiles); MCP's delete_build_file does, to
+	// check the key's scope against the operation the file is in.
+	BuildFile(ctx context.Context, id string) (*model.BuildFile, error)
 	DeleteBuildFile(ctx context.Context, id string) (bool, error)
 	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
 	Build(ctx context.Context, id string) (*model.Build, error)
@@ -77,11 +82,13 @@ func NewBuildResolver(b BuildManager, operationRepo repository.IOperationReposit
 }
 
 // authorize enforces a minimum operation role. Writes pass write=true and
-// refuse an agent key: a second line, as RequireHuman keeps agents out of
-// GraphQL altogether.
+// take a key that allows writes (refuseAgentWithoutWrites): a second line, as
+// RequireHuman keeps agents out of GraphQL altogether.
 func (r *buildResolver) authorize(ctx context.Context, operationID uuid.UUID, minRole models.OperationRole, write bool) error {
-	if write && gqlctx.AuthFromContext(ctx).Agent != nil {
-		return moduleGQLError(ctx, errCodeForbidden, "forbidden")
+	if write {
+		if err := refuseAgentWithoutWrites(ctx); err != nil {
+			return err
+		}
 	}
 	op, err := gqlctx.LoadOperation(ctx, r.operationRepo, operationID)
 	if err != nil {
@@ -138,6 +145,14 @@ func (r *buildResolver) BuildFiles(ctx context.Context, operationID string) ([]*
 		out[i] = toBuildFileModel(&files[i])
 	}
 	return out, nil
+}
+
+func (r *buildResolver) BuildFile(ctx context.Context, id string) (*model.BuildFile, error) {
+	f, err := r.builds.File(ctx, id)
+	if err != nil {
+		return nil, mapBuildError(ctx, err)
+	}
+	return toBuildFileModel(f), nil
 }
 
 func (r *buildResolver) DeleteBuildFile(ctx context.Context, id string) (bool, error) {

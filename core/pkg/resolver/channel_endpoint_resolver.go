@@ -23,8 +23,9 @@ import (
 // Channel endpoints over GraphQL (channel_endpoints.graphql): an operation's
 // ready-to-use minion connection settings. The logic is
 // channelendpoints.Service; this resolver authorizes by operation role
-// (viewer reads, operator writes) and maps the results. Agent keys never get
-// here: GraphQL is closed to them (router.go, RequireHuman).
+// (viewer reads, operator writes) and maps the results. An agent key reaches
+// it through MCP alone (GraphQL is closed to agent keys, router.go
+// RequireHuman), with a key that allows writes.
 
 // ChannelEndpointManager is the endpoint surface the resolver needs.
 // Satisfied by *channelendpoints.Service.
@@ -63,11 +64,12 @@ func NewChannelEndpointResolver(endpoints ChannelEndpointManager, operationRepo 
 }
 
 // authorize enforces a minimum operation role. Writes pass write=true and
-// refuse an agent key: a second line, as RequireHuman keeps agents out of
-// GraphQL altogether.
+// take a key that allows writes (refuseAgentWithoutWrites).
 func (r *channelEndpointResolver) authorize(ctx context.Context, operationID uuid.UUID, minRole models.OperationRole, write bool) error {
-	if write && gqlctx.AuthFromContext(ctx).Agent != nil {
-		return moduleGQLError(ctx, errCodeForbidden, "forbidden")
+	if write {
+		if err := refuseAgentWithoutWrites(ctx); err != nil {
+			return err
+		}
 	}
 	op, err := gqlctx.LoadOperation(ctx, r.operationRepo, operationID)
 	if err != nil {
@@ -213,8 +215,8 @@ func (r *channelEndpointResolver) DeleteChannelEndpoint(ctx context.Context, id 
 	return true, nil
 }
 
-// endpointInput decodes the input; the caller is a user (agents are refused
-// before).
+// endpointInput decodes the input; the caller is an operator (a person, or
+// an agent key that allows writes).
 func endpointInput(ctx context.Context, input model.ChannelEndpointInput) (channelendpoints.Input, error) {
 	values, ok := input.Values.(map[string]any)
 	if !ok {

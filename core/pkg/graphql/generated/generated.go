@@ -18117,8 +18117,9 @@ extend type Mutation {
 # the minion. Its artifact downloads from GET /api/v1/builds/{id}/artifact.
 #
 # Viewers of an operation read all of it; operators and admins upload, build,
-# cancel and delete. Agent API keys have no access: they reach only the MCP
-# routes, never GraphQL (router.go, RequireHuman).
+# cancel and delete. An agent key reaches builds through MCP alone, never
+# GraphQL (router.go, RequireHuman), with a key that allows writes; an
+# artifact's bytes take an operator of the operation there too.
 
 extend type Module {
   # The build schema this instance declared; null when it declared none (only
@@ -18664,14 +18665,12 @@ extend type Query {
 }
 
 extend type Mutation {
-  # Fails while a build refers to the file. Needs at least operator; agent API
-  # keys are rejected.
+  # Fails while a build refers to the file. Needs at least operator.
   deleteBuildFile(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 
   # Queues a build. Validated against the kind's current schema; problems are
-  # in the error's extensions.problems. Needs at least operator; agent API
-  # keys are rejected.
+  # in the error's extensions.problems. Needs at least operator.
   createBuild(operationId: ID!, input: BuildInput!): Build!
     @hasPermission(permission: "operation:member")
 
@@ -18680,7 +18679,7 @@ extend type Mutation {
     @hasPermission(permission: "operation:member")
 
   # Changes what a build is for (Build.description), whatever its state.
-  # Needs at least operator; agent API keys are rejected.
+  # Needs at least operator.
   updateBuildDescription(id: ID!, description: String!): Build!
     @hasPermission(permission: "operation:member")
 
@@ -18813,8 +18812,8 @@ extend type Mutation {
 # the current schema when saved, and again on every read.
 #
 # Viewers of an operation read its endpoints; operators and admins change
-# them. Agent API keys have no access: they reach only the MCP routes, never
-# GraphQL (router.go, RequireHuman).
+# them. An agent key reaches endpoints through MCP alone, never GraphQL
+# (router.go, RequireHuman), with a key that allows writes.
 
 extend type Module {
   # The minion connection schema this instance declared; null when it declared
@@ -18975,8 +18974,7 @@ extend type Query {
 extend type Mutation {
   # Validated against the connection kind's fields in the channel kind's
   # current schema; field problems are in the
-  # error's extensions.problems. Needs at least operator in the operation;
-  # agent API keys are rejected.
+  # error's extensions.problems. Needs at least operator in the operation.
   createChannelEndpoint(operationId: ID!, moduleName: String!, input: ChannelEndpointInput!): ChannelEndpoint!
     @hasPermission(permission: "operation:member")
 

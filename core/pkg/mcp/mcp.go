@@ -25,9 +25,11 @@
 //
 // # Scope
 //
-// Knowledge layer only: wiki, tasks, hosts, credentials, hashes and the
-// timeline. Nothing here touches minion tasking, sessions, channels or the
-// module registry. Channels are deliberately plaintext-blind; this package
+// The operation's records (wiki, tasks, hosts, credentials, hashes and the
+// timeline), its minion sessions with their tasks and files, and what builds
+// a minion: channel endpoints, builds, their files and artifacts. Module
+// management, minion targets, distributions, users and keys stay off it.
+// Channels are deliberately plaintext-blind; this package
 // must not become the way around that.
 package mcp
 
@@ -68,6 +70,15 @@ type FileIngestor interface {
 	) (*models.WikiFile, *wiki.IngestError)
 }
 
+// BuildBytes is the byte side of builds, which the build resolver does not
+// carry: a build file's upload and a finished artifact's bytes. Satisfied by
+// *builds.Service, which authorizes nothing: the handler does, against the
+// operation the file goes to or the build is in.
+type BuildBytes interface {
+	UploadFile(ctx context.Context, op uuid.UUID, name, mediaType string, body io.Reader, size int64, actor models.ModuleActor) (*models.BuildFile, error)
+	OpenArtifact(ctx context.Context, buildID string) (io.ReadCloser, *models.Build, error)
+}
+
 // Deps is everything the tool layer needs. Resolvers rather than repositories
 // wherever one exists: they already carry the authorization checks, input
 // validation and event publishing that the GraphQL surface relies on, and
@@ -79,6 +90,19 @@ type Deps struct {
 	Tasks       resolver.ITaskResolver
 	WikiDocs    resolver.IWikiDocumentResolver
 	Timeline    resolver.ITimelineResolver
+	// Endpoints are the operation's channel endpoints (find_endpoints,
+	// get_endpoint, create_endpoint, update_endpoint) and the channel kinds
+	// their values follow.
+	Endpoints resolver.IChannelEndpointResolver
+	// Builds are the operation's builds: read by any key; queued, cancelled,
+	// described and deleted by one that allows writes.
+	Builds resolver.IBuildResolver
+	// BuildBytes serves POST /api/v1/mcp/build-files and GET
+	// /api/v1/mcp/builds/:id/artifact. BuildFileMaxSize caps one uploaded
+	// file before its bytes are read; zero leaves the limit to the builds
+	// service, which refuses the file as a 422.
+	BuildBytes       BuildBytes
+	BuildFileMaxSize int64
 	// MinionSessions are the operation's minion sessions (find_sessions,
 	// get_session, set_session_description); MinionConnections says which
 	// have a persistent connection open (minionsync).

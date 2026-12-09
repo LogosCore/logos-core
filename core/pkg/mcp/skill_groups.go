@@ -60,6 +60,18 @@ var toolGroups = []toolGroup{
 		Tools: []string{"find_tunnels", "get_tunnel_streams", "open_proxy"},
 	},
 	{
+		Title: "Channel endpoints",
+		Intro: "Ready-made connection settings a minion is built with. See builds.md.",
+		Tools: []string{"find_endpoints", "get_endpoint", "list_channel_kinds", "create_endpoint", "update_endpoint"},
+	},
+	{
+		Title: "Builds",
+		Intro: "What the factories build: minions, with the targets, commands and connections given. " +
+			"A succeeded build's artifact is fetched over HTTP with your agent key. See builds.md.",
+		Tools: []string{"get_build_schema", "find_builds", "get_build", "create_build", "cancel_build", "update_build",
+			"delete_build", "list_build_files", "delete_build_file"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

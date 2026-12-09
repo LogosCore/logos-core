@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/builds"
+	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -113,4 +116,41 @@ func TestToBuildModelCommands(t *testing.T) {
 	if c := toBuildModel(&models.Build{Commands: []string{"sleep", "exit"}}).Commands; len(c) != 2 || c[1] != "exit" {
 		t.Errorf("commands %v", c)
 	}
+}
+
+// A read-only agent key queues no build; one that allows writes does, as the
+// operator it acts for.
+func TestBuildWritesTakeAKeyThatAllowsWrites(t *testing.T) {
+	caller, opID := uuid.New(), uuid.New()
+	queued := 0
+	manager := &fakeBuildWrites{queue: func() { queued++ }}
+	opRepo := &mockOpRepo{findByIDFn: func(_ context.Context, id uuid.UUID) (models.Operation, error) {
+		return memberOp(id, caller, models.OperationRoleOperator), nil
+	}}
+	r := NewBuildResolver(manager, opRepo)
+	agentCtx := func(allowWrites bool) context.Context {
+		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{
+			UserID: caller.String(),
+			Agent:  &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleOperator, AllowWrites: allowWrites, OperationScopes: []uuid.UUID{opID}},
+		})
+	}
+
+	if _, err := r.CreateBuild(agentCtx(false), opID.String(), model.BuildInput{Values: map[string]any{}}); err == nil || queued != 0 {
+		t.Errorf("a read-only agent key queued a build: %v (queued %d)", err, queued)
+	}
+	if _, err := r.CreateBuild(agentCtx(true), opID.String(), model.BuildInput{Values: map[string]any{}}); err != nil || queued != 1 {
+		t.Errorf("agent key with writes: %v (queued %d)", err, queued)
+	}
+}
+
+// fakeBuildWrites is the BuildManager the agent-write test needs: it counts
+// the builds queued and answers nothing else.
+type fakeBuildWrites struct {
+	BuildManager
+	queue func()
+}
+
+func (f *fakeBuildWrites) CreateBuild(context.Context, uuid.UUID, builds.BuildInput) (*models.Build, error) {
+	f.queue()
+	return &models.Build{}, nil
 }
