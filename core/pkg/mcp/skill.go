@@ -38,6 +38,8 @@ var (
 	commandsMD string
 	//go:embed skillassets/builds.md
 	buildsMD string
+	//go:embed skillassets/targets.md
+	targetsMD string
 
 	skillTemplate = template.Must(template.New("skill").Parse(skillTemplateSource))
 )
@@ -62,6 +64,7 @@ var referenceGuides = []referenceGuide{
 	{"findings", "recording hosts, credentials and hashes", findingsMD},
 	{"commands", "reading a session's results, and giving its minion commands", commandsMD},
 	{"builds", "channel endpoints, and building a minion from its target to its artifact", buildsMD},
+	{"targets", "where core reaches the minions it calls: reading targets, and calling, moving or removing one", targetsMD},
 	{"tasks", "proposing, linking and closing tasks", tasksMD},
 	{"drawings", "reading and editing a page's canvas", drawingsMD},
 	{"attachments", "reading and adding files on a page", attachmentsMD},

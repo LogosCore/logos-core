@@ -258,24 +258,27 @@ type buildLogView struct {
 // beside it.
 type buildDetailView struct {
 	buildRowView
-	SchemaVersion    int                   `json:"schemaVersion"`
-	CurrentStage     string                `json:"currentStage,omitempty"`
-	Stages           []buildStageView      `json:"stages,omitempty"`
-	Commands         []string              `json:"commands,omitempty"`
-	Values           map[string]any        `json:"values,omitempty"`
-	Connections      []buildConnectionView `json:"connections,omitempty"`
-	Failover         *buildFailoverView    `json:"failover,omitempty"`
-	MaxTasks         *int                  `json:"maxTasks,omitempty"`
-	Compression      string                `json:"compression,omitempty"`
-	UniqueErrorCodes bool                  `json:"uniqueErrorCodes,omitempty"`
-	ErrorCodes       []buildExitCodeView   `json:"errorCodes,omitempty"`
-	PersistedSession string                `json:"persistedSession,omitempty"`
-	PinnedInstance   string                `json:"pinnedInstance,omitempty"`
-	FactoryVersion   string                `json:"factoryVersion,omitempty"`
-	Deadline         string                `json:"deadline"`
-	Warnings         []string              `json:"warnings,omitempty"`
-	CancelledBy      string                `json:"cancelledBy,omitempty"`
-	Log              *buildLogView         `json:"log,omitempty"`
+	SchemaVersion int                   `json:"schemaVersion"`
+	CurrentStage  string                `json:"currentStage,omitempty"`
+	Stages        []buildStageView      `json:"stages,omitempty"`
+	Commands      []string              `json:"commands,omitempty"`
+	Values        map[string]any        `json:"values,omitempty"`
+	Connections   []buildConnectionView `json:"connections,omitempty"`
+	// TargetConnections are its connections a target can be added to (a bind
+	// kind): what add_minion_target's conn and values take.
+	TargetConnections []bindConnectionView `json:"targetConnections,omitempty"`
+	Failover          *buildFailoverView   `json:"failover,omitempty"`
+	MaxTasks          *int                 `json:"maxTasks,omitempty"`
+	Compression       string               `json:"compression,omitempty"`
+	UniqueErrorCodes  bool                 `json:"uniqueErrorCodes,omitempty"`
+	ErrorCodes        []buildExitCodeView  `json:"errorCodes,omitempty"`
+	PersistedSession  string               `json:"persistedSession,omitempty"`
+	PinnedInstance    string               `json:"pinnedInstance,omitempty"`
+	FactoryVersion    string               `json:"factoryVersion,omitempty"`
+	Deadline          string               `json:"deadline"`
+	Warnings          []string             `json:"warnings,omitempty"`
+	CancelledBy       string               `json:"cancelledBy,omitempty"`
+	Log               *buildLogView        `json:"log,omitempty"`
 	// Request is the factory.build payload as it went, when asked for.
 	Request string   `json:"request,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
@@ -753,6 +756,14 @@ func (s *Server) buildDetail(ctx context.Context, b *model.Build, logAfter *int,
 			v.Request = v.Request[:maxBuildRequestBytes]
 			v.Notes = append(v.Notes, fmt.Sprintf(
 				"The request is %d bytes; its first %d are shown, and all of it is on the build's JSON tab", len(*b.Request), maxBuildRequestBytes))
+		}
+	}
+	if s.deps.MinionTargets != nil {
+		if conns, err := s.deps.MinionTargets.BindConnections(ctx, b); err != nil {
+			v.Notes = append(v.Notes, "its target connections could not be read")
+		} else if len(conns) > 0 {
+			v.TargetConnections = bindConnectionViews(conns)
+			v.Notes = append(v.Notes, "a target is added to one of targetConnections with add_minion_target")
 		}
 	}
 	shrinkToFit(v)

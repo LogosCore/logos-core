@@ -72,6 +72,14 @@ var toolGroups = []toolGroup{
 			"delete_build", "list_build_files", "delete_build_file"},
 	},
 	{
+		Title: "Targets",
+		Intro: "Where core reaches the minions it calls: a page on a web server, a server an agentless channel acts on. " +
+			"Any key reads them; disconnect and remove need writes; add, update, check and connect need commands too, " +
+			"since each makes core call the target. get_session shows a called session's target. See targets.md.",
+		Tools: []string{"find_minion_targets", "get_minion_target", "add_minion_target", "update_minion_target", "check_minion_target",
+			"connect_minion_target", "disconnect_minion_target", "remove_minion_target"},
+	},
+	{
 		Title: "Credentials",
 		Intro: "Recovered secrets, returned in full.",
 		Tools: []string{"find_credentials", "get_credential", "list_credential_tags", "create_credential",

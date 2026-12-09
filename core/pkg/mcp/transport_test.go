@@ -246,6 +246,8 @@ func TestServer_ToolSurface(t *testing.T) {
 		"find_endpoints", "get_endpoint", "list_channel_kinds", "create_endpoint", "update_endpoint",
 		"get_build_schema", "find_builds", "get_build", "create_build", "cancel_build", "update_build", "delete_build",
 		"list_build_files", "delete_build_file",
+		"find_minion_targets", "get_minion_target", "add_minion_target", "update_minion_target", "check_minion_target",
+		"connect_minion_target", "disconnect_minion_target", "remove_minion_target",
 	}
 	for _, name := range want {
 		// tools/list returns names as real JSON fields. (The identity test

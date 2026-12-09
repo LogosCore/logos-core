@@ -7,8 +7,12 @@
 # (docs: contracts/channel-core-connections, bind-call minions). An operator
 # adds a target with what the channel needs to reach it (the channel's
 # target fields: a URL, a host and a login, a proxy). Core calls it at once:
-# the minion's hello opens a session, linked to the target from then on. Viewers of an operation read targets; operators and
-# admins change them.
+# the minion's hello opens a session, linked to the target from then on.
+# Viewers of an operation read targets; operators and admins change them. An
+# agent key reaches a change through MCP alone, as its key allows: one that
+# allows writes disconnects and removes; one that allows commands too,
+# without asking, adds, edits, checks and connects, since each makes core
+# reach the target.
 
 type MinionTarget {
   id: ID!

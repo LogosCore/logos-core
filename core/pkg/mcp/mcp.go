@@ -103,6 +103,11 @@ type Deps struct {
 	// service, which refuses the file as a 422.
 	BuildBytes       BuildBytes
 	BuildFileMaxSize int64
+	// MinionTargets are where core reaches the minions it calls (docs:
+	// contracts/channel-core-connections, targets): read by any key, and
+	// changed by one that allows writes (remove, disconnect) and commands
+	// (add, update, check, connect: each makes core call the target).
+	MinionTargets resolver.IMinionTargetResolver
 	// MinionSessions are the operation's minion sessions (find_sessions,
 	// get_session, set_session_description); MinionConnections says which
 	// have a persistent connection open (minionsync).

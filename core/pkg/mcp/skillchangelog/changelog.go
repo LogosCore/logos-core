@@ -499,6 +499,16 @@ var releases = []Release{
 			"A build file goes up with POST /api/v1/mcp/build-files, and a succeeded build's artifact comes down from its downloadUrl (GET /api/v1/mcp/builds/<id>/artifact) with your agent key. builds.md covers the flow.",
 		},
 	},
+	{
+		Version: 58,
+		Date:    "2026-12-09",
+		Notes: []string{
+			"Targets: find_minion_targets lists where core reaches the minions it calls (a page on a web server, a server an agentless channel acts on), get_minion_target reads one: its state, why, and whether its values still fit the channel's fields.",
+			"get_build says which of a build's connections take a target and the fields one fills in, get_session shows a session core calls with its target and why its tasks wait, and find_sessions takes delegates_for.",
+			"With writes allowed, disconnect_minion_target closes a target's connection and remove_minion_target removes a target.",
+			"With commands allowed without asking too, add_minion_target adds one (taking over a session whose target was removed, included), update_minion_target edits it, check_minion_target calls it now and connect_minion_target opens its connection. Each answers with what the call came to. targets.md covers them.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

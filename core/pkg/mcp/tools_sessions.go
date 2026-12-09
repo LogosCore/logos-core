@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -31,16 +32,26 @@ var sessionStatusOps = map[string]model.MinionSessionFilterOp{
 const unfiledFolder = "00000000-0000-0000-0000-000000000000"
 
 type findSessionsArgs struct {
-	OperationID string `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
-	Search      string `json:"search,omitempty"       jsonschema:"Matches host, user, domain, process, os, integrity, addresses, version and the build; a number (12, #12) the session numbered so."`
-	Status      string `json:"status,omitempty"       jsonschema:"live (checking in on time), late (a check-in overdue) or lost (three missed)."`
-	OS          string `json:"os,omitempty"           jsonschema:"Only this os, e.g. windows, linux, darwin."`
-	Folder      string `json:"folder,omitempty"       jsonschema:"Only a folder's sessions, by name or id; unfiled: those in none."`
-	Archived    bool   `json:"archived,omitempty"     jsonschema:"The archived sessions instead."`
-	SeenSince   string `json:"seen_since,omitempty"   jsonschema:"Only those heard from at or after this time, RFC 3339."`
-	OpenedSince string `json:"opened_since,omitempty" jsonschema:"Only those opened at or after this time, RFC 3339: the new ones."`
-	Limit       int    `json:"limit,omitempty"        jsonschema:"Page size, max 50."`
-	Cursor      string `json:"cursor,omitempty"       jsonschema:"nextCursor from the previous page."`
+	OperationID  string           `json:"operation_id,omitempty" jsonschema:"Operation id; omit for the operator's current one."`
+	Search       string           `json:"search,omitempty"       jsonschema:"Matches host, user, domain, process, os, integrity, addresses, version and the build; a number (12, #12) the session numbered so."`
+	Status       string           `json:"status,omitempty"       jsonschema:"live (checking in on time), late (a check-in overdue) or lost (three missed)."`
+	OS           string           `json:"os,omitempty"           jsonschema:"Only this os, e.g. windows, linux, darwin."`
+	Folder       string           `json:"folder,omitempty"       jsonschema:"Only a folder's sessions, by name or id; unfiled: those in none."`
+	Archived     bool             `json:"archived,omitempty"     jsonschema:"The archived sessions instead."`
+	SeenSince    string           `json:"seen_since,omitempty"   jsonschema:"Only those heard from at or after this time, RFC 3339."`
+	OpenedSince  string           `json:"opened_since,omitempty" jsonschema:"Only those opened at or after this time, RFC 3339: the new ones."`
+	DelegatesFor *delegatesForArg `json:"delegates_for,omitempty" jsonschema:"Only sessions whose minions can carry a target's calls (its delegate): what add_minion_target's delegate_session_id takes. Omitted: every session."`
+	Limit        int              `json:"limit,omitempty"        jsonschema:"Page size, max 50."`
+	Cursor       string           `json:"cursor,omitempty"       jsonschema:"nextCursor from the previous page."`
+}
+
+// delegatesForArg is find_sessions' delegate filter, as the app's delegate
+// picker asks for one: the sessions whose builds have a delegate command
+// serving a channel's connection kind.
+type delegatesForArg struct {
+	ModuleName string `json:"module_name" jsonschema:"The channel (module name), as a build's targetConnections say."`
+	Kind       string `json:"kind" jsonschema:"Its connection kind, e.g. bind-persistent."`
+	Version    int    `json:"version" jsonschema:"The connection schema version the build was made against (targetConnections' version)."`
 }
 
 type getSessionArgs struct {
@@ -139,10 +150,18 @@ func handleFindSessions(ctx context.Context, s *Server, args findSessionsArgs) (
 		return toolResult{}, err
 	}
 
+	var delegatesFor *model.MinionDelegatesForInput
+	if d := args.DelegatesFor; d != nil {
+		if strings.TrimSpace(d.ModuleName) == "" || strings.TrimSpace(d.Kind) == "" || d.Version < 1 {
+			return toolResult{}, refuse("delegates_for takes a channel (module_name), its connection kind and the version a build's targetConnections give")
+		}
+		delegatesFor = &model.MinionDelegatesForInput{ModuleName: d.ModuleName, Kind: d.Kind, Version: d.Version}
+	}
+
 	limit := clampPageSize(args.Limit)
 	archived := args.Archived
 	conn, err := s.deps.MinionSessions.MinionSessions(ctx, opID.String(), &archived, folderID, optionalString(args.Search),
-		filters, nil, nil, &limit, optionalString(args.Cursor), nil, nil)
+		filters, nil, delegatesFor, &limit, optionalString(args.Cursor), nil, nil)
 	if err != nil {
 		return toolResult{}, fmt.Errorf("failed to list sessions: %w", err)
 	}
@@ -281,28 +300,36 @@ type sessionView struct {
 		Target      string `json:"target"`
 		Platform    string `json:"platform"`
 	} `json:"build"`
-	OpenedAt     string            `json:"openedAt"`
-	Staged       bool              `json:"staged,omitempty"`
-	Persisted    bool              `json:"persisted,omitempty"`
-	MachineID    string            `json:"machineId,omitempty"`
-	Addresses    []string          `json:"addresses,omitempty"`
-	Peers        []sessionPeerView `json:"externalAddresses,omitempty"`
-	Version      string            `json:"version,omitempty"`
-	RoundtripMs  *int              `json:"roundtripMs,omitempty"`
-	CheckIn      *sessionCheckIn   `json:"checkIn,omitempty"`
-	CodecDown    string            `json:"codecDownSince,omitempty"`
-	Connection   *int              `json:"connection,omitempty"`
-	Connections  []sessionConnView `json:"connections,omitempty"`
-	ConnChanges  []sessionConnMove `json:"connectionChanges,omitempty"`
-	Via          []string          `json:"via,omitempty"`
-	RestartCount int               `json:"restarts,omitempty"`
-	LastRestarts []sessionRestart  `json:"lastRestarts,omitempty"`
-	MaxTasks     *int              `json:"maxTasks,omitempty"`
-	MaxPending   *int              `json:"maxTasksPending,omitempty"`
-	MaxNotTaken  *int              `json:"maxTasksNotTaken,omitempty"`
-	Running      int               `json:"runningTasks"`
-	Tunnels      int               `json:"runningTunnels,omitempty"`
-	Factory      any               `json:"factoryFields,omitempty"`
+	OpenedAt    string            `json:"openedAt"`
+	Staged      bool              `json:"staged,omitempty"`
+	Persisted   bool              `json:"persisted,omitempty"`
+	MachineID   string            `json:"machineId,omitempty"`
+	Addresses   []string          `json:"addresses,omitempty"`
+	Peers       []sessionPeerView `json:"externalAddresses,omitempty"`
+	Version     string            `json:"version,omitempty"`
+	RoundtripMs *int              `json:"roundtripMs,omitempty"`
+	CheckIn     *sessionCheckIn   `json:"checkIn,omitempty"`
+	CodecDown   string            `json:"codecDownSince,omitempty"`
+	Connection  *int              `json:"connection,omitempty"`
+	Connections []sessionConnView `json:"connections,omitempty"`
+	// ConnectionKind is the kind of the connection in use: reverse-call, or
+	// bind-call and bind-persistent for a minion core calls.
+	ConnectionKind string `json:"connectionKind,omitempty"`
+	// Target is where core reaches this minion, for one it calls; Waiting,
+	// why its unfinished tasks are not reaching it (no target, or a target's
+	// latest call not reaching the minion).
+	Target       *sessionTargetView `json:"target,omitempty"`
+	Waiting      string             `json:"waiting,omitempty"`
+	ConnChanges  []sessionConnMove  `json:"connectionChanges,omitempty"`
+	Via          []string           `json:"via,omitempty"`
+	RestartCount int                `json:"restarts,omitempty"`
+	LastRestarts []sessionRestart   `json:"lastRestarts,omitempty"`
+	MaxTasks     *int               `json:"maxTasks,omitempty"`
+	MaxPending   *int               `json:"maxTasksPending,omitempty"`
+	MaxNotTaken  *int               `json:"maxTasksNotTaken,omitempty"`
+	Running      int                `json:"runningTasks"`
+	Tunnels      int                `json:"runningTunnels,omitempty"`
+	Factory      any                `json:"factoryFields,omitempty"`
 	// Feedback is the minion's newest entries of any level; RecentErrors its
 	// newest errors, which may be older.
 	Feedback     []sessionFeedback `json:"feedback,omitempty"`
@@ -383,6 +410,22 @@ func handleGetSession(ctx context.Context, s *Server, args getSessionArgs) (tool
 	v.OpenedAt, v.Staged, v.Persisted, v.MachineID = n.CreatedAt, n.Staged, n.Persisted, deref(n.MachineID)
 	v.Addresses, v.Version, v.RoundtripMs, v.CodecDown = n.Addrs, deref(n.Version), n.RoundtripTime, deref(n.CodecDownSince)
 	v.Connection, v.RestartCount, v.Factory = n.Conn, n.RestartCount, n.X
+	v.ConnectionKind = deref(n.ConnKind)
+	t, err := s.sessionTarget(ctx, n)
+	if err != nil {
+		v.Notes = append(v.Notes, "its target could not be read")
+	}
+	// Why its tasks wait is asked of a session core calls (one whose minion
+	// comes for them is not held up), as the app's console asks it.
+	switch {
+	case t != nil:
+		v.Target = toSessionTargetView(t)
+		if protocol.IsBindKind(v.ConnectionKind) {
+			v.Waiting = waitingOnTarget(t)
+		}
+	case protocol.IsBindKind(v.ConnectionKind):
+		v.Waiting = waitingOnTarget(nil)
+	}
 	v.MaxTasks, v.MaxPending, v.MaxNotTaken = n.MaxTasks, n.MaxTasksPending, n.MaxTasksNotTaken
 	if n.SleepInterval != nil {
 		v.CheckIn = &sessionCheckIn{IntervalMs: *n.SleepInterval, LateAt: deref(n.LateAt), LostAt: deref(n.LostAt)}

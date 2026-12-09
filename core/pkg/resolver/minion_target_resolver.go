@@ -22,7 +22,9 @@ import (
 
 // Minion targets over GraphQL (minion_targets.graphql): where bind minions
 // are reached. The logic is miniontargets.Service; this resolver authorizes
-// by operation role (viewer reads, operator writes) and maps the results.
+// by operation role (viewer reads, operator writes) and maps the results. An
+// agent key reaches a change through MCP alone, as its key allows (change,
+// below).
 
 // MinionTargets is the targets surface the resolver needs. Satisfied by
 // *miniontargets.Service.
@@ -69,10 +71,31 @@ func NewMinionTargetResolver(targets MinionTargets, builds repository.IBuildRepo
 	return &minionTargetResolver{targets: targets, builds: builds, operationRepo: operationRepo}
 }
 
-// authorize enforces a minimum operation role; writes refuse an agent key.
-func (r *minionTargetResolver) authorize(ctx context.Context, operationID uuid.UUID, minRole models.OperationRole, write bool) error {
-	if write && gqlctx.AuthFromContext(ctx).Agent != nil {
-		return moduleGQLError(ctx, errCodeForbidden, "forbidden")
+// What a change asks of an agent key (a person needs the role alone):
+// targetRecord changes what core keeps of a target (remove, disconnect: a
+// key that allows writes); targetCall also makes core reach the target (add,
+// update, check, connect: a key that allows commands too, without asking).
+const (
+	targetRead = iota
+	targetRecord
+	targetCall
+)
+
+// authorize enforces a minimum operation role and, for a change, what it
+// asks of an agent key.
+func (r *minionTargetResolver) authorize(ctx context.Context, operationID uuid.UUID, minRole models.OperationRole, change int) error {
+	switch change {
+	case targetRecord:
+		if err := refuseAgentWithoutWrites(ctx); err != nil {
+			return err
+		}
+	case targetCall:
+		if err := refuseAgentWithoutWrites(ctx); err != nil {
+			return err
+		}
+		if err := refuseAgentWithoutCommands(ctx); err != nil {
+			return err
+		}
 	}
 	op, err := gqlctx.LoadOperation(ctx, r.operationRepo, operationID)
 	if err != nil {
@@ -82,7 +105,7 @@ func (r *minionTargetResolver) authorize(ctx context.Context, operationID uuid.U
 }
 
 // authorizeTarget loads a target and authorizes on its operation.
-func (r *minionTargetResolver) authorizeTarget(ctx context.Context, id string, minRole models.OperationRole, write bool) (*models.MinionTarget, error) {
+func (r *minionTargetResolver) authorizeTarget(ctx context.Context, id string, minRole models.OperationRole, change int) (*models.MinionTarget, error) {
 	tid, err := uuid.Parse(id)
 	if err != nil {
 		return nil, moduleGQLError(ctx, errCodeNotFound, "target not found")
@@ -91,7 +114,7 @@ func (r *minionTargetResolver) authorizeTarget(ctx context.Context, id string, m
 	if err != nil {
 		return nil, mapTargetError(ctx, err)
 	}
-	return t, r.authorize(ctx, t.OperationID, minRole, write)
+	return t, r.authorize(ctx, t.OperationID, minRole, change)
 }
 
 func (r *minionTargetResolver) MinionTargets(ctx context.Context, operationID string, search *string, buildID *string, states []string, first *int, after *string, last *int, before *string) (*model.MinionTargetConnection, error) {
@@ -99,7 +122,7 @@ func (r *minionTargetResolver) MinionTargets(ctx context.Context, operationID st
 	if err != nil {
 		return nil, fmt.Errorf("invalid operation ID: %w", err)
 	}
-	if err := r.authorize(ctx, opID, models.OperationRoleViewer, false); err != nil {
+	if err := r.authorize(ctx, opID, models.OperationRoleViewer, targetRead); err != nil {
 		return nil, err
 	}
 	args, err := pagination.ParseArgs(first, after, last, before)
@@ -135,7 +158,7 @@ func (r *minionTargetResolver) MinionTargets(ctx context.Context, operationID st
 }
 
 func (r *minionTargetResolver) MinionTarget(ctx context.Context, id string) (*model.MinionTarget, error) {
-	t, err := r.authorizeTarget(ctx, id, models.OperationRoleViewer, false)
+	t, err := r.authorizeTarget(ctx, id, models.OperationRoleViewer, targetRead)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +177,7 @@ func (r *minionTargetResolver) AddMinionTarget(ctx context.Context, buildID stri
 		}
 		return nil, err
 	}
-	if err := r.authorize(ctx, b.OperationID, models.OperationRoleOperator, true); err != nil {
+	if err := r.authorize(ctx, b.OperationID, models.OperationRoleOperator, targetCall); err != nil {
 		return nil, err
 	}
 	in, err := targetInput(ctx, input)
@@ -177,7 +200,7 @@ func (r *minionTargetResolver) AddMinionTarget(ctx context.Context, buildID stri
 }
 
 func (r *minionTargetResolver) UpdateMinionTarget(ctx context.Context, id string, input model.MinionTargetInput) (*model.MinionTarget, error) {
-	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, true)
+	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, targetCall)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +215,7 @@ func (r *minionTargetResolver) UpdateMinionTarget(ctx context.Context, id string
 }
 
 func (r *minionTargetResolver) CheckMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error) {
-	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, true)
+	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, targetCall)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +226,7 @@ func (r *minionTargetResolver) CheckMinionTarget(ctx context.Context, id string)
 }
 
 func (r *minionTargetResolver) ConnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error) {
-	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, true)
+	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, targetCall)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +237,7 @@ func (r *minionTargetResolver) ConnectMinionTarget(ctx context.Context, id strin
 }
 
 func (r *minionTargetResolver) DisconnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error) {
-	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, true)
+	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, targetRecord)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +248,7 @@ func (r *minionTargetResolver) DisconnectMinionTarget(ctx context.Context, id st
 }
 
 func (r *minionTargetResolver) RemoveMinionTarget(ctx context.Context, id string) (bool, error) {
-	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, true)
+	t, err := r.authorizeTarget(ctx, id, models.OperationRoleOperator, targetRecord)
 	if err != nil {
 		return false, err
 	}
@@ -342,7 +365,7 @@ func problemModels(problems map[string]string) []*model.ChannelEndpointProblem {
 	return out
 }
 
-// targetInput decodes the input; the caller is a user.
+// targetInput decodes the input; the caller may change the target.
 func targetInput(ctx context.Context, input model.MinionTargetInput) (miniontargets.Input, error) {
 	values, ok := input.Values.(map[string]any)
 	if !ok {

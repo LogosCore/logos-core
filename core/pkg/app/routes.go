@@ -123,6 +123,7 @@ func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 		Builds:            res.builds,
 		BuildBytes:        a.builds,
 		BuildFileMaxSize:  a.env.BuildFileMaxSize,
+		MinionTargets:     res.minionTargets,
 		MinionSessions:    res.minionSessions,
 		MinionConnections: a.minionSync,
 		MinionTasks:       res.minionTasks,

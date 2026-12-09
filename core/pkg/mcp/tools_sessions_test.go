@@ -23,6 +23,7 @@ type sessWorld struct {
 	opID, folderID string
 	session        model.MinionSession
 	gotFilters     []*model.MinionSessionFilterInput
+	gotDelegates   *model.MinionDelegatesForInput
 	gotFolder      *string
 	gotArchived    bool
 	described      string
@@ -33,8 +34,8 @@ func (w *sessWorld) MinionSessionFolders(context.Context, string) ([]*model.Mini
 }
 
 func (w *sessWorld) MinionSessions(_ context.Context, _ string, archived *bool, folderID *string, _ *string, filters []*model.MinionSessionFilterInput,
-	_ *model.MinionSessionSortInput, _ *model.MinionDelegatesForInput, _ *int, _ *string, _ *int, _ *string) (*model.MinionSessionConnection, error) {
-	w.gotFilters, w.gotFolder, w.gotArchived = filters, folderID, *archived
+	_ *model.MinionSessionSortInput, delegatesFor *model.MinionDelegatesForInput, _ *int, _ *string, _ *int, _ *string) (*model.MinionSessionConnection, error) {
+	w.gotFilters, w.gotFolder, w.gotArchived, w.gotDelegates = filters, folderID, *archived, delegatesFor
 	return &model.MinionSessionConnection{Nodes: []*model.MinionSession{&w.session}, PageInfo: &pagination.PageInfo{}, TotalCount: 1}, nil
 }
 
