@@ -15,7 +15,7 @@ import (
 var viewerFS embed.FS
 
 // ViewerFiles are the paths, relative to the bundle root, every build has.
-var ViewerFiles = []string{"index.html", "assets/viewer.js", "assets/viewer.css", "assets/drawing.js", "assets/simple-icons.js"}
+var ViewerFiles = []string{"index.html", "assets/viewer.js", "assets/viewer.css", "assets/drawing.js", "assets/simple-icons.js", "assets/mermaid.js"}
 
 // ErrViewerNotBuilt is what an HTML export returns from a binary built
 // without the viewer.

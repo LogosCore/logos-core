@@ -21,6 +21,7 @@ import {
   SquareCodeIcon,
   StarIcon,
   TableIcon,
+  WorkflowIcon,
   type LucideIcon,
 } from "lucide-react"
 import { pickAndUploadWikiImage } from "@/components/wiki/wiki-image-upload"
@@ -31,6 +32,8 @@ import { openHashPicker } from "@/components/wiki/wiki-hash-picker"
 import { openHostPicker } from "@/components/wiki/wiki-host-picker"
 import { openDocumentPicker } from "@/components/wiki/wiki-document-picker"
 import type { NoticeVariant } from "@/components/wiki/wiki-notice-node"
+
+const MERMAID_STARTER = "flowchart LR\n  start[Start] --> done[Done]"
 
 /** Context the slash command plugin passes through to every item's command.
  *  Extensions forward this via their `options.context` so items that need
@@ -201,6 +204,26 @@ export const SLASH_ITEMS: SlashItem[] = [
     icon: SquareCodeIcon,
     command: ({ editor, range }) => {
       editor.chain().focus().deleteRange(range).toggleCodeBlock().run()
+    },
+  },
+  {
+    title: "Mermaid diagram",
+    description: "Diagram drawn from Mermaid text",
+    keywords: ["mermaid", "diagram", "flowchart", "sequence", "chart", "graph"],
+    icon: WorkflowIcon,
+    command: ({ editor, range }) => {
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .setCodeBlock({ language: "mermaid" })
+        // A starting diagram, so the block draws something at once and shows
+        // the syntax; only into an empty block, never over text already there.
+        .command(({ tr }) => {
+          if (tr.selection.$from.parent.textContent === "") tr.insertText(MERMAID_STARTER)
+          return true
+        })
+        .run()
     },
   },
   {

@@ -9,7 +9,9 @@ import { lucideFixTsExtension } from "./vite.config"
 // that embeds it: core/pkg/wikitransfer/htmlbundle/viewer. Two runs of this
 // config, chosen by VIEWER_ENTRY, because each output is one classic script:
 //
-//   viewer        → assets/viewer.js + assets/viewer.css, and index.html
+//   viewer        → assets/viewer.js + assets/viewer.css, and index.html,
+//                   and assets/mermaid.js (Mermaid's own prebuilt classic
+//                   bundle, copied as is; loaded on demand)
 //   drawing       → assets/drawing.js (Excalidraw's SVG export, on demand)
 //   simple-icons  → assets/simple-icons.js (brand icon SVGs, on demand)
 //
@@ -31,13 +33,19 @@ type Entry = keyof typeof ENTRIES
 const entry: Entry = (process.env.VIEWER_ENTRY as Entry) in ENTRIES ? (process.env.VIEWER_ENTRY as Entry) : "viewer"
 const outRoot = path.resolve(__dirname, "../core/pkg/wikitransfer/htmlbundle/viewer")
 
-// index.html is static and sits beside assets/, not in it.
-function copyIndexHtml(): Plugin {
+// index.html is static and sits beside assets/, not in it. Mermaid ships a
+// self-contained classic script of its own (it sets window.mermaid), so the
+// viewer copies it rather than building one; see viewer-mermaid-load.ts.
+function copyStaticFiles(): Plugin {
   return {
-    name: "viewer-index-html",
+    name: "viewer-static-files",
     apply: "build",
     closeBundle() {
       fs.copyFileSync(path.resolve(__dirname, "src/viewer/index.html"), path.join(outRoot, "index.html"))
+      fs.copyFileSync(
+        path.resolve(__dirname, "node_modules/mermaid/dist/mermaid.min.js"),
+        path.join(outRoot, "assets/mermaid.js"),
+      )
     },
   }
 }
@@ -68,7 +76,7 @@ export default defineConfig({
     react({ compiler: true }),
     tailwindcss(),
     simpleIconSlugs(),
-    ...(entry === "viewer" ? [copyIndexHtml()] : []),
+    ...(entry === "viewer" ? [copyStaticFiles()] : []),
   ],
   resolve: {
     alias: [
@@ -87,6 +95,11 @@ export default defineConfig({
       {
         find: /^@\/components\/file-preview\/image-decode$/,
         replacement: path.resolve(__dirname, "src/viewer/viewer-image-decode.ts"),
+      },
+      // No chunks under file://; see src/viewer/viewer-mermaid-load.ts.
+      {
+        find: /^@\/lib\/mermaid-load$/,
+        replacement: path.resolve(__dirname, "src/viewer/viewer-mermaid-load.ts"),
       },
       {
         find: /^@\/components\/wiki\/simple-icon-glob$/,

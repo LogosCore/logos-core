@@ -9,6 +9,7 @@
 //	<root>/assets/viewer.{js,css} the viewer, the app's own styles inlined
 //	<root>/assets/drawing.js      Excalidraw's SVG export, loaded on demand
 //	<root>/assets/simple-icons.js brand icons, loaded on demand
+//	<root>/assets/mermaid.js      Mermaid, loaded on demand
 //	<root>/data/tree.js           tree, titles, icons, search text
 //	<root>/data/pages/<id>.js     one page body each
 //	<root>/images/<id>.<ext>      image attachments

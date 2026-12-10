@@ -4,6 +4,9 @@ Some wiki pages are an Excalidraw canvas — network maps, attack paths, flows.
 Listing rows carry `kind:"drawing"`; create one with `create_wiki_document`
 and `kind:"drawing"`. Draw when asked; otherwise write the page.
 
+A small diagram inside a page's text is a `mermaid` fence in that page: it
+shows as the diagram. A drawing is for one people rearrange by hand.
+
 ## Draw with Mermaid
 
 `draw_wiki_diagram` takes Mermaid — `flowchart`, `sequenceDiagram`,

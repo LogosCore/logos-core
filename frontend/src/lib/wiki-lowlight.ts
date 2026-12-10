@@ -26,6 +26,8 @@ export const CODE_LANGUAGES: readonly CodeLanguage[] = [
   { value: "json", label: "JSON" },
   { value: "kotlin", label: "Kotlin" },
   { value: "markdown", label: "Markdown" },
+  // No highlighting; the block draws the diagram (WikiMermaidDiagram).
+  { value: "mermaid", label: "Mermaid" },
   { value: "php", label: "PHP" },
   { value: "python", label: "Python" },
   { value: "ruby", label: "Ruby" },

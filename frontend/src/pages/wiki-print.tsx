@@ -8,6 +8,7 @@ import { WikiEditor } from "@/components/wiki/wiki-editor"
 import { WikiDrawingPrintBody } from "@/components/wiki/drawing/wiki-drawing-print-body"
 import { DocumentIcon } from "@/components/wiki/document-icon"
 import { Skeleton } from "@/components/ui/skeleton"
+import { mermaidSettled } from "@/lib/mermaid-render"
 import "./wiki-print.css"
 
 // Once the editor signals it has loaded its content and no GraphQL queries
@@ -24,6 +25,11 @@ const QUERY_STABILITY_MS = 250
 // the dialog. The fallback print still gives a usable PDF — chips that
 // failed to load just render as their "no access" / "deleted" placeholders.
 const READINESS_TIMEOUT_MS = 8000
+
+// How long the final settle waits for Mermaid diagrams to draw. Loading
+// Mermaid is a few megabytes on a cold cache; a diagram still drawing past
+// this prints as its "Drawing…" note rather than holding the dialog back.
+const MERMAID_WAIT_MS = 10000
 
 // WikiPrintPage is the chromeless render surface used when the user clicks
 // "Export as PDF" in the editor header. It mounts the regular WikiEditor in
@@ -282,6 +288,13 @@ async function waitForRender(): Promise<void> {
       // through and print anyway.
     }
   }
+
+  // Mermaid diagrams — each block draws asynchronously (Mermaid itself loads
+  // on first use), after the editor reported ready.
+  await Promise.race([
+    mermaidSettled(),
+    new Promise<void>((resolve) => setTimeout(resolve, MERMAID_WAIT_MS)),
+  ])
 
   // Images — only those inside the print surface. We call decode() to
   // force the actual bitmap to be ready, not just the network request.

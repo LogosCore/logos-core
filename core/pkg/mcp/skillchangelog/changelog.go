@@ -537,6 +537,13 @@ var releases = []Release{
 			"Fixed: the skill said nothing here runs a command or reaches a system outside Logos. Minion commands, tunnels and calls to targets do, as the key allows.",
 		},
 	},
+	{
+		Version: 62,
+		Date:    "2026-12-10",
+		Notes: []string{
+			"A fenced `mermaid` block in a wiki page now shows as its diagram. drawings.md says when to use one rather than a drawing.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

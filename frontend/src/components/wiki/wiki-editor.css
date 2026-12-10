@@ -751,6 +751,75 @@
   overflow-wrap: anywhere;
 }
 
+/* Mermaid code block (WikiMermaidDiagram). Reading, the diagram stands in
+   for the code: the code stays in the DOM (it is the node's content) but is
+   not shown, and the block drops the code surface, as Mermaid's themes are
+   drawn for the page's own background. Editing, the diagram sits under the
+   code on that background. */
+.tiptap .wiki-code-block[data-code-hidden="true"] {
+  background: transparent;
+}
+
+.tiptap .wiki-code-block[data-code-hidden="true"] .wiki-code-block__body {
+  display: none;
+}
+
+.tiptap .wiki-mermaid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 3rem;
+  padding: 12px 16px;
+  background: var(--background);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  overflow-x: auto;
+}
+
+.tiptap .wiki-code-block[data-editable="true"] .wiki-mermaid {
+  border-top: 1px solid var(--border);
+}
+
+.tiptap .wiki-code-block[data-code-hidden="true"] .wiki-mermaid {
+  border-radius: var(--radius-md);
+}
+
+.tiptap .wiki-mermaid__svg {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  line-height: normal;
+}
+
+.tiptap .wiki-mermaid__svg svg {
+  height: auto;
+}
+
+/* A syntax error keeps the last diagram that drew, faded. */
+.tiptap .wiki-mermaid[data-stale="true"] .wiki-mermaid__svg {
+  opacity: 0.4;
+}
+
+.tiptap .wiki-mermaid__error {
+  align-self: stretch;
+  margin: 0;
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive) 8%, transparent);
+  border-radius: calc(var(--radius-md) - 2px);
+}
+
+.tiptap .wiki-mermaid__note {
+  align-self: stretch;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
 /* Surface tokens — GitHub light by default, overridden under .dark below. */
 :root {
   --wiki-code-bg: oklch(0.94 0 0);

@@ -27,6 +27,7 @@ const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
   zsh: "bash",
   yml: "yaml",
   md: "markdown",
+  mmd: "mermaid",
   html: "xml",
   htm: "xml",
 }

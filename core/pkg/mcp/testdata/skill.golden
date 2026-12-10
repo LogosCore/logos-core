@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos through its MCP tools: the wiki, tasks, hosts, credentials, hashes and the timeline, and the house rules for all of it. Use when connected to a Logos MCP endpoint or when the user mentions an operation; logos-minions and logos-builds cover minions and builds.
 metadata:
-  version: "61"
+  version: "62"
 ---
 
 # Logos
@@ -516,6 +516,9 @@ Some wiki pages are an Excalidraw canvas — network maps, attack paths, flows.
 Listing rows carry `kind:"drawing"`; create one with `create_wiki_document`
 and `kind:"drawing"`. Draw when asked; otherwise write the page.
 
+A small diagram inside a page's text is a `mermaid` fence in that page: it
+shows as the diagram. A drawing is for one people rearrange by hand.
+
 ## Draw with Mermaid
 
 `draw_wiki_diagram` takes Mermaid — `flowchart`, `sequenceDiagram`,
@@ -786,7 +789,7 @@ earlier one, though its owner can remove the whole skill.
 name: logos-minions
 description: Work a Logos operation's minions through its MCP tools: sessions, their commands and results, files from targets, the file browser, recordings and tunnels. Use when the user asks to run something on a target, read a command's output, fetch a file from one, or open a proxy.
 metadata:
-  version: "61"
+  version: "62"
 ---
 
 # Logos: minions
@@ -967,7 +970,7 @@ Every task you give is the operator's, through you: the console shows
 name: logos-builds
 description: Prepare minions in a Logos operation through its MCP tools: channel endpoints, builds and their artifacts, the targets core calls, and the files the operation keeps and hands out by distribution strategies. Use when the user asks to build a minion, add or call a target, or serve a file.
 metadata:
-  version: "61"
+  version: "62"
 ---
 
 # Logos: builds, targets and kept files

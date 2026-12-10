@@ -14,9 +14,10 @@ import {
   type CSSProperties,
   type FocusEvent,
 } from "react"
-import { ChevronsDownUpIcon, ChevronsUpDownIcon, WrapTextIcon } from "lucide-react"
+import { ChevronsDownUpIcon, ChevronsUpDownIcon, CodeIcon, WorkflowIcon, WrapTextIcon } from "lucide-react"
 import { CODE_LANGUAGES } from "@/lib/wiki-lowlight"
 import { CodeCopyButton } from "@/components/wiki/wiki-code-copy-button"
+import { WikiMermaidDiagram } from "@/components/wiki/wiki-mermaid-diagram"
 import { useWikiCodeExpansionStore } from "@/stores/wiki-code-expansion"
 
 // Code blocks taller than this many logical lines render collapsed by default
@@ -134,6 +135,12 @@ export function WikiCodeBlock({ node, updateAttributes, editor, getPos }: ReactN
   const bodyRef = useRef<HTMLDivElement>(null)
   const text = node.textContent
 
+  // A Mermaid block is drawn: under its code while editing, in place of it
+  // when reading, where "Code" swaps the code back in for this viewer.
+  const isMermaid = language === "mermaid"
+  const [showMermaidCode, setShowMermaidCode] = useState(false)
+  const codeHidden = isMermaid && !isEditable && !showMermaidCode
+
   // Collapse state. A block is collapsible only when it exceeds the line
   // threshold; collapsed-by-default until the viewer expands it. Expansion is
   // keyed by the stable `blockId` attr and lives in a per-viewer store so it
@@ -159,7 +166,7 @@ export function WikiCodeBlock({ node, updateAttributes, editor, getPos }: ReactN
   // isn't silently dropped the moment the id lands, and writing both means
   // the stale source can never outvote a later collapse.
   const expanded = storedExpanded || localExpanded
-  const collapsed = collapsible && !expanded
+  const collapsed = collapsible && !expanded && !codeHidden
 
   const setExpanded = useCallback(
     (next: boolean) => {
@@ -269,10 +276,11 @@ export function WikiCodeBlock({ node, updateAttributes, editor, getPos }: ReactN
       data-cursor-inside={cursorInside ? "true" : "false"}
       data-wrap={wrap ? "true" : "false"}
       data-collapsed={collapsed ? "true" : "false"}
+      data-code-hidden={codeHidden ? "true" : "false"}
     >
       <div className="wiki-code-block__toolbar" contentEditable={false}>
         <CodeCopyButton getText={() => node.textContent ?? ""} />
-        {collapsible && (
+        {collapsible && !codeHidden && (
           <button
             type="button"
             className="wiki-code-block__collapse"
@@ -287,6 +295,18 @@ export function WikiCodeBlock({ node, updateAttributes, editor, getPos }: ReactN
               <ChevronsDownUpIcon size={13} />
             )}
             <span>{collapsed ? `Show all ${lineCount}` : "Collapse"}</span>
+          </button>
+        )}
+        {isMermaid && !isEditable && (
+          <button
+            type="button"
+            className="wiki-code-block__collapse"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setShowMermaidCode(!showMermaidCode)}
+            aria-label={showMermaidCode ? "Show the diagram" : "Show the Mermaid code"}
+          >
+            {showMermaidCode ? <WorkflowIcon size={13} /> : <CodeIcon size={13} />}
+            <span>{showMermaidCode ? "Diagram" : "Code"}</span>
           </button>
         )}
         {isEditable && (
@@ -384,6 +404,9 @@ export function WikiCodeBlock({ node, updateAttributes, editor, getPos }: ReactN
           />
         </pre>
       </div>
+      {isMermaid && (isEditable || codeHidden) && (
+        <WikiMermaidDiagram text={text} editable={isEditable} />
+      )}
     </NodeViewWrapper>
   )
 }

@@ -148,6 +148,10 @@ function getHighlightNodes(result: HighlightResult): HastNode[] {
   return (result.value ?? result.children ?? []) as HastNode[]
 }
 
+// Languages the code block offers that highlight.js has no grammar for
+// (CODE_LANGUAGES in lib/wiki-lowlight.ts).
+const UNHIGHLIGHTED_LANGUAGES: ReadonlySet<string> = new Set(["mermaid"])
+
 function isRegistered(lowlight: Lowlight, language: string): boolean {
   if (lowlight.registered?.(language)) return true
   return lowlight.listLanguages().includes(language)
@@ -160,6 +164,9 @@ function highlightBlock(
 ): DecorationData[] {
   const { lowlight, defaultLanguage } = opts
   const language: string | null = node.attrs.language || defaultLanguage
+  // A language we offer without a grammar: left plain rather than handed to
+  // highlightAuto, whose guess (some other language's colours) only misleads.
+  if (language && UNHIGHLIGHTED_LANGUAGES.has(language)) return []
   const known = !!language && isRegistered(lowlight, language)
   const result: HighlightResult = known
     ? (lowlight.highlight(language, node.textContent) as HighlightResult)
