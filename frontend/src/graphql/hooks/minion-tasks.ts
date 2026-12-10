@@ -145,14 +145,16 @@ export interface EventRange {
   to: number | null
 }
 
-/** How events are read: in a range of time, searched, the latest first or the oldest. */
+/** How events are read: in a range of time, searched. */
 export interface EventsView extends EventRange {
   search: string
-  oldestFirst: boolean
 }
 
-/** The events a page reads. */
+/** The events a page of history reads. */
 export const EVENTS_PAGE = 100
+
+/** The newer events one read past the history takes at most. */
+export const EVENTS_NEWER_PAGE = 500
 
 /** An event sequence task's title, types and counts; read again when version (its parts, its state) moves. */
 export function useMinionTaskEventSequence(taskId: string, version: string) {
@@ -163,23 +165,61 @@ export function useMinionTaskEventSequence(taskId: string, version: string) {
   })
 }
 
-/** An event sequence task's events, a page at a time, filtered by core; read again when version moves. */
-export function useMinionTaskEvents(taskId: string, view: EventsView, version: string) {
+/**
+ * An event sequence task's events as they were when first read, the latest
+ * first, a page at a time, filtered by core (the view shows them the other
+ * way up and reads an older page as it scrolls up). Read again only when
+ * reset moves (a type came, the task's state moved): events that came since
+ * are useMinionTaskEventsNewer's, so a live task never reads its history
+ * again.
+ */
+export function useMinionTaskEventHistory(taskId: string, view: EventsView, reset: string) {
   return useInfiniteQuery({
-    queryKey: [...minionTaskKeys.events(taskId, view), version],
+    queryKey: [...minionTaskKeys.events(taskId, view), "history", reset],
     queryFn: ({ pageParam }) =>
       graphqlClient(MinionTaskEventsDocument, {
         taskId,
         from: view.from,
         to: view.to,
         search: view.search.trim() || null,
-        sortDirection: view.oldestFirst ? "ASC" : "DESC",
+        sortDirection: "DESC",
         first: EVENTS_PAGE,
         after: pageParam,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => (last.minionTaskEvents.pageInfo.hasNextPage ? (last.minionTaskEvents.pageInfo.endCursor ?? undefined) : undefined),
     placeholderData: keepPreviousData,
+    // Read again by its key alone: a refetch would read every page again.
+    staleTime: Infinity,
+  })
+}
+
+/**
+ * The events that came after the history's latest (anchor: its cursor; null
+ * when the history held none, so from the first; undefined while it is being
+ * read), oldest first. Each fetchNextPage reads what came after the last one
+ * read: it never runs out, as a live task's events keep coming (an event's
+ * cursor is its place in the sequence, whichever way a page runs).
+ */
+export function useMinionTaskEventsNewer(taskId: string, view: EventsView, reset: string, anchor: string | null | undefined) {
+  return useInfiniteQuery({
+    queryKey: [...minionTaskKeys.events(taskId, view), "newer", reset, anchor ?? null],
+    queryFn: ({ pageParam }) =>
+      graphqlClient(MinionTaskEventsDocument, {
+        taskId,
+        from: view.from,
+        to: view.to,
+        search: view.search.trim() || null,
+        sortDirection: "ASC",
+        first: EVENTS_NEWER_PAGE,
+        after: pageParam || null,
+      }),
+    // "" for from the first: a param TanStack takes as one (undefined would end the pages).
+    initialPageParam: anchor ?? "",
+    getNextPageParam: (last, _pages, lastParam) => last.minionTaskEvents.pageInfo.endCursor ?? lastParam,
+    enabled: anchor !== undefined,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
   })
 }
 

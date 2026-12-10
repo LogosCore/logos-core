@@ -1,19 +1,27 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ActivityIcon, CopyIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { DateTimePicker } from "@/components/ui/date-picker"
 import { SearchInput } from "@/components/ui/search-input"
 import { VirtualizedDataTable, dataTableRowClass } from "@/components/ui/virtualized-data-table"
-import { useMinionTaskEventSequence, useMinionTaskEvents, type EventsView } from "@/graphql/hooks/minion-tasks"
+import {
+  EVENTS_NEWER_PAGE,
+  useMinionTaskEventHistory,
+  useMinionTaskEventSequence,
+  useMinionTaskEventsNewer,
+  type EventsView,
+} from "@/graphql/hooks/minion-tasks"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { eventFields, eventTimeText, eventTSV, pickerMs, type EventType, type SequenceEvent } from "./event-sequence"
 
 // An event sequence task's view (docs: contracts/task-results-and-actions.md,
-// event_sequence): one timeline of its events, every type's, the latest
-// first, read from core a page at a time, filtered there (by time and a
-// search), and read again as more come. Events offer no actions: core
-// takes nothing from them.
+// event_sequence): one timeline of its events, every type's, read as a chat:
+// the newest at the bottom, where it opens; older pages load as it scrolls
+// up, and the events that come while it is open are added at the bottom
+// (followed while it is there). Read from core a page at a time and filtered
+// there (by time and a search). Events offer no actions: core takes nothing
+// from them.
 
 /** The task as the view reads it: it reads again when its parts or its state move. */
 interface EventTask {
@@ -56,7 +64,7 @@ export function EventSequenceView({ task }: { task: EventTask }) {
           </span>
         )}
       </div>
-      <TimelineView task={task} types={types} version={version} />
+      {seq && <TimelineView task={task} types={types} version={version} />}
     </div>
   )
 }
@@ -71,15 +79,31 @@ function RangePickers({ from, to, onFrom, onTo }: { from: string; to: string; on
   )
 }
 
-/** Every type's events, the latest first: filtered by time and a search. */
+/** Where the list's first item counts from, so older pages put before it keep every shown item's index. */
+const FIRST_INDEX = 1_000_000_000
+
+/** Every type's events, the newest at the bottom: filtered by time and a search. */
 function TimelineView({ task, types, version }: { task: EventTask; types: EventType[]; version: string }) {
   const [search, setSearch] = useState("")
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
-  const view: EventsView = { search, from: pickerMs(from), to: pickerMs(to), oldestFirst: false }
-  const q = useMinionTaskEvents(task.id, view, version)
-  const events: SequenceEvent[] = q.data?.pages.flatMap((p) => p.minionTaskEvents.edges.map((e) => e.node)) ?? []
-  const total = q.data?.pages[0]?.minionTaskEvents.totalCount ?? 0
+  const view: EventsView = { search, from: pickerMs(from), to: pickerMs(to) }
+  // The whole list is read again only when a type comes (events before it
+  // are shown raw until then) or the task's state moves; new events alone
+  // are read past the newest.
+  const reset = `${types.length}:${task.state}`
+  const history = useMinionTaskEventHistory(task.id, view, reset)
+  const historyRead = history.data !== undefined && !history.isPlaceholderData
+  const anchor = historyRead ? (history.data.pages[0]?.minionTaskEvents.edges[0]?.cursor ?? null) : undefined
+  const newer = useMinionTaskEventsNewer(task.id, view, reset, anchor)
+  useReadNewer(newer, version)
+
+  const older: SequenceEvent[] = history.data?.pages.flatMap((p) => p.minionTaskEvents.edges.map((e) => e.node)) ?? []
+  const newerPages = newer.data && !newer.isPlaceholderData ? newer.data.pages : []
+  const events = [...older].reverse().concat(newerPages.flatMap((p) => p.minionTaskEvents.edges.map((e) => e.node)))
+  const total = newerPages.at(-1)?.minionTaskEvents.totalCount ?? history.data?.pages[0]?.minionTaskEvents.totalCount ?? 0
+  const listKey = useShownKey(`${JSON.stringify(view)}|${reset}`, !historyRead)
+  const q = history
   const byKey = new Map(types.map((t) => [t.key, t]))
   const filtered = search.trim() !== "" || from !== "" || to !== ""
   const template = "12rem minmax(8rem,12rem) minmax(12rem,1fr)"
@@ -121,6 +145,7 @@ function TimelineView({ task, types, version }: { task: EventTask; types: EventT
           fetchNextPage={() => void q.fetchNextPage()}
           gridCols="min-w-min"
           gridTemplate={template}
+          newestLast={{ firstItemIndex: FIRST_INDEX - older.length, listKey }}
           entityNoun="events"
           header={
             <>
@@ -173,4 +198,37 @@ function TimelineView({ task, types, version }: { task: EventTask; types: EventT
       )}
     </div>
   )
+}
+
+/**
+ * Reads the events that came since the last read, once for each version (a
+ * new part, a new state) and again while a read comes back full. A version
+ * that moves during a read is read for when that one ends, so the last
+ * events of a task that just ended are not missed.
+ */
+function useReadNewer(newer: ReturnType<typeof useMinionTaskEventsNewer>, version: string) {
+  const readFor = useRef<string | null>(null)
+  // Not isSuccess: after a failed read it stays an error, and the next
+  // version is what tries again.
+  const ready = newer.data !== undefined && !newer.isPlaceholderData
+  const fetching = newer.isFetching
+  const lastFull = (newer.data?.pages.at(-1)?.minionTaskEvents.edges.length ?? 0) === EVENTS_NEWER_PAGE
+  const readMore = newer.fetchNextPage
+  useEffect(() => {
+    if (!ready || fetching) return
+    if (readFor.current === version && !lastFull) return
+    readFor.current = version
+    void readMore()
+  }, [ready, fetching, lastFull, version, readMore])
+}
+
+/**
+ * key as it was when the shown data was read: while a new key's data is
+ * still coming (pending), the list keeps showing the last key's, and must
+ * not start over until it changes.
+ */
+function useShownKey(key: string, pending: boolean): string {
+  const [shown, setShown] = useState(key)
+  if (!pending && shown !== key) setShown(key)
+  return shown
 }

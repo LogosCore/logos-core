@@ -1,6 +1,7 @@
-import { useMemo, useRef, type ReactNode } from "react"
-import { Virtuoso } from "react-virtuoso"
-import { LoaderIcon } from "lucide-react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
+import { ArrowDownIcon, LoaderIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PLACEHOLDER_DELAY_MS, useDelayedFlag } from "@/hooks/use-delayed-flag"
 import { cn } from "@/lib/utils"
@@ -54,6 +55,13 @@ interface VirtualizedDataTableProps<T> {
   // follows the rows; both keep room for the vertical scrollbar, so they
   // are the same width and stay aligned to the right end.
   scrollX?: boolean
+  // The newest at the bottom, as a chat: items run oldest first, the list
+  // opens at its end and follows items added there while it is at the end,
+  // and the next page (older items) loads as it scrolls to the top, put
+  // before the rest without moving what is shown. firstItemIndex goes down
+  // by as many as that page held; listKey changes when the items are a new
+  // set rather than more of them (a filter), which opens it at the end again.
+  newestLast?: { firstItemIndex: number; listKey: string }
 }
 
 export function VirtualizedDataTable<T>({
@@ -71,8 +79,11 @@ export function VirtualizedDataTable<T>({
   bare = false,
   scrollX = false,
   endNote = true,
+  newestLast,
 }: VirtualizedDataTableProps<T>) {
   const headerRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<VirtuosoHandle>(null)
+  const [atBottom, setAtBottom] = useState(true)
   const slowLoad = useDelayedFlag(isLoading, PLACEHOLDER_DELAY_MS)
   const showEmpty = !isLoading && items.length === 0
   const showList = !isLoading && items.length > 0
@@ -80,28 +91,31 @@ export function VirtualizedDataTable<T>({
   // Memoized so Virtuoso sees a stable Footer reference — a fresh component
   // identity per render would remount the footer DOM on every state change.
   const itemCount = items.length
-  const components = useMemo(
-    () => ({
-      Footer: () => {
-        if (isFetchingNextPage) {
-          return (
-            <div className="flex items-center justify-center py-4">
-              <LoaderIcon className="size-4 animate-spin" />
-            </div>
-          )
-        }
-        if (endNote && !hasNextPage && itemCount > 0) {
-          return (
-            <div className="flex items-center justify-center py-4 text-sm text-muted-foreground">
-              No more {entityNoun} to load
-            </div>
-          )
-        }
-        return null
-      },
-    }),
-    [isFetchingNextPage, hasNextPage, itemCount, entityNoun, endNote],
-  )
+  const reversed = newestLast !== undefined
+  const components = useMemo(() => {
+    // Where the next page comes in: the end, or the top when the newest are last.
+    const PageEdge = () => {
+      if (isFetchingNextPage) {
+        return (
+          <div className="flex items-center justify-center py-4">
+            <LoaderIcon className="size-4 animate-spin" />
+          </div>
+        )
+      }
+      if (endNote && !hasNextPage && itemCount > 0) {
+        return (
+          <div className="flex items-center justify-center py-4 text-sm text-muted-foreground">
+            {reversed ? `No earlier ${entityNoun}` : `No more ${entityNoun} to load`}
+          </div>
+        )
+      }
+      return null
+    }
+    return reversed ? { Header: PageEdge } : { Footer: PageEdge }
+  }, [isFetchingNextPage, hasNextPage, itemCount, entityNoun, endNote, reversed])
+  const loadNext = () => {
+    if (hasNextPage && !isFetchingNextPage) fetchNextPage()
+  }
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", !bare && "rounded-lg border bg-card")}>
@@ -131,12 +145,21 @@ export function VirtualizedDataTable<T>({
       )}
 
       {showList && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <Virtuoso
+            key={newestLast?.listKey}
+            ref={listRef}
             data={items}
-            endReached={() => {
-              if (hasNextPage && !isFetchingNextPage) fetchNextPage()
-            }}
+            {...(newestLast
+              ? {
+                  firstItemIndex: newestLast.firstItemIndex,
+                  initialTopMostItemIndex: { index: "LAST" as const, align: "end" as const },
+                  startReached: loadNext,
+                  followOutput: (bottom: boolean) => (bottom ? ("auto" as const) : false),
+                  atBottomStateChange: setAtBottom,
+                  atBottomThreshold: 24,
+                }
+              : { endReached: loadNext })}
             overscan={200}
             style={scrollX ? { height: "100%", scrollbarGutter: "stable" } : { height: "100%" }}
             onScroll={
@@ -147,9 +170,20 @@ export function VirtualizedDataTable<T>({
                 : undefined
             }
             className="min-h-0 flex-1"
-            itemContent={(index, item) => renderRow(item, index)}
+            itemContent={(index, item) => renderRow(item, index - (newestLast?.firstItemIndex ?? 0))}
             components={components}
           />
+          {newestLast && !atBottom && (
+            <Button
+              size="xs"
+              variant="secondary"
+              className="absolute right-5 bottom-3 shadow-md"
+              onClick={() => listRef.current?.scrollToIndex({ index: "LAST", align: "end" })}
+            >
+              <ArrowDownIcon />
+              Latest
+            </Button>
+          )}
         </div>
       )}
     </div>
