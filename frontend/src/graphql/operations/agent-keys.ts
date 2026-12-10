@@ -80,3 +80,30 @@ export const DeleteAgentKeyMutation = graphql(`
     deleteAgentKey(id: $id)
   }
 `)
+
+// The operations an agent key can reach: the caller's own, an app admin's
+// too (member: true). Each with its members' roles, for the caller's.
+export const AgentKeyOperationsQuery = graphql(`
+  query AgentKeyOperations($search: String, $first: Int, $after: String) {
+    operations(search: $search, first: $first, after: $after, member: true, sortBy: NAME, sortDirection: ASC) {
+      edges {
+        node {
+          id
+          name
+          members {
+            role
+            user {
+              id
+            }
+          }
+        }
+        cursor
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      totalCount
+    }
+  }
+`)

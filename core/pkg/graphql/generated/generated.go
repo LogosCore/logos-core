@@ -2238,7 +2238,7 @@ type ComplexityRoot struct {
 		OperationFiles                     func(childComplexity int, groupID string, search *string, first *int, after *string, last *int, before *string) int
 		OperationRecordings                func(childComplexity int, operationID string, sessionID *string, front *string, since *string, last *int, before *string) int
 		OperationalPorts                   func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
-		Operations                         func(childComplexity int, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) int
+		Operations                         func(childComplexity int, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) int
 		ParseHostImport                    func(childComplexity int, text string) int
 		Recordings                         func(childComplexity int, taskID string, last *int, before *string) int
 		Session                            func(childComplexity int, id string) int
@@ -3298,7 +3298,7 @@ type QueryResolver interface {
 	Users(ctx context.Context, search *string, sortBy *model.UserSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.UserConnection, error)
 	UserSuggestions(ctx context.Context, search string, first *int) ([]*model.UserSuggestion, error)
 	Operation(ctx context.Context, id string) (*models.Operation, error)
-	Operations(ctx context.Context, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.OperationConnection, error)
+	Operations(ctx context.Context, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) (*model.OperationConnection, error)
 	MyOperationRole(ctx context.Context, operationID string) (*models.OperationRole, error)
 	MyAgentActions(ctx context.Context, agentKeyID *string, operationID *string, writesOnly *bool, outcomes []model.AgentActionOutcome, first *int, after *string, last *int, before *string) (*model.AgentActionConnection, error)
 	MyAgentActivitySummary(ctx context.Context) ([]*model.AgentActivitySummary, error)
@@ -14223,7 +14223,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Operations(childComplexity, args["search"].(*string), args["sortBy"].(*model.OperationSortField), args["sortDirection"].(*model.SortDirection), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
+		return e.ComplexityRoot.Query.Operations(childComplexity, args["search"].(*string), args["sortBy"].(*model.OperationSortField), args["sortDirection"].(*model.SortDirection), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string), args["member"].(*bool)), true
 	case "Query.parseHostImport":
 		if e.ComplexityRoot.Query.ParseHostImport == nil {
 			break
@@ -23770,6 +23770,10 @@ type Query {
         after: String
         last: Int
         before: String
+        # true: only the operations the caller is a member of, an app admin's
+        # included (who otherwise sees every operation). What an agent key
+        # can reach: it never takes its owner's admin rights.
+        member: Boolean
     ): OperationConnection! @hasPermission(permission: "operation:read")
 
     # myOperationRole returns the caller's role in a specific operation,
@@ -29751,6 +29755,11 @@ func (ec *executionContext) field_Query_operations_args(ctx context.Context, raw
 		return nil, err
 	}
 	args["before"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "member", ec.unmarshalOBoolean2ᚖbool)
+	if err != nil {
+		return nil, err
+	}
+	args["member"] = arg7
 	return args, nil
 }
 
@@ -90999,7 +91008,7 @@ func (ec *executionContext) _Query_operations(ctx context.Context, field graphql
 		ec.fieldContext_Query_operations,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Operations(ctx, fc.Args["search"].(*string), fc.Args["sortBy"].(*model.OperationSortField), fc.Args["sortDirection"].(*model.SortDirection), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+			return ec.Resolvers.Query().Operations(ctx, fc.Args["search"].(*string), fc.Args["sortBy"].(*model.OperationSortField), fc.Args["sortDirection"].(*model.SortDirection), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string), fc.Args["member"].(*bool))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next

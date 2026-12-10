@@ -149,8 +149,8 @@ func (r *queryResolver) Operation(ctx context.Context, id string) (*models.Opera
 }
 
 // Operations returns a paginated list of operations with optional search.
-func (r *queryResolver) Operations(ctx context.Context, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.OperationConnection, error) {
-	return r.OperationResolver.Operations(ctx, search, sortBy, sortDirection, first, after, last, before)
+func (r *queryResolver) Operations(ctx context.Context, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) (*model.OperationConnection, error) {
+	return r.OperationResolver.Operations(ctx, search, sortBy, sortDirection, first, after, last, before, member)
 }
 
 // MyOperationRole returns the caller's role in a specific operation.

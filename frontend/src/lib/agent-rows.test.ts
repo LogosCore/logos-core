@@ -3,7 +3,6 @@ import {
   buildAgentRows,
   countAgents,
   filterAgentRows,
-  parseCommandIds,
   sortAgentRows,
   type AgentActivityInput,
   type AgentKeyInput,
@@ -110,8 +109,9 @@ describe("buildAgentRows", () => {
     expect(rows.map((r) => r.canCommand)).toEqual([null, [], ["screenshot"], null])
   })
 
-  // Tunnels count only where the server lets them open: commands without
-  // asking, on an operator cap.
+  // Tunnels and delegates count only where the server lets them open:
+  // commands on, an operator cap. Asking first, they are delegates alone
+  // (the card says so), which wait for approval as any command does.
   it("says a key opens tunnels only where it can", () => {
     const rows = buildAgentRows(
       [
@@ -122,7 +122,7 @@ describe("buildAgentRows", () => {
       ],
       [],
     )
-    expect(rows.map((r) => r.allowTunnels)).toEqual([true, false, false, false])
+    expect(rows.map((r) => r.allowTunnels)).toEqual([true, true, false, false])
   })
 })
 
@@ -226,12 +226,5 @@ describe("countAgents", () => {
       paused: 1,
       unused: 2,
     })
-  })
-})
-
-describe("parseCommandIds", () => {
-  it("splits on commas and spaces, each id once", () => {
-    expect(parseCommandIds(" shell, screenshot  list_processes,shell ")).toEqual(["shell", "screenshot", "list_processes"])
-    expect(parseCommandIds("")).toEqual([])
   })
 })

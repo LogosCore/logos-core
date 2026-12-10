@@ -4186,6 +4186,7 @@ export type QueryOperationsArgs = {
   before?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
+  member?: InputMaybe<Scalars['Boolean']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   sortBy?: InputMaybe<OperationSortField>;
   sortDirection?: InputMaybe<SortDirection>;
@@ -5505,6 +5506,15 @@ export type DeleteAgentKeyMutationVariables = Exact<{
 
 
 export type DeleteAgentKeyMutation = { deleteAgentKey: boolean };
+
+export type AgentKeyOperationsQueryVariables = Exact<{
+  search?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type AgentKeyOperationsQuery = { operations: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, name: string, members: Array<{ role: OperationRole, user: { id: string } }> } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type ApiKeyFieldsFragment = { id: string, keyId: string, enabled: boolean, readOnly: boolean, expiresAt?: string | null, lastUsedAt?: string | null, createdAt: string, updatedAt: string };
 
@@ -10020,6 +10030,37 @@ export const DeleteAgentKeyDocument = new TypedDocumentString(`
   deleteAgentKey(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteAgentKeyMutation, DeleteAgentKeyMutationVariables>;
+export const AgentKeyOperationsDocument = new TypedDocumentString(`
+    query AgentKeyOperations($search: String, $first: Int, $after: String) {
+  operations(
+    search: $search
+    first: $first
+    after: $after
+    member: true
+    sortBy: NAME
+    sortDirection: ASC
+  ) {
+    edges {
+      node {
+        id
+        name
+        members {
+          role
+          user {
+            id
+          }
+        }
+      }
+      cursor
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    totalCount
+  }
+}
+    `) as unknown as TypedDocumentString<AgentKeyOperationsQuery, AgentKeyOperationsQueryVariables>;
 export const MyApiKeyDocument = new TypedDocumentString(`
     query MyAPIKey {
   myAPIKey {

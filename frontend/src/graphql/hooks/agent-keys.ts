@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
 import {
+  AgentKeyOperationsDocument,
   MyAgentKeysDocument,
   CreateAgentKeyDocument,
   RegenerateAgentKeyDocument,
@@ -17,6 +18,7 @@ import {
 export const agentKeyKeys = {
   all: ["agent-keys"] as const,
   mine: () => [...agentKeyKeys.all, "mine"] as const,
+  operations: (search: string) => [...agentKeyKeys.all, "operations", search] as const,
 }
 
 export function useMyAgentKeys() {
@@ -78,5 +80,18 @@ export function useDeleteAgentKey() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: agentKeyKeys.mine() })
     },
+  })
+}
+
+// The operations a key can reach: the caller's own (an app admin's too, who
+// otherwise lists every operation), by name, searched on the server.
+export function useAgentKeyOperations(search: string) {
+  return useInfiniteQuery({
+    queryKey: agentKeyKeys.operations(search),
+    queryFn: ({ pageParam }) =>
+      graphqlClient(AgentKeyOperationsDocument, { search: search || null, first: 50, after: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) =>
+      last.operations.pageInfo.hasNextPage ? (last.operations.pageInfo.endCursor ?? undefined) : undefined,
   })
 }

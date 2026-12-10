@@ -255,6 +255,10 @@ type Query {
         after: String
         last: Int
         before: String
+        # true: only the operations the caller is a member of, an app admin's
+        # included (who otherwise sees every operation). What an agent key
+        # can reach: it never takes its owner's admin rights.
+        member: Boolean
     ): OperationConnection! @hasPermission(permission: "operation:read")
 
     # myOperationRole returns the caller's role in a specific operation,

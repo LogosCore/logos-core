@@ -43,7 +43,7 @@ type IOperationResolver interface {
 
 	// Queries
 	Operation(ctx context.Context, id string) (*models.Operation, error)
-	Operations(ctx context.Context, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.OperationConnection, error)
+	Operations(ctx context.Context, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) (*model.OperationConnection, error)
 	MyOperationRole(ctx context.Context, operationID string) (*models.OperationRole, error)
 
 	// Field resolvers for Operation type
@@ -714,7 +714,7 @@ func (r *operationResolver) Operation(ctx context.Context, id string) (*models.O
 //	        totalCount
 //	    }
 //	}
-func (r *operationResolver) Operations(ctx context.Context, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.OperationConnection, error) {
+func (r *operationResolver) Operations(ctx context.Context, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) (*model.OperationConnection, error) {
 	auth := gqlctx.AuthFromContext(ctx)
 	args, err := pagination.ParseArgs(first, after, last, before)
 	if err != nil {
@@ -731,9 +731,10 @@ func (r *operationResolver) Operations(ctx context.Context, search *string, sort
 		s = *search
 	}
 
-	// App admins see all operations; regular users only see operations they belong to.
+	// App admins see all operations; regular users only see operations they
+	// belong to, and so does an admin who asks for those alone (member).
 	var memberID *uuid.UUID
-	if !isAppAdmin(auth) {
+	if !isAppAdmin(auth) || (member != nil && *member) {
 		uid, err := uuid.Parse(auth.UserID)
 		if err != nil {
 			return nil, fmt.Errorf("invalid caller ID")

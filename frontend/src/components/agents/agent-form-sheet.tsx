@@ -98,7 +98,7 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
           <SheetDescription>
             {editing
               ? "Changes take effect on the agent's next call. The token is unchanged."
-              : "Each agent acts on your behalf under a ceiling you set, is revocable on its own, and is attributed separately everywhere it acts."}
+              : "It acts as you, within what you set here, and is shown as itself wherever it acts."}
           </SheetDescription>
         </SheetHeader>
         <div className="px-4 pb-6">
@@ -121,6 +121,7 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
                 allowTunnels: editing.allowTunnels,
                 commands: editing.commands,
               }}
+              savedOperations={editing.operationScopes}
               submitLabel="Save"
               pending={update.isPending}
               onSubmit={(values) => handleUpdate(editing.id, values)}

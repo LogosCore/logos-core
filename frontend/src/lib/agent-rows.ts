@@ -55,7 +55,10 @@ export interface AgentRow {
   allowCommands: boolean
   /** Each command it gives waits for an operator's approval. */
   approveCommands: boolean
-  /** Its commands may open tunnels (never with asking first, nor a viewer cap). */
+  /**
+   * Its commands may open tunnels and delegates (never with a viewer cap);
+   * asking first, delegates alone, as a tunnel cannot wait for approval.
+   */
   allowTunnels: boolean
   /** The only commands it may give; empty: any. */
   commands: string[]
@@ -107,7 +110,7 @@ export function buildAgentRows(
       allowWrites: key.allowWrites,
       allowCommands: key.allowCommands ?? false,
       approveCommands: key.approveCommands ?? false,
-      allowTunnels: !!key.allowTunnels && !!key.allowCommands && !key.approveCommands && key.maxRole !== "VIEWER",
+      allowTunnels: !!key.allowTunnels && !!key.allowCommands && key.maxRole !== "VIEWER",
       commands: key.commands ?? [],
       operationScopes: key.operationScopes,
       createdAt: key.createdAt,
@@ -214,9 +217,4 @@ export function countAgents(rows: AgentRow[]): AgentCounts {
     paused: rows.filter((r) => !r.enabled).length,
     unused: rows.filter((r) => r.neverUsed).length,
   }
-}
-
-/** Command ids as typed: split on commas and spaces, each once. */
-export function parseCommandIds(text: string): string[] {
-  return [...new Set(text.split(/[\s,]+/).filter(Boolean))]
 }

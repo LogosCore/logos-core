@@ -27,6 +27,7 @@ type Documents = {
     "\n  mutation UpdateAgentKey($id: ID!, $input: UpdateAgentKeyInput!) {\n    updateAgentKey(id: $id, input: $input) {\n      ...AgentKeyFields\n    }\n  }\n": typeof types.UpdateAgentKeyDocument,
     "\n  mutation SetAgentKeyEnabled($id: ID!, $enabled: Boolean!) {\n    setAgentKeyEnabled(id: $id, enabled: $enabled) {\n      ...AgentKeyFields\n    }\n  }\n": typeof types.SetAgentKeyEnabledDocument,
     "\n  mutation DeleteAgentKey($id: ID!) {\n    deleteAgentKey(id: $id)\n  }\n": typeof types.DeleteAgentKeyDocument,
+    "\n  query AgentKeyOperations($search: String, $first: Int, $after: String) {\n    operations(search: $search, first: $first, after: $after, member: true, sortBy: NAME, sortDirection: ASC) {\n      edges {\n        node {\n          id\n          name\n          members {\n            role\n            user {\n              id\n            }\n          }\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n    }\n  }\n": typeof types.AgentKeyOperationsDocument,
     "\n  fragment APIKeyFields on APIKey {\n    id\n    keyId\n    enabled\n    readOnly\n    expiresAt\n    lastUsedAt\n    createdAt\n    updatedAt\n  }\n": typeof types.ApiKeyFieldsFragmentDoc,
     "\n  query MyAPIKey {\n    myAPIKey {\n      ...APIKeyFields\n    }\n  }\n": typeof types.MyApiKeyDocument,
     "\n  mutation CreateMyAPIKey($input: APIKeyInput) {\n    createMyAPIKey(input: $input) {\n      apiKey {\n        ...APIKeyFields\n      }\n      token\n    }\n  }\n": typeof types.CreateMyApiKeyDocument,
@@ -374,6 +375,7 @@ const documents: Documents = {
     "\n  mutation UpdateAgentKey($id: ID!, $input: UpdateAgentKeyInput!) {\n    updateAgentKey(id: $id, input: $input) {\n      ...AgentKeyFields\n    }\n  }\n": types.UpdateAgentKeyDocument,
     "\n  mutation SetAgentKeyEnabled($id: ID!, $enabled: Boolean!) {\n    setAgentKeyEnabled(id: $id, enabled: $enabled) {\n      ...AgentKeyFields\n    }\n  }\n": types.SetAgentKeyEnabledDocument,
     "\n  mutation DeleteAgentKey($id: ID!) {\n    deleteAgentKey(id: $id)\n  }\n": types.DeleteAgentKeyDocument,
+    "\n  query AgentKeyOperations($search: String, $first: Int, $after: String) {\n    operations(search: $search, first: $first, after: $after, member: true, sortBy: NAME, sortDirection: ASC) {\n      edges {\n        node {\n          id\n          name\n          members {\n            role\n            user {\n              id\n            }\n          }\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n    }\n  }\n": types.AgentKeyOperationsDocument,
     "\n  fragment APIKeyFields on APIKey {\n    id\n    keyId\n    enabled\n    readOnly\n    expiresAt\n    lastUsedAt\n    createdAt\n    updatedAt\n  }\n": types.ApiKeyFieldsFragmentDoc,
     "\n  query MyAPIKey {\n    myAPIKey {\n      ...APIKeyFields\n    }\n  }\n": types.MyApiKeyDocument,
     "\n  mutation CreateMyAPIKey($input: APIKeyInput) {\n    createMyAPIKey(input: $input) {\n      apiKey {\n        ...APIKeyFields\n      }\n      token\n    }\n  }\n": types.CreateMyApiKeyDocument,
@@ -757,6 +759,10 @@ export function graphql(source: "\n  mutation SetAgentKeyEnabled($id: ID!, $enab
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DeleteAgentKey($id: ID!) {\n    deleteAgentKey(id: $id)\n  }\n"): typeof import('./graphql').DeleteAgentKeyDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query AgentKeyOperations($search: String, $first: Int, $after: String) {\n    operations(search: $search, first: $first, after: $after, member: true, sortBy: NAME, sortDirection: ASC) {\n      edges {\n        node {\n          id\n          name\n          members {\n            role\n            user {\n              id\n            }\n          }\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n    }\n  }\n"): typeof import('./graphql').AgentKeyOperationsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
