@@ -2,7 +2,6 @@ import type { ReactNode } from "react"
 import {
   CableIcon,
   CircleAlertIcon,
-  HandIcon,
   PhoneIncomingIcon,
   PinIcon,
   PlugIcon,
@@ -20,6 +19,7 @@ import { formatAbsolute } from "@/lib/relative-time"
 import { ListCell } from "./list-cell"
 import { viaNote, viaShort } from "./via-values"
 import { MarkIcon } from "./mark-icon"
+import { APPROVAL_ICON, APPROVAL_TONE } from "./approval-mark"
 import { OsIcon } from "./os-icon"
 import { MARK_TONE_CLASSES, isMarkColor } from "./session-mark-colors"
 import { cn } from "@/lib/utils"
@@ -313,7 +313,7 @@ function ApprovalFlag({ s, open }: { s: MinionSessionFieldsFragment; open?: (s: 
   return (
     <button
       type="button"
-      className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 self-center rounded px-0.5 text-xs hover:bg-muted"
+      className={cn("inline-flex shrink-0 cursor-pointer items-center gap-0.5 self-center rounded px-0.5 text-xs hover:bg-muted", APPROVAL_TONE)}
       title={open ? `${what}. Open the console to approve or reject` : what}
       aria-label={what}
       onClick={(e) => {
@@ -321,7 +321,7 @@ function ApprovalFlag({ s, open }: { s: MinionSessionFieldsFragment; open?: (s: 
         open?.(s)
       }}
     >
-      <HandIcon className="size-3.5" aria-hidden />
+      <APPROVAL_ICON className="size-3.5" aria-hidden />
       {n}
     </button>
   )

@@ -1,4 +1,15 @@
-import { BanIcon, CheckIcon, CircleDashedIcon, ClockIcon, FactoryIcon, LoaderIcon, SendIcon, StarIcon, WorkflowIcon, XIcon } from "lucide-react"
+import {
+  BanIcon,
+  CheckIcon,
+  CircleDashedIcon,
+  ClockIcon,
+  FactoryIcon,
+  LoaderIcon,
+  SendIcon,
+  StarIcon,
+  WorkflowIcon,
+  XIcon,
+} from "lucide-react"
 import { useSteadyTitle } from "@/hooks/use-steady-title"
 import { formatDateTime } from "@/lib/date-format"
 import { formatAbsolute } from "@/lib/relative-time"
@@ -6,11 +17,15 @@ import { cn } from "@/lib/utils"
 import { clock, FINISHED, took, type Task } from "./task-actions"
 import { compositeStands, phaseWord } from "./composite-values"
 import { factoryHeld, factoryStands, ranOn } from "./factory-values"
+import { APPROVAL_ICON, APPROVAL_TONE } from "./approval-mark"
 
 // Where a task stands, as the console's task list and the task it shows
 // draw it.
 
 const STATE: Record<string, { icon: typeof CheckIcon; className: string; spin?: boolean }> = {
+  // An agent's task held until an operator approves or rejects it: the
+  // sessions table's mark for it too (approval-mark.ts).
+  AWAITING_APPROVAL: { icon: APPROVAL_ICON, className: APPROVAL_TONE },
   // Queued with a time that has not come: nothing of it went anywhere.
   SCHEDULED: { icon: ClockIcon, className: "text-muted-foreground" },
   QUEUED: { icon: CircleDashedIcon, className: "text-muted-foreground" },
@@ -59,7 +74,7 @@ export function StateIcon({ t, className, held }: { t: Task; className?: string;
   const why = heldWhy(t, held)
   // The reason counts the minutes the target has been out: held while
   // hovered (useSteadyTitle).
-  const hover = useSteadyTitle(why ? `Waiting: ${why}` : undefined)
+  const hover = useSteadyTitle(why ? `Waiting: ${why}` : t.state === "AWAITING_APPROVAL" ? "Awaits an operator's approval" : undefined)
   return (
     <Icon
       aria-label={t.state.toLowerCase()}
