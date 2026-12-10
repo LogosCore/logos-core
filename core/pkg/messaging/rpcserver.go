@@ -39,6 +39,8 @@ type RPCServer struct {
 
 	consumer  *rabbitmq.Consumer
 	publisher *rabbitmq.Publisher
+	// deadLetters reads logos.dlx (deadletters.go).
+	deadLetters *rabbitmq.Consumer
 }
 
 // NewRPCServer builds the server over an existing connection. Handlers are
@@ -65,6 +67,11 @@ func (s *RPCServer) Start() error {
 	}
 	s.publisher = pub
 
+	// Before the RPC queue, which names it as its dead-letter exchange.
+	if err := s.startDeadLetters(); err != nil {
+		return err
+	}
+
 	consumer, err := rabbitmq.NewConsumer(
 		s.conn,
 		coreRPCQueue,
@@ -74,7 +81,7 @@ func (s *RPCServer) Start() error {
 		rabbitmq.WithConsumerOptionsExchangeDurable,
 		rabbitmq.WithConsumerOptionsExchangeDeclare,
 		rabbitmq.WithConsumerOptionsQueueDurable,
-		// Route rejected/undeliverable messages to the shared DLX.
+		// Rejected and expired requests go to logos.dlx (deadletters.go).
 		rabbitmq.WithConsumerOptionsQueueArgs(rabbitmq.Table{
 			"x-dead-letter-exchange": deadLetterXName,
 		}),
@@ -106,6 +113,9 @@ func (s *RPCServer) Start() error {
 func (s *RPCServer) Stop() {
 	if s.consumer != nil {
 		s.consumer.Close()
+	}
+	if s.deadLetters != nil {
+		s.deadLetters.Close()
 	}
 	if s.publisher != nil {
 		s.publisher.Close()
