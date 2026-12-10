@@ -5,6 +5,7 @@ import {
   type Slice,
 } from "@tiptap/pm/model"
 import { CODE_LANGUAGES } from "@/lib/wiki-lowlight"
+import { azureMermaidToFences, fenceLanguage } from "@/components/wiki/wiki-markdown-fences"
 
 // Map common shorthand language tags onto the canonical highlight.js IDs our
 // `CODE_LANGUAGES` list exposes. Anything missing from both the alias map and
@@ -34,9 +35,9 @@ const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
 
 const KNOWN_LANGUAGES = new Set<string>(CODE_LANGUAGES.map((l) => l.value))
 
-function normalizeLanguage(raw: string): string {
-  if (!raw) return "plaintext"
-  const lower = raw.toLowerCase()
+function normalizeLanguage(info: string): string {
+  const lower = fenceLanguage(info)
+  if (!lower) return "plaintext"
   const alias = LANGUAGE_ALIASES[lower] ?? lower
   return KNOWN_LANGUAGES.has(alias) ? alias : "plaintext"
 }
@@ -84,6 +85,7 @@ const MARKDOWN_PROBES: ReadonlyArray<RegExp> = [
   /^[ \t]*\d+\.[ \t]+\S/m, // Ordered list
   /^```/m, // Fenced code (backticks)
   /^~~~/m, // Fenced code (tildes)
+  /^ {0,3}:::\s*mermaid\s*$/im, // Azure DevOps diagram
   /\[[^\]\n]+\]\([^)\n]+\)/, // Inline link
   /!\[[^\]\n]*\]\([^)\n]+\)/, // Image
   /\*\*[^*\n]+\*\*/, // Bold (asterisks)
@@ -98,7 +100,7 @@ export function looksLikeMarkdown(text: string): boolean {
 }
 
 export function markdownToSlice(markdown: string, schema: Schema): Slice {
-  const html = md.render(markdown)
+  const html = md.render(azureMermaidToFences(markdown))
   const container = document.createElement("div")
   container.innerHTML = html
   const parser = PMDOMParser.fromSchema(schema)

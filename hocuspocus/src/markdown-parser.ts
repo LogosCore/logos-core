@@ -27,6 +27,7 @@ import {
   REFERENCE_CHIP_KINDS,
   REFERENCE_LINK_SCHEME,
 } from "./markdown-serializer.js";
+import { azureMermaidToFences, fenceLanguage } from "./markdown-fences.js";
 
 // The four notice variants our editor supports. New variants must be added
 // here, in wiki-schema.ts, and on the editor side at the same time.
@@ -364,7 +365,7 @@ function buildTokenMap() {
       block: "codeBlock",
       noCloseToken: true,
       getAttrs: (tok: { info: string }) => ({
-        language: tok.info ? tok.info.trim() : null,
+        language: fenceLanguage(tok.info),
         wrap: false,
       }),
     },
@@ -773,7 +774,7 @@ function lowerCredentialBlocksToChips(doc: Node): Node {
 export function parseOutlineMarkdown(markdown: string): Node {
   let parsed: Node;
   try {
-    parsed = innerParser.parse(markdown) ?? buildFallbackDoc(markdown);
+    parsed = innerParser.parse(azureMermaidToFences(markdown)) ?? buildFallbackDoc(markdown);
   } catch {
     return buildFallbackDoc(markdown);
   }
