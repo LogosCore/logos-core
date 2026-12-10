@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"text/template"
@@ -18,6 +19,10 @@ import (
 var (
 	//go:embed skillassets/SKILL.md.tmpl
 	skillTemplateSource string
+	//go:embed skillassets/SKILL-minions.md.tmpl
+	minionsTemplateSource string
+	//go:embed skillassets/SKILL-builds.md.tmpl
+	buildsTemplateSource string
 	//go:embed skillassets/structure.md
 	structureMD string
 	//go:embed skillassets/wiki.md
@@ -43,7 +48,9 @@ var (
 	//go:embed skillassets/distributions.md
 	distributionsMD string
 
-	skillTemplate = template.Must(template.New("skill").Parse(skillTemplateSource))
+	skillTemplate   = template.Must(template.New("skill").Parse(skillTemplateSource))
+	minionsTemplate = template.Must(template.New("skill-minions").Parse(minionsTemplateSource))
+	buildsTemplate  = template.Must(template.New("skill-builds").Parse(buildsTemplateSource))
 )
 
 // referenceGuide is one on-demand reference file. The same text ships as
@@ -85,6 +92,76 @@ func findReferenceGuide(name string) (referenceGuide, bool) {
 	return referenceGuide{}, false
 }
 
+// builtinSkill is one of the generated skills. They are a series: one
+// download holds them all, one release number versions them, and each
+// carries its own SKILL.md, its own tool index (its groups of toolGroups)
+// and its own reference guides.
+//
+// A series rather than one skill: the minion work had grown into a skill
+// shaped for records, its description named none of it, and the rules for
+// acting on someone's machine sat deep in a reference file an agent might
+// never open. Each skill's description now says when it applies, and its
+// SKILL.md opens with its own rules. The base keeps its name: renaming it
+// would orphan every installed copy.
+type builtinSkill struct {
+	Name string
+	// Description is the one line that stays in the agent's context
+	// permanently. It has to say both what the skill covers and when to
+	// reach for it, because that sentence alone decides whether the rest is
+	// ever loaded.
+	Description string
+	Template    *template.Template
+	// Groups are the toolGroups titles its tools.md lists.
+	Groups []string
+	// Guides are the referenceGuides it ships as reference/<name>.md.
+	Guides []string
+}
+
+// orientationGroup is in every skill's index: where an agent starts.
+const orientationGroup = "Orientation"
+
+var builtinSkills = []builtinSkill{
+	{
+		Name: SkillName,
+		Description: "Work an operation in Logos through its MCP tools: the wiki, tasks, hosts, credentials, " +
+			"hashes and the timeline, and the house rules for all of it. Use when connected to a Logos MCP " +
+			"endpoint or when the user mentions an operation; logos-minions and logos-builds cover minions and builds.",
+		Template: skillTemplate,
+		Groups: []string{orientationGroup, "Hosts and the network", "Credentials", "Hashes", "Tasks", "Wiki",
+			"Timeline", "Skills"},
+		Guides: []string{"structure", "wiki", "findings", "tasks", "drawings", "attachments", "icons", "skills"},
+	},
+	{
+		Name: "logos-minions",
+		Description: "Work a Logos operation's minions through its MCP tools: sessions, their commands and " +
+			"results, files from targets, the file browser, recordings and tunnels. Use when the user asks to " +
+			"run something on a target, read a command's output, fetch a file from one, or open a proxy.",
+		Template: minionsTemplate,
+		Groups: []string{orientationGroup, "Minion sessions", "Minion commands", "Files from minions", "File browser",
+			"Recordings", "Tunnels"},
+		Guides: []string{"commands"},
+	},
+	{
+		Name: "logos-builds",
+		Description: "Prepare minions in a Logos operation through its MCP tools: channel endpoints, builds and " +
+			"their artifacts, the targets core calls, and the files the operation keeps and hands out by " +
+			"distribution strategies. Use when the user asks to build a minion, add or call a target, or serve a file.",
+		Template: buildsTemplate,
+		Groups:   []string{orientationGroup, "Channel endpoints", "Builds", "Targets", "Kept files and distributions"},
+		Guides:   []string{"builds", "targets", "distributions"},
+	},
+}
+
+// findBuiltinSkill returns the generated skill of that name.
+func findBuiltinSkill(name string) (builtinSkill, bool) {
+	for _, sk := range builtinSkills {
+		if sk.Name == name {
+			return sk, true
+		}
+	}
+	return builtinSkill{}, false
+}
+
 type skillTemplateData struct {
 	Name        string
 	Description string
@@ -117,28 +194,51 @@ type skillTemplateData struct {
 // orphan every installed copy.
 const SkillName = "logos"
 
-// skillDescription is the one line that stays in the agent's context
-// permanently. It has to say both what the skill covers and when to reach for
-// it, because that sentence alone decides whether the rest is ever loaded.
-const skillDescription = "Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation."
-
 // SkillFile is one file in the generated bundle.
 type SkillFile struct {
 	Path    string
 	Content string
 }
 
-// SkillBundle renders the whole skill.
+// SkillBundle renders the whole series: each skill's SKILL.md, its tool
+// index and its reference guides, under its own directory.
 func (s *Server) SkillBundle() []SkillFile {
-	groups, ungrouped := groupedTools(s.tools)
-	files := []SkillFile{
-		{Path: SkillName + "/SKILL.md", Content: s.renderSkillMD()},
-		{Path: SkillName + "/reference/tools.md", Content: renderToolsReference(groups, ungrouped)},
-	}
-	for _, g := range referenceGuides {
-		files = append(files, SkillFile{Path: SkillName + "/reference/" + g.Name + ".md", Content: g.Content})
+	var files []SkillFile
+	for _, sk := range builtinSkills {
+		files = append(files, s.skillFiles(sk)...)
 	}
 	return files
+}
+
+// skillFiles renders one skill of the series.
+func (s *Server) skillFiles(sk builtinSkill) []SkillFile {
+	groups, ungrouped := s.skillGroups(sk)
+	files := []SkillFile{
+		{Path: sk.Name + "/SKILL.md", Content: s.renderSkillMD(sk)},
+		{Path: sk.Name + "/reference/tools.md", Content: renderToolsReference(groups, ungrouped)},
+	}
+	for _, name := range sk.Guides {
+		if g, ok := findReferenceGuide(name); ok {
+			files = append(files, SkillFile{Path: sk.Name + "/reference/" + g.Name + ".md", Content: g.Content})
+		}
+	}
+	return files
+}
+
+// skillGroups is a skill's part of the tool index. Tools no group claims go
+// in the base skill's, under "Other", where a test refuses them.
+func (s *Server) skillGroups(sk builtinSkill) ([]renderedGroup, []toolDoc) {
+	all, ungrouped := groupedTools(s.tools)
+	var groups []renderedGroup
+	for _, g := range all {
+		if slices.Contains(sk.Groups, g.Title) {
+			groups = append(groups, g)
+		}
+	}
+	if sk.Name != SkillName {
+		ungrouped = nil
+	}
+	return groups, ungrouped
 }
 
 // GuideText renders the core of the skill as one document, for clients that
@@ -155,15 +255,32 @@ func (s *Server) SkillBundle() []SkillFile {
 // The frontmatter is stripped: it exists so a skill runtime can decide whether
 // to load the file, and whoever is reading this already decided.
 func (s *Server) GuideText() string {
-	groups, ungrouped := groupedTools(s.tools)
+	base, _ := findBuiltinSkill(SkillName)
+	return s.skillGuideText(base)
+}
+
+// skillGuideText is one skill of the series as a guide: its core and its
+// tool index; the base's lists every guide, the other skills' cores first.
+func (s *Server) skillGuideText(sk builtinSkill) string {
+	groups, ungrouped := s.skillGroups(sk)
 
 	var b strings.Builder
-	b.WriteString(stripSkillOnly(stripFrontmatter(s.renderSkillSource())))
+	b.WriteString(stripSkillOnly(stripFrontmatter(s.renderSkillSource(sk))))
 	b.WriteString("\n\n---\n\n")
 	b.WriteString(renderToolsReference(groups, ungrouped))
 	b.WriteString("\n---\n\n## Further reading\n\nRead the resource that matches the job.\n\n")
-	for _, g := range referenceGuides {
-		fmt.Fprintf(&b, "- `%s%s` — %s.\n", guideResourceURI+"/", g.Name, g.Summary)
+	if sk.Name == SkillName {
+		for _, other := range builtinSkills[1:] {
+			fmt.Fprintf(&b, "- `%s/%s` — %s\n", guideResourceURI, other.Name, other.Description)
+		}
+	}
+	for _, name := range sk.Guides {
+		if g, ok := findReferenceGuide(name); ok {
+			fmt.Fprintf(&b, "- `%s/%s` — %s.\n", guideResourceURI, g.Name, g.Summary)
+		}
+	}
+	if sk.Name != SkillName {
+		fmt.Fprintf(&b, "- `%s` — the model, the house rules, and recording what you find.\n", guideResourceURI)
 	}
 	return b.String()
 }
@@ -214,11 +331,16 @@ func stripFrontmatter(doc string) string {
 	return strings.TrimLeft(doc[4+end+len("\n---\n"):], "\n")
 }
 
-// SkillZip writes the bundle as a zip, ready to unpack into a skills
-// directory.
+// SkillZip writes the whole series as a zip, ready to unpack into a skills
+// directory: one directory each.
 func (s *Server) SkillZip(w io.Writer) error {
+	return writeSkillZip(w, s.SkillBundle())
+}
+
+// writeSkillZip writes files as a zip.
+func writeSkillZip(w io.Writer, files []SkillFile) error {
 	zw := zip.NewWriter(w)
-	for _, file := range s.SkillBundle() {
+	for _, file := range files {
 		f, err := zw.Create(file.Path)
 		if err != nil {
 			return fmt.Errorf("create %s: %w", file.Path, err)
@@ -233,23 +355,23 @@ func (s *Server) SkillZip(w io.Writer) error {
 // renderSkillMD is the installed skill: the delimited content kept, the
 // markers removed. An agent reads this file raw, so leftover plumbing is noise
 // in its context.
-func (s *Server) renderSkillMD() string {
-	return removeSkillOnlyMarkers(s.renderSkillSource())
+func (s *Server) renderSkillMD(sk builtinSkill) string {
+	return removeSkillOnlyMarkers(s.renderSkillSource(sk))
 }
 
 // renderSkillSource is the templated document with its markers intact. The two
 // presentations both derive from it — one keeps the delimited passages, the
 // other drops them — so neither can be built from the other's output.
-func (s *Server) renderSkillSource() string {
+func (s *Server) renderSkillSource(sk builtinSkill) string {
 	var b strings.Builder
-	if err := skillTemplate.Execute(&b, skillTemplateData{
-		Name:        SkillName,
-		Description: skillDescription,
+	if err := sk.Template.Execute(&b, skillTemplateData{
+		Name:        sk.Name,
+		Description: sk.Description,
 		Version:     skillchangelog.Current(),
 	}); err != nil {
-		// Unreachable: the template is embedded and parsed at init, so a
+		// Unreachable: the templates are embedded and parsed at init, so a
 		// failure here would mean the binary shipped broken.
-		return "---\nname: " + SkillName + "\ndescription: " + skillDescription + "\n---\n"
+		return "---\nname: " + sk.Name + "\ndescription: " + sk.Description + "\n---\n"
 	}
 	return b.String()
 }

@@ -95,11 +95,13 @@ func handleFindSkills(ctx context.Context, s *Server, args findSkillsArgs) (tool
 	}
 
 	viewer := viewerID(ctx)
-	matched := make([]skillView, 0, len(all)+1)
-	// First, because it is the one every agent already has and the one a
-	// listing used to be silent about.
-	if builtin, ok := builtinSkillView(args.Query); ok {
-		matched = append(matched, builtin)
+	matched := make([]skillView, 0, len(all)+len(builtinSkills))
+	// First, because they are the ones every agent already has and the ones
+	// a listing used to be silent about.
+	for _, sk := range builtinSkills {
+		if builtin, ok := builtinSkillView(sk, args.Query); ok {
+			matched = append(matched, builtin)
+		}
 	}
 	for _, skill := range all {
 		if !matchesSkillQuery(skill, args.Query) {
@@ -129,10 +131,14 @@ func handleFindSkills(ctx context.Context, s *Server, args findSkillsArgs) (tool
 func handleGetSkill(ctx context.Context, s *Server, args getSkillArgs) (toolResult, error) {
 	// Answered before the registry is consulted: the built-in has no row, and
 	// a lookup would report the skill missing.
-	if skills.IsReserved(strings.ToLower(strings.TrimSpace(args.Name))) {
+	if name := strings.ToLower(strings.TrimSpace(args.Name)); skills.IsReserved(name) {
+		sk, ok := findBuiltinSkill(name)
+		if !ok {
+			return toolResult{}, refuseNotFound("no built-in skill %q: they are %s", name, builtinSkillNames())
+		}
 		return toolResult{
-			Payload: builtinSkillDetail(),
-			Summary: "read the built-in skill " + SkillName,
+			Payload: builtinSkillDetail(sk),
+			Summary: "read the built-in skill " + sk.Name,
 		}, nil
 	}
 	if s.deps.Skills == nil {
@@ -218,39 +224,49 @@ func asRefusal(err error) error {
 	return err
 }
 
-// builtinSkillView is the generated skill as a listing row, when the query
+// builtinSkillView is a generated skill as a listing row, when the query
 // admits it. Version is the release it would be rendered at right now, which
-// is the only version there is.
-func builtinSkillView(query string) (skillView, bool) {
+// is the only version there is: one for the whole series.
+func builtinSkillView(sk builtinSkill, query string) (skillView, bool) {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q != "" &&
-		!strings.Contains(SkillName, q) &&
-		!strings.Contains(strings.ToLower(skillDescription), q) {
+		!strings.Contains(sk.Name, q) &&
+		!strings.Contains(strings.ToLower(sk.Description), q) {
 		return skillView{}, false
 	}
 	return skillView{
-		Name:        SkillName,
-		Description: skillDescription,
+		Name:        sk.Name,
+		Description: sk.Description,
 		Version:     skillchangelog.Current(),
 		BuiltIn:     true,
 	}, true
 }
 
-// builtinSkillDetail is get_skill for the generated bundle.
+// builtinSkillNames lists the series, for a refusal that names them.
+func builtinSkillNames() string {
+	names := make([]string, len(builtinSkills))
+	for i, sk := range builtinSkills {
+		names[i] = sk.Name
+	}
+	return strings.Join(names, ", ")
+}
+
+// builtinSkillDetail is get_skill for a generated skill.
 //
 // No version history: it is rendered from the live tool registry on every
 // download, so an older release cannot be reproduced and listing the numbers
 // would imply they could be fetched.
-func builtinSkillDetail() skillDetailView {
-	view, _ := builtinSkillView("")
+func builtinSkillDetail(sk builtinSkill) skillDetailView {
+	view, _ := builtinSkillView(sk, "")
+	how := fmt.Sprintf(
+		"GET %s?name=%s with your agent key and unzip it into the operator's skills directory", skillDownloadPath, sk.Name)
+	if sk.Name == SkillName {
+		how += " (it holds the whole series: " + builtinSkillNames() + ")"
+	}
 	return skillDetailView{
 		skillView:   view,
-		DownloadURL: fmt.Sprintf("%s?name=%s", skillDownloadPath, SkillName),
-		HowToUse: fmt.Sprintf(
-			"GET %s?name=%s with your agent key and unzip it into the operator's "+
-				"skills directory, then tell them to start a new session so their "+
-				"client loads it. It cannot be loaded into this session: the skill you "+
-				"are reading was loaded when this one began.",
-			skillDownloadPath, SkillName),
+		DownloadURL: fmt.Sprintf("%s?name=%s", skillDownloadPath, sk.Name),
+		HowToUse: how + ", then tell them to start a new session so their client loads it. It cannot be loaded " +
+			"into this session: the skills you are reading were loaded when this one began.",
 	}
 }

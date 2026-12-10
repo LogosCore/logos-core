@@ -25,6 +25,10 @@ Within an operation:
 - **Tasks** are the operator's board.
 - **Wiki** pages are what the team learned.
 - **The timeline** is the shared history: milestones only.
+- **Minion sessions** are the team's footholds: minions on targets, taking
+  commands. Working them is the `logos-minions` skill's.
+- **Builds, targets and kept files** make minions, reach the ones core calls
+  and hand files out: the `logos-builds` skill's.
 
 **Public** is an operation every key reaches. It is for what outlives one
 operation (method, reference, house templates), never anything tied to one.
@@ -32,10 +36,12 @@ operation (method, reference, house templates), never anything tied to one.
 **Findings hold the data, the wiki holds the reasoning.** A password belongs in
 Credentials; a page explains what it opened.
 
-## What you cannot reach
+## What reaches outside Logos
 
-These tools cover the records and nothing else: nothing here runs a command or
-reaches a system outside Logos. If a tool does not exist, say so.
+Only minion commands, tunnels and calls to targets act on machines, and only
+as the operator set this key: read only, records, commands (asking first or
+not), tunnels. Everything else changes records. A tool the key may not use
+refuses and says why. If a tool does not exist, say so.
 
 ## How to work here
 
@@ -62,13 +68,12 @@ reaches a system outside Logos. If a tool does not exist, say so.
 - `reference/structure.md` — one subject per page, placed in the tree.
 - `reference/wiki.md` — reading, editing and templating pages.
 - `reference/findings.md` — recording hosts, credentials and hashes.
-- `reference/commands.md` — reading a session's results, and giving its minion commands.
-- `reference/builds.md` — channel endpoints, and building a minion from its target to its artifact.
-- `reference/targets.md` — where core reaches the minions it calls: targets read, called, moved and removed.
-- `reference/distributions.md` — the files the operation keeps, and the strategies a channel hands them out by.
 - `reference/tasks.md` — proposing, linking and closing tasks.
 - `reference/drawings.md` — drawing pages: draw with a few lines of diagram text, no coordinates.
 - `reference/attachments.md` — reading and adding files on a page.
 - `reference/icons.md` — when and how to give a page an icon.
 - `reference/skills.md` — finding, installing and publishing skills.
+
+Minions, builds and targets have skills of their own: `logos-minions` and
+`logos-builds`, installed beside this one.
 <!-- skill-only:end -->

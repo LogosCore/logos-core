@@ -100,11 +100,11 @@ func New(deps Deps) *Server {
 // that affordable: it buys the full guide on demand, in any client, instead of
 // paying for it permanently here.
 const serverInstructions = `Logos is a shared workspace where a team keeps track of an operation:
-the hosts involved, credentials, hashes, tasks, wiki pages and a timeline. You act for one
-operator and inherit their permissions.
+the hosts involved, credentials, hashes, tasks, wiki pages and a timeline, and the minions it
+runs on targets. You act for one operator and inherit their permissions.
 
-Your tools read and write those records, and that is all — nothing here runs commands or reaches
-any system outside Logos.
+Most tools read and write those records. Only minion commands, tunnels and calls to targets act
+on machines, and only as the operator set your key: give one only when they asked for it.
 
 Every call, reads included, is recorded and shown to the operator. Tools default to the operation
 the operator has open (get_user_focus shows it). Results are capped: truncated means narrow the

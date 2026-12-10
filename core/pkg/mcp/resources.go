@@ -55,6 +55,18 @@ func registerResources(s *Server) {
 		MIMEType: resourceMIMEText,
 	}, s.readResource)
 
+	// The other skills of the series, for a client without skills: each one's
+	// rules and tool index, as the base's is at logos://guide.
+	for _, sk := range builtinSkills[1:] {
+		s.server.AddResource(&mcp.Resource{
+			Name:        "logos-guide-" + sk.Name,
+			Title:       "Skill: " + sk.Name,
+			URI:         guideResourceURI + "/" + sk.Name,
+			Description: sk.Description,
+			MIMEType:    resourceMIMEText,
+		}, s.readResource)
+	}
+
 	for _, g := range referenceGuides {
 		s.server.AddResource(&mcp.Resource{
 			Name:        "logos-guide-" + g.Name,
@@ -89,6 +101,9 @@ func (s *Server) readResource(ctx context.Context, req *mcp.ReadResourceRequest)
 	if name, ok := strings.CutPrefix(uri, guideResourceURI+"/"); ok {
 		if g, found := findReferenceGuide(name); found {
 			return textResource(uri, resourceMIMEText, g.Content), nil
+		}
+		if sk, found := findBuiltinSkill(name); found && sk.Name != SkillName {
+			return textResource(uri, resourceMIMEText, s.skillGuideText(sk)), nil
 		}
 		return nil, fmt.Errorf("unknown guide %q", uri)
 	}

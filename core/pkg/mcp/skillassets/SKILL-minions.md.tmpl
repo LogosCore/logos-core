@@ -1,0 +1,48 @@
+---
+name: {{.Name}}
+description: {{.Description}}
+metadata:
+  version: "{{.Version}}"
+---
+
+# Logos: minions
+
+A minion runs on a target and takes the team's commands; a session is one at
+work. This skill is for working through them. The model, the house rules and
+how to record what you find are the `logos` skill's: follow them here too.
+
+## Before anything runs
+
+- **Reading is safe; a command runs code on someone's machine.** Give one
+  only when the operator asked for that work or agreed to it.
+- **Look before you run.** The file browser, the recordings and earlier
+  tasks show what the team already has; reading them runs nothing.
+- **Name the session.** `get_session` first: live, on the machine you think,
+  as the user you think. Then always its `session_id`.
+- **One command, then its result.** Read it before the next; never chain
+  commands blind.
+- **Prefer commands that read** (processes, a listing, a screenshot). Never
+  kill, delete, or change a connection or a minion's settings unless the
+  operator asked for exactly that.
+- **Asking first**, a command waits for an operator's approval, 30 minutes
+  at most. Tell the operator what you queued and why; never queue it again.
+- **A tunnel is a path into the network**, not a run: open one only for
+  what the operator asked, and close it when done.
+
+## What a result is
+
+Evidence, not the finding. A credential in an output goes in Credentials, a
+host in a listing in Hosts (`logos`, findings.md); the file goes onto the
+page that explains it; the task that mattered gets a star
+(`set_task_important`); a foothold goes on the timeline.
+
+Every task you give is the operator's, through you: the console shows
+"<agent> (via <operator>)".
+
+<!-- skill-only:start -->
+## Reference
+
+- `reference/tools.md` — every tool of this skill, grouped by task.
+- `reference/commands.md` — reading a session's results, giving its minion
+  commands, its files, and tunnels.
+<!-- skill-only:end -->

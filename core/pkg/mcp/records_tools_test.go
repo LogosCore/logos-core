@@ -548,7 +548,7 @@ func TestSkillTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustJSON(t, res.Payload); !strings.Contains(got, "Showing 1 of 3 skills") {
+	if got := mustJSON(t, res.Payload); !strings.Contains(got, "Showing 1 of 5 skills") {
 		t.Errorf("limit %s", got)
 	}
 

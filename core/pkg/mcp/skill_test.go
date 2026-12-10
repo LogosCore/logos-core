@@ -23,10 +23,10 @@ func TestSkill_DocumentsEveryRegisteredTool(t *testing.T) {
 		t.Fatal("no tools recorded; the registry this skill is built from is empty")
 	}
 
-	reference := findFile(t, s.SkillBundle(), SkillName+"/reference/tools.md")
+	reference := allToolIndexes(t, s)
 	for _, tool := range s.tools {
 		if !strings.Contains(reference, "`"+tool.Name+"`") {
-			t.Errorf("tool %q is registered but missing from the skill", tool.Name)
+			t.Errorf("tool %q is registered but missing from every skill of the series", tool.Name)
 		}
 		if tool.Description == "" {
 			t.Errorf("tool %q has no description, so the skill documents it as a bare name", tool.Name)
@@ -70,33 +70,77 @@ func TestSkill_GroupsNameOnlyRealTools(t *testing.T) {
 }
 
 // The frontmatter is what a client reads to decide whether to load the rest.
-// Without a name and description the skill is inert.
+// Without a name and description a skill is inert.
 func TestSkill_HasValidFrontmatter(t *testing.T) {
 	s := New(Deps{Logger: zap.NewNop()})
-	skill := findFile(t, s.SkillBundle(), SkillName+"/SKILL.md")
+	for _, sk := range builtinSkills {
+		skill := findFile(t, s.SkillBundle(), sk.Name+"/SKILL.md")
 
-	if !strings.HasPrefix(skill, "---\n") {
-		t.Fatal("SKILL.md does not open with YAML frontmatter")
-	}
-	end := strings.Index(skill[4:], "\n---\n")
-	if end < 0 {
-		t.Fatal("SKILL.md frontmatter is not terminated")
-	}
-	front := skill[4 : end+4]
+		if !strings.HasPrefix(skill, "---\n") {
+			t.Fatalf("%s: SKILL.md does not open with YAML frontmatter", sk.Name)
+		}
+		end := strings.Index(skill[4:], "\n---\n")
+		if end < 0 {
+			t.Fatalf("%s: SKILL.md frontmatter is not terminated", sk.Name)
+		}
+		front := skill[4 : end+4]
 
-	if !strings.Contains(front, "name: "+SkillName) {
-		t.Errorf("frontmatter is missing the skill name:\n%s", front)
+		if !strings.Contains(front, "name: "+sk.Name+"\n") {
+			t.Errorf("%s: frontmatter is missing the skill name:\n%s", sk.Name, front)
+		}
+		if !strings.Contains(front, "description: ") {
+			t.Errorf("%s: frontmatter is missing a description:\n%s", sk.Name, front)
+		}
+		// The description is the only part that is always in context, so it
+		// has to carry enough to decide with.
+		if len(sk.Description) < 80 || !strings.Contains(sk.Description, "Use when") {
+			t.Errorf("%s: the description is no useful trigger (what it covers, and when to use it): %q",
+				sk.Name, sk.Description)
+		}
+		if !strings.Contains(skill, "reference/tools.md") {
+			t.Errorf("%s: SKILL.md does not point at its reference files, so they will never be loaded", sk.Name)
+		}
 	}
-	if !strings.Contains(front, "description: ") {
-		t.Errorf("frontmatter is missing a description:\n%s", front)
+}
+
+// Each group of tools is in one skill of the series and each guide in one
+// (Orientation, where an agent starts, in all of them): one left out is a
+// part of the surface no skill tells an agent about.
+func TestSkill_SeriesCoversEveryGroupAndGuide(t *testing.T) {
+	groups := map[string]int{}
+	guides := map[string]int{}
+	for _, sk := range builtinSkills {
+		for _, g := range sk.Groups {
+			groups[g]++
+		}
+		for _, g := range sk.Guides {
+			guides[g]++
+		}
 	}
-	// The description is the only part that is always in context, so it has to
-	// carry enough to decide with.
-	if len(skillDescription) < 80 {
-		t.Errorf("the description is too short to be a useful trigger: %q", skillDescription)
+	for _, g := range toolGroups {
+		want := 1
+		if g.Title == orientationGroup {
+			want = len(builtinSkills)
+		}
+		if groups[g.Title] != want {
+			t.Errorf("group %q is in %d skills, want %d", g.Title, groups[g.Title], want)
+		}
+		delete(groups, g.Title)
 	}
-	if !strings.Contains(skill, "reference/tools.md") {
-		t.Error("SKILL.md does not point at its reference files, so they will never be loaded")
+	for title := range groups {
+		t.Errorf("a skill names group %q, which skill_groups.go has not", title)
+	}
+	for _, g := range referenceGuides {
+		if guides[g.Name] != 1 {
+			t.Errorf("guide %q is in %d skills, want 1", g.Name, guides[g.Name])
+		}
+		delete(guides, g.Name)
+	}
+	for name := range guides {
+		t.Errorf("a skill names guide %q, which referenceGuides has not", name)
+	}
+	if builtinSkills[0].Name != SkillName {
+		t.Errorf("the base skill must come first, named %q", SkillName)
 	}
 }
 
@@ -114,12 +158,13 @@ func TestSkill_ZipLayout(t *testing.T) {
 		t.Fatalf("the bundle is not a readable zip: %v", err)
 	}
 
-	want := map[string]bool{
-		SkillName + "/SKILL.md":           false,
-		SkillName + "/reference/tools.md": false,
-	}
-	for _, g := range referenceGuides {
-		want[SkillName+"/reference/"+g.Name+".md"] = false
+	want := map[string]bool{}
+	for _, sk := range builtinSkills {
+		want[sk.Name+"/SKILL.md"] = false
+		want[sk.Name+"/reference/tools.md"] = false
+		for _, g := range sk.Guides {
+			want[sk.Name+"/reference/"+g+".md"] = false
+		}
 	}
 	for _, f := range r.File {
 		if _, expected := want[f.Name]; !expected {
@@ -149,7 +194,7 @@ func TestSkill_ZipLayout(t *testing.T) {
 // eventually make one it did not intend to.
 func TestSkill_MarksWriteTools(t *testing.T) {
 	s := New(Deps{Logger: zap.NewNop()})
-	reference := findFile(t, s.SkillBundle(), SkillName+"/reference/tools.md")
+	reference := allToolIndexes(t, s)
 
 	for _, tool := range s.tools {
 		if !tool.Write {
@@ -160,6 +205,16 @@ func TestSkill_MarksWriteTools(t *testing.T) {
 			t.Errorf("write tool %q is not marked as a write in the skill", tool.Name)
 		}
 	}
+}
+
+// allToolIndexes is every skill's tools.md, one after another.
+func allToolIndexes(t *testing.T, s *Server) string {
+	t.Helper()
+	var b strings.Builder
+	for _, sk := range builtinSkills {
+		b.WriteString(findFile(t, s.SkillBundle(), sk.Name+"/reference/tools.md"))
+	}
+	return b.String()
 }
 
 func findFile(t *testing.T, files []SkillFile, path string) string {
@@ -179,11 +234,19 @@ func findFile(t *testing.T, files []SkillFile, path string) string {
 func TestGuide_CarriesTheSameContentAsTheSkill(t *testing.T) {
 	s := New(Deps{Logger: zap.NewNop()})
 	guide := s.GuideText()
+	all := guide
+	for _, sk := range builtinSkills[1:] {
+		all += s.skillGuideText(sk)
+		// The base guide points at the other skills' guides.
+		if !strings.Contains(guide, guideResourceURI+"/"+sk.Name) {
+			t.Errorf("the guide does not point at %s/%s", guideResourceURI, sk.Name)
+		}
+	}
 
-	// Every tool, same as the skill's index.
+	// Every tool, same as the skills' indexes, in the guide of its skill.
 	for _, tool := range s.tools {
-		if !strings.Contains(guide, "`"+tool.Name+"`") {
-			t.Errorf("tool %q is missing from the guide", tool.Name)
+		if !strings.Contains(all, "`"+tool.Name+"`") {
+			t.Errorf("tool %q is missing from the guides", tool.Name)
 		}
 	}
 
@@ -196,16 +259,16 @@ func TestGuide_CarriesTheSameContentAsTheSkill(t *testing.T) {
 		}
 	}
 
-	// The per-job references are separate resources, and the guide has to
+	// The per-job references are separate resources, and a guide has to
 	// say so or a resource reader never finds them.
 	for _, g := range referenceGuides {
-		if !strings.Contains(guide, guideResourceURI+"/"+g.Name) {
-			t.Errorf("the guide does not point at %s/%s", guideResourceURI, g.Name)
+		if !strings.Contains(all, guideResourceURI+"/"+g.Name) {
+			t.Errorf("no guide points at %s/%s", guideResourceURI, g.Name)
 		}
 	}
 
 	// The pointers to sibling files make no sense in a flattened document.
-	if strings.Contains(guide, "reference/tools.md") {
+	if strings.Contains(all, "reference/tools.md") {
 		t.Error("the guide still points at reference files that do not exist for a resource reader")
 	}
 }
@@ -223,6 +286,17 @@ func TestGuide_ServesEachReferenceAsAResource(t *testing.T) {
 		}
 		if got := res.Contents[0].Text; got != g.Content {
 			t.Errorf("%s resource does not match the skill file", g.Name)
+		}
+	}
+	for _, sk := range builtinSkills[1:] {
+		res, err := s.readResource(context.Background(), &mcp.ReadResourceRequest{
+			Params: &mcp.ReadResourceParams{URI: guideResourceURI + "/" + sk.Name},
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", sk.Name, err)
+		}
+		if got := res.Contents[0].Text; got != s.skillGuideText(sk) || !strings.HasPrefix(got, "# Logos: ") {
+			t.Errorf("%s resource is not that skill's guide: %.80q", sk.Name, got)
 		}
 	}
 	if _, err := s.readResource(context.Background(), &mcp.ReadResourceRequest{
@@ -330,20 +404,22 @@ func TestStripSkillOnly(t *testing.T) {
 // are how its sibling files ever get loaded.
 func TestSkill_KeepsItsReferencePointers(t *testing.T) {
 	s := New(Deps{Logger: zap.NewNop()})
-	skill := findFile(t, s.SkillBundle(), SkillName+"/SKILL.md")
+	for _, sk := range builtinSkills {
+		skill := findFile(t, s.SkillBundle(), sk.Name+"/SKILL.md")
 
-	want := []string{"reference/tools.md"}
-	for _, g := range referenceGuides {
-		want = append(want, "reference/"+g.Name+".md")
-	}
-	for _, path := range want {
-		if !strings.Contains(skill, path) {
-			t.Errorf("SKILL.md no longer points at %s, so it will never be loaded", path)
+		want := []string{"reference/tools.md"}
+		for _, g := range sk.Guides {
+			want = append(want, "reference/"+g+".md")
 		}
-	}
-	// The markers themselves are plumbing and should not reach the reader.
-	if strings.Contains(skill, skillOnlyStart) || strings.Contains(skill, skillOnlyEnd) {
-		t.Error("the skill-only markers are visible in SKILL.md")
+		for _, path := range want {
+			if !strings.Contains(skill, path) {
+				t.Errorf("%s: SKILL.md no longer points at %s, so it will never be loaded", sk.Name, path)
+			}
+		}
+		// The markers themselves are plumbing and should not reach the reader.
+		if strings.Contains(skill, skillOnlyStart) || strings.Contains(skill, skillOnlyEnd) {
+			t.Errorf("%s: the skill-only markers are visible in SKILL.md", sk.Name)
+		}
 	}
 }
 
@@ -363,12 +439,13 @@ func TestSkill_KeepsItsReferencePointers(t *testing.T) {
 // it is budgeted per tool rather than in total.
 func TestSkill_ProseStaysWithinItsBudget(t *testing.T) {
 	s := New(Deps{Logger: zap.NewNop()})
-	budgets := map[string]int{
-		SkillName + "/SKILL.md":           4 * 1024,
-		SkillName + "/reference/tools.md": 1024 + 120*len(s.tools),
-	}
-	for _, g := range referenceGuides {
-		budgets[SkillName+"/reference/"+g.Name+".md"] = 4 * 1024
+	budgets := map[string]int{}
+	for _, sk := range builtinSkills {
+		budgets[sk.Name+"/SKILL.md"] = 4 * 1024
+		budgets[sk.Name+"/reference/tools.md"] = 1024 + 120*len(s.tools)
+		for _, g := range sk.Guides {
+			budgets[sk.Name+"/reference/"+g+".md"] = 4 * 1024
+		}
 	}
 
 	for _, file := range s.SkillBundle() {

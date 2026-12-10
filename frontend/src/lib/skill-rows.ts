@@ -61,7 +61,7 @@ export interface CommunitySkillInput {
 export const BUILTIN_SKILL_NAME = "logos"
 
 const BUILTIN_DESCRIPTION =
-  "The tools, the data model and how to work here. Generated from this server, so it always matches the tools you have."
+  "Three skills in one download: logos (wiki, tasks, findings), logos-minions (sessions and their commands) and logos-builds (builds, targets, distributions). Generated from this server, so they always match the tools you have."
 
 export function buildSkillRows(
   builtin: BuiltinSkillInput,

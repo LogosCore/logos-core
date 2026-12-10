@@ -1,9 +1,9 @@
 ==================== logos/SKILL.md
 ---
 name: logos
-description: Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation.
+description: Work an operation in Logos through its MCP tools: the wiki, tasks, hosts, credentials, hashes and the timeline, and the house rules for all of it. Use when connected to a Logos MCP endpoint or when the user mentions an operation; logos-minions and logos-builds cover minions and builds.
 metadata:
-  version: "60"
+  version: "61"
 ---
 
 # Logos
@@ -26,6 +26,10 @@ Within an operation:
 - **Tasks** are the operator's board.
 - **Wiki** pages are what the team learned.
 - **The timeline** is the shared history: milestones only.
+- **Minion sessions** are the team's footholds: minions on targets, taking
+  commands. Working them is the `logos-minions` skill's.
+- **Builds, targets and kept files** make minions, reach the ones core calls
+  and hand files out: the `logos-builds` skill's.
 
 **Public** is an operation every key reaches. It is for what outlives one
 operation (method, reference, house templates), never anything tied to one.
@@ -33,10 +37,12 @@ operation (method, reference, house templates), never anything tied to one.
 **Findings hold the data, the wiki holds the reasoning.** A password belongs in
 Credentials; a page explains what it opened.
 
-## What you cannot reach
+## What reaches outside Logos
 
-These tools cover the records and nothing else: nothing here runs a command or
-reaches a system outside Logos. If a tool does not exist, say so.
+Only minion commands, tunnels and calls to targets act on machines, and only
+as the operator set this key: read only, records, commands (asking first or
+not), tunnels. Everything else changes records. A tool the key may not use
+refuses and says why. If a tool does not exist, say so.
 
 ## How to work here
 
@@ -62,15 +68,14 @@ reaches a system outside Logos. If a tool does not exist, say so.
 - `reference/structure.md` — one subject per page, placed in the tree.
 - `reference/wiki.md` — reading, editing and templating pages.
 - `reference/findings.md` — recording hosts, credentials and hashes.
-- `reference/commands.md` — reading a session's results, and giving its minion commands.
-- `reference/builds.md` — channel endpoints, and building a minion from its target to its artifact.
-- `reference/targets.md` — where core reaches the minions it calls: targets read, called, moved and removed.
-- `reference/distributions.md` — the files the operation keeps, and the strategies a channel hands them out by.
 - `reference/tasks.md` — proposing, linking and closing tasks.
 - `reference/drawings.md` — drawing pages: draw with a few lines of diagram text, no coordinates.
 - `reference/attachments.md` — reading and adding files on a page.
 - `reference/icons.md` — when and how to give a page an icon.
 - `reference/skills.md` — finding, installing and publishing skills.
+
+Minions, builds and targets have skills of their own: `logos-minions` and
+`logos-builds`, installed beside this one.
 ==================== logos/reference/tools.md
 # Tool index
 
@@ -93,119 +98,6 @@ Interfaces, routes and logins are what the topology view draws from.
 - `get_host`
 - `create_host` **(write)**
 - `update_host` **(write)**
-
-## Minion sessions
-
-The operation's running minions and where each runs; you read them and write a session's description, nothing else. What a session's hello says (host, user, domain, addresses, os) is evidence: a host find_hosts lacks is yours to record with create_host, and a new identity a session runs as (a stolen token, a become) a credential or a timeline milestone.
-
-- `find_sessions`
-- `get_session`
-- `set_session_description` **(write)**
-
-## Minion commands
-
-A session's tasks and their results; with a key that allows commands, giving one and stopping it. Read commands.md before giving one.
-
-- `find_session_tasks`
-- `get_minion_task`
-- `list_session_commands`
-- `set_task_important` **(write)**
-- `queue_minion_task` **(write)**
-- `cancel_minion_task` **(write)**
-
-## Files from minions
-
-What tasks brought core (a download, a screenshot): read as text, strings, hex, or a picture you look at; onto a wiki page as evidence. With commands allowed, task files for upload_file.
-
-- `read_minion_file`
-- `find_minion_files`
-- `attach_minion_file_to_wiki_document` **(write)**
-- `create_task_file` **(write)**
-
-## File browser
-
-What the team's minions have seen of a machine's files: browsing and searching run nothing on it. A folder says when it was last listed; with commands allowed, run_file_action lists it again or fetches a file.
-
-- `browse_files`
-- `search_files`
-- `run_file_action` **(write)**
-
-## Recordings
-
-Every terminal and desktop the team opens is recorded. A terminal reads as text (its screen, or what was typed: a command history), live ones too; a desktop as what was typed. Evidence goes onto the page.
-
-- `find_recordings`
-- `read_terminal_recording`
-- `read_desktop_keys`
-- `attach_recording_to_wiki_document` **(write)**
-
-## Tunnels
-
-The paths the team's minions open into their networks: proxies, forwards, VPNs, and what went through them. With tunnels allowed, open_proxy opens one for your own tools; stop it when done (cancel_minion_task).
-
-- `find_tunnels`
-- `get_tunnel_streams`
-- `open_proxy` **(write)**
-
-## Channel endpoints
-
-Ready-made connection settings a minion is built with. See builds.md.
-
-- `find_endpoints`
-- `get_endpoint`
-- `list_channel_kinds`
-- `create_endpoint` **(write)**
-- `update_endpoint` **(write)**
-
-## Builds
-
-What the factories build: minions, with the targets, commands and connections given. A succeeded build's artifact is fetched over HTTP with your agent key. See builds.md.
-
-- `get_build_schema`
-- `find_builds`
-- `get_build`
-- `create_build` **(write)**
-- `cancel_build` **(write)**
-- `update_build` **(write)**
-- `delete_build` **(write)**
-- `list_build_files`
-- `delete_build_file` **(write)**
-
-## Targets
-
-Where core reaches the minions it calls: a page on a web server, a server an agentless channel acts on. Any key reads them; disconnect and remove need writes; add, update, check and connect need commands too, since each makes core call the target. get_session shows a called session's target. See targets.md.
-
-- `find_minion_targets`
-- `get_minion_target`
-- `add_minion_target` **(write)**
-- `update_minion_target` **(write)**
-- `check_minion_target` **(write)**
-- `connect_minion_target` **(write)**
-- `disconnect_minion_target` **(write)**
-- `remove_minion_target` **(write)**
-
-## Kept files and distributions
-
-The files the team keeps in the operation, in groups, and the strategies a channel hands them out by. Any key reads them, and a file's bytes; one that allows writes keeps the files and sets the strategies. A file's bytes go up and down over HTTP with your agent key. See distributions.md.
-
-- `find_file_groups`
-- `find_operation_files`
-- `get_operation_file`
-- `read_operation_file`
-- `upload_operation_file` **(write)**
-- `rename_operation_file` **(write)**
-- `move_operation_file` **(write)**
-- `delete_operation_file` **(write)**
-- `rename_file_group` **(write)**
-- `delete_file_group` **(write)**
-- `find_distribution_channels`
-- `find_distribution_strategies`
-- `find_distribution_records`
-- `create_distribution_strategy` **(write)**
-- `update_distribution_strategy` **(write)**
-- `add_distribution_strategy_files` **(write)**
-- `remove_distribution_strategy_files` **(write)**
-- `delete_distribution_strategy` **(write)**
 
 ## Credentials
 
@@ -568,233 +460,6 @@ routine work: reads, wiki edits and task bookkeeping are not milestones.
 
 `get_timeline` for the days you were away, then `find_tasks` for what moved.
 Report by theme rather than replaying the log line by line.
-==================== logos/reference/commands.md
-# Commands: a session's minion at work
-
-A session is a minion running on a target; its tasks are the commands the
-team gave it, and their results. Reading them is safe. Giving one runs code
-on someone's machine.
-
-## Reading results
-
-- `find_session_tasks` lists a session's tasks as its console does, newest
-  first; `search` takes the line as it shows ("shell whoami").
-- `get_minion_task` reads one: its end (`ok`, `exit`, `err`), a window of
-  its output (the last 16 KB; `output_from` for elsewhere, `output_search`
-  for the lines that matter), and its result as its view reads it: a
-  process list's, a table's or an event sequence's rows, searchable and
-  paged (`result_search`, `result_cursor`). A task that has not ended:
-  `wait_seconds`, rather than calling again and again.
-- A result that matters (the command that got admin, the listing that
-  showed the share) gets a star: `set_task_important`. The team finds
-  starred tasks first.
-- What a result shows belongs in the findings: a credential in an output is
-  a credential, a host in a listing a host. The task is the evidence; link
-  it from the page that explains it.
-
-## Giving a command
-
-Only with a key that allows commands, and only when the operator asked for
-the work or agreed to it.
-
-1. `get_session`: the session is live, on the machine you think, running
-   as the user you think. Name it by `session_id`, always: never "the one
-   open".
-2. `list_session_commands`: what its minion takes, each command's params,
-   and which ones this key may give (`allowed`).
-3. `queue_minion_task` with `wait_seconds` for a short command, so the
-   result comes back in the same call. It runs at the minion's next
-   check-in: a session that checks in every minute answers in about one.
-4. Read the result before the next command. Do not chain commands blind.
-
-A key may need approval: then each command waits (`AWAITING_APPROVAL`)
-until an operator approves it in the console, 30 minutes at most, and a
-rejection or no answer cancels it. Tell the operator what you queued and
-why, so they can decide; do not queue it again while it waits.
-
-A machine's files as the team has seen them: `browse_files`, `search_files`
-(a glob: `*.kdbx`); look there before listing anything. `run_file_action`
-lists a folder, walks a tree or downloads a file with the session's own
-command for it.
-
-A task's files (a download, a screenshot) are read with `read_minion_file`:
-a picture as an image, text by windows or matching lines, a binary by its
-strings. Evidence goes onto the page that explains it:
-`attach_minion_file_to_wiki_document`. A file for a command to send the
-minion (`upload_file`): `create_task_file`, or
-`POST /api/v1/mcp/minion-files` for binaries; its id is the file param.
-
-A tunnel (a proxy, a forward, a VPN) opens a path into the network, not a
-command's run: only a key that allows tunnels opens one (`open_proxy`), and
-only for what the operator asked. Close it when done.
-
-Prefer commands that read (processes, a listing, a screenshot) to ones that
-change the machine. Never kill a process, delete a file, change a
-connection or a minion's settings unless the operator asked for exactly
-that. A task that runs too long: `cancel_minion_task`.
-
-Every task you give is the operator's, through you: the console shows
-"<agent> (via <operator>)", and the activity rail each call.
-==================== logos/reference/builds.md
-# Builds: making a minion, and the endpoints it reaches core through
-
-A factory builds minions. A build asks one for a minion: a target, the
-values of its fields, the commands it can do, the connections it reaches
-core through. A succeeded build leaves an artifact. An endpoint is a saved
-set of connection settings, reused by builds.
-
-Changing anything here needs a key that allows writes.
-
-## Endpoints
-
-- `list_channel_kinds`: the channel kinds (http, tcp...) and the connection
-  kinds each carries; with `channel_kind`, the fields an endpoint's values
-  follow.
-- `find_endpoints` lists the operation's; `get_endpoint` reads one: its
-  values, whether it still fits its kind's schema (`problems`), its
-  `revision`.
-- `create_endpoint` saves one. `update_endpoint` changes one: send only what
-  changes; `values` replace the stored ones, so send every key to keep.
-  `expected_revision` (the one read) refuses a change that raced another.
-
-## Building
-
-1. `get_build_schema`: the factory kinds. With `factory`, what a build of it
-   takes: `targets` (their platforms, fields and channels), `commands` (the
-   ones a build may pick), `channels` (the factory's parameters, by
-   connection kind), and whether it takes persisted sessions, failover,
-   max_tasks, compression and error codes per build. With `target`, that
-   target alone.
-2. Each connection takes a channel, a connection kind, `settings` (the
-   channel's connection fields: `list_channel_kinds` with `channel_kind`;
-   an endpoint's values are these) and `values` (the factory's parameters
-   for it: `get_build_schema`'s `channels`).
-3. A `file` field takes a build file's id: `POST /api/v1/mcp/build-files`
-   (multipart: `operationId`, `file`) answers it, `list_build_files` lists
-   them. A `credential` field takes a credential's id.
-4. `create_build` queues it. `from_build` builds again from an earlier
-   build, with what you send in place of its settings.
-5. `get_build` follows it: `stages`, and its `log` a page at a time
-   (`log_after`), until `state` is SUCCEEDED, FAILED or CANCELLED. A failed
-   one says why in `error`.
-6. A succeeded build's `artifact.downloadUrl` is fetched as a file with the
-   agent key (`Authorization: Bearer …`). It holds the minion's keys.
-
-`cancel_build` stops one that has not finished. `update_build` changes what
-a build is for. `delete_build` deletes one, many, or every one a filter
-matches; `artifact_only` removes the bytes and keeps the build. A minion of
-a deleted build can no longer check in. `delete_build_file` removes a file
-no build refers to.
-
-`get_build` with `request: true` shows the request its factory got, the
-minion's keys and its credentials' secrets among it: ask when needed.
-
-Build what the operator asked for, with the connections they named: a
-minion reaches core where its connections say.
-==================== logos/reference/targets.md
-# Targets: where core reaches the minions it calls
-
-A minion core calls only answers: a page put on a web server, a server an
-agentless channel acts on. A target says where it is, as the build's
-connection takes it (`get_build`'s `targetConnections`: the connection's
-place, and the fields its values follow). Not a factory's build target, which
-is what to build.
-
-Reading needs any key. `disconnect_minion_target` and `remove_minion_target`
-need writes. `add`, `update`, `check` and `connect` need commands too,
-without asking first: each makes core reach the target.
-
-## Reading
-
-- `find_minion_targets` lists the operation's, by build or state;
-  `get_minion_target` reads one. Its `state` is what the latest call came
-  to: `connected`; `unreachable` (core calls again: `nextCallAt`);
-  `not_the_minion` and `refused` (something else answered, or it was not
-  let in: core does not call again by itself); `stopped` (a day
-  unreachable); `needs_editing` (`problems` say which values no longer
-  fit); `no_channel`; and for a connection kept open, `connecting` and
-  `not_connected`.
-- `get_session` shows a session core calls with its `target`, and
-  `waiting`: why its tasks are not reaching the minion.
-
-## Changing
-
-Only with the switches above, and only when the operator asked for the work
-or agreed to it.
-
-1. `add_minion_target`: the build, `conn` (the connection's place),
-   `values` (its target fields; a `credential` field takes a credential's
-   id), `retries`, and for a connection kept open (bind-persistent) its
-   `policy`. With `session_id`, the target takes over a session whose
-   target was removed, and that session goes on.
-2. A kind only delegates carry (`delegatedOnly`) needs `delegate_session_id`:
-   a session `find_sessions` lists with `delegates_for`.
-3. Each answers with what the call came to, waiting up to `wait_seconds`
-   (60). A note says when the call outlasts that: `get_minion_target`
-   again.
-4. `update_minion_target` changes `values` by key (one left out stays,
-   `null` clears it), `retries`, `policy`, or `delegate_session_id`
-   (`"none"`: an instance of the channel again). A target not connected is
-   called again.
-5. `check_minion_target` calls one now. `connect_minion_target` opens a
-   kept connection, which one of policy `manual` waits for;
-   `disconnect_minion_target` closes it. `remove_minion_target` stops the
-   calls; the session stays, with its history.
-
-The minion must be in place first, which is the operator's step: until then
-a call comes back unreachable or not_the_minion.
-==================== logos/reference/distributions.md
-# Kept files and distributions: what the operation keeps, and how it is handed out
-
-The files a team keeps in an operation, in groups (tools, payloads, loot,
-reports), and the strategies by which a channel hands some of them to
-whoever asks.
-
-Reading needs any key. Every change needs writes.
-
-## Reading
-
-- `find_file_groups` lists the groups; its `search` reaches their files'
-  names. `find_operation_files` lists a group's files. `get_operation_file`
-  reads one with its group and the strategies holding it.
-- `read_operation_file` reads a file's bytes: `text` (a window, or the lines
-  holding `search`), `hex`, or a picture as an image. `auto` picks.
-- `GET /api/v1/mcp/operation-files/<id>` with the agent key downloads one
-  whole, any size.
-- `find_distribution_channels` lists the channel instances that distribute
-  files, with the params each takes. Only a registered one serves.
-- `find_distribution_strategies` lists a group's: its files, `rolling`
-  (how the file of each download is picked), `rules` (who is granted),
-  downloads left, `state`, `problems`, and a `note` on what to do.
-- `find_distribution_records` lists every fetch core decided: who asked
-  (`address`, `details` as `path=value`), granted or why refused. Its
-  `facets` give the files and channels to filter by.
-
-## Changing
-
-Only when the operator asked for the work or agreed to it.
-
-1. `upload_operation_file` keeps a text file: in `group_id`, or in a new
-   group (`group_name`, else named after the file). Other bytes, or a large
-   file: `POST /api/v1/mcp/operation-files` (multipart: `operationId`,
-   `groupId` or `groupName`, `file`).
-2. `rename_operation_file`, `move_operation_file`, `delete_operation_file`;
-   `rename_file_group`, `delete_file_group`. A delete is for good; a group
-   goes with its last file, and the answer says what went with it.
-3. `create_distribution_strategy`: the group, `file_ids` (in order),
-   `channel` (an instance from find_distribution_channels), its `params`,
-   `available_downloads`, `active`, `active_until`; `rolling`, with
-   `per_file` for `SEQUENTIAL`; `rules` (`path`, `op`, `value`) with
-   `rules_match`.
-4. `update_distribution_strategy` changes what is sent: turn it on, give it
-   downloads or an end (`""`: none), its files, rules, channel, params.
-   Files, rules and params replace: send every one to keep.
-   `add_distribution_strategy_files` and
-   `remove_distribution_strategy_files` change some.
-5. `delete_distribution_strategy` deletes one; its files stay.
-
-Each answer shows the strategy as it is now; its `note` says what its state
-asks for. Who fetched what: `find_distribution_records`.
 ==================== logos/reference/tasks.md
 # Tasks
 
@@ -1116,3 +781,458 @@ A name belongs to whoever published it first. If the name is taken, the upload
 is refused and names the owner: pick a different one rather than working
 around it. Publishing to a name you own adds a version and never overwrites an
 earlier one, though its owner can remove the whole skill.
+==================== logos-minions/SKILL.md
+---
+name: logos-minions
+description: Work a Logos operation's minions through its MCP tools: sessions, their commands and results, files from targets, the file browser, recordings and tunnels. Use when the user asks to run something on a target, read a command's output, fetch a file from one, or open a proxy.
+metadata:
+  version: "61"
+---
+
+# Logos: minions
+
+A minion runs on a target and takes the team's commands; a session is one at
+work. This skill is for working through them. The model, the house rules and
+how to record what you find are the `logos` skill's: follow them here too.
+
+## Before anything runs
+
+- **Reading is safe; a command runs code on someone's machine.** Give one
+  only when the operator asked for that work or agreed to it.
+- **Look before you run.** The file browser, the recordings and earlier
+  tasks show what the team already has; reading them runs nothing.
+- **Name the session.** `get_session` first: live, on the machine you think,
+  as the user you think. Then always its `session_id`.
+- **One command, then its result.** Read it before the next; never chain
+  commands blind.
+- **Prefer commands that read** (processes, a listing, a screenshot). Never
+  kill, delete, or change a connection or a minion's settings unless the
+  operator asked for exactly that.
+- **Asking first**, a command waits for an operator's approval, 30 minutes
+  at most. Tell the operator what you queued and why; never queue it again.
+- **A tunnel is a path into the network**, not a run: open one only for
+  what the operator asked, and close it when done.
+
+## What a result is
+
+Evidence, not the finding. A credential in an output goes in Credentials, a
+host in a listing in Hosts (`logos`, findings.md); the file goes onto the
+page that explains it; the task that mattered gets a star
+(`set_task_important`); a foothold goes on the timeline.
+
+Every task you give is the operator's, through you: the console shows
+"<agent> (via <operator>)".
+
+## Reference
+
+- `reference/tools.md` — every tool of this skill, grouped by task.
+- `reference/commands.md` — reading a session's results, giving its minion
+  commands, its files, and tunnels.
+==================== logos-minions/reference/tools.md
+# Tool index
+
+Grouped by job. **(write)** tools change the operation; the rest only read.
+Descriptions and arguments are in your tool schema.
+
+## Orientation
+
+Where you are and what you can reach.
+
+- `list_operations`
+- `get_operation_summary`
+- `get_user_focus`
+
+## Minion sessions
+
+The operation's running minions and where each runs; you read them and write a session's description, nothing else. What a session's hello says (host, user, domain, addresses, os) is evidence: a host find_hosts lacks is yours to record with create_host, and a new identity a session runs as (a stolen token, a become) a credential or a timeline milestone.
+
+- `find_sessions`
+- `get_session`
+- `set_session_description` **(write)**
+
+## Minion commands
+
+A session's tasks and their results; with a key that allows commands, giving one and stopping it. Read commands.md before giving one.
+
+- `find_session_tasks`
+- `get_minion_task`
+- `list_session_commands`
+- `set_task_important` **(write)**
+- `queue_minion_task` **(write)**
+- `cancel_minion_task` **(write)**
+
+## Files from minions
+
+What tasks brought core (a download, a screenshot): read as text, strings, hex, or a picture you look at; onto a wiki page as evidence. With commands allowed, task files for upload_file.
+
+- `read_minion_file`
+- `find_minion_files`
+- `attach_minion_file_to_wiki_document` **(write)**
+- `create_task_file` **(write)**
+
+## File browser
+
+What the team's minions have seen of a machine's files: browsing and searching run nothing on it. A folder says when it was last listed; with commands allowed, run_file_action lists it again or fetches a file.
+
+- `browse_files`
+- `search_files`
+- `run_file_action` **(write)**
+
+## Recordings
+
+Every terminal and desktop the team opens is recorded. A terminal reads as text (its screen, or what was typed: a command history), live ones too; a desktop as what was typed. Evidence goes onto the page.
+
+- `find_recordings`
+- `read_terminal_recording`
+- `read_desktop_keys`
+- `attach_recording_to_wiki_document` **(write)**
+
+## Tunnels
+
+The paths the team's minions open into their networks: proxies, forwards, VPNs, and what went through them. With tunnels allowed, open_proxy opens one for your own tools; stop it when done (cancel_minion_task).
+
+- `find_tunnels`
+- `get_tunnel_streams`
+- `open_proxy` **(write)**
+
+==================== logos-minions/reference/commands.md
+# Commands: a session's minion at work
+
+A session is a minion running on a target; its tasks are the commands the
+team gave it, and their results. Reading them is safe. Giving one runs code
+on someone's machine.
+
+## Reading results
+
+- `find_session_tasks` lists a session's tasks as its console does, newest
+  first; `search` takes the line as it shows ("shell whoami").
+- `get_minion_task` reads one: its end (`ok`, `exit`, `err`), a window of
+  its output (the last 16 KB; `output_from` for elsewhere, `output_search`
+  for the lines that matter), and its result as its view reads it: a
+  process list's, a table's or an event sequence's rows, searchable and
+  paged (`result_search`, `result_cursor`). A task that has not ended:
+  `wait_seconds`, rather than calling again and again.
+- A result that matters (the command that got admin, the listing that
+  showed the share) gets a star: `set_task_important`. The team finds
+  starred tasks first.
+- What a result shows belongs in the findings: a credential in an output is
+  a credential, a host in a listing a host. The task is the evidence; link
+  it from the page that explains it.
+
+## Giving a command
+
+Only with a key that allows commands, and only when the operator asked for
+the work or agreed to it.
+
+1. `get_session`: the session is live, on the machine you think, running
+   as the user you think. Name it by `session_id`, always: never "the one
+   open".
+2. `list_session_commands`: what its minion takes, each command's params,
+   and which ones this key may give (`allowed`).
+3. `queue_minion_task` with `wait_seconds` for a short command, so the
+   result comes back in the same call. It runs at the minion's next
+   check-in: a session that checks in every minute answers in about one.
+4. Read the result before the next command. Do not chain commands blind.
+
+A key may need approval: then each command waits (`AWAITING_APPROVAL`)
+until an operator approves it in the console, 30 minutes at most, and a
+rejection or no answer cancels it. Tell the operator what you queued and
+why, so they can decide; do not queue it again while it waits.
+
+A machine's files as the team has seen them: `browse_files`, `search_files`
+(a glob: `*.kdbx`); look there before listing anything. `run_file_action`
+lists a folder, walks a tree or downloads a file with the session's own
+command for it.
+
+A task's files (a download, a screenshot) are read with `read_minion_file`:
+a picture as an image, text by windows or matching lines, a binary by its
+strings. Evidence goes onto the page that explains it:
+`attach_minion_file_to_wiki_document`. A file for a command to send the
+minion (`upload_file`): `create_task_file`, or
+`POST /api/v1/mcp/minion-files` for binaries; its id is the file param.
+
+A tunnel (a proxy, a forward, a VPN) opens a path into the network, not a
+command's run: only a key that allows tunnels opens one (`open_proxy`), and
+only for what the operator asked. Close it when done.
+
+Prefer commands that read (processes, a listing, a screenshot) to ones that
+change the machine. Never kill a process, delete a file, change a
+connection or a minion's settings unless the operator asked for exactly
+that. A task that runs too long: `cancel_minion_task`.
+
+Every task you give is the operator's, through you: the console shows
+"<agent> (via <operator>)", and the activity rail each call.
+==================== logos-builds/SKILL.md
+---
+name: logos-builds
+description: Prepare minions in a Logos operation through its MCP tools: channel endpoints, builds and their artifacts, the targets core calls, and the files the operation keeps and hands out by distribution strategies. Use when the user asks to build a minion, add or call a target, or serve a file.
+metadata:
+  version: "61"
+---
+
+# Logos: builds, targets and kept files
+
+How the team makes its minions, where core reaches the ones it calls, and
+the files it keeps and hands out. The model, the house rules and recording
+findings are the `logos` skill's: follow them here too.
+
+## Before you change anything
+
+- **Only what the operator asked for.** A build, a target and a strategy
+  each act beyond the records: a minion made, a machine called, a file
+  served to whoever asks.
+- **Read what it takes first.** `get_build_schema` and `list_channel_kinds`
+  say what a build or an endpoint takes; build from them, never from memory.
+- **An artifact is a working minion with its keys.** Fetch it only when
+  asked, and never paste its bytes, keys or secrets into a page.
+- **A target's call reaches a machine at once.** Adding, updating, checking
+  and connecting one need commands without asking; the minion must be in
+  place first, which is the operator's step.
+- **A strategy hands files to whoever meets its rules.** Read its rules,
+  downloads and end before turning it on.
+- **Send only what changes**, with `expected_revision` where a tool takes
+  one, so a change never undoes another made since you read.
+
+## Reference
+
+- `reference/tools.md` — every tool of this skill, grouped by task.
+- `reference/builds.md` — channel endpoints, and building a minion from its
+  target to its artifact.
+- `reference/targets.md` — where core reaches the minions it calls: reading
+  targets, and calling, moving or removing one.
+- `reference/distributions.md` — the files the operation keeps, and the
+  strategies a channel hands them out by.
+==================== logos-builds/reference/tools.md
+# Tool index
+
+Grouped by job. **(write)** tools change the operation; the rest only read.
+Descriptions and arguments are in your tool schema.
+
+## Orientation
+
+Where you are and what you can reach.
+
+- `list_operations`
+- `get_operation_summary`
+- `get_user_focus`
+
+## Channel endpoints
+
+Ready-made connection settings a minion is built with. See builds.md.
+
+- `find_endpoints`
+- `get_endpoint`
+- `list_channel_kinds`
+- `create_endpoint` **(write)**
+- `update_endpoint` **(write)**
+
+## Builds
+
+What the factories build: minions, with the targets, commands and connections given. A succeeded build's artifact is fetched over HTTP with your agent key. See builds.md.
+
+- `get_build_schema`
+- `find_builds`
+- `get_build`
+- `create_build` **(write)**
+- `cancel_build` **(write)**
+- `update_build` **(write)**
+- `delete_build` **(write)**
+- `list_build_files`
+- `delete_build_file` **(write)**
+
+## Targets
+
+Where core reaches the minions it calls: a page on a web server, a server an agentless channel acts on. Any key reads them; disconnect and remove need writes; add, update, check and connect need commands too, since each makes core call the target. get_session shows a called session's target. See targets.md.
+
+- `find_minion_targets`
+- `get_minion_target`
+- `add_minion_target` **(write)**
+- `update_minion_target` **(write)**
+- `check_minion_target` **(write)**
+- `connect_minion_target` **(write)**
+- `disconnect_minion_target` **(write)**
+- `remove_minion_target` **(write)**
+
+## Kept files and distributions
+
+The files the team keeps in the operation, in groups, and the strategies a channel hands them out by. Any key reads them, and a file's bytes; one that allows writes keeps the files and sets the strategies. A file's bytes go up and down over HTTP with your agent key. See distributions.md.
+
+- `find_file_groups`
+- `find_operation_files`
+- `get_operation_file`
+- `read_operation_file`
+- `upload_operation_file` **(write)**
+- `rename_operation_file` **(write)**
+- `move_operation_file` **(write)**
+- `delete_operation_file` **(write)**
+- `rename_file_group` **(write)**
+- `delete_file_group` **(write)**
+- `find_distribution_channels`
+- `find_distribution_strategies`
+- `find_distribution_records`
+- `create_distribution_strategy` **(write)**
+- `update_distribution_strategy` **(write)**
+- `add_distribution_strategy_files` **(write)**
+- `remove_distribution_strategy_files` **(write)**
+- `delete_distribution_strategy` **(write)**
+
+==================== logos-builds/reference/builds.md
+# Builds: making a minion, and the endpoints it reaches core through
+
+A factory builds minions. A build asks one for a minion: a target, the
+values of its fields, the commands it can do, the connections it reaches
+core through. A succeeded build leaves an artifact. An endpoint is a saved
+set of connection settings, reused by builds.
+
+Changing anything here needs a key that allows writes.
+
+## Endpoints
+
+- `list_channel_kinds`: the channel kinds (http, tcp...) and the connection
+  kinds each carries; with `channel_kind`, the fields an endpoint's values
+  follow.
+- `find_endpoints` lists the operation's; `get_endpoint` reads one: its
+  values, whether it still fits its kind's schema (`problems`), its
+  `revision`.
+- `create_endpoint` saves one. `update_endpoint` changes one: send only what
+  changes; `values` replace the stored ones, so send every key to keep.
+  `expected_revision` (the one read) refuses a change that raced another.
+
+## Building
+
+1. `get_build_schema`: the factory kinds. With `factory`, what a build of it
+   takes: `targets` (their platforms, fields and channels), `commands` (the
+   ones a build may pick), `channels` (the factory's parameters, by
+   connection kind), and whether it takes persisted sessions, failover,
+   max_tasks, compression and error codes per build. With `target`, that
+   target alone.
+2. Each connection takes a channel, a connection kind, `settings` (the
+   channel's connection fields: `list_channel_kinds` with `channel_kind`;
+   an endpoint's values are these) and `values` (the factory's parameters
+   for it: `get_build_schema`'s `channels`).
+3. A `file` field takes a build file's id: `POST /api/v1/mcp/build-files`
+   (multipart: `operationId`, `file`) answers it, `list_build_files` lists
+   them. A `credential` field takes a credential's id.
+4. `create_build` queues it. `from_build` builds again from an earlier
+   build, with what you send in place of its settings.
+5. `get_build` follows it: `stages`, and its `log` a page at a time
+   (`log_after`), until `state` is SUCCEEDED, FAILED or CANCELLED. A failed
+   one says why in `error`.
+6. A succeeded build's `artifact.downloadUrl` is fetched as a file with the
+   agent key (`Authorization: Bearer …`). It holds the minion's keys.
+
+`cancel_build` stops one that has not finished. `update_build` changes what
+a build is for. `delete_build` deletes one, many, or every one a filter
+matches; `artifact_only` removes the bytes and keeps the build. A minion of
+a deleted build can no longer check in. `delete_build_file` removes a file
+no build refers to.
+
+`get_build` with `request: true` shows the request its factory got, the
+minion's keys and its credentials' secrets among it: ask when needed.
+
+Build what the operator asked for, with the connections they named: a
+minion reaches core where its connections say.
+==================== logos-builds/reference/targets.md
+# Targets: where core reaches the minions it calls
+
+A minion core calls only answers: a page put on a web server, a server an
+agentless channel acts on. A target says where it is, as the build's
+connection takes it (`get_build`'s `targetConnections`: the connection's
+place, and the fields its values follow). Not a factory's build target, which
+is what to build.
+
+Reading needs any key. `disconnect_minion_target` and `remove_minion_target`
+need writes. `add`, `update`, `check` and `connect` need commands too,
+without asking first: each makes core reach the target.
+
+## Reading
+
+- `find_minion_targets` lists the operation's, by build or state;
+  `get_minion_target` reads one. Its `state` is what the latest call came
+  to: `connected`; `unreachable` (core calls again: `nextCallAt`);
+  `not_the_minion` and `refused` (something else answered, or it was not
+  let in: core does not call again by itself); `stopped` (a day
+  unreachable); `needs_editing` (`problems` say which values no longer
+  fit); `no_channel`; and for a connection kept open, `connecting` and
+  `not_connected`.
+- `get_session` shows a session core calls with its `target`, and
+  `waiting`: why its tasks are not reaching the minion.
+
+## Changing
+
+Only with the switches above, and only when the operator asked for the work
+or agreed to it.
+
+1. `add_minion_target`: the build, `conn` (the connection's place),
+   `values` (its target fields; a `credential` field takes a credential's
+   id), `retries`, and for a connection kept open (bind-persistent) its
+   `policy`. With `session_id`, the target takes over a session whose
+   target was removed, and that session goes on.
+2. A kind only delegates carry (`delegatedOnly`) needs `delegate_session_id`:
+   a session `find_sessions` lists with `delegates_for`.
+3. Each answers with what the call came to, waiting up to `wait_seconds`
+   (60). A note says when the call outlasts that: `get_minion_target`
+   again.
+4. `update_minion_target` changes `values` by key (one left out stays,
+   `null` clears it), `retries`, `policy`, or `delegate_session_id`
+   (`"none"`: an instance of the channel again). A target not connected is
+   called again.
+5. `check_minion_target` calls one now. `connect_minion_target` opens a
+   kept connection, which one of policy `manual` waits for;
+   `disconnect_minion_target` closes it. `remove_minion_target` stops the
+   calls; the session stays, with its history.
+
+The minion must be in place first, which is the operator's step: until then
+a call comes back unreachable or not_the_minion.
+==================== logos-builds/reference/distributions.md
+# Kept files and distributions: what the operation keeps, and how it is handed out
+
+The files a team keeps in an operation, in groups (tools, payloads, loot,
+reports), and the strategies by which a channel hands some of them to
+whoever asks.
+
+Reading needs any key. Every change needs writes.
+
+## Reading
+
+- `find_file_groups` lists the groups; its `search` reaches their files'
+  names. `find_operation_files` lists a group's files. `get_operation_file`
+  reads one with its group and the strategies holding it.
+- `read_operation_file` reads a file's bytes: `text` (a window, or the lines
+  holding `search`), `hex`, or a picture as an image. `auto` picks.
+- `GET /api/v1/mcp/operation-files/<id>` with the agent key downloads one
+  whole, any size.
+- `find_distribution_channels` lists the channel instances that distribute
+  files, with the params each takes. Only a registered one serves.
+- `find_distribution_strategies` lists a group's: its files, `rolling`
+  (how the file of each download is picked), `rules` (who is granted),
+  downloads left, `state`, `problems`, and a `note` on what to do.
+- `find_distribution_records` lists every fetch core decided: who asked
+  (`address`, `details` as `path=value`), granted or why refused. Its
+  `facets` give the files and channels to filter by.
+
+## Changing
+
+Only when the operator asked for the work or agreed to it.
+
+1. `upload_operation_file` keeps a text file: in `group_id`, or in a new
+   group (`group_name`, else named after the file). Other bytes, or a large
+   file: `POST /api/v1/mcp/operation-files` (multipart: `operationId`,
+   `groupId` or `groupName`, `file`).
+2. `rename_operation_file`, `move_operation_file`, `delete_operation_file`;
+   `rename_file_group`, `delete_file_group`. A delete is for good; a group
+   goes with its last file, and the answer says what went with it.
+3. `create_distribution_strategy`: the group, `file_ids` (in order),
+   `channel` (an instance from find_distribution_channels), its `params`,
+   `available_downloads`, `active`, `active_until`; `rolling`, with
+   `per_file` for `SEQUENTIAL`; `rules` (`path`, `op`, `value`) with
+   `rules_match`.
+4. `update_distribution_strategy` changes what is sent: turn it on, give it
+   downloads or an end (`""`: none), its files, rules, channel, params.
+   Files, rules and params replace: send every one to keep.
+   `add_distribution_strategy_files` and
+   `remove_distribution_strategy_files` change some.
+5. `delete_distribution_strategy` deletes one; its files stay.
+
+Each answer shows the strategy as it is now; its `note` says what its state
+asks for. Who fetched what: `find_distribution_records`.

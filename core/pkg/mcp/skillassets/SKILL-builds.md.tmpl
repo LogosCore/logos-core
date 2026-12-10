@@ -1,0 +1,41 @@
+---
+name: {{.Name}}
+description: {{.Description}}
+metadata:
+  version: "{{.Version}}"
+---
+
+# Logos: builds, targets and kept files
+
+How the team makes its minions, where core reaches the ones it calls, and
+the files it keeps and hands out. The model, the house rules and recording
+findings are the `logos` skill's: follow them here too.
+
+## Before you change anything
+
+- **Only what the operator asked for.** A build, a target and a strategy
+  each act beyond the records: a minion made, a machine called, a file
+  served to whoever asks.
+- **Read what it takes first.** `get_build_schema` and `list_channel_kinds`
+  say what a build or an endpoint takes; build from them, never from memory.
+- **An artifact is a working minion with its keys.** Fetch it only when
+  asked, and never paste its bytes, keys or secrets into a page.
+- **A target's call reaches a machine at once.** Adding, updating, checking
+  and connecting one need commands without asking; the minion must be in
+  place first, which is the operator's step.
+- **A strategy hands files to whoever meets its rules.** Read its rules,
+  downloads and end before turning it on.
+- **Send only what changes**, with `expected_revision` where a tool takes
+  one, so a change never undoes another made since you read.
+
+<!-- skill-only:start -->
+## Reference
+
+- `reference/tools.md` — every tool of this skill, grouped by task.
+- `reference/builds.md` — channel endpoints, and building a minion from its
+  target to its artifact.
+- `reference/targets.md` — where core reaches the minions it calls: reading
+  targets, and calling, moving or removing one.
+- `reference/distributions.md` — the files the operation keeps, and the
+  strategies a channel hands them out by.
+<!-- skill-only:end -->

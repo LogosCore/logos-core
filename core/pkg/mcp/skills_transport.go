@@ -161,8 +161,8 @@ func (s *Server) DownloadSkillHandler() gin.HandlerFunc {
 		// registry row to stream. It is served here, on the path an agent
 		// already uses, so there is one download URL to know rather than two —
 		// the human route stays for the UI.
-		if skills.IsReserved(strings.ToLower(strings.TrimSpace(name))) {
-			s.serveBuiltinSkill(ctx, c, name)
+		if lower := strings.ToLower(strings.TrimSpace(name)); skills.IsReserved(lower) {
+			s.serveBuiltinSkill(ctx, c, lower)
 			return
 		}
 		version := 0
@@ -307,9 +307,13 @@ type publishSkillView struct {
 func (s *Server) serveBuiltinSkill(ctx context.Context, c *gin.Context, name string) {
 	args := downloadSkillArgs{Name: name}
 	started := time.Now()
+	sk, known := findBuiltinSkill(name)
 	result, err := invoke(ctx, s, downloadSkillToolName, readTool, args,
 		func(context.Context, *Server, downloadSkillArgs) (toolResult, error) {
-			return toolResult{Summary: "downloaded the built-in skill " + SkillName}, nil
+			if !known {
+				return toolResult{}, refuseNotFound("no built-in skill %q: they are %s", name, builtinSkillNames())
+			}
+			return toolResult{Summary: "downloaded the built-in skill " + sk.Name}, nil
 		})
 	s.record(ctx, auditEntry{
 		tool:     downloadSkillToolName,
@@ -325,18 +329,27 @@ func (s *Server) serveBuiltinSkill(ctx context.Context, c *gin.Context, name str
 	}
 
 	c.Header("Content-Type", "application/zip")
-	c.Header("Content-Disposition", `attachment; filename="`+SkillName+`-skill.zip"`)
+	c.Header("Content-Disposition", `attachment; filename="`+sk.Name+`-skill.zip"`)
 	c.Header("X-Content-Type-Options", "nosniff")
 	// Generated per request from the live registry, so it must not be cached
 	// anywhere between here and the caller.
 	c.Header("Cache-Control", "private, no-store")
 	c.Status(http.StatusOK)
 
-	if err := s.SkillZip(c.Writer); err != nil {
+	// The base's name is the whole series, as it was the whole skill before
+	// the split; another's, that skill alone. Only the series counts as the
+	// download the update prompt compares against.
+	files := s.SkillBundle()
+	if sk.Name != SkillName {
+		files = s.skillFiles(sk)
+	}
+	if err := writeSkillZip(c.Writer, files); err != nil {
 		// The status is already committed by the time a zip fails mid-write,
 		// so there is nothing useful to send; log and stop.
 		s.deps.Logger.Error("mcp: failed to write the built-in skill bundle", zap.Error(err))
 		return
 	}
-	s.recordSkillDownload(c)
+	if sk.Name == SkillName {
+		s.recordSkillDownload(c)
+	}
 }

@@ -34,7 +34,7 @@ export function ConnectAgentSheet() {
           <SheetTitle>Connect an agent</SheetTitle>
           <SheetDescription>
             Two steps: point an MCP client at this server with an agent key, then
-            give the agent the skill so it knows how to work here.
+            give the agent the skills so it knows how to work here.
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-6 px-4 pb-6">
@@ -74,10 +74,10 @@ function SkillStep() {
     <section className="space-y-2">
       <StepHeading n={2} title="Teach it this app" />
       <p className="text-xs text-muted-foreground">
-        A ready-made skill covering the tools, the data model and how to work
-        here. Generated from this server, so it always matches the tools you
-        have. Unzip it into your skills directory — per project or for every
-        project:
+        Three skills in one download: logos (wiki, tasks, findings), logos-minions
+        (sessions and their commands) and logos-builds (builds, targets,
+        distributions). Generated from this server. Unzip into your skills
+        directory — per project or for every project:
       </p>
       <Snippet
         text={`# just this project
@@ -92,8 +92,8 @@ unzip logos-skill.zip -d ~/.claude/skills/`}
         <AllSkillsLink />
       </div>
       <p className="text-xs text-muted-foreground">
-        The agent loads it on its own when the work calls for it. Logos will tell
-        you here when a newer skill is available.
+        The agent loads each on its own when the work calls for it. Logos will
+        tell you here when newer ones are available.
       </p>
     </section>
   )

@@ -528,6 +528,15 @@ var releases = []Release{
 			"cancel_minion_task stops only a task this key could give (its command list; a tunnel or a delegate only with tunnels allowed). list_session_commands marks a delegate allowed to a key that asks first: it waits for approval as any command does.",
 		},
 	},
+	{
+		Version: 61,
+		Date:    "2026-12-10",
+		Notes: []string{
+			"The skill is now a series of three, in one download: logos (the wiki, tasks, findings and the timeline, and the house rules for all of it), logos-minions (sessions, commands and their results, files from targets, the file browser, recordings, tunnels) and logos-builds (channel endpoints, builds, targets, kept files and distributions). Unzip it as before; each skill loads when its kind of work comes up.",
+			"logos-minions opens with the rules for acting on a machine: only what the operator asked for, one command then its result, prefer commands that read, close a tunnel when done.",
+			"Fixed: the skill said nothing here runs a command or reaches a system outside Logos. Minion commands, tunnels and calls to targets do, as the key allows.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot
