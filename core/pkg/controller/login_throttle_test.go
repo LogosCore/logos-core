@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -19,22 +20,35 @@ import (
 	"go.uber.org/zap"
 )
 
-// countCache is the cache the throttle counts in.
+// countCache is the cache the throttle counts in. It counts every window of
+// an id as one (windowless): the throttle's windows are the clock's 15
+// minutes (ratelimit.Window), and a run that straddles one's end (ten bcrypt
+// checks under -race took over two minutes in CI) would start the count over
+// halfway and fail on the clock, not the code.
 type countCache struct {
 	cache.Cache
 	mu   sync.Mutex
 	data map[string]string
 }
 
+// windowless is key without its window's start (ratelimit's key ends with it).
+func windowless(key string) string {
+	if i := strings.LastIndexByte(key, ':'); i >= 0 {
+		return key[:i]
+	}
+	return key
+}
+
 func (m *countCache) IsEnabled() bool { return true }
 func (m *countCache) Get(_ context.Context, key string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.data[key], nil
+	return m.data[windowless(key)], nil
 }
 func (m *countCache) IncrWithTTL(_ context.Context, key string, _ time.Duration) (int64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	key = windowless(key)
 	n, _ := strconv.ParseInt(m.data[key], 10, 64)
 	n++
 	m.data[key] = strconv.FormatInt(n, 10)
@@ -44,7 +58,7 @@ func (m *countCache) Del(_ context.Context, keys ...string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, k := range keys {
-		delete(m.data, k)
+		delete(m.data, windowless(k))
 	}
 	return nil
 }
