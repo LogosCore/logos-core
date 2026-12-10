@@ -59,8 +59,13 @@ func TestReplyKeptForAMessageSentAgain(t *testing.T) {
 // hiccups does; hold, when set, holds each check-in until it is closed.
 type failingCheckIns struct {
 	*fakeSessions
-	mu      sync.Mutex
-	fail    int
+	mu   sync.Mutex
+	fail int
+	// entered, a channel of one slot: the first check-in to find it empty
+	// signals it and waits for hold; later ones, the slot taken, go on. A
+	// slot, not an unbuffered channel: a check-in that came before the test
+	// waited on it found no receiver and went on, and the test then waited
+	// forever (CI, under -race).
 	entered chan struct{}
 	hold    chan struct{}
 }
@@ -108,7 +113,7 @@ func TestFailedMessageSentAgainIsHandled(t *testing.T) {
 func TestMessageSentAgainWhileHandled(t *testing.T) {
 	r := newRig(t)
 	sid, _ := openSession(t, r)
-	slow := &failingCheckIns{fakeSessions: r.sessions, entered: make(chan struct{}), hold: make(chan struct{})}
+	slow := &failingCheckIns{fakeSessions: r.sessions, entered: make(chan struct{}, 1), hold: make(chan struct{})}
 	r.svc.sessions = slow
 	id := protocol.NewMessageID()
 	item := protocol.MaxTasksItem{T: protocol.ItemMaxTasks, Max: 2}
