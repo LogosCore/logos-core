@@ -518,6 +518,16 @@ var releases = []Release{
 			"With writes allowed: upload_operation_file keeps a text file (other bytes over POST /api/v1/mcp/operation-files); files are renamed, moved and deleted, groups renamed and deleted; a distribution strategy is created, updated, given or taken files, and deleted. distributions.md covers them.",
 		},
 	},
+	{
+		Version: 60,
+		Date:    "2026-12-10",
+		Notes: []string{
+			"update_wiki_document without content changes only a page's title, type, status or tags and keeps its body; it used to replace the body with nothing.",
+			"Lists cut to fit a reply page on from the last row shown, so following nextCursor no longer skips the rows that were cut; get_timeline takes the cursor it gives.",
+			"A retry with an idempotency_key while the first call still runs is told so and does nothing; a key reused for a call with other arguments is refused (use a new key per call); update_task can set a score to 0.",
+			"cancel_minion_task stops only a task this key could give (its command list; a tunnel or a delegate only with tunnels allowed). list_session_commands marks a delegate allowed to a key that asks first: it waits for approval as any command does.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

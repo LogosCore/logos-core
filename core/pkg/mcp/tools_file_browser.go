@@ -211,7 +211,7 @@ func handleBrowseFiles(ctx context.Context, s *Server, args browseFilesArgs) (to
 	page, err := s.deps.MinionTasks.FileBrowserEntries(ctx, sess.ID, optionalString(path), optionalString(args.Cursor), &limit,
 		optionalString(args.Search), optionalString(sortBy), desc, deleted, foldersOnly)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to read the folder: %w", err)
+		return toolResult{}, toolError("failed to read the folder", err)
 	}
 	entries := make([]fsEntryView, 0, len(page.Nodes))
 	for _, e := range page.Nodes {
@@ -276,7 +276,7 @@ func handleSearchFiles(ctx context.Context, s *Server, args searchFilesArgs) (to
 	}
 	page, err := s.deps.MinionTasks.FileBrowserSearch(ctx, sess.ID, query, optionalString(args.Cursor), &limit, deleted)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to search the machine: %w", err)
+		return toolResult{}, toolError("failed to search the machine", err)
 	}
 	entries := make([]fsEntryView, 0, len(page.Nodes))
 	for _, e := range page.Nodes {
@@ -315,9 +315,9 @@ func handleRunFileAction(ctx context.Context, s *Server, args runFileActionArgs)
 	}
 	commands, err := s.deps.MinionTasks.MinionSessionCommands(ctx, sess.ID)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to read the session's commands: %w", err)
+		return toolResult{}, toolError("failed to read the session's commands", err)
 	}
-	cmd := pickActionCommand(commands, what.action, strings.TrimSpace(args.Command))
+	cmd := pickActionCommand(gqlctx.AuthFromContext(ctx).Agent, commands, what.action, strings.TrimSpace(args.Command))
 	if cmd == nil {
 		if args.Command != "" {
 			return toolResult{}, refuse("the session has no command %q for %s", args.Command, what.action)
@@ -342,6 +342,7 @@ func handleRunFileAction(ctx context.Context, s *Server, args runFileActionArgs)
 	if what.action == protocol.ActionDownloadFile {
 		if full, ok := queued.Payload.(minionTaskView); ok && len(full.Files) > 0 && full.State == models.MinionTaskDone {
 			full.Notes = append(full.Notes, "read it with read_minion_file: file id "+full.Files[0].ID)
+			full.fitBudget()
 			queued.Payload = full
 		}
 	}
@@ -351,17 +352,29 @@ func handleRunFileAction(ctx context.Context, s *Server, args runFileActionArgs)
 
 // pickActionCommand is the command a file action runs: the one named, when
 // it has the action, else the session's first with it (the factory's
-// preference); never a legacy one.
-func pickActionCommand(commands []*model.BuildCommand, action, named string) *model.BuildCommand {
+// preference) that the key may give; never a legacy one. One named that the
+// key may not give is picked, for queue_minion_task to refuse by name.
+func pickActionCommand(agent *gqlctx.AgentInfo, commands []*model.BuildCommand, action, named string) *model.BuildCommand {
+	var first *model.BuildCommand
 	for _, c := range commands {
 		if deref(c.Action) != action || c.Legacy {
 			continue
 		}
-		if named == "" || c.ID == named {
+		if named != "" {
+			if c.ID == named {
+				return c
+			}
+			continue
+		}
+		if agent.MayRun(c.ID) {
 			return c
 		}
+		if first == nil {
+			first = c
+		}
 	}
-	return nil
+	// None the key may give: the first, whose refusal names the key's list.
+	return first
 }
 
 // parseOp is an operation id for attribution; nil when it does not parse.

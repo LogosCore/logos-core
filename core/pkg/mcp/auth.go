@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/middleware"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/repository"
 )
 
 // authInfoFromGin converts what middleware.AuthN put on the gin context into
@@ -119,7 +120,7 @@ func (s *Server) resolveOperation(ctx context.Context, explicit string) (uuid.UU
 	if explicit != "" {
 		opID, err := uuid.Parse(explicit)
 		if err != nil {
-			return uuid.Nil, fmt.Errorf("operation_id %q is not a valid id", explicit)
+			return uuid.Nil, refuse("operation_id %q is not a valid id", explicit)
 		}
 		return opID, nil
 	}
@@ -145,14 +146,14 @@ func (s *Server) resolveOperation(ctx context.Context, explicit string) (uuid.UU
 	}
 
 	if len(agent.OperationScopes) == 0 {
-		return uuid.Nil, fmt.Errorf(
+		return uuid.Nil, refuse(
 			"no operation_id given and this key is not scoped to one: pass operation_id, or call list_operations to see the options")
 	}
 
 	// Name the candidates rather than sending the agent to list_operations
 	// for them: the scope list is on the key, and a round trip to learn what
 	// this error could have said is a round trip wasted.
-	return uuid.Nil, fmt.Errorf(
+	return uuid.Nil, refuse(
 		"no operation_id given and this key is scoped to %d operations; pass one of: %s",
 		len(agent.OperationScopes), s.describeScopes(ctx, agent.OperationScopes))
 }
@@ -185,9 +186,14 @@ func (s *Server) describeScopes(ctx context.Context, scopes []uuid.UUID) string 
 func (s *Server) authorizeOperation(ctx context.Context, opID uuid.UUID, minRole models.OperationRole) (models.Operation, error) {
 	// Through the request memo: the resolver the tool calls next authorizes
 	// against the same operation, and this way it does not fetch it again.
+	// What the agent named wrongly is a refusal (422 over HTTP, refused in
+	// the audit row); a database that did not answer stays a fault.
 	op, err := gqlctx.LoadOperation(ctx, s.deps.OperationRepo, opID)
+	if repository.IsNotFound(err) {
+		return models.Operation{}, refuseNotFound("operation not found")
+	}
 	if err != nil {
-		return models.Operation{}, fmt.Errorf("operation not found")
+		return models.Operation{}, fmt.Errorf("failed to read the operation: %w", err)
 	}
 	if err := authorization.AuthorizeOperationRole(ctx, &op, minRole); err != nil {
 		return models.Operation{}, err

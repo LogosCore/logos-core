@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
@@ -63,10 +64,13 @@ func register[A any](s *Server, tool *mcp.Tool, kind toolKind, fn handlerFunc[A]
 	// Record it so the generated skill is assembled from what is actually
 	// registered. A hand-maintained list would be stale the moment somebody
 	// adds a tool, which is exactly what happened ten times in one day.
+	var zero A
+	_, keyed := any(zero).(idempotent)
 	s.tools = append(s.tools, toolDoc{
 		Name:        tool.Name,
 		Description: tool.Description,
 		Write:       kind.writes(),
+		Idempotent:  keyed,
 	})
 
 	mcp.AddTool(s.server, tool, func(ctx context.Context, req *mcp.CallToolRequest, args A) (*mcp.CallToolResult, any, error) {
@@ -79,13 +83,31 @@ func register[A any](s *Server, tool *mcp.Tool, kind toolKind, fn handlerFunc[A]
 			idemKey = keyed.idempotencyKey()
 		}
 		agentKeyID := agentKeyIDFromContext(ctx)
-		if cached, hit := s.replay(ctx, agentKeyID, tool.Name, idemKey); hit {
+		fp := ""
+		if idemKey != "" {
+			fp = argsFingerprint(args)
+		}
+		switch cached, outcome := s.claim(ctx, agentKeyID, tool.Name, idemKey, fp); outcome {
+		case claimReplay:
 			return &mcp.CallToolResult{
 				Content: []mcp.Content{&mcp.TextContent{Text: cached}},
+			}, nil, nil
+		case claimBusy:
+			return &mcp.CallToolResult{
+				IsError: true,
+				Content: []mcp.Content{&mcp.TextContent{Text: busyRefusal}},
+			}, nil, nil
+		case claimMismatch:
+			return &mcp.CallToolResult{
+				IsError: true,
+				Content: []mcp.Content{&mcp.TextContent{Text: mismatchRefusal}},
 			}, nil, nil
 		}
 
 		result, err := invoke(ctx, s, tool.Name, kind, args, fn)
+		if err != nil || len(result.Content) > 0 {
+			s.unclaim(ctx, agentKeyID, tool.Name, idemKey)
+		}
 
 		entry := auditEntry{
 			tool:     tool.Name,
@@ -116,6 +138,7 @@ func register[A any](s *Server, tool *mcp.Tool, kind toolKind, fn handlerFunc[A]
 
 		encoded, encErr := encodeResult(result.Payload)
 		if encErr != nil {
+			s.unclaim(ctx, agentKeyID, tool.Name, idemKey)
 			// Same contract as above: the agent reads the failure and adjusts.
 			return &mcp.CallToolResult{ //nolint:nilerr // encode error travels as content, by protocol
 				IsError: true,
@@ -123,7 +146,7 @@ func register[A any](s *Server, tool *mcp.Tool, kind toolKind, fn handlerFunc[A]
 			}, nil, nil
 		}
 
-		s.remember(ctx, agentKeyID, tool.Name, idemKey, string(encoded))
+		s.remember(ctx, agentKeyID, tool.Name, idemKey, fp, string(encoded))
 
 		return &mcp.CallToolResult{
 			Content: []mcp.Content{&mcp.TextContent{Text: string(encoded)}},
@@ -256,6 +279,13 @@ const auditWriteTimeout = 5 * time.Second
 
 // enqueueAudit hands a job to the worker, or drops it when the queue is full.
 func (s *Server) enqueueAudit(job auditJob) {
+	s.auditMu.RLock()
+	defer s.auditMu.RUnlock()
+	if s.auditClosed {
+		s.deps.Logger.Warn("mcp: agent action after shutdown, not recorded",
+			zap.String("tool", job.action.Tool))
+		return
+	}
 	select {
 	case s.audit <- job:
 	default:
@@ -290,7 +320,10 @@ func (s *Server) writeAudit(job auditJob) {
 // requests and before the database closes.
 func (s *Server) Close() {
 	s.closeOnce.Do(func() {
+		s.auditMu.Lock()
+		s.auditClosed = true
 		close(s.audit)
+		s.auditMu.Unlock()
 		s.auditDone.Wait()
 	})
 }
@@ -342,7 +375,14 @@ func encodeArgs(args any) string {
 		return ""
 	}
 	if len(encoded) > models.MaxAuditArgumentBytes {
-		return string(encoded[:models.MaxAuditArgumentBytes]) + "…(truncated)"
+		// Cut on a character's start: a cut through one left invalid UTF-8
+		// in the row, which shows as a broken character, or worse, wherever
+		// it is read back.
+		cut := models.MaxAuditArgumentBytes
+		for cut > 0 && !utf8.RuneStart(encoded[cut]) {
+			cut--
+		}
+		return string(encoded[:cut]) + "…(truncated)"
 	}
 	return string(encoded)
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -328,10 +329,37 @@ func (s *Service) validateBundle(raw []byte) error {
 	if int64(len(raw)) > s.maxSize {
 		return tooLarge("the bundle is %d bytes; the limit is %d", len(raw), s.maxSize)
 	}
-	if _, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw))); err != nil {
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
 		return badRequest("that is not a readable zip archive: %s. A skill is uploaded as a zip of the skill directory.", err.Error())
 	}
+	// Other operators' agents unpack it into their skill directories, so an
+	// entry naming a place outside the bundle would write there.
+	for _, f := range zr.File {
+		if !localEntry(f.Name) {
+			return badRequest("the bundle's entry %q points outside it; every entry is a relative path within the skill directory", f.Name)
+		}
+	}
 	return nil
+}
+
+// localEntry reports whether a zip entry's name stays inside the directory it
+// is unpacked into, on any system: no absolute path, no drive or volume, no
+// parent step, with either separator.
+func localEntry(name string) bool {
+	if name == "" || strings.ContainsRune(name, 0) {
+		return false
+	}
+	slashed := strings.ReplaceAll(name, `\`, "/")
+	if strings.HasPrefix(slashed, "/") || (len(slashed) >= 2 && slashed[1] == ':') {
+		return false
+	}
+	for _, part := range strings.Split(slashed, "/") {
+		if part == ".." {
+			return false
+		}
+	}
+	return true
 }
 
 // Download resolves a name and optional version to the stored bytes. Version

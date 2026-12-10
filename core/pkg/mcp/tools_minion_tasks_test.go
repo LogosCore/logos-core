@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/pagination"
 	"github.com/logoscore/logos-core/core/pkg/resolver"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
 // taskWorld fakes the task resolver for one session's tasks.
@@ -28,6 +30,13 @@ type taskWorld struct {
 	gotArgs  any
 	commands []*model.BuildCommand
 	held     bool // what it queues awaits approval
+	queueErr error
+	// processes, when set, is the process list a read answers.
+	processes []*model.MinionProcess
+	// file and files are a task's files; starred the tasks marked.
+	file    *model.MinionFile
+	files   []*model.MinionFile
+	starred []string
 }
 
 func (w *taskWorld) MinionTasks(_ context.Context, _ string, _ *int, _, _ *string, _ *bool, _ *string) (*model.MinionTaskPage, error) {
@@ -61,20 +70,56 @@ func (w *taskWorld) OutputEncoding(context.Context, string) (string, error) {
 }
 func (w *taskWorld) Data(_ context.Context, id string) (any, error) { return w.data[id], nil }
 func (w *taskWorld) File(context.Context, string) (*model.MinionFile, error) {
-	return nil, nil
+	return w.file, nil
 }
 func (w *taskWorld) Files(context.Context, *model.MinionTask) ([]*model.MinionFile, error) {
-	return nil, nil
+	return w.files, nil
+}
+
+func (w *taskWorld) SetMinionTaskImportant(_ context.Context, id string, important bool) (*model.MinionTask, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.starred = append(w.starred, id)
+	t := *w.tasks[id]
+	if important {
+		at := "2026-12-09T11:00:00Z"
+		t.ImportantAt = &at
+	}
+	return &t, nil
+}
+
+func (w *taskWorld) MinionTaskTable(_ context.Context, _ string, _, _ *string, _ *bool, _ *int, _ *string) (*model.MinionTaskTable, error) {
+	return &model.MinionTaskTable{Title: strPtr("Interfaces"), Columns: []*model.MinionTableColumn{{Label: "Name"}, {Label: "Address"}},
+		Edges:    []*model.MinionTableRowEdge{{Node: &model.MinionTableRow{Cells: []any{"eth0", "10.0.0.7"}}, Cursor: "r0"}},
+		PageInfo: &pagination.PageInfo{}, TotalCount: 1}, nil
 }
 
 func (w *taskWorld) MinionTaskProcesses(_ context.Context, _ string, search *string, _ *model.MinionProcessOrder, _ *bool, _ *int,
 	_ *string, _ *model.MinionProcessFold, _ []int) (*model.MinionProcessConnection, error) {
 	user := "CORP\\svc"
 	ps := []*model.MinionProcess{{Pid: 4, Name: "System"}, {Pid: 600, Name: "lsass.exe", User: &user, Depth: 1}}
+	if w.processes != nil {
+		ps = w.processes
+	}
 	if search != nil {
 		ps = ps[1:]
 	}
-	return &model.MinionProcessConnection{Nodes: ps, TotalCount: len(ps), PageInfo: &pagination.PageInfo{}}, nil
+	// Edges alone, as the resolver answers: nodes is a GraphQL field
+	// resolver.
+	conn := &model.MinionProcessConnection{TotalCount: len(ps), PageInfo: &pagination.PageInfo{}}
+	for i, p := range ps {
+		conn.Edges = append(conn.Edges, &model.MinionProcessEdge{Node: p, Cursor: fmt.Sprint("p", i)})
+	}
+	return conn, nil
+}
+
+func (w *taskWorld) MinionTaskEventSequence(context.Context, string) (*model.MinionTaskEventSequence, error) {
+	return &model.MinionTaskEventSequence{Title: strPtr("Battery"), Types: []*model.MinionTaskEventType{{Key: "lvl", Label: "Level"}}}, nil
+}
+
+func (w *taskWorld) MinionTaskEvents(context.Context, string, *int, *int, *string, *bool, *int, *string) (*model.MinionTaskEventConnection, error) {
+	return &model.MinionTaskEventConnection{TotalCount: 1, PageInfo: &pagination.PageInfo{},
+		Edges: []*model.MinionTaskEventEdge{{Node: &model.MinionTaskEvent{Time: 1700000000000, Type: "lvl", Cells: []any{87}}, Cursor: "1:0"}}}, nil
 }
 
 func (w *taskWorld) MinionSessionCommands(context.Context, string) ([]*model.BuildCommand, error) {
@@ -84,9 +129,12 @@ func (w *taskWorld) MinionSessionCommands(context.Context, string) ([]*model.Bui
 func (w *taskWorld) QueueMinionTask(_ context.Context, _, command string, args any, _ *string) (*model.MinionTask, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.queueErr != nil {
+		return nil, w.queueErr
+	}
 	w.queued, w.gotArgs = append(w.queued, command), args
 	t := &model.MinionTask{ID: uuid.NewString(), Command: command, Line: command + " whoami", State: "RUNNING", OutputSize: 9,
-		IssuedByName: strPtr("alice"), IssuedByAgent: strPtr("Claude")}
+		IssuedByName: strPtr("alice"), IssuedByAgent: strPtr("Claude"), Args: args}
 	if w.held {
 		until := "2026-12-09T10:30:00Z"
 		t.State, t.ApprovalUntil, t.OutputSize = "AWAITING_APPROVAL", &until, 0
@@ -201,6 +249,22 @@ func TestGetMinionTaskProcessList(t *testing.T) {
 	}
 	got := mustJSON(t, res.Payload)
 	if !strings.Contains(got, `"rows":[[600,null,"lsass.exe","CORP\\svc","","",1]]`) || !strings.Contains(got, `"total":1`) {
+		t.Fatalf("%s", got)
+	}
+}
+
+// An event sequence's rows read with their type's label: from the
+// connection's edges, the only part the resolver fills.
+func TestGetMinionTaskEventSequence(t *testing.T) {
+	s, tw, _, ctx, _ := newTaskWorld(t, models.OperationRoleViewer, nil)
+	task := firstTask(tw)
+	task.Result, task.OutputSize = strPtr("event_sequence"), 0
+	res, err := handleGetMinionTask(ctx, s, getMinionTaskArgs{TaskID: task.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := mustJSON(t, res.Payload)
+	if !strings.Contains(got, `"kind":"event_sequence","title":"Battery"`) || !strings.Contains(got, `"rows":[[1700000000000,"Level",[87]]]`) {
 		t.Fatalf("%s", got)
 	}
 }
@@ -359,5 +423,34 @@ func TestQueueMinionTaskAwaitsApproval(t *testing.T) {
 	res, err = handleListSessionCommands(ctx, s, listSessionCommandsArgs{SessionID: sw.session.ID})
 	if err != nil || !strings.Contains(mustJSON(t, res.Payload), "waits for an operator's approval, 30 minutes at most") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// mayGive says what the resolver will do. A delegate goes to the minion at
+// its next check-in, so an ask-first key's waits for approval as any
+// command's does; a tunnel opens its port as it is queued and cannot wait.
+// The list said a delegate was not allowed to an ask-first key while
+// queue_minion_task took it and held it for an operator.
+func TestMayGiveMatchesTheResolver(t *testing.T) {
+	tunnel := &model.BuildCommand{ID: "socks", Action: ptr(protocol.ActionTunnel)}
+	delegate := &model.BuildCommand{ID: "delegate", Action: ptr(protocol.ActionDelegate)}
+	cases := []struct {
+		name                 string
+		tunnels, askFirst    bool
+		wantTunnel, wantDele bool
+	}{
+		{"tunnels off", false, false, false, false},
+		{"tunnels on, without asking", true, false, true, true},
+		{"tunnels on, ask first", true, true, false, true},
+		{"tunnels off, ask first", false, true, false, false},
+	}
+	for _, c := range cases {
+		agent := &gqlctx.AgentInfo{AllowCommands: true, AllowTunnels: c.tunnels, ApproveCommands: c.askFirst}
+		if got := mayGive(agent, tunnel); got != c.wantTunnel {
+			t.Errorf("%s: tunnel allowed = %v, want %v", c.name, got, c.wantTunnel)
+		}
+		if got := mayGive(agent, delegate); got != c.wantDele {
+			t.Errorf("%s: delegate allowed = %v, want %v", c.name, got, c.wantDele)
+		}
 	}
 }

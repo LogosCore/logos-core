@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -159,4 +160,25 @@ func (r *minionTaskResolver) ExpireApproval(ctx context.Context, t *models.Minio
 func opensTunnelUnallowed(ctx context.Context, cmd protocol.BuildCommand) bool {
 	agent := gqlctx.AuthFromContext(ctx).Agent
 	return agent != nil && !agent.AllowTunnels && (protocol.IsTunnelAction(cmd.Action) || protocol.IsDelegateAction(cmd.Action))
+}
+
+// agentMayStop refuses an agent key a stop of what it could not have started:
+// a command off its list, or a tunnel's or a delegate's when it may not open
+// tunnels (the task's action as queued). With commands allowed alone, a key
+// stopped any task in the operation: an operator's desktop from a key that
+// may not open one, a shell from a key limited to screenshots. A stop is
+// never held for approval: it is the safe direction.
+func agentMayStop(ctx context.Context, t *models.MinionTask) error {
+	agent := gqlctx.AuthFromContext(ctx).Agent
+	if agent == nil {
+		return nil
+	}
+	if !agent.MayRun(t.Command) {
+		return moduleGQLError(ctx, errCodeForbidden, fmt.Sprintf("this agent key may not stop %s: it may give only %s, and stops what it may give",
+			t.Command, strings.Join(agent.Commands, ", ")))
+	}
+	if !agent.AllowTunnels && (protocol.IsTunnelAction(t.Action) || protocol.IsDelegateAction(t.Action)) {
+		return moduleGQLError(ctx, errCodeForbidden, fmt.Sprintf("%s holds a tunnel open: this agent key may not open tunnels, nor stop them", t.Command))
+	}
+	return nil
 }

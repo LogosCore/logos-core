@@ -98,19 +98,20 @@ func TestFit_RespectsTheByteBudget(t *testing.T) {
 	}
 }
 
-// A document longer than the budget is cut at a line break and reports how many
+// A document longer than the budget is cut at a line break (bodyWindow; the
+// raw-byte truncateBody it replaced let markup through at twice the budget) and reports how many
 // bytes it showed — the offset a continued read resumes from. The prefix is a
 // real prefix of the input (the truncation notice is composed by the caller, so
 // a continued read can slice cleanly at the reported offset), never over the cap
 // and never split across a rune.
-func TestTruncateBody(t *testing.T) {
+func TestBodyWindow(t *testing.T) {
 	short := "# Notes\n\nnothing much here"
-	if body, truncated, n := truncateBody(short); truncated || body != short || n != len(short) {
+	if body, truncated, n := bodyWindow(short); truncated || body != short || n != len(short) {
 		t.Fatalf("short body was altered: truncated=%v n=%d", truncated, n)
 	}
 
 	long := strings.Repeat("a line of engagement notes\n", 4000)
-	body, truncated, n := truncateBody(long)
+	body, truncated, n := bodyWindow(long)
 	if !truncated {
 		t.Fatal("oversized body was not truncated")
 	}
@@ -127,7 +128,7 @@ func TestTruncateBody(t *testing.T) {
 	// A multibyte rune straddling the cap must not be split — a continued read
 	// resuming at the reported offset would otherwise start mid-character.
 	wide := strings.Repeat("€", 20000) // 3 bytes each, 60000 bytes total
-	wb, wtrunc, wn := truncateBody(wide)
+	wb, wtrunc, wn := bodyWindow(wide)
 	if !wtrunc {
 		t.Fatal("oversized multibyte body was not truncated")
 	}
@@ -166,5 +167,17 @@ func TestFit_MeasuresWhatTheDispatcherSends(t *testing.T) {
 		t.Fatalf("the response the dispatcher would send is %d bytes, over the %d budget "+
 			"fit trimmed to — the two encoders have drifted apart",
 			len(onTheWire), MaxResponseBytes)
+	}
+}
+
+// Results are not escaped for HTML: `ls -la > out && cat <file>` reaches the
+// model as written, not as > and & at six bytes each.
+func TestEncodeResult_NoHTMLEscaping(t *testing.T) {
+	got, err := encodeResult(map[string]string{"line": "ls -la > out && cat <file>"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"line":"ls -la > out && cat <file>"}`; string(got) != want {
+		t.Fatalf("encoded %s, want %s", got, want)
 	}
 }

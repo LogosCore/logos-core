@@ -80,18 +80,20 @@ func handleFindHosts(ctx context.Context, s *Server, args findHostsArgs) (toolRe
 	}
 
 	views := make([]hostView, 0, len(conn.Edges))
+	cursors := make([]string, 0, len(conn.Edges))
 	for _, edge := range conn.Edges {
 		views = append(views, toHostView(edge.Node))
+		cursors = append(cursors, edge.Cursor)
 	}
 
-	result, err := newPage(views, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
+	result, err := connectionPage(views, cursors, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
 	if err != nil {
 		return toolResult{}, err
 	}
 	return toolResult{
 		Payload:     result,
 		OperationID: &opID,
-		Summary:     fmt.Sprintf("searched hosts (%d shown of %d)", len(views), conn.TotalCount),
+		Summary:     fmt.Sprintf("searched hosts (%d shown of %d)", result.Returned, conn.TotalCount),
 	}, nil
 }
 
@@ -102,8 +104,12 @@ func handleGetHost(ctx context.Context, s *Server, args getHostArgs) (toolResult
 	if err != nil {
 		return toolResult{}, err
 	}
+	view, err := fittedHostDetail(host)
+	if err != nil {
+		return toolResult{}, err
+	}
 	return toolResult{
-		Payload:     toHostDetailView(host),
+		Payload:     view,
 		OperationID: &host.OperationID,
 		Summary:     fmt.Sprintf("read host %s", host.Hostname),
 	}, nil
@@ -177,8 +183,12 @@ func handleUpdateHost(ctx context.Context, s *Server, args updateHostArgs) (tool
 		return toolResult{}, fmt.Errorf("failed to update host: %w", err)
 	}
 
+	view, err := fittedHostDetail(updated)
+	if err != nil {
+		return toolResult{}, err
+	}
 	return toolResult{
-		Payload:     toHostDetailView(updated),
+		Payload:     view,
 		OperationID: &host.OperationID,
 		Summary:     fmt.Sprintf("updated host %s", updated.Hostname),
 	}, nil

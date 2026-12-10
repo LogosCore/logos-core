@@ -20,15 +20,6 @@ func optionalString(v string) *string {
 	return &v
 }
 
-// optionalInt mirrors optionalString for the score fields, where zero is a
-// legitimate value and "not supplied" has to be distinguishable from it.
-func optionalInt(v, sentinel int) *int {
-	if v == sentinel {
-		return nil
-	}
-	return &v
-}
-
 // parseUUIDArg keeps id validation messages consistent across tools.
 func parseUUIDArg(value, field string) (uuid.UUID, error) {
 	id, err := uuid.Parse(value)

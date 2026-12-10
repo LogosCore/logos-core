@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos — hosts, credentials, hashes, tasks, wiki and timeline — through its MCP tools. Use when connected to a Logos MCP endpoint or when the user mentions an operation.
 metadata:
-  version: "59"
+  version: "60"
 ---
 
 # Logos

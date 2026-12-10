@@ -97,6 +97,15 @@ func (namedUsers) FindByID(_ context.Context, id uuid.UUID) (models.User, error)
 	return models.User{UserID: id, Username: "alice"}, nil
 }
 
+// FindByIDs is the one read get_credential makes for its comments' authors.
+func (namedUsers) FindByIDs(_ context.Context, ids []uuid.UUID) ([]models.User, error) {
+	out := make([]models.User, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, models.User{UserID: id, Username: "alice"})
+	}
+	return out, nil
+}
+
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)

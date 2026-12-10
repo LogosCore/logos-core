@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 )
@@ -53,9 +54,18 @@ type page[T any] struct {
 // Sharing one function is what stops that drifting apart again.
 //
 // Compact rather than indented: whitespace is pure token cost to a model, and
-// nothing reads these by eye.
+// nothing reads these by eye. And without HTML escaping, which json.Marshal
+// does by default: < > & went out as six-byte \u003c sequences, in command
+// output, markup and paths, read by no browser. The text is a string inside
+// the JSON-RPC reply, which the SDK encodes again on its own terms.
 func encodeResult(v any) ([]byte, error) {
-	return json.Marshal(v)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // fit trims a page until its encoded form is within MaxResponseBytes, and says
@@ -120,4 +130,96 @@ func fit[T any](p page[T]) (page[T], error) {
 // newPage builds and fits a page in one step.
 func newPage[T any](items []T, nextCursor string, notes ...string) (page[T], error) {
 	return fit(page[T]{Items: items, NextCursor: nextCursor, Notes: notes})
+}
+
+// listCut is one list of a single record's view that fitView may shorten:
+// its name for the note, its length, and how to show its first k rows.
+type listCut struct {
+	name string
+	n    int
+	keep func(k int)
+}
+
+// cut builds a listCut over a slice field of a view. keep re-slices the
+// original, so a search may grow the list back as well as shorten it.
+func cut[T any](name string, list *[]T) listCut {
+	all := *list
+	return listCut{name: name, n: len(all), keep: func(k int) { *list = all[:k] }}
+}
+
+// fitNoteRoom is left in the budget for the notes fitView returns.
+const fitNoteRoom = 1024
+
+// fitView shortens a single record's lists, in the order given, until the
+// view (a pointer, which keep changes) is within the response budget, and
+// says what it cut.
+//
+// Pages are fitted row by row (fit); one record was not, and some carry lists
+// with no bound of their own: a host's logins from an import of a megabyte, a
+// credential's comments. A view past the budget is cut where it is longest
+// and least needed, and the agent told, as a page's truncation is told.
+// Secret material and scalar fields are never cut: only the lists named.
+func fitView(view any, lists ...listCut) ([]string, error) {
+	size := func() (int, error) {
+		encoded, err := encodeResult(view)
+		return len(encoded), err
+	}
+	var notes []string
+	for _, l := range lists {
+		n, err := size()
+		if err != nil {
+			return nil, fmt.Errorf("failed to encode result: %w", err)
+		}
+		if n <= MaxResponseBytes-fitNoteRoom {
+			break
+		}
+		lo, hi := 0, l.n // the most rows known to fit, and the fewest known not to
+		for hi-lo > 1 {
+			mid := (lo + hi) / 2
+			l.keep(mid)
+			if n, err = size(); err != nil {
+				return nil, fmt.Errorf("failed to encode result: %w", err)
+			}
+			if n <= MaxResponseBytes-fitNoteRoom {
+				lo = mid
+			} else {
+				hi = mid
+			}
+		}
+		l.keep(lo)
+		if lo < l.n {
+			notes = append(notes, fmt.Sprintf("%s: %d of %d shown, to fit the response budget.", l.name, lo, l.n))
+		}
+	}
+	return notes, nil
+}
+
+// connectionPage builds a list tool's page from rows read off a connection,
+// cursors[i] being the cursor of the edge items[i] came from, with the next
+// cursor after the last row fit kept (cursorAfter).
+func connectionPage[T any](items []T, cursors []string, endCursor string, notes ...string) (page[T], error) {
+	p, err := newPage(items, endCursor, notes...)
+	if err != nil {
+		return p, err
+	}
+	if len(cursors) == len(items) {
+		p.NextCursor = cursorAfter(cursors, p.Returned, p.NextCursor)
+	}
+	return p, nil
+}
+
+// cursorAfter is where the next page starts once a page of rows (cursors, a
+// row's each) is fitted to kept of them: after the last row shown. The
+// resolver's next is after the last row it read, and the rows fit cut were
+// never read again, by an agent paging on as the truncation note told it
+// to; a cut last page had no next page at all. A first row too large to
+// show alone is passed, so paging goes on.
+//
+// Every list tool that pages a resolver's connection goes through it (or
+// connectionPage): three reviews found the same skip in three areas.
+func cursorAfter(cursors []string, kept int, next string) string {
+	if kept >= len(cursors) {
+		return next
+	}
+	return cursors[max(kept, 1)-1]
 }

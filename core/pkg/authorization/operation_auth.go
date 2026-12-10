@@ -84,9 +84,15 @@ func authorizeAgent(auth gqlctx.AuthInfo, op *models.Operation, minRole models.O
 		return apierr.Forbidden("agent key is not scoped to this operation")
 	}
 
+	// Which of the two fell short is said: the owner's role in the
+	// operation, or the key's cap. Blaming the key for the owner's role
+	// ("capped at 'operator', this requires 'operator'") sent an operator to
+	// raise a cap that was never the problem.
 	capped := func(role models.OperationRole) error {
-		effective := models.CapRole(role, agent.MaxRole)
-		if effective.HasAtLeast(minRole) {
+		if !role.HasAtLeast(minRole) {
+			return apierr.Forbidden("the key's owner holds the '%s' role in this operation, this requires '%s'", role, minRole)
+		}
+		if models.CapRole(role, agent.MaxRole).HasAtLeast(minRole) {
 			return nil
 		}
 		return apierr.Forbidden("agent key is capped at '%s' role, this requires '%s'", agent.MaxRole, minRole)

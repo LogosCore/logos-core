@@ -16,6 +16,9 @@ type getTimelineArgs struct {
 	Date        string `json:"date,omitempty"         jsonschema:"Any RFC3339 time inside the day to read; default today."`
 	Timezone    string `json:"timezone,omitempty"     jsonschema:"IANA zone for day boundaries; default UTC."`
 	Limit       int    `json:"limit,omitempty"        jsonschema:"Page size, max 50."`
+	// Cursor: a day can hold more events than a page, and a nextCursor the
+	// tool hands out has to be one it takes back.
+	Cursor string `json:"cursor,omitempty" jsonschema:"nextCursor from the previous page."`
 }
 
 type createTimelineEventArgs struct {
@@ -57,7 +60,7 @@ func handleGetTimeline(ctx context.Context, s *Server, args getTimelineArgs) (to
 	limit := clampPageSize(args.Limit)
 	granularity := repository.GranularityDay
 	conn, err := s.deps.Timeline.TimelineEventsByDay(ctx, opID.String(), date, timezone,
-		&granularity, nil, nil, &limit, nil)
+		&granularity, nil, nil, &limit, optionalString(args.Cursor))
 	if err != nil {
 		return toolResult{}, fmt.Errorf("failed to read timeline: %w", err)
 	}
@@ -68,8 +71,10 @@ func handleGetTimeline(ctx context.Context, s *Server, args getTimelineArgs) (to
 	// (via alice)", or a service name — and for the whole page in one user
 	// lookup rather than one per event.
 	events := make([]*models.OperationEvent, 0, len(conn.Edges))
+	cursors := make([]string, 0, len(conn.Edges))
 	for _, edge := range conn.Edges {
 		events = append(events, edge.Node)
+		cursors = append(cursors, edge.Cursor)
 	}
 	labels := s.deps.Timeline.ActorLabels(ctx, events)
 
@@ -78,14 +83,14 @@ func handleGetTimeline(ctx context.Context, s *Server, args getTimelineArgs) (to
 		views = append(views, toTimelineEventView(event, labels[i]))
 	}
 
-	result, err := newPage(views, endCursor(conn.PageInfo))
+	result, err := connectionPage(views, cursors, endCursor(conn.PageInfo))
 	if err != nil {
 		return toolResult{}, err
 	}
 	return toolResult{
 		Payload:     result,
 		OperationID: &opID,
-		Summary:     fmt.Sprintf("read %d timeline events", len(views)),
+		Summary:     fmt.Sprintf("read %d timeline events", result.Returned),
 	}, nil
 }
 

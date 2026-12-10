@@ -291,17 +291,19 @@ func handleFindHashes(ctx context.Context, s *Server, args findHashesArgs) (tool
 	}
 
 	views := make([]hashView, 0, len(conn.Edges))
+	cursors := make([]string, 0, len(conn.Edges))
 	for _, edge := range conn.Edges {
 		views = append(views, toHashListView(edge.Node))
+		cursors = append(cursors, edge.Cursor)
 	}
 
-	result, err := newPage(views, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
+	result, err := connectionPage(views, cursors, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
 	if err != nil {
 		return toolResult{}, err
 	}
 	return toolResult{
 		Payload:     result,
 		OperationID: &opID,
-		Summary:     fmt.Sprintf("searched hashes (%d shown of %d)", len(views), conn.TotalCount),
+		Summary:     fmt.Sprintf("searched hashes (%d shown of %d)", result.Returned, conn.TotalCount),
 	}, nil
 }

@@ -32,6 +32,10 @@ const (
 	maxWait = 60 * time.Second
 	// waitPoll is how often a wait looks again.
 	waitPoll = 750 * time.Millisecond
+	// taskLineMax is how much of a task's line a list shows: an encoded
+	// script is many KB, and a page of them would not fit its budget
+	// (get_minion_task shows it whole).
+	taskLineMax = 240
 )
 
 type findSessionTasksArgs struct {
@@ -106,7 +110,7 @@ func registerMinionTaskTools(s *Server) {
 
 	register(s, &mcp.Tool{
 		Name:        "cancel_minion_task",
-		Description: "Stop a task: one not sent yet is cancelled at once, one running is asked to stop. Needs a key that allows commands.",
+		Description: "Stop a task: one not sent yet is cancelled at once, one running is asked to stop. Only a task this key could give.",
 	}, commandTool, handleCancelMinionTask)
 }
 
@@ -158,11 +162,17 @@ func handleFindSessionTasks(ctx context.Context, s *Server, args findSessionTask
 	}
 	page, err := s.deps.MinionTasks.MinionTasks(ctx, sess.ID, &limit, optionalString(args.Cursor), optionalString(args.Search), important, nil)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to list the session's tasks: %w", err)
+		return toolResult{}, toolError("failed to list the session's tasks", err)
 	}
+	// Each line kept short: a page the budget cut would lose its cut rows,
+	// as its cursor goes on from the last row the resolver read.
 	views := make([]taskRowView, 0, len(page.Nodes))
 	for _, t := range page.Nodes {
-		views = append(views, toTaskRowView(t))
+		v := toTaskRowView(t)
+		if line := []rune(v.Line); len(line) > taskLineMax {
+			v.Line = string(line[:taskLineMax]) + "…"
+		}
+		views = append(views, v)
 	}
 	older := ""
 	if page.PageInfo != nil && page.PageInfo.HasPreviousPage && page.PageInfo.StartCursor != nil {
@@ -205,6 +215,12 @@ func (s *Server) loadMinionTask(ctx context.Context, id string) (*model.MinionTa
 		return nil, err
 	}
 	return t, nil
+}
+
+// taskHeld reports whether a task waits in core for an operator's approval
+// or for its time: nothing of it goes anywhere before then.
+func taskHeld(t *model.MinionTask) bool {
+	return t.State == models.MinionTaskAwaitingApproval || t.State == models.MinionTaskScheduled
 }
 
 // taskEnded reports whether a task has ended: done, failed or cancelled.
@@ -277,6 +293,8 @@ type outputWindowView struct {
 	Of        int    `json:"of"`
 	Text      string `json:"text"`
 	Truncated bool   `json:"keptInPart,omitempty"`
+	// tail: the window is the output's end, and a cut keeps its end too.
+	tail bool
 }
 
 type taskFileView struct {
@@ -296,6 +314,15 @@ type resultView struct {
 	Rows       []any    `json:"rows"`
 	Total      int      `json:"total"`
 	NextCursor string   `json:"resultNextCursor,omitempty"`
+	// cursors are each row's own: a read from one goes on after it, which
+	// is where the page goes on when the budget cuts it there.
+	cursors []string
+}
+
+// add puts a row, and the cursor that reads on after it, on the page.
+func (rv *resultView) add(row any, cursor string) {
+	rv.Rows = append(rv.Rows, row)
+	rv.cursors = append(rv.cursors, cursor)
 }
 
 func handleGetMinionTask(ctx context.Context, s *Server, args getMinionTaskArgs) (toolResult, error) {
@@ -308,6 +335,7 @@ func handleGetMinionTask(ctx context.Context, s *Server, args getMinionTaskArgs)
 	if waitedOut {
 		v.Notes = append(v.Notes, fmt.Sprintf("it had not ended when the wait was over (%s): read it again later", t.State))
 	}
+	v.fitBudget()
 	opID, _ := uuid.Parse(t.OperationID)
 	return toolResult{
 		Payload:     v,
@@ -374,6 +402,73 @@ func (s *Server) taskFull(ctx context.Context, t *model.MinionTask, args getMini
 	return v
 }
 
+// fitBudget keeps a task's view within the response budget, which a single
+// record is not fitted to elsewhere: a page of its result's rows (a process's
+// command line, an event's cells: each as large as the minion made it) is
+// cut first, its cursor moved back to the last row shown, then its output's
+// window (a control character is six bytes as JSON), each cut said.
+func (v *minionTaskView) fitBudget() {
+	// Room for the notes the cuts add.
+	limit := MaxResponseBytes - 512
+	over := func() bool {
+		b, err := encodeResult(v)
+		return err == nil && len(b) > limit
+	}
+	if !over() {
+		return
+	}
+	if rv := v.ResultView; rv != nil && len(rv.Rows) > 1 && len(rv.cursors) == len(rv.Rows) {
+		rows, cursors, next := rv.Rows, rv.cursors, rv.NextCursor
+		keep := func(n int) {
+			rv.Rows, rv.NextCursor = rows[:n], cursors[n-1]
+			if n == len(rows) {
+				rv.NextCursor = next
+			}
+		}
+		// The most rows that fit, one at least.
+		lo, hi := 1, len(rows)
+		for lo < hi {
+			mid := (lo + hi + 1) / 2
+			if keep(mid); over() {
+				hi = mid - 1
+			} else {
+				lo = mid
+			}
+		}
+		keep(lo)
+		if lo < len(rows) {
+			v.Notes = append(v.Notes, fmt.Sprintf("%d of the page's %d rows shown, to fit the response budget: result_cursor reads on", lo, len(rows)))
+		}
+	}
+	if o := v.Output; o != nil && over() {
+		text, from, to := []rune(o.Text), o.From, o.To
+		// A window from a place moves its end; the lines a search found
+		// keep the whole output as their range.
+		window := to == from+len(text)
+		keep := func(n int) {
+			switch {
+			case o.tail:
+				o.Text, o.From = string(text[len(text)-n:]), to-n
+			case window:
+				o.Text, o.To = string(text[:n]), from+n
+			default:
+				o.Text = string(text[:n])
+			}
+		}
+		lo, hi := 0, len(text)
+		for lo < hi {
+			mid := (lo + hi + 1) / 2
+			if keep(mid); over() {
+				hi = mid - 1
+			} else {
+				lo = mid
+			}
+		}
+		keep(lo)
+		v.Notes = append(v.Notes, fmt.Sprintf("the output's window was cut to %d characters to fit the response budget: output_from reads elsewhere", lo))
+	}
+}
+
 func toTaskFileView(f *model.MinionFile) taskFileView {
 	return taskFileView{ID: f.ID, Name: f.Name, Kind: deref(f.Kind), Size: f.Size, State: f.State, ContentType: deref(f.ContentType)}
 }
@@ -426,6 +521,7 @@ func (s *Server) outputWindow(ctx context.Context, t *model.MinionTask, args get
 	}
 
 	from := len(text) - outputWindow
+	out.tail = args.OutputFrom == nil
 	if args.OutputFrom != nil {
 		from = *args.OutputFrom
 	}
@@ -451,8 +547,11 @@ func (s *Server) resultRows(ctx context.Context, t *model.MinionTask, args getMi
 		}
 		rv := &resultView{Kind: "process_list", Total: conn.TotalCount, NextCursor: endCursor(conn.PageInfo),
 			Columns: []string{"pid", "ppid", "name", "user", "path", "cmdline", "depth"}}
-		for _, p := range conn.Nodes {
-			rv.Rows = append(rv.Rows, []any{p.Pid, p.Ppid, p.Name, deref(p.User), deref(p.Path), deref(p.Cmdline), p.Depth})
+		// The edges, as the resolver fills them (nodes is a GraphQL field
+		// resolver, never run in process).
+		for _, e := range conn.Edges {
+			p := e.Node
+			rv.add([]any{p.Pid, p.Ppid, p.Name, deref(p.User), deref(p.Path), deref(p.Cmdline), p.Depth}, e.Cursor)
 		}
 		return rv, nil
 	case "table":
@@ -465,7 +564,7 @@ func (s *Server) resultRows(ctx context.Context, t *model.MinionTask, args getMi
 			rv.Columns = append(rv.Columns, c.Label)
 		}
 		for _, e := range tbl.Edges {
-			rv.Rows = append(rv.Rows, e.Node.Cells)
+			rv.add(e.Node.Cells, e.Cursor)
 		}
 		return rv, nil
 	default:
@@ -483,12 +582,13 @@ func (s *Server) resultRows(ctx context.Context, t *model.MinionTask, args getMi
 		}
 		rv := &resultView{Kind: "event_sequence", Title: deref(seq.Title), Total: events.TotalCount, NextCursor: endCursor(events.PageInfo),
 			Columns: []string{"time (unix ms)", "type", "cells"}}
-		for _, e := range events.Nodes {
+		for _, edge := range events.Edges {
+			e := edge.Node
 			label := labels[e.Type]
 			if label == "" {
 				label = e.Type
 			}
-			rv.Rows = append(rv.Rows, []any{e.Time, label, e.Cells})
+			rv.add([]any{e.Time, label, e.Cells}, edge.Cursor)
 		}
 		return rv, nil
 	}
@@ -527,11 +627,18 @@ func (s *Server) dataWindow(ctx context.Context, t *model.MinionTask, args getMi
 	i := from
 	for ; i < len(list) && i < from+limit; i++ {
 		b, _ := json.Marshal(list[i])
+		var row any = list[i]
+		if len(b) > dataWindow {
+			// One item past a read alone is named, not shown: shown, it
+			// went out whole, whatever its size.
+			row = fmt.Sprintf("(item %d is %d bytes of JSON, too much for one read: the operator's console shows it)", i, len(b))
+			b, _ = json.Marshal(row)
+		}
 		if size+len(b) > dataWindow && i > from {
 			break
 		}
 		size += len(b)
-		rv.Rows = append(rv.Rows, list[i])
+		rv.add(row, fmt.Sprint(i+1))
 	}
 	if i < len(list) {
 		rv.NextCursor = fmt.Sprint(i)
@@ -571,7 +678,7 @@ func handleListSessionCommands(ctx context.Context, s *Server, args listSessionC
 	opID, _ := uuid.Parse(sess.OperationID)
 	commands, err := s.deps.MinionTasks.MinionSessionCommands(ctx, sess.ID)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to read the session's commands: %w", err)
+		return toolResult{}, toolError("failed to read the session's commands", err)
 	}
 	agent := gqlctx.AuthFromContext(ctx).Agent
 	views := make([]commandView, 0, len(commands))
@@ -623,7 +730,7 @@ func handleSetTaskImportant(ctx context.Context, s *Server, args setTaskImportan
 	}
 	t, err = s.deps.MinionTasks.SetMinionTaskImportant(ctx, t.ID, args.Important)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to mark the task: %w", err)
+		return toolResult{}, toolError("failed to mark the task", err)
 	}
 	verb := "starred"
 	if !args.Important {
@@ -664,20 +771,31 @@ func handleQueueMinionTask(ctx context.Context, s *Server, args queueMinionTaskA
 	}
 	t, err := s.deps.MinionTasks.QueueMinionTask(ctx, sess.ID, command, argsValue, optionalString(args.At))
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to queue %s: %w", command, err)
+		// What the resolver refuses (a tunnel the key may not open, args
+		// that do not fit the command) is a refusal, as the checks above.
+		return toolResult{}, toolError(fmt.Sprintf("failed to queue %s", command), err)
 	}
-	t, waitedOut := s.waitForTask(ctx, t, args.WaitSeconds)
+	// A task held for an approval or its time runs nothing before then: a
+	// wait would only hold the call for its whole length.
+	waitedOut := false
+	if !taskHeld(t) {
+		t, waitedOut = s.waitForTask(ctx, t, args.WaitSeconds)
+	}
 	var notes []string
-	if t.State == models.MinionTaskAwaitingApproval {
+	switch {
+	case t.State == models.MinionTaskAwaitingApproval:
 		notes = append(notes, fmt.Sprintf("it awaits an operator's approval, until %s: nothing runs before one approves it "+
 			"in the session's console; say why you need it. A rejection, or nobody deciding, cancels it.", deref(t.ApprovalUntil)))
-	} else if waitedOut {
+	case t.State == models.MinionTaskScheduled:
+		notes = append(notes, fmt.Sprintf("it waits for its time, %s: nothing of it goes to the minion before then", deref(t.ScheduledAt)))
+	case waitedOut:
 		notes = append(notes, fmt.Sprintf("it had not ended when the wait was over (%s): get_minion_task with wait_seconds reads it later", t.State))
 	}
 	var payload any = queuedView{toTaskRowView(t), notes}
 	if args.WaitSeconds > 0 {
 		full := s.taskFull(ctx, t, getMinionTaskArgs{})
 		full.Notes = append(full.Notes, notes...)
+		full.fitBudget()
 		payload = full
 	}
 	return toolResult{
@@ -711,7 +829,7 @@ func handleCancelMinionTask(ctx context.Context, s *Server, args cancelMinionTas
 	}
 	t, err = s.deps.MinionTasks.CancelMinionTask(ctx, t.ID)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to stop the task: %w", err)
+		return toolResult{}, toolError("failed to stop the task", err)
 	}
 	return toolResult{
 		Payload:     toTaskRowView(t),
@@ -720,15 +838,21 @@ func handleCancelMinionTask(ctx context.Context, s *Server, args cancelMinionTas
 	}, nil
 }
 
-// mayGive reports whether the key may give a command: one it may run, and a
-// tunnel's or a delegate's only when it allows tunnels without approval.
+// mayGive reports whether the key may give a command, as the resolver decides
+// it (QueueMinionTask): one it may run; a tunnel's or a delegate's only when it
+// allows tunnels; a tunnel's only without approval, as it opens its port as it
+// is queued and cannot wait. A delegate goes at the minion's next check-in, so
+// an ask-first key's waits for an operator as any command does.
 func mayGive(agent *gqlctx.AgentInfo, c *model.BuildCommand) bool {
 	if !agent.MayRun(c.ID) {
 		return false
 	}
 	action := deref(c.Action)
-	if protocol.IsTunnelAction(action) || protocol.IsDelegateAction(action) {
+	switch {
+	case protocol.IsTunnelAction(action):
 		return agent.AllowTunnels && !agent.ApproveCommands
+	case protocol.IsDelegateAction(action):
+		return agent.AllowTunnels
 	}
 	return true
 }

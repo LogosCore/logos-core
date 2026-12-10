@@ -163,14 +163,16 @@ func handleFindSessions(ctx context.Context, s *Server, args findSessionsArgs) (
 	conn, err := s.deps.MinionSessions.MinionSessions(ctx, opID.String(), &archived, folderID, optionalString(args.Search),
 		filters, nil, delegatesFor, &limit, optionalString(args.Cursor), nil, nil)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to list sessions: %w", err)
+		return toolResult{}, toolError("failed to list sessions", err)
 	}
 	now := time.Now()
-	views := make([]sessionRowView, 0, len(conn.Nodes))
-	for _, n := range conn.Nodes {
-		views = append(views, s.toSessionRowView(n, folders, now))
+	// From the edges: the connection's nodes are a GraphQL field resolver,
+	// which a call in process never runs, so the resolver leaves them nil.
+	views, cursors := make([]sessionRowView, 0, len(conn.Edges)), make([]string, 0, len(conn.Edges))
+	for _, e := range conn.Edges {
+		views, cursors = append(views, s.toSessionRowView(e.Node, folders, now)), append(cursors, e.Cursor)
 	}
-	result, err := newPage(views, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
+	result, err := connectionPage(views, cursors, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
 	if err != nil {
 		return toolResult{}, err
 	}
@@ -570,7 +572,7 @@ func handleSetSessionDescription(ctx context.Context, s *Server, args setSession
 	}
 	updated, err := s.deps.MinionSessions.SetMinionSessionDescription(ctx, n.ID, args.Description)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to set the description: %w", err)
+		return toolResult{}, toolError("failed to set the description", err)
 	}
 	return toolResult{
 		Payload: struct {

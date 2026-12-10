@@ -1192,6 +1192,71 @@ func TestFindDistributionStrategiesCut(t *testing.T) {
 	}
 }
 
+// A strategy whose files have long names is over the budget alone at the
+// files a view lists: read by strategy_id, it is still shown, with fewer of
+// its files and the rest counted, rather than cut from the list whole.
+func TestFindDistributionStrategyLongNames(t *testing.T) {
+	s, w, ctx := newKeptWorld(t, models.OperationRoleViewer, gqlctx.AgentInfo{})
+	g2 := keptID("g2")
+	d := models.DistributionStrategy{StrategyID: keptID("long-s"), OperationID: w.opID, GroupID: g2, Rolling: models.RollingInTurn,
+		Channel: "http-1", Active: true, AvailableDownloads: 5, CreatedBy: models.ModuleActor{Name: "alice"}}
+	for i := 0; i < strategyFilesShown+5; i++ {
+		name := fmt.Sprintf("%03d-%s.exe", i, strings.Repeat("n", operationfiles.MaxNameLen-8))
+		f := models.OperationFile{FileID: keptID(fmt.Sprintf("long-%d", i)), OperationID: w.opID, GroupID: g2, Name: name, Size: 10,
+			UploadedBy: models.ModuleActor{Name: "alice"}}
+		w.files = append(w.files, f)
+		d.Files = append(d.Files, models.StrategyFile{FileID: f.FileID})
+	}
+	w.recount()
+	w.strategies = append(w.strategies, d)
+	res, err := handleFindDistributionStrategies(ctx, s, findDistributionStrategiesArgs{GroupID: g2.String(), StrategyID: d.StrategyID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := mustJSON(t, res.Payload)
+	if len(got) > MaxResponseBytes || !strings.Contains(got, `"returned":1`) || !strings.Contains(got, `"id":"`+d.StrategyID.String()+`"`) {
+		t.Fatalf("the strategy read alone (%d bytes): %.300s", len(got), got)
+	}
+	p := res.Payload.(page[distributionStrategyView])
+	if v := p.Items[0]; len(v.Files) == 0 || len(v.Files)+v.MoreFiles != len(d.Files) {
+		t.Errorf("%d files listed, %d more counted, of %d", len(v.Files), v.MoreFiles, len(d.Files))
+	}
+}
+
+// A first page of records holds its facets too: the page is fitted with them
+// in the answer, not before they are added.
+func TestFindDistributionRecordsFacetsInBudget(t *testing.T) {
+	s, w, ctx := newKeptWorld(t, models.OperationRoleViewer, gqlctx.AgentInfo{})
+	g1 := keptID("g1")
+	for i := 0; i < 60; i++ {
+		r := models.DistributionRecord{RecordID: keptID(fmt.Sprintf("big-r-%d", i)), OperationID: w.opID, GroupID: g1,
+			FileID: keptID(fmt.Sprintf("big-f-%d", i)), FileName: fmt.Sprintf("%03d-%s", i, strings.Repeat("n", operationfiles.MaxNameLen-4)),
+			StrategyID: keptID("s1"), Channel: fmt.Sprintf("http-%02d-%s", i, strings.Repeat("c", 40)), ChannelKind: "http",
+			Outcome: models.DistributionGranted, Details: models.JSONMap{"headers": map[string]any{"user-agent": strings.Repeat("u", 3000)}}}
+		r.CreateAt = w.at.Add(time.Duration(i) * time.Second)
+		w.records = append(w.records, r)
+	}
+	res, err := handleFindDistributionRecords(ctx, s, findDistributionRecordsArgs{GroupID: g1.String(), Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := mustJSON(t, res.Payload)
+	if len(got) > MaxResponseBytes || !strings.Contains(got, `"facets":{`) || !strings.Contains(got, "Truncated to fit the response budget") {
+		t.Errorf("a first page with its facets: %d bytes, over the %d budget", len(got), MaxResponseBytes)
+	}
+
+	// The next page starts after the last record shown, not after the 50 the
+	// resolver read: the ones cut are on it. (The fake's cursors are the
+	// records' places.)
+	p := res.Payload.(struct {
+		page[distributionRecordView]
+		Facets *distributionFacetsView `json:"facets,omitempty"`
+	})
+	if p.Returned == 0 || p.Returned >= 50 || p.NextCursor != fmt.Sprint(p.Returned-1) {
+		t.Errorf("%d shown, next from %q", p.Returned, p.NextCursor)
+	}
+}
+
 // What a strategy's state asks for.
 func TestStrategyNotes(t *testing.T) {
 	until := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)

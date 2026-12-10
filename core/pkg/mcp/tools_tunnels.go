@@ -93,20 +93,24 @@ func handleFindTunnels(ctx context.Context, s *Server, args findTunnelsArgs) (to
 	if ports, err := s.deps.MinionTasks.OperationalPorts(ctx, &op, search, &first, nil, nil, nil); err != nil {
 		notes = append(notes, "core's ports could not be read")
 	} else {
-		for _, p := range ports.Nodes {
+		// The connections' edges, as the resolver fills them: their nodes
+		// are a GraphQL field resolver, which a call in process never runs.
+		for _, e := range ports.Edges {
+			p := e.Node
 			v := tunnelView{Kind: "port", TaskID: p.TaskID, Session: fmt.Sprintf("#%d %s", p.SessionNumber, p.SessionID), Front: p.Front,
 				Reach: reachOf(p.Address, p.Port), To: firstOf(p.To, p.Path, p.Program), Open: p.Open, Streams: p.Streams,
 				OpenedBy: orID(p.OpenedByName, p.OpenedBy), OpenedAt: p.OpenedAt, StopsAt: deref(p.StopsAt), Waiting: !p.Listening}
 			out = append(out, v)
 		}
-		if ports.TotalCount > len(ports.Nodes) {
-			notes = append(notes, fmt.Sprintf("%d of %d ports shown: narrow search", len(ports.Nodes), ports.TotalCount))
+		if ports.TotalCount > len(ports.Edges) {
+			notes = append(notes, fmt.Sprintf("%d of %d ports shown: narrow search", len(ports.Edges), ports.TotalCount))
 		}
 	}
 	if listeners, err := s.deps.MinionTasks.MinionListeners(ctx, &op, search, &first, nil, nil, nil); err != nil {
 		notes = append(notes, "the reverse forwards could not be read")
 	} else {
-		for _, l := range listeners.Nodes {
+		for _, e := range listeners.Edges {
+			l := e.Node
 			where := deref(l.Bound)
 			if where == "" {
 				where = net.JoinHostPort(l.Bind, strconv.Itoa(l.Listen))
@@ -118,14 +122,21 @@ func handleFindTunnels(ctx context.Context, s *Server, args findTunnelsArgs) (to
 				Front: l.Front, Reach: "the minion's host listens on " + where, To: deref(l.To), Open: l.Open, Streams: l.Streams,
 				OpenedBy: orID(l.OpenedByName, l.OpenedBy), OpenedAt: l.OpenedAt, StopsAt: deref(l.StopsAt), Waiting: !l.Listening})
 		}
+		if listeners.TotalCount > len(listeners.Edges) {
+			notes = append(notes, fmt.Sprintf("%d of %d reverse forwards shown: narrow search", len(listeners.Edges), listeners.TotalCount))
+		}
 	}
 	if vpns, err := s.deps.MinionTasks.VPNTunnels(ctx, &op, search, &first, nil, nil, nil); err != nil {
 		notes = append(notes, "the VPNs could not be read")
 	} else {
-		for _, v := range vpns.Nodes {
+		for _, e := range vpns.Edges {
+			v := e.Node
 			out = append(out, tunnelView{Kind: "vpn", TaskID: v.TaskID, Session: fmt.Sprintf("#%d %s", v.SessionNumber, v.SessionID),
 				Routes: v.Routes, Clients: v.Clients, Open: v.Open, Streams: v.Streams, OpenedBy: orID(v.OpenedByName, v.OpenedBy),
 				OpenedAt: v.OpenedAt, StopsAt: deref(v.StopsAt), Waiting: !v.Listening})
+		}
+		if vpns.TotalCount > len(vpns.Edges) {
+			notes = append(notes, fmt.Sprintf("%d of %d VPNs shown: narrow search", len(vpns.Edges), vpns.TotalCount))
 		}
 	}
 	if len(out) == 0 && len(notes) == 0 {
@@ -191,7 +202,7 @@ func handleGetTunnelStreams(ctx context.Context, s *Server, args getTunnelStream
 	limit := clampPageSize(args.Limit)
 	page, err := s.deps.MinionTasks.MinionTunnelStreams(ctx, t.ID, &limit, optionalString(args.Cursor), optionalString(args.Search), optionalString(state))
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to read the tunnel's streams: %w", err)
+		return toolResult{}, toolError("failed to read the tunnel's streams", err)
 	}
 	views := make([]tunnelStreamView, 0, len(page.Nodes))
 	for _, st := range page.Nodes {
@@ -258,9 +269,9 @@ func handleOpenProxy(ctx context.Context, s *Server, args openProxyArgs) (toolRe
 	}
 	commands, err := s.deps.MinionTasks.MinionSessionCommands(ctx, sess.ID)
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to read the session's commands: %w", err)
+		return toolResult{}, toolError("failed to read the session's commands", err)
 	}
-	cmd := pickTunnelCommand(commands, front, strings.TrimSpace(args.Command))
+	cmd := pickTunnelCommand(agent, commands, front, strings.TrimSpace(args.Command))
 	if cmd == nil {
 		return toolResult{}, refuse("session #%d's minion has no tunnel command that opens %s", sess.Number, front)
 	}
@@ -269,7 +280,12 @@ func handleOpenProxy(ctx context.Context, s *Server, args openProxyArgs) (toolRe
 		return toolResult{}, err
 	}
 	row, _ := queued.Payload.(queuedView)
-	task := &model.MinionTask{ID: row.ID}
+	// The task as queued: its tunnel's front and destination are read from
+	// its args (a task of its id alone read as a SOCKS proxy going nowhere).
+	task, readErr := s.deps.MinionTasks.MinionTask(ctx, row.ID)
+	if readErr != nil || task == nil {
+		task = &model.MinionTask{ID: row.ID, Args: values, Action: cmd.Action}
+	}
 	// The task is queued whatever this read says: where to reach it, when
 	// it cannot be read now, is find_tunnels' to say.
 	tun, tunErr := s.deps.MinionTasks.Tunnel(ctx, task)
@@ -306,20 +322,31 @@ func prefixed(scheme, reach string) string {
 }
 
 // pickTunnelCommand is the session's tunnel command that opens front: the
-// one named, else the first (the factory's preference); never a legacy one.
-func pickTunnelCommand(commands []*model.BuildCommand, front, named string) *model.BuildCommand {
+// one named, else the first (the factory's preference) that the key may
+// give; never a legacy one. With none the key may give, the first, whose
+// refusal names the key's list.
+func pickTunnelCommand(agent *gqlctx.AgentInfo, commands []*model.BuildCommand, front, named string) *model.BuildCommand {
+	var first *model.BuildCommand
 	for _, c := range commands {
-		if deref(c.Action) != protocol.ActionTunnel || c.Legacy || (named != "" && c.ID != named) {
+		if deref(c.Action) != protocol.ActionTunnel || c.Legacy || (named != "" && c.ID != named) || !opensFront(c, front) {
 			continue
 		}
-		for _, p := range c.Params {
-			if p.Key != protocol.ParamFront {
-				continue
-			}
-			if slices.ContainsFunc(p.Options, func(o *model.ModuleEnumOption) bool { return o.Value == front }) {
-				return c
-			}
+		if named != "" || agent.MayRun(c.ID) {
+			return c
+		}
+		if first == nil {
+			first = c
 		}
 	}
-	return nil
+	return first
+}
+
+// opensFront reports whether a tunnel command's front param offers front.
+func opensFront(c *model.BuildCommand, front string) bool {
+	for _, p := range c.Params {
+		if p.Key == protocol.ParamFront && slices.ContainsFunc(p.Options, func(o *model.ModuleEnumOption) bool { return o.Value == front }) {
+			return true
+		}
+	}
+	return false
 }

@@ -45,6 +45,18 @@ type hostDetailView struct {
 	Interfaces []hostInterfaceView `json:"interfaces,omitempty"`
 	Routes     []hostRouteView     `json:"routes,omitempty"`
 	Logins     []hostLoginView     `json:"logins,omitempty"`
+	// Notes say which lists were cut to the response budget.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// fittedHostDetail is a host's view within the response budget: logins cut
+// first (an import can bring thousands), then routes, then interfaces.
+func fittedHostDetail(h *models.Host) (hostDetailView, error) {
+	view := toHostDetailView(h)
+	notes, err := fitView(&view,
+		cut("logins", &view.Logins), cut("routes", &view.Routes), cut("interfaces", &view.Interfaces))
+	view.Notes = notes
+	return view, err
 }
 
 type hostInterfaceView struct {
@@ -558,22 +570,6 @@ func formatTime(t time.Time) string {
 // past this is not lost: it is cut here and continued from an offset the read
 // reports, so the whole page stays reachable — see get_wiki_document.
 const maxWikiBodyBytes = 40 * 1024
-
-// truncateBody returns the largest prefix of body that fits one read, whether
-// it had to cut, and how many bytes of body that prefix covers — the offset a
-// continued read resumes from. The cut lands on a rune boundary, and on a line
-// break in the back half where there is one, so the agent gets whole
-// paragraphs rather than a severed sentence.
-func truncateBody(body string) (string, bool, int) {
-	if len(body) <= maxWikiBodyBytes {
-		return body, false, len(body)
-	}
-	cut := truncateUTF8(body, maxWikiBodyBytes)
-	if idx := strings.LastIndexByte(cut, '\n'); idx > maxWikiBodyBytes/2 {
-		cut = cut[:idx]
-	}
-	return cut, true, len(cut)
-}
 
 // clampBodyOffset resolves a caller-supplied byte offset to a rune boundary
 // within text, so a continued read never resumes in the middle of a character.

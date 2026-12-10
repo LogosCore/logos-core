@@ -46,8 +46,7 @@ func (s *Server) UploadHandler() gin.HandlerFunc {
 		}
 		ctx := gqlctx.WithOperationMemo(gqlctx.WithAuthInfo(c.Request.Context(), auth))
 
-		if err := c.Request.ParseMultipartForm(uploadMultipartMemory); err != nil {
-			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("expected a multipart/form-data body: %s", err.Error()))
+		if !s.parseAgentUpload(ctx, c, uploadToolName, writeTool, maxAttachmentBytes) {
 			return
 		}
 		docID := c.PostForm("documentId")

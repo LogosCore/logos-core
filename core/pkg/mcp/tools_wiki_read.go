@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/models"
@@ -89,7 +90,7 @@ func registerWikiTools(s *Server) {
 
 	register(s, &mcp.Tool{
 		Name:        "update_wiki_document",
-		Description: "Replace a page's whole body. Read first; anything omitted is deleted.",
+		Description: "Replace a page's whole body, or with no content change only its title, type, status or tags. Read first; anything content omits is deleted.",
 	}, writeTool, handleUpdateWikiDocument)
 
 	register(s, &mcp.Tool{
@@ -131,11 +132,12 @@ func handleSearchWiki(ctx context.Context, s *Server, args searchWikiArgs) (tool
 		return toolResult{}, fmt.Errorf("failed to search wiki: %w", err)
 	}
 
-	views := make([]wikiSearchHitView, 0, len(conn.Edges))
+	views, cursors := make([]wikiSearchHitView, 0, len(conn.Edges)), make([]string, 0, len(conn.Edges))
 	for _, edge := range conn.Edges {
 		if !matchesWikiFilter(edge.Node, args.Tags, args.Status, args.PageType) {
 			continue
 		}
+		cursors = append(cursors, edge.Cursor)
 		views = append(views, wikiSearchHitView{
 			wikiDocView: toWikiDocView(edge.Node),
 			// From the already-loaded search projection, so this costs no
@@ -144,7 +146,7 @@ func handleSearchWiki(ctx context.Context, s *Server, args searchWikiArgs) (tool
 		})
 	}
 
-	result, err := newPage(views, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
+	result, err := connectionPage(views, cursors, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
 	if err != nil {
 		return toolResult{}, err
 	}
@@ -180,7 +182,12 @@ func handleListWikiTree(ctx context.Context, s *Server, args listWikiTreeArgs) (
 		return toolResult{}, fmt.Errorf("failed to read wiki tree: %w", err)
 	}
 
-	docs := filterWikiDocs(allDocs, args.Tags, args.Status, args.PageType)
+	// The filter picks rows, not the tree: the walk and the parent_id lookup
+	// both see every page, so a match under a page that does not match is
+	// still reached (see flattenTree).
+	match := func(d *models.WikiDocument) bool {
+		return matchesWikiFilter(d, args.Tags, args.Status, args.PageType)
+	}
 
 	var root *uuid.UUID
 	if args.ParentID != "" {
@@ -189,7 +196,7 @@ func handleListWikiTree(ctx context.Context, s *Server, args listWikiTreeArgs) (
 			return toolResult{}, err
 		}
 		found := false
-		for _, d := range docs {
+		for _, d := range allDocs {
 			if d.DocumentID == id {
 				found = true
 				break
@@ -201,7 +208,7 @@ func handleListWikiTree(ctx context.Context, s *Server, args listWikiTreeArgs) (
 		root = &id
 	}
 
-	rows, beyondDepth := flattenTree(docs, root, depth)
+	rows, beyondDepth := flattenTree(allDocs, root, depth, match)
 	result, err := treePage(rows, offset, clampTreePageSize(args.Limit))
 	if err != nil {
 		return toolResult{}, err
@@ -277,7 +284,7 @@ func handleGetWikiDocument(ctx context.Context, s *Server, args getWikiDocumentA
 	}
 
 	start := clampBodyOffset(markdown, args.Offset)
-	body, truncated, shown := truncateBody(markdown[start:])
+	body, truncated, shown := bodyWindow(markdown[start:])
 	if truncated {
 		body += "\n\n" + continuationSentinel("full:true", start, shown, len(markdown))
 	}
@@ -305,6 +312,30 @@ func handleGetWikiDocument(ctx context.Context, s *Server, args getWikiDocumentA
 		Summary:     fmt.Sprintf("read wiki page %s", doc.Title),
 	}, nil
 }
+
+// bodyWindow is truncateBody measured on the encoded size: the largest prefix
+// of body whose JSON encoding fits one read, cut on a line break in the back
+// half where there is one, whether it had to cut, and how many bytes of body
+// it covers.
+//
+// truncateBody counts raw bytes, which is the budget only for prose. A page
+// of markup or a pasted XML dump, whose < > & encode as six bytes each, came
+// back at twice the 60 KB a result is held to and more.
+func bodyWindow(body string) (string, bool, int) {
+	cut := jsonPrefix(body, maxWikiBodyBytes)
+	if cut == len(body) {
+		return body, false, len(body)
+	}
+	window := body[:cut]
+	if idx := strings.LastIndexByte(window, '\n'); idx > cut/2 {
+		window = window[:idx]
+	}
+	return window, true, len(window)
+}
+
+// outlineNoteReserve is the room an outline leaves for its notes when it is
+// fitted to the response budget.
+const outlineNoteReserve = 2 * 1024
 
 // outlineHintBytes is where a default read switches from body to outline.
 // Set around the point a page stops being something you would read whole.
@@ -336,6 +367,20 @@ func outlineResult(doc *models.WikiDocument, markdown string) toolResult {
 		UpdatedAt:   formatTime(doc.UpdateAt),
 		Bytes:       len(markdown),
 		Outline:     buildOutline(markdown),
+	}
+
+	// Held to the response budget like a list, with room kept for the notes
+	// below and the one outlineByDefault puts in front of them.
+	all := len(view.Outline)
+	empty := view
+	empty.Outline = nil
+	if base, err := encodeResult(empty); err == nil {
+		if kept := fitOutline(view.Outline, MaxResponseBytes-len(base)-outlineNoteReserve); kept < all {
+			view.Outline = view.Outline[:kept]
+			view.Notes = append(view.Notes, fmt.Sprintf(
+				"Outline cut to its first %d of %d headings to fit the response budget. "+
+					"Fetch a section by its heading, or read on with full:true and offset.", kept, all))
+		}
 	}
 
 	switch {
@@ -375,7 +420,7 @@ func sectionResult(doc *models.WikiDocument, markdown, heading string, offset in
 	}
 
 	start := clampBodyOffset(text, offset)
-	body, truncated, shown := truncateBody(text[start:])
+	body, truncated, shown := bodyWindow(text[start:])
 	if truncated {
 		body += "\n\n" + continuationSentinel(fmt.Sprintf("section:%q", heading), start, shown, len(text))
 	}

@@ -2,6 +2,10 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -42,27 +46,111 @@ func idempotencyCacheKey(agentKeyID, tool, key string) string {
 	return "mcp:idem:" + agentKeyID + ":" + tool + ":" + key
 }
 
-// replay returns a previously recorded result for this key, if there is one.
-func (s *Server) replay(ctx context.Context, agentKeyID, tool, key string) (string, bool) {
-	if key == "" || s.deps.Cache == nil || !s.deps.Cache.IsEnabled() {
-		return "", false
+// idempotencyPending is what a key holds while its call runs: no encoded
+// result can be it (they are JSON). idempotencyClaimTTL frees a key whose
+// call never ended (the process stopped under it), as no tool runs that long.
+const (
+	idempotencyPending  = "\x00running"
+	idempotencyClaimTTL = 15 * time.Minute
+)
+
+// claimOutcome is what claim decided about a keyed call.
+type claimOutcome int
+
+const (
+	// claimRun: run the call. The key is held for it, when the cache is up.
+	claimRun claimOutcome = iota
+	// claimReplay: the call already ran; its result is returned instead.
+	claimReplay
+	// claimBusy: a call with this key is running now.
+	claimBusy
+	// claimMismatch: the key was used for a call with other arguments.
+	claimMismatch
+)
+
+// fingerprintSep parts a stored entry's fingerprint from what it holds (the
+// result, or idempotencyPending). Neither a hex fingerprint nor JSON has it.
+const fingerprintSep = "\x1f"
+
+// argsFingerprint is what a key remembers of the call it was used for: a hash
+// of its arguments as decoded, so a retry matches and another call does not.
+func argsFingerprint(args any) string {
+	encoded, err := json.Marshal(args)
+	if err != nil {
+		return ""
 	}
-	stored, err := s.deps.Cache.Get(ctx, idempotencyCacheKey(agentKeyID, tool, key))
-	if err != nil || stored == "" {
-		return "", false
-	}
-	return stored, true
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:16])
 }
+
+// claim decides whether a keyed call runs, and holds the key while it does.
+//
+// Looking only for a finished result, as this did before, left a gap the
+// commonest retry falls into: a client that times out and sends again while
+// the first call is still running found no result and ran the write a second
+// time. Holding the key from the start closes it. A cache that cannot be
+// reached lets the call run, as before: at-least-once, not a refusal.
+//
+// The key remembers the call's arguments (fp, argsFingerprint). A key reused
+// for another call was answered with the first one's result: the second call
+// was never made and the agent was told it had been. It is refused instead.
+func (s *Server) claim(ctx context.Context, agentKeyID, tool, key, fp string) (string, claimOutcome) {
+	if key == "" || s.deps.Cache == nil || !s.deps.Cache.IsEnabled() {
+		return "", claimRun
+	}
+	cacheKey := idempotencyCacheKey(agentKeyID, tool, key)
+	took, err := s.deps.Cache.SetNX(ctx, cacheKey, fp+fingerprintSep+idempotencyPending, idempotencyClaimTTL)
+	if err != nil || took {
+		return "", claimRun
+	}
+	stored, err := s.deps.Cache.Get(ctx, cacheKey)
+	if err != nil || stored == "" {
+		// Gone between the two reads: its holder failed and let it go.
+		return "", claimRun
+	}
+	storedFP, payload, ok := strings.Cut(stored, fingerprintSep)
+	if !ok {
+		// An entry written before keys remembered their call.
+		storedFP, payload = fp, stored
+	}
+	switch {
+	case storedFP != fp:
+		return "", claimMismatch
+	case payload == idempotencyPending:
+		return "", claimBusy
+	}
+	return payload, claimReplay
+}
+
+// unclaim lets a key go after its call failed, or returned what is not kept
+// for replay, so a retry runs it again.
+func (s *Server) unclaim(ctx context.Context, agentKeyID, tool, key string) {
+	if key == "" || s.deps.Cache == nil || !s.deps.Cache.IsEnabled() {
+		return
+	}
+	if err := s.deps.Cache.Del(ctx, idempotencyCacheKey(agentKeyID, tool, key)); err != nil {
+		s.deps.Logger.Warn("mcp: failed to release an idempotency key",
+			zap.String("tool", tool), zap.Error(err))
+	}
+}
+
+// busyRefusal is what a retry reads while the call it repeats still runs.
+const busyRefusal = "a call with this idempotency_key is still running. Wait for it, then send the same call " +
+	"with the same key: it returns that call's result without running it again."
+
+// mismatchRefusal is what a call reads whose key was used for another call.
+const mismatchRefusal = "this idempotency_key was used for a different call (other arguments) in the last day, " +
+	"so this one was not made. Use a new key for each new call; reuse one only to retry the same call."
 
 // remember records a successful result so a retry can replay it.
 //
 // Best-effort: failing to record costs a duplicate on retry, which is bad, but
 // failing the write the agent just made successfully would be worse.
-func (s *Server) remember(ctx context.Context, agentKeyID, tool, key, encoded string) {
+func (s *Server) remember(ctx context.Context, agentKeyID, tool, key, fp, encoded string) {
 	if key == "" || s.deps.Cache == nil || !s.deps.Cache.IsEnabled() {
 		return
 	}
-	if err := s.deps.Cache.Set(ctx, idempotencyCacheKey(agentKeyID, tool, key), encoded, idempotencyTTL); err != nil {
+	if err := s.deps.Cache.Set(ctx, idempotencyCacheKey(agentKeyID, tool, key), fp+fingerprintSep+encoded, idempotencyTTL); err != nil {
 		s.deps.Logger.Warn("mcp: failed to record idempotency result",
 			zap.String("tool", tool), zap.Error(err))
 	}

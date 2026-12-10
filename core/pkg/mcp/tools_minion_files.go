@@ -3,15 +3,19 @@ package mcp
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/controller"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
+	"github.com/logoscore/logos-core/core/pkg/minionfiles"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -30,7 +34,10 @@ type MinionFiles interface {
 	ReadFrom(ctx context.Context, fileID uuid.UUID, off int64, follow bool) io.ReadCloser
 	// OpenThumb is a screenshot's thumbnail, a JPEG.
 	OpenThumb(ctx context.Context, fileID uuid.UUID) (io.ReadCloser, int64, *models.MinionFile, error)
-	PutTaskFile(ctx context.Context, operationID, by uuid.UUID, name string, body io.Reader) (*models.MinionFile, error)
+	// PutTaskFileSized keeps a task file of size bytes, known up front: one
+	// over the largest kept is refused unread, and the store takes it in one
+	// upload rather than through the buffer an unknown size needs.
+	PutTaskFileSized(ctx context.Context, operationID, by uuid.UUID, name string, body io.Reader, size int64) (*models.MinionFile, error)
 }
 
 const (
@@ -44,6 +51,9 @@ const (
 	fileHexMax    = 4096
 	// fileSniff is how much of a file auto reads to tell text from binary.
 	fileSniff = 8 * 1024
+	// fileStringsBytes is how much of the response budget a page of strings
+	// takes, as JSON: the rest is the file's record and the notes.
+	fileStringsBytes = MaxResponseBytes - 4096
 )
 
 type readMinionFileArgs struct {
@@ -267,6 +277,15 @@ func (s *Server) readFileText(ctx context.Context, f *models.MinionFile, args re
 		defer func() { _ = body.Close() }()
 		kept, matched, _ := matchingLines(io.LimitReader(body, min(f.Received, fileSearchScan)), q)
 		v.Text, v.To = strings.Join(kept, "\n"), min(f.Received, fileSearchScan)
+		// 16 KB of lines is up to six times that as JSON (a control
+		// character each byte): the last ones go until it fits.
+		for len(kept) > 0 {
+			if b, err := encodeResult(v); err != nil || len(b) <= MaxResponseBytes-512 {
+				break
+			}
+			kept = kept[:len(kept)*3/4]
+			v.Text = strings.Join(kept, "\n")
+		}
 		switch {
 		case matched == 0:
 			v.Notes = append(v.Notes, "no line holds search")
@@ -283,8 +302,29 @@ func (s *Server) readFileText(ctx context.Context, f *models.MinionFile, args re
 	if err != nil {
 		return toolResult{}, err
 	}
-	raw = trimPartialRune(raw)
-	v.From, v.To, v.Text = from, from+int64(len(raw)), strings.ToValidUTF8(string(raw), "�")
+	show := func(n int) {
+		cut := trimPartialRune(raw[:n])
+		v.From, v.To, v.Text = from, from+int64(len(cut)), strings.ToValidUTF8(string(cut), "�")
+	}
+	show(len(raw))
+	// A control character is six bytes as JSON, an invalid byte three: a
+	// window of them is cut to the response budget, nextFrom going on.
+	over := func() bool {
+		b, err := encodeResult(v)
+		return err == nil && len(b) > MaxResponseBytes-512
+	}
+	if over() {
+		lo, hi := 0, len(raw)
+		for lo < hi {
+			mid := (lo + hi + 1) / 2
+			if show(mid); over() {
+				hi = mid - 1
+			} else {
+				lo = mid
+			}
+		}
+		show(lo)
+	}
 	if v.To < f.Received {
 		v.Next = v.To
 		v.Notes = append(v.Notes, fmt.Sprintf("bytes %d to %d of %d shown: from %d reads on, search finds lines", v.From, v.To, f.Total, v.To))
@@ -349,14 +389,23 @@ func (s *Server) readFileStrings(ctx context.Context, f *models.MinionFile, args
 	page, err := s.deps.MinionTasks.MinionFileStrings(ctx, f.FileID.String(), after, &first, minLength,
 		optionalString(args.Encoding), optionalString(args.Search))
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to read its strings: %w", err)
+		return toolResult{}, toolError("failed to read its strings", err)
 	}
+	// A string is up to 4096 characters, and a page 100 of them: the page
+	// stops at the response budget, and reads on from the first string cut.
 	lines := make([]string, 0, len(page.Nodes))
-	for _, str := range page.Nodes {
-		lines = append(lines, fmt.Sprintf("%08x %s", str.Offset, str.Text))
+	size, next := 0, ""
+	for i, str := range page.Nodes {
+		line := fmt.Sprintf("%08x %s", str.Offset, str.Text)
+		b, _ := json.Marshal(line)
+		if size+len(b)+1 > fileStringsBytes && i > 0 {
+			next = strconv.Itoa(str.Offset)
+			break
+		}
+		size += len(b) + 1
+		lines = append(lines, line)
 	}
-	next := ""
-	if page.PageInfo != nil && page.PageInfo.HasNextPage && page.PageInfo.EndCursor != nil {
+	if next == "" && page.PageInfo != nil && page.PageInfo.HasNextPage && page.PageInfo.EndCursor != nil {
 		next = *page.PageInfo.EndCursor
 	}
 	var notes []string
@@ -432,7 +481,7 @@ func handleFindMinionFiles(ctx context.Context, s *Server, args findMinionFilesA
 	limit := clampPageSize(args.Limit)
 	page, err := s.deps.MinionTasks.MinionFiles(ctx, opID.String(), kind, &limit, optionalString(args.Cursor))
 	if err != nil {
-		return toolResult{}, fmt.Errorf("failed to list the files: %w", err)
+		return toolResult{}, toolError("failed to list the files", err)
 	}
 	views := make([]minionFileView, 0, len(page.Nodes))
 	for _, f := range page.Nodes {
@@ -525,11 +574,11 @@ func handleCreateTaskFile(ctx context.Context, s *Server, args createTaskFileArg
 	if err != nil {
 		return toolResult{}, err
 	}
-	return s.keepTaskFile(ctx, opID, args.Name, strings.NewReader(content))
+	return s.keepTaskFile(ctx, opID, args.Name, strings.NewReader(content), int64(len(content)))
 }
 
 // keepTaskFile keeps a task file in the operation, for the agent's owner.
-func (s *Server) keepTaskFile(ctx context.Context, opID uuid.UUID, name string, body io.Reader) (toolResult, error) {
+func (s *Server) keepTaskFile(ctx context.Context, opID uuid.UUID, name string, body io.Reader, size int64) (toolResult, error) {
 	name = controller.SanitizeUploadFilename(name)
 	if name == "" {
 		return toolResult{}, refuse("name is required, with an extension: enum.ps1, notes.txt")
@@ -541,7 +590,11 @@ func (s *Server) keepTaskFile(ctx context.Context, opID uuid.UUID, name string, 
 	if err != nil {
 		return toolResult{}, err
 	}
-	f, err := s.deps.MinionFiles.PutTaskFile(ctx, opID, owner, name, body)
+	f, err := s.deps.MinionFiles.PutTaskFileSized(ctx, opID, owner, name, body, size)
+	if errors.Is(err, minionfiles.ErrTooLarge) {
+		// The agent's to fix, not a fault: the app's own upload answers 413.
+		return toolResult{}, refuse("%s is too large: past the largest task file core keeps", name)
+	}
 	if err != nil {
 		return toolResult{}, fmt.Errorf("failed to keep %s: %w", name, err)
 	}

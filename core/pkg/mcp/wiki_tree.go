@@ -42,8 +42,18 @@ type treeRow struct {
 // down to maxDepth levels below it (0 for all). Docs are expected in the
 // repository's sibling order; that order is kept within each parent.
 //
-// Returns the rows and how many pages were cut off by the depth limit.
-func flattenTree(docs []models.WikiDocument, root *uuid.UUID, maxDepth int) (rows []treeRow, beyondDepth int) {
+// match picks the rows shown (nil shows every page). The walk goes through
+// the pages it does not show: filtered out before the tree was built, a
+// match under a parent that did not match was neither a root nor anybody's
+// child and was lost, so tags:["finding"] listed none of the findings filed
+// under an untagged "Findings" page.
+//
+// Returns the rows and how many matching pages were cut off by the depth
+// limit.
+func flattenTree(docs []models.WikiDocument, root *uuid.UUID, maxDepth int, match func(*models.WikiDocument) bool) (rows []treeRow, beyondDepth int) {
+	if match == nil {
+		match = func(*models.WikiDocument) bool { return true }
+	}
 	children := map[uuid.UUID][]int{}
 	var roots []int
 	for i, d := range docs {
@@ -62,14 +72,19 @@ func flattenTree(docs []models.WikiDocument, root *uuid.UUID, maxDepth int) (row
 	var walk func(indexes []int, level int)
 	walk = func(indexes []int, level int) {
 		for _, i := range indexes {
-			d := docs[i]
+			d := &docs[i]
 			if maxDepth > 0 && level > maxDepth {
-				beyondDepth += 1 + countSubtree(children, docs, d.DocumentID)
+				if match(d) {
+					beyondDepth++
+				}
+				beyondDepth += countSubtree(children, docs, d.DocumentID, match)
 				continue
 			}
-			view := toWikiDocView(&d)
-			view.Depth = len(d.PathIDs)
-			rows = append(rows, treeRow{wikiDocView: view, ChildCount: len(children[d.DocumentID])})
+			if match(d) {
+				view := toWikiDocView(d)
+				view.Depth = len(d.PathIDs)
+				rows = append(rows, treeRow{wikiDocView: view, ChildCount: len(children[d.DocumentID])})
+			}
 			walk(children[d.DocumentID], level+1)
 		}
 	}
@@ -77,11 +92,14 @@ func flattenTree(docs []models.WikiDocument, root *uuid.UUID, maxDepth int) (row
 	return rows, beyondDepth
 }
 
-// countSubtree counts every page below id, at any depth.
-func countSubtree(children map[uuid.UUID][]int, docs []models.WikiDocument, id uuid.UUID) int {
+// countSubtree counts the matching pages below id, at any depth.
+func countSubtree(children map[uuid.UUID][]int, docs []models.WikiDocument, id uuid.UUID, match func(*models.WikiDocument) bool) int {
 	total := 0
 	for _, i := range children[id] {
-		total += 1 + countSubtree(children, docs, docs[i].DocumentID)
+		if match(&docs[i]) {
+			total++
+		}
+		total += countSubtree(children, docs, docs[i].DocumentID, match)
 	}
 	return total
 }

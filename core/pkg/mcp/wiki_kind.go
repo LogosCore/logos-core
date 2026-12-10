@@ -30,6 +30,20 @@ func requireProse(doc *models.WikiDocument, action string) error {
 		doc.Title, action)
 }
 
+// requireLive refuses a page in the trash, for the tools that change one.
+//
+// A trashed page still loads by id, so without this a write landed on it and
+// was reported as done: the text changed on a page nobody can open, and the
+// agent told the operator about an edit they could not find. Reads are left
+// alone; looking at what is in the trash is how an agent helps decide
+// whether to restore it.
+func requireLive(doc *models.WikiDocument, action string) error {
+	if doc.DeletedAt == nil {
+		return nil
+	}
+	return refuse("%q is in the trash; an admin restores it before you can %s it.", doc.Title, action)
+}
+
 // requireDrawing refuses a page whose body is not a drawing. The mirror of
 // requireProse, for the drawing tools.
 func requireDrawing(doc *models.WikiDocument, action string) error {

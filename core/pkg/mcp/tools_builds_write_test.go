@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -187,6 +188,67 @@ func TestCreateBuildAgain(t *testing.T) {
 	refusals(t, err, "of another operation")
 	if strings.Count(strings.Join(w.calls, ","), "create") != queued {
 		t.Errorf("nothing is queued for a build of another operation: %v", w.calls)
+	}
+}
+
+// Build again keeps an earlier build's compression turned off, as the app's
+// form does (compression: build.compression != null): left out, the service
+// would turn it on.
+func TestCreateBuildAgainKeepsCompressionOff(t *testing.T) {
+	s, w, ctx := newBuildWorld(t, models.OperationRoleOperator, true)
+	w.builds["b1"].Compression = nil
+	if _, err := handleCreateBuild(ctx, s, createBuildArgs{OperationID: w.opID.String(), FromBuild: "b1", Description: "again"}); err != nil {
+		t.Fatal(err)
+	}
+	if w.got.Compression == nil || *w.got.Compression {
+		t.Errorf("compression off stays off: %v", w.got.Compression)
+	}
+	// What is sent replaces it.
+	if _, err := handleCreateBuild(ctx, s, createBuildArgs{OperationID: w.opID.String(), FromBuild: "b1", Description: "again", Compression: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if w.got.Compression == nil || !*w.got.Compression {
+		t.Errorf("compression sent: %v", w.got.Compression)
+	}
+}
+
+// A search of spaces alone is no filter (the resolver trims it): it is
+// refused, rather than deleting every build of the operation.
+func TestDeleteBuildBlankSearch(t *testing.T) {
+	s, w, ctx := newBuildWorld(t, models.OperationRoleOperator, true)
+	before := len(w.calls)
+	_, err := handleDeleteBuild(ctx, s, deleteBuildArgs{OperationID: w.opID.String(), Search: "   "})
+	refusals(t, err, "give one of")
+	if len(w.calls) != before {
+		t.Errorf("nothing is deleted: %v", w.calls[before:])
+	}
+	// A search with words is a filter, as given.
+	if _, err := handleDeleteBuild(ctx, s, deleteBuildArgs{OperationID: w.opID.String(), Search: " FS02 "}); err != nil || w.deletedMatching == nil {
+		t.Errorf("a search: %v %+v", err, w.deletedMatching)
+	}
+	// A state in any case is the one the filter matches exactly.
+	if _, err := handleDeleteBuild(ctx, s, deleteBuildArgs{OperationID: w.opID.String(), States: []string{"failed"}}); err != nil ||
+		w.deletedMatching == nil || strings.Join(w.deletedMatching.States, ",") != "FAILED" {
+		t.Errorf("a state: %v %+v", err, w.deletedMatching)
+	}
+}
+
+// An operation's build files are listed in the budget: the newest that fit,
+// the rest counted.
+func TestListBuildFilesInBudget(t *testing.T) {
+	s, w, ctx := newBuildWorld(t, models.OperationRoleViewer, false)
+	for i := 0; i < 400; i++ {
+		id := fmt.Sprintf("many-%03d", i)
+		w.files[id] = &model.BuildFile{ID: id, OperationID: w.opID.String(), Name: fmt.Sprintf("%03d-%s.bin", i, strings.Repeat("n", 120)),
+			Size: 1, Sha256: strings.Repeat("0", 64), UploadedBy: actor("alice"), CreatedAt: "2026-12-09T08:00:00Z"}
+	}
+	res, err := handleListBuildFiles(ctx, s, listBuildFilesArgs{OperationID: w.opID.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := mustJSON(t, res.Payload)
+	if len(got) > MaxResponseBytes || !strings.Contains(got, fmt.Sprintf("of the %d build files are shown", len(w.files))) {
+		t.Errorf("%d bytes, over the %d budget, or the cut unsaid: %.200s", len(got), MaxResponseBytes, got[max(0, len(got)-300):])
 	}
 }
 

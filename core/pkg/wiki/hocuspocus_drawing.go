@@ -194,7 +194,7 @@ func (c *HocuspocusClient) ApplyDrawing(
 		var payload struct {
 			Error string `json:"error"`
 		}
-		_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&payload)
+		_ = json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&payload)
 		return result, fmt.Errorf("%w: %s", ErrDrawingElementsInvalid, payload.Error)
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -202,7 +202,7 @@ func (c *HocuspocusClient) ApplyDrawing(
 		return result, fmt.Errorf("apply-drawing returned %d: %s", resp.StatusCode, string(errBody))
 	}
 
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&result); err != nil {
 		return result, fmt.Errorf("read apply-drawing response: %w", err)
 	}
 	return result, nil

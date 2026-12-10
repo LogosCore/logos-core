@@ -41,20 +41,6 @@ func matchesWikiFilter(doc *models.WikiDocument, tags []string, status, pageType
 	return true
 }
 
-// filterWikiDocs returns only the documents that match all active filters.
-func filterWikiDocs(docs []models.WikiDocument, tags []string, status, pageType string) []models.WikiDocument {
-	if len(tags) == 0 && status == "" && pageType == "" {
-		return docs
-	}
-	out := make([]models.WikiDocument, 0, len(docs))
-	for _, d := range docs {
-		if matchesWikiFilter(&d, tags, status, pageType) {
-			out = append(out, d)
-		}
-	}
-	return out
-}
-
 // --- Args ---
 
 type setWikiTagsArgs struct {
@@ -117,6 +103,10 @@ func handleSetWikiTags(ctx context.Context, s *Server, args setWikiTagsArgs) (to
 		doc, err := s.loadWikiDocument(ctx, id, models.OperationRoleOperator)
 		if err != nil {
 			results = append(results, tagResult{ID: id, Error: err.Error()})
+			continue
+		}
+		if err := requireLive(doc, "tag"); err != nil {
+			results = append(results, tagResult{ID: id, Title: doc.Title, Error: err.Error()})
 			continue
 		}
 

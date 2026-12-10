@@ -42,7 +42,7 @@ type sectionWriteArgs struct {
 type updateWikiDocumentArgs struct {
 	IdempotencyKey
 	DocumentID string   `json:"document_id"            jsonschema:"Page id."`
-	Content    string   `json:"content"                jsonschema:"The complete new body as Markdown, up to 1 MB in one call. Anything omitted is deleted. Empty with stage_id."`
+	Content    string   `json:"content,omitempty"      jsonschema:"The complete new body as Markdown, up to 1 MB in one call. Anything omitted is deleted. Empty or absent leaves the body as it is."`
 	Title      string   `json:"title,omitempty"        jsonschema:"New title."`
 	PageType   string   `json:"page_type,omitempty"    jsonschema:"Semantic type: Finding, Playbook, Recon Notes, etc."`
 	Tags       []string `json:"tags,omitempty"         jsonschema:"Replace all tags. Check list_wiki_tags first."`
@@ -359,6 +359,9 @@ func handleEditWikiDocument(ctx context.Context, s *Server, args editWikiDocumen
 	if err := requireProse(doc, "edit"); err != nil {
 		return toolResult{}, err
 	}
+	if err := requireLive(doc, "edit"); err != nil {
+		return toolResult{}, err
+	}
 
 	if args.OldText == "" {
 		return toolResult{}, refuse(
@@ -474,12 +477,35 @@ func handleUpdateWikiDocument(ctx context.Context, s *Server, args updateWikiDoc
 		input.Status = &s
 		needsUpdate = true
 	}
-	if doc.Kind.IsDrawing() && !needsUpdate {
+	// An empty body is no body: the text stays and only the metadata changes.
+	// This is the one tool that renames a page or sets its type and status,
+	// and content was required, so an agent renaming a page sent content:""
+	// and the page's whole body was replaced with nothing.
+	hasBody := args.Content != ""
+	if !hasBody && !needsUpdate {
+		if doc.Kind.IsDrawing() {
+			return toolResult{}, refuse(
+				"%q is a drawing, so it has no Markdown body to write and this call changes nothing. "+
+					"Pass title, tags, status or page_type to change those, or use draw_wiki_diagram "+
+					"to change the drawing itself.", doc.Title)
+		}
 		return toolResult{}, refuse(
-			"%q is a drawing, so it has no Markdown body to write and this call changes nothing. "+
-				"Pass title, tags, status or page_type to change those, or use draw_wiki_diagram "+
-				"to change the drawing itself.", doc.Title)
+			"this call changes nothing on %q: pass content for a new body, or title, tags, status "+
+				"or page_type. An empty content leaves the body as it is; to remove text, use "+
+				"edit_wiki_document.", doc.Title)
 	}
+	// The body is checked before the metadata is written, for the reason the
+	// drawing refusal above is: a body refused after the update reported a
+	// failed call for a page that had already been renamed or retagged.
+	if err := requireLive(doc, "update"); err != nil {
+		return toolResult{}, err
+	}
+	if hasBody {
+		if err := s.checkBody(doc, args.Content); err != nil {
+			return toolResult{}, err
+		}
+	}
+	shown := doc
 	if needsUpdate {
 		updated, err := s.deps.WikiDocs.UpdateWikiDocument(ctx, args.DocumentID, input)
 		if err != nil {
@@ -492,6 +518,18 @@ func handleUpdateWikiDocument(ctx context.Context, s *Server, args updateWikiDoc
 				Summary:     fmt.Sprintf("updated wiki drawing %s", updated.Title),
 			}, nil
 		}
+		if !hasBody {
+			view := newWikiWriteResult(toWikiDocView(updated), 0, wiki.AttachmentAudit{}, wiki.ChecklistCoverage{})
+			view.Note = "The body was left as it is."
+			return toolResult{
+				Payload:     view,
+				OperationID: &updated.OperationID,
+				Summary:     fmt.Sprintf("updated wiki page %s", updated.Title),
+			}, nil
+		}
+		// The result names the page as it now is: built from the read taken
+		// before the update, a rename came back under the old title.
+		shown = updated
 	}
 
 	written, err := s.writeBody(ctx, doc, args.Content, wiki.ApplyReplace)
@@ -500,9 +538,9 @@ func handleUpdateWikiDocument(ctx context.Context, s *Server, args updateWikiDoc
 	}
 
 	return toolResult{
-		Payload:     newWikiWriteResult(toWikiDocView(doc), written.Watchers, written.AttachmentAudit, written.Checklist),
+		Payload:     newWikiWriteResult(toWikiDocView(shown), written.Watchers, written.AttachmentAudit, written.Checklist),
 		OperationID: &doc.OperationID,
-		Summary:     fmt.Sprintf("rewrote wiki page %s", doc.Title),
+		Summary:     fmt.Sprintf("rewrote wiki page %s", shown.Title),
 	}, nil
 }
 
@@ -522,47 +560,8 @@ func handleUpdateWikiDocument(ctx context.Context, s *Server, args updateWikiDoc
 // implementation refused that case, which meant the more engaged the operator
 // was with a page, the less the agent could help with it.
 func (s *Server) writeBody(ctx context.Context, doc *models.WikiDocument, body string, mode wiki.ApplyMode) (wiki.ApplyMarkdownResult, error) {
-	// Kind first: writing Markdown into a drawing corrupts it silently (see
-	// wiki_kind.go), so this must be refused before any of the checks below
-	// decide the body is acceptable. Every Markdown write tool reaches the
-	// sidecar through here, which is what makes this the right chokepoint.
-	if err := requireProse(doc, "write"); err != nil {
+	if err := s.checkBody(doc, body); err != nil {
 		return wiki.ApplyMarkdownResult{}, err
-	}
-
-	// Size is checked before anything else: it is true whatever the rest of
-	// the deployment looks like, and it is the more useful thing to say.
-	//
-	// Checked here as well as in the sidecar so the refusal names the limit
-	// and a way forward. An agent that meets an opaque error starts splitting
-	// its content into chunks, which is slower, leaves the page half-written
-	// when one chunk fails, and was never necessary — see the note on the
-	// tool descriptions.
-	if len(body) > wiki.MaxMarkdownBytes {
-		return wiki.ApplyMarkdownResult{}, refuse(
-			"that body is %d bytes and the limit for one page is %d (about 1 MB). "+
-				"Do not split it across several edits — attach it instead with "+
-				"attach_text_to_wiki_document, which takes the whole thing in one call, "+
-				"and link to it from the page.",
-			len(body), wiki.MaxMarkdownBytes)
-	}
-
-	// A credential fence the renderer cannot parse is left as a code block
-	// with no error anywhere, so it is caught here rather than discovered on
-	// the page later. See credential_fence.go.
-	if err := checkCredentialFences(body); err != nil {
-		return wiki.ApplyMarkdownResult{}, err
-	}
-
-	// A logos:// link that is not one of the three chip forms is inert in the
-	// same silent way, and the resource URIs an agent reads through look
-	// exactly like one. See reference_link.go.
-	if err := checkReferenceLinks(body); err != nil {
-		return wiki.ApplyMarkdownResult{}, err
-	}
-
-	if s.deps.Hocuspocus == nil {
-		return wiki.ApplyMarkdownResult{}, fmt.Errorf("wiki writing is unavailable: the collaboration service is not configured")
 	}
 
 	result, err := s.deps.Hocuspocus.ApplyMarkdown(ctx, doc.DocumentID.String(), body, mode, viewerID(ctx))
@@ -584,6 +583,60 @@ func (s *Server) writeBody(ctx context.Context, doc *models.WikiDocument, body s
 	// persistence stamp will not move until the sidecar's next debounce.
 	s.forgetMarkdown(ctx, doc.DocumentID.String())
 	return result, nil
+}
+
+// checkBody is everything writeBody refuses before it writes, split out so a
+// tool that changes more than the body can ask first: update_wiki_document
+// sets the title and tags through the resolver before the body goes to the
+// sidecar, and a body refused only then left the page renamed under a call
+// that reported failure.
+func (s *Server) checkBody(doc *models.WikiDocument, body string) error {
+	// Kind first: writing Markdown into a drawing corrupts it silently (see
+	// wiki_kind.go), so this must be refused before any of the checks below
+	// decide the body is acceptable. Every Markdown write tool reaches the
+	// sidecar through here, which is what makes this the right chokepoint.
+	if err := requireProse(doc, "write"); err != nil {
+		return err
+	}
+	if err := requireLive(doc, "write to"); err != nil {
+		return err
+	}
+
+	// Size is checked before the sidecar is: it is true whatever the rest of
+	// the deployment looks like, and it is the more useful thing to say.
+	//
+	// Checked here as well as in the sidecar so the refusal names the limit
+	// and a way forward. An agent that meets an opaque error starts splitting
+	// its content into chunks, which is slower, leaves the page half-written
+	// when one chunk fails, and was never necessary — see the note on the
+	// tool descriptions.
+	if len(body) > wiki.MaxMarkdownBytes {
+		return refuse(
+			"that body is %d bytes and the limit for one page is %d (about 1 MB). "+
+				"Do not split it across several edits — attach it instead with "+
+				"attach_text_to_wiki_document, which takes the whole thing in one call, "+
+				"and link to it from the page.",
+			len(body), wiki.MaxMarkdownBytes)
+	}
+
+	// A credential fence the renderer cannot parse is left as a code block
+	// with no error anywhere, so it is caught here rather than discovered on
+	// the page later. See credential_fence.go.
+	if err := checkCredentialFences(body); err != nil {
+		return err
+	}
+
+	// A logos:// link that is not one of the three chip forms is inert in the
+	// same silent way, and the resource URIs an agent reads through look
+	// exactly like one. See reference_link.go.
+	if err := checkReferenceLinks(body); err != nil {
+		return err
+	}
+
+	if s.deps.Hocuspocus == nil {
+		return fmt.Errorf("wiki writing is unavailable: the collaboration service is not configured")
+	}
+	return nil
 }
 
 // moveWikiDocumentArgs is move_wiki_document's input. A move is nothing but a

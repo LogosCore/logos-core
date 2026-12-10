@@ -135,8 +135,7 @@ func (s *Server) OperationFileUploadHandler() gin.HandlerFunc {
 			return
 		}
 		ctx := gqlctx.WithOperationMemo(gqlctx.WithAuthInfo(c.Request.Context(), auth))
-		if err := c.Request.ParseMultipartForm(uploadMultipartMemory); err != nil {
-			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("expected a multipart/form-data body: %s", err.Error()))
+		if !s.parseAgentUpload(ctx, c, uploadOperationFileToolName, writeTool, s.deps.OperationFileBytes.MaxSize()) {
 			return
 		}
 		header, err := c.FormFile("file")

@@ -46,7 +46,7 @@ func titles(rows []treeRow) string {
 
 func TestFlattenTree_DepthFirstWithChildCounts(t *testing.T) {
 	docs, _ := fixtureTree()
-	rows, beyond := flattenTree(docs, nil, 0)
+	rows, beyond := flattenTree(docs, nil, 0, nil)
 
 	if got := titles(rows); got != "B A A2 A1 A1a" {
 		t.Fatalf("order = %q", got)
@@ -68,7 +68,7 @@ func TestFlattenTree_DepthFirstWithChildCounts(t *testing.T) {
 
 func TestFlattenTree_DepthLimitReportsWhatItHid(t *testing.T) {
 	docs, _ := fixtureTree()
-	rows, beyond := flattenTree(docs, nil, 2)
+	rows, beyond := flattenTree(docs, nil, 2, nil)
 	if got := titles(rows); got != "B A A2 A1" {
 		t.Fatalf("order = %q", got)
 	}
@@ -80,7 +80,7 @@ func TestFlattenTree_DepthLimitReportsWhatItHid(t *testing.T) {
 func TestFlattenTree_Subtree(t *testing.T) {
 	docs, ids := fixtureTree()
 	root := ids["A"]
-	rows, _ := flattenTree(docs, &root, 0)
+	rows, _ := flattenTree(docs, &root, 0, nil)
 	if got := titles(rows); got != "A2 A1 A1a" {
 		t.Fatalf("order = %q", got)
 	}
@@ -100,7 +100,7 @@ func TestTreeCursor_RoundTripsAndRefusesForeign(t *testing.T) {
 
 func TestTreePage_CursorContinuesFromWhatWasShown(t *testing.T) {
 	docs, _ := fixtureTree()
-	rows, _ := flattenTree(docs, nil, 0)
+	rows, _ := flattenTree(docs, nil, 0, nil)
 
 	first, err := treePage(rows, 0, 2)
 	if err != nil {

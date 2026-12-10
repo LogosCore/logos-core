@@ -47,30 +47,58 @@ func handleGetUserFocus(ctx context.Context, s *Server, _ getUserFocusArgs) (too
 		}, nil
 	}
 
-	result := userFocusResult{Present: true, Focus: &current}
-	if opID, err := uuid.Parse(current.OperationID); err == nil {
-		if _, err := s.authorizeOperation(ctx, opID, models.OperationRoleViewer); err == nil {
-			counts, notes := s.countOperation(ctx, opID)
-			result.Summary = &counts
-			result.Notes = notes
-		} else {
-			result.Notes = append(result.Notes,
-				"The operator's current operation is outside this key's scope; call list_operations.")
-		}
+	visible, opID, withheld := s.scopedFocus(ctx, current)
+	result := userFocusResult{Present: true, Focus: &visible}
+	switch {
+	case withheld:
+		result.Notes = append(result.Notes,
+			"The operator's current operation is outside this key's scope; call list_operations.")
+	case opID != nil:
+		counts, notes := s.countOperation(ctx, *opID)
+		result.Summary = &counts
+		result.Notes = notes
 	}
 
 	return toolResult{
 		Payload:     result,
-		OperationID: focusOperationID(current),
+		OperationID: opID,
 		Summary:     "checked operator focus",
 	}, nil
 }
 
-// focusOperationID is the focused operation for attribution, or nil.
-func focusOperationID(f focus.Focus) *uuid.UUID {
-	id, err := uuid.Parse(f.OperationID)
-	if err != nil {
-		return nil
+// scopedFocus is the operator's focus as far as this key may read it, with
+// the operation it names when the key may read that.
+//
+// The beacon is the owner's location, and the owner reaches further than the
+// key: operations outside its scope list, or ones it is capped out of. The
+// focus names records there — a session, the minion task in its console, the
+// folder open on a target, the search typed, the page in the route — so when
+// it is in such an operation all of it is withheld but that the operator is
+// present. Withheld, not reported as away: the agent should know they are
+// busy elsewhere rather than wait for them. A wiki in another operation than
+// the scoped one (Public, usually) is checked on its own, and only its part
+// withheld when the key may not read it.
+func (s *Server) scopedFocus(ctx context.Context, f focus.Focus) (visible focus.Focus, opID *uuid.UUID, withheld bool) {
+	readable := func(raw string) (uuid.UUID, bool) {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return uuid.Nil, false
+		}
+		_, err = s.authorizeOperation(ctx, id, models.OperationRoleViewer)
+		return id, err == nil
 	}
-	return &id
+	if f.OperationID != "" {
+		id, ok := readable(f.OperationID)
+		if !ok {
+			return focus.Focus{UpdatedAt: f.UpdatedAt}, nil, true
+		}
+		opID = &id
+	}
+	if f.WikiOperationID != "" && f.WikiOperationID != f.OperationID {
+		if _, ok := readable(f.WikiOperationID); !ok {
+			// The route names the page too (/wiki/<id>).
+			f.WikiOperationID, f.WikiDocumentID, f.Route = "", "", ""
+		}
+	}
+	return f, opID, false
 }

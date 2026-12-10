@@ -3,6 +3,8 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -23,6 +25,8 @@ type fileStore struct {
 	bytes  map[uuid.UUID][]byte
 	thumbs map[uuid.UUID][]byte
 	kept   []string
+	// putErr is what keeping a task file fails with, when set.
+	putErr error
 }
 
 func (f *fileStore) FileByID(_ context.Context, id uuid.UUID) (*models.MinionFile, error) {
@@ -39,8 +43,14 @@ func (f *fileStore) OpenThumb(_ context.Context, id uuid.UUID) (io.ReadCloser, i
 	return io.NopCloser(bytes.NewReader(f.thumbs[id])), int64(len(f.thumbs[id])), f.files[id], nil
 }
 
-func (f *fileStore) PutTaskFile(_ context.Context, op, _ uuid.UUID, name string, body io.Reader) (*models.MinionFile, error) {
+func (f *fileStore) PutTaskFileSized(_ context.Context, op, _ uuid.UUID, name string, body io.Reader, size int64) (*models.MinionFile, error) {
 	b, _ := io.ReadAll(body)
+	if int64(len(b)) != size {
+		return nil, fmt.Errorf("the size said, %d, is not the body's, %d", size, len(b))
+	}
+	if f.putErr != nil {
+		return nil, f.putErr
+	}
 	f.kept = append(f.kept, name+":"+string(b))
 	return &models.MinionFile{FileID: uuid.New(), OperationID: op, Name: name, Total: int64(len(b)), Kind: models.MinionFileKindTask}, nil
 }
@@ -50,11 +60,17 @@ type stringsTasks struct {
 	resolver.IMinionTaskResolver
 	search *string
 	kind   string
+	// strs, when set, is the page of strings a read answers.
+	strs []*model.MinionFileString
 }
 
 func (st *stringsTasks) MinionFileStrings(_ context.Context, _ string, _, _, _ *int, _, search *string) (*model.MinionFileStringPage, error) {
 	st.search = search
 	next := "120"
+	if st.strs != nil {
+		next = "999999"
+		return &model.MinionFileStringPage{Nodes: st.strs, PageInfo: &pagination.PageInfo{HasNextPage: true, EndCursor: &next}}, nil
+	}
 	return &model.MinionFileStringPage{Nodes: []*model.MinionFileString{{Offset: 64, Text: "password=hunter2"}},
 		PageInfo: &pagination.PageInfo{HasNextPage: true, EndCursor: &next}}, nil
 }
@@ -223,5 +239,94 @@ func TestCreateTaskFile(t *testing.T) {
 	noCommands := newFileWorld(t, false)
 	if err := requireCommands(noCommands.ctx); err == nil {
 		t.Fatal("a key without commands")
+	}
+}
+
+// Another operation's file is not read nor copied onto a page, whatever the
+// tool: it is "not found", as one that is not there.
+func TestMinionFileOfAnotherOperation(t *testing.T) {
+	w := newFileWorld(t, true)
+	ingest := &fakeIngest{}
+	w.s.deps.Files = ingest
+	w.s.deps.WikiDocs = onePage{doc: models.WikiDocument{DocumentID: uuid.New(), OperationID: w.op, Title: "FS01"}}
+	id := w.add("secret.txt", "text/plain", []byte("hunter2"), func(f *models.MinionFile) { f.OperationID = uuid.New() })
+	for _, as := range []string{"", "text", "hex", "strings", "image"} {
+		if _, err := handleReadMinionFile(w.ctx, w.s, readMinionFileArgs{FileID: id.String(), As: as}); err == nil || err.Error() != "file not found" {
+			t.Errorf("as %q: %v", as, err)
+		}
+	}
+	if _, err := handleAttachMinionFile(w.ctx, w.s, attachMinionFileArgs{FileID: id.String(), DocumentID: uuid.NewString()}); err == nil ||
+		len(ingest.got) != 0 {
+		t.Fatalf("attached: %v", err)
+	}
+	if _, err := handleReadMinionFile(w.ctx, w.s, readMinionFileArgs{FileID: "x"}); err == nil || !isRefusal(err) {
+		t.Fatalf("an id that is not one: %v", err)
+	}
+	if _, err := handleReadMinionFile(w.ctx, w.s, readMinionFileArgs{FileID: uuid.NewString()}); err == nil || err.Error() != "file not found" {
+		t.Fatalf("one that is not there: %v", err)
+	}
+}
+
+// A page of a binary's strings (each up to 4096 characters: a base64 blob,
+// a certificate) is cut to the response budget, and its cursor is the first
+// string cut, so the next read starts there.
+func TestReadMinionFileStringsFitBudget(t *testing.T) {
+	w := newFileWorld(t, false)
+	id := w.add("tool.exe", "application/octet-stream", []byte("MZ"))
+	for i := 0; i < 100; i++ {
+		w.tasks.strs = append(w.tasks.strs, &model.MinionFileString{Offset: i * 5000, Length: 4096, Text: strings.Repeat("Q", 4096)})
+	}
+	res, err := handleReadMinionFile(w.ctx, w.s, readMinionFileArgs{FileID: id.String(), As: "strings"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := encodeResult(res.Payload)
+	if len(encoded) > MaxResponseBytes {
+		t.Fatalf("%d bytes, past the %d budget", len(encoded), MaxResponseBytes)
+	}
+	got := mustJSON(t, res.Payload)
+	kept := strings.Count(got, strings.Repeat("Q", 4096))
+	if kept == 0 || kept == 100 || !strings.Contains(got, fmt.Sprintf(`"nextCursor":"%d"`, kept*5000)) {
+		t.Fatalf("%d kept: %s", kept, got[len(got)-300:])
+	}
+}
+
+// Lines a search finds are cut to the response budget too, and say so.
+func TestReadMinionFileSearchFitsBudget(t *testing.T) {
+	w := newFileWorld(t, false)
+	line := "key " + strings.Repeat("\x1b", 200) + "\n"
+	id := w.add("log.txt", "text/plain", []byte(strings.Repeat(line, 400)))
+	res, err := handleReadMinionFile(w.ctx, w.s, readMinionFileArgs{FileID: id.String(), Search: "KEY"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := encodeResult(res.Payload)
+	if len(encoded) > MaxResponseBytes {
+		t.Fatalf("%d bytes, past the %d budget", len(encoded), MaxResponseBytes)
+	}
+	if !strings.Contains(string(encoded), "matching lines shown: narrow search") {
+		t.Fatalf("the cut is not said")
+	}
+}
+
+// A text window of control characters (six bytes each as JSON) is cut to the
+// response budget, and nextFrom goes on where it stopped.
+func TestReadMinionFileTextFitsBudget(t *testing.T) {
+	w := newFileWorld(t, false)
+	id := w.add("log.txt", "text/plain", bytes.Repeat([]byte{0x1b}, 40000))
+	res, err := handleReadMinionFile(w.ctx, w.s, readMinionFileArgs{FileID: id.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := encodeResult(res.Payload)
+	if len(encoded) > MaxResponseBytes {
+		t.Fatalf("%d bytes, past the %d budget", len(encoded), MaxResponseBytes)
+	}
+	var v struct {
+		From, To, NextFrom int64
+		Text               string
+	}
+	if err := json.Unmarshal(encoded, &v); err != nil || v.To != int64(len(v.Text)) || v.NextFrom != v.To {
+		t.Fatalf("%v: %d..%d next %d, %d bytes", err, v.From, v.To, v.NextFrom, len(v.Text))
 	}
 }

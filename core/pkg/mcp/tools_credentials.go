@@ -180,18 +180,20 @@ func handleFindCredentials(ctx context.Context, s *Server, args findCredentialsA
 	}
 
 	views := make([]credentialView, 0, len(conn.Edges))
+	cursors := make([]string, 0, len(conn.Edges))
 	for _, edge := range conn.Edges {
 		views = append(views, toCredentialView(edge.Node))
+		cursors = append(cursors, edge.Cursor)
 	}
 
-	result, err := newPage(views, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
+	result, err := connectionPage(views, cursors, endCursor(conn.PageInfo), totalNote(conn.TotalCount, len(views))...)
 	if err != nil {
 		return toolResult{}, err
 	}
 	return toolResult{
 		Payload:     result,
 		OperationID: &opID,
-		Summary:     fmt.Sprintf("searched credentials (%d shown of %d)", len(views), conn.TotalCount),
+		Summary:     fmt.Sprintf("searched credentials (%d shown of %d)", result.Returned, conn.TotalCount),
 	}, nil
 }
 
@@ -462,17 +464,25 @@ func handleGetCredential(ctx context.Context, s *Server, args getCredentialArgs)
 	for _, prop := range cred.Properties {
 		view.Properties = append(view.Properties, credentialPropertyView{Name: prop.Name, Value: prop.Value})
 	}
+	// The comments' authors in one read, not one each.
 	authors := map[uuid.UUID]string{}
-	for _, c := range cred.Comments {
-		name, ok := authors[c.AuthorID]
-		if !ok && s.deps.UserRepo != nil {
-			if u, err := s.deps.UserRepo.FindByID(ctx, c.AuthorID); err == nil {
-				name = u.Username
+	if s.deps.UserRepo != nil && len(cred.Comments) > 0 {
+		ids := make([]uuid.UUID, 0, len(cred.Comments))
+		for _, c := range cred.Comments {
+			if _, seen := authors[c.AuthorID]; !seen {
+				authors[c.AuthorID] = ""
+				ids = append(ids, c.AuthorID)
 			}
-			authors[c.AuthorID] = name
 		}
+		if users, err := s.deps.UserRepo.FindByIDs(ctx, ids); err == nil {
+			for _, u := range users {
+				authors[u.UserID] = u.Username
+			}
+		}
+	}
+	for _, c := range cred.Comments {
 		view.Comments = append(view.Comments, credentialCommentView{
-			Text: c.Text, Author: name, CreatedAt: formatTime(c.CreatedAt),
+			Text: c.Text, Author: authors[c.AuthorID], CreatedAt: formatTime(c.CreatedAt),
 		})
 	}
 
@@ -492,8 +502,24 @@ func handleGetCredential(ctx context.Context, s *Server, args getCredentialArgs)
 	if tasks, err := s.deps.Tasks.TaskBacklinksForCredential(ctx, cred); err != nil {
 		view.Notes = append(view.Notes, "the tasks linking it could not be read")
 	} else {
+		// The tasks an agent may see at all (task_scope.go): a colleague's
+		// task is no more readable through a credential it links than on
+		// the board.
+		owner, err := agentOwnerID(ctx)
+		if err != nil {
+			return toolResult{}, err
+		}
+		withheld := 0
 		for _, t := range tasks {
+			if !taskInAgentScope(t, owner) {
+				withheld++
+				continue
+			}
 			view.Tasks = append(view.Tasks, linkView{ID: t.TaskID.String(), Name: t.Name, Stage: string(t.Stage)})
+		}
+		if withheld > 0 {
+			view.Notes = append(view.Notes, fmt.Sprintf(
+				"%d task(s) linking it are assigned to other operators and are not shown.", withheld))
 		}
 	}
 	if docs, err := s.deps.WikiDocs.CredentialBacklinks(ctx, cred); err != nil {
@@ -504,6 +530,19 @@ func handleGetCredential(ctx context.Context, s *Server, args getCredentialArgs)
 		}
 	}
 
+	// The secret material is never cut; the lists around it are, the least
+	// needed first, when a long history makes the record outgrow the budget.
+	lists := []listCut{cut("comments", &view.Comments), cut("wikiPages", &view.WikiPages), cut("tasks", &view.Tasks),
+		cut("crackedFrom", &view.CrackedFrom)}
+	if view.Usage != nil {
+		lists = append(lists, cut("usage.endpoints", &view.Usage.Endpoints), cut("usage.targets", &view.Usage.Targets))
+	}
+	lists = append(lists, cut("properties", &view.Properties))
+	cutNotes, err := fitView(&view, lists...)
+	if err != nil {
+		return toolResult{}, err
+	}
+	view.Notes = append(view.Notes, cutNotes...)
 	return toolResult{
 		Payload:     view,
 		OperationID: &cred.OperationID,

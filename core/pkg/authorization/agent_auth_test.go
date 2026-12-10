@@ -281,3 +281,21 @@ func TestAuthorizeAgent_NeverExceedsTheHumanPath(t *testing.T) {
 		}
 	}
 }
+
+// A refusal names what fell short: the owner's role, or the key's cap. The
+// owner's too-low role was reported as the key's cap.
+func TestAuthorizeAgent_SaysWhichRoleFellShort(t *testing.T) {
+	owner := uuid.New()
+
+	op := opWithMember(owner, models.OperationRoleViewer)
+	ctx := agentCtx(owner, &gqlctx.AgentInfo{Name: "Claude", MaxRole: models.OperationRoleOperator}, "user")
+	if err := AuthorizeOperationRole(ctx, &op, models.OperationRoleOperator); err == nil || !strings.Contains(err.Error(), "owner holds the 'viewer' role") {
+		t.Errorf("a viewer owner: %v, want the owner's role named", err)
+	}
+
+	op = opWithMember(owner, models.OperationRoleOperator)
+	ctx = agentCtx(owner, &gqlctx.AgentInfo{Name: "Claude", MaxRole: models.OperationRoleViewer}, "user")
+	if err := AuthorizeOperationRole(ctx, &op, models.OperationRoleOperator); err == nil || !strings.Contains(err.Error(), "capped at 'viewer'") {
+		t.Errorf("a viewer-capped key: %v, want the cap named", err)
+	}
+}

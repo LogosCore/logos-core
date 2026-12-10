@@ -904,3 +904,34 @@ func TestService_WorksWithoutAnEventBus(t *testing.T) {
 		t.Fatalf("publishing without a bus should work, got %v", err)
 	}
 }
+
+// A bundle is unpacked by other operators' agents, into their own skill
+// directories: an entry that names a place outside the bundle (a parent
+// directory, an absolute path, a Windows drive) would write there. The server
+// never unpacks, so this is the one place to refuse it.
+func TestPublish_RejectsEntriesOutsideTheBundle(t *testing.T) {
+	for _, name := range []string{"../evil.sh", "my-skill/../../.bashrc", "/etc/cron.d/x", `C:\Users\x\evil.ps1`, `my-skill\..\..\x`} {
+		repo, store := newFakeRepo(), newFakeStore()
+		svc := newTestService(t, repo, store)
+		var buf bytes.Buffer
+		w := zip.NewWriter(&buf)
+		for _, n := range []string{"my-skill/SKILL.md", name} {
+			f, err := w.Create(n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = f.Write([]byte("x"))
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		_, err := svc.Publish(context.Background(), publishInput("recon-sweep", uuid.New(), "alice", buf.Bytes()))
+		var svcErr *Error
+		if !errors.As(err, &svcErr) || !svcErr.IsPolicy() {
+			t.Errorf("%s: want a policy refusal, got %v", name, err)
+		}
+		if len(repo.skills) != 0 {
+			t.Errorf("%s: a refused bundle claimed the name", name)
+		}
+	}
+}

@@ -11,7 +11,7 @@ import (
 // nothing beside it.
 func TestCountDescendantsIn(t *testing.T) {
 	root, child, grandchild, sibling := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	docs := []*models.WikiDocument{
+	docs := []models.WikiDocument{
 		{DocumentID: root},
 		{DocumentID: child, PathIDs: []uuid.UUID{root}},
 		{DocumentID: grandchild, PathIDs: []uuid.UUID{root, child}},

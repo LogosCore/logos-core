@@ -134,9 +134,9 @@ func inputFromBuild(b *model.Build) model.BuildInput {
 		input.Failover = map[string]any{"enabled": f.Enabled, "fail_after": f.FailAfter, "fail_for": f.FailFor, "wrap": f.Wrap,
 			"cycle_pause": f.CyclePause, "failback_after": f.FailbackAfter}
 	}
-	if c := b.Compression; c != nil && *c != "" {
-		input.Compression = ptr(true)
-	}
+	// Off is said, not left out: left out is on where the factory's minions
+	// inflate, and the build had it off (the app's form sends false too).
+	input.Compression = ptr(b.Compression != nil && *b.Compression != "")
 	if p := b.PinnedInstance; p != nil && *p != "" {
 		input.Instance = p
 	}
@@ -254,7 +254,9 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 		return toolResult{}, err
 	}
 	one, many := strings.TrimSpace(args.BuildID) != "", len(args.BuildIDs) > 0
-	filter := args.Search != "" || len(args.States) > 0 || len(args.Factories) > 0
+	// A search of spaces is none (the resolver trims it): taken for a
+	// filter, it matched every build of the operation.
+	filter := strings.TrimSpace(args.Search) != "" || len(args.States) > 0 || len(args.Factories) > 0
 	if modes := boolCount(one, many, filter); modes != 1 {
 		return toolResult{}, refuse("give one of: build_id; build_ids with operation_id; or a filter (search, states, factories) with operation_id")
 	}
@@ -296,7 +298,7 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 	}
 	ids, matching := args.BuildIDs, (*model.BuildMatchInput)(nil)
 	if filter {
-		matching = &model.BuildMatchInput{Search: optionalString(args.Search), States: listFilter(args.States), ModuleNames: listFilter(args.Factories)}
+		matching = &model.BuildMatchInput{Search: optionalString(args.Search), States: spelledAs(args.States, buildStates), ModuleNames: listFilter(args.Factories)}
 	}
 	n, err := s.deps.Builds.DeleteBuilds(ctx, opID.String(), ids, matching)
 	if err != nil {
@@ -340,14 +342,38 @@ func handleListBuildFiles(ctx context.Context, s *Server, args listBuildFilesArg
 	if len(items) == 0 {
 		notes = append(notes, "The operation has no build file. One is posted with the agent key: POST /api/v1/mcp/build-files (multipart: operationId, file).")
 	}
+	type filesView struct {
+		Files []buildFileView `json:"files"`
+		Notes []string        `json:"notes,omitempty"`
+	}
+	// The resolver lists every file, newest first, and pages none: the
+	// newest that fit the budget are shown, and the cut said.
+	fits := func(n int) bool {
+		encoded, err := encodeResult(filesView{items[:n], append(notes, buildFilesCutNote(n, len(items)))})
+		return err == nil && len(encoded) <= MaxResponseBytes
+	}
+	shown := len(items)
+	if !fits(shown) {
+		lo, hi := 0, shown // lo fits, hi does not
+		for hi-lo > 1 {
+			if mid := (lo + hi) / 2; fits(mid) {
+				lo = mid
+			} else {
+				hi = mid
+			}
+		}
+		shown, notes = lo, append(notes, buildFilesCutNote(lo, len(items)))
+	}
 	return toolResult{
-		Payload: struct {
-			Files []buildFileView `json:"files"`
-			Notes []string        `json:"notes,omitempty"`
-		}{items, notes},
+		Payload:     filesView{items[:shown], notes},
 		OperationID: &opID,
-		Summary:     fmt.Sprintf("listed %d build files", len(items)),
+		Summary:     fmt.Sprintf("listed %d build files", shown),
 	}, nil
+}
+
+// buildFilesCutNote says how many of an operation's build files a list shows.
+func buildFilesCutNote(shown, total int) string {
+	return fmt.Sprintf("The newest %d of the %d build files are shown, to fit the response budget: delete_build_file removes those no build needs.", shown, total)
 }
 
 // loadBuildFile fetches a build file and applies the key's scope and role

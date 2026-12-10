@@ -232,14 +232,17 @@ func handleFindMinionTargets(ctx context.Context, s *Server, args findMinionTarg
 		}
 	}
 	limit := clampPageSize(args.Limit)
-	conn, err := s.deps.MinionTargets.MinionTargets(ctx, opID.String(), optionalString(args.Search), buildID, listFilter(args.States), &limit,
+	conn, err := s.deps.MinionTargets.MinionTargets(ctx, opID.String(), optionalString(args.Search), buildID, spelledAs(args.States, targetStates), &limit,
 		optionalString(args.Cursor), nil, nil)
 	if err != nil {
 		return toolResult{}, toolError("failed to list targets", err)
 	}
-	items := make([]targetView, 0, len(conn.Nodes))
-	for _, n := range conn.Nodes {
-		items = append(items, toTargetView(n))
+	// Edges, not Nodes: the resolver fills the edges alone (find_builds).
+	items, cursors := make([]targetView, 0, len(conn.Edges)), make([]string, 0, len(conn.Edges))
+	for _, e := range conn.Edges {
+		if e != nil && e.Node != nil {
+			items, cursors = append(items, toTargetView(e.Node)), append(cursors, e.Cursor)
+		}
 	}
 	var notes []string
 	if len(items) == 0 && conn.TotalCount == 0 {
@@ -249,6 +252,7 @@ func handleFindMinionTargets(ctx context.Context, s *Server, args findMinionTarg
 	if err != nil {
 		return toolResult{}, err
 	}
+	result.NextCursor = cursorAfter(cursors, result.Returned, result.NextCursor)
 	return toolResult{
 		Payload:     result,
 		OperationID: &opID,

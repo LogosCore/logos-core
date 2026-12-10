@@ -145,11 +145,15 @@ type drawingSceneView struct {
 // and every point of every freehand stroke, megabytes on a busy canvas.
 //
 // Now each is a page. An outline row is small, so pages are large; a full
-// element can be large, so pages are small and also stop at a byte budget.
+// element can be large, so pages are small. Both also stop at a byte budget:
+// the full view's was 256 KB and the outline had none, against the 60 KB a
+// tool result is held to, and two hundred text shapes with a paragraph each
+// made an outline page of hundreds of kilobytes. The budget leaves room for
+// the page's envelope (the shape counts, the notes, the page's own fields).
 const (
-	outlinePageSize = 200
-	fullPageSize    = 50
-	fullPageBytes   = 256 << 10
+	outlinePageSize  = 200
+	fullPageSize     = 50
+	drawingPageBytes = MaxResponseBytes - 8<<10
 )
 
 func handleGetWikiDrawing(ctx context.Context, s *Server, args getWikiDrawingArgs) (toolResult, error) {
@@ -213,24 +217,36 @@ func drawingPage(doc wikiDocView, scene wiki.DrawingScene, args getWikiDrawingAr
 	}
 
 	end := min(offset+limit, total)
+	used := 0
+	// fits adds one encoded row to the page's byte count. Always at least
+	// one row, or one oversized stroke would stall the reader on the same
+	// offset for ever.
+	fits := func(row any, taken int) bool {
+		size := approxJSONSize(row) + 1
+		if taken > 0 && used+size > drawingPageBytes {
+			return false
+		}
+		used += size
+		return true
+	}
 	if full {
-		budget := 0
 		view.Full = make([]map[string]any, 0, end-offset)
 		for i := offset; i < end; i++ {
-			size := approxJSONSize(scene.Elements[i])
-			// Always at least one, or one oversized stroke would stall the
-			// reader on the same offset for ever.
-			if len(view.Full) > 0 && budget+size > fullPageBytes {
+			if !fits(scene.Elements[i], len(view.Full)) {
 				end = i
 				break
 			}
-			budget += size
 			view.Full = append(view.Full, scene.Elements[i])
 		}
 	} else {
 		view.Elements = make([]drawingElementView, 0, end-offset)
-		for _, el := range scene.Elements[offset:end] {
-			view.Elements = append(view.Elements, summariseElement(el))
+		for i := offset; i < end; i++ {
+			row := summariseElement(scene.Elements[i])
+			if !fits(row, len(view.Elements)) {
+				end = i
+				break
+			}
+			view.Elements = append(view.Elements, row)
 		}
 	}
 
@@ -248,9 +264,9 @@ func drawingPage(doc wikiDocView, scene wiki.DrawingScene, args getWikiDrawingAr
 	return view
 }
 
-// approxJSONSize is an element's encoded size, for the full view's budget.
-func approxJSONSize(el wiki.DrawingElement) int {
-	b, err := json.Marshal(el)
+// approxJSONSize is a row's encoded size, for the page's byte budget.
+func approxJSONSize(row any) int {
+	b, err := json.Marshal(row)
 	if err != nil {
 		return 0
 	}
@@ -329,6 +345,9 @@ func handleEditWikiDrawing(ctx context.Context, s *Server, args editWikiDrawingA
 		return toolResult{}, err
 	}
 	if err := requireDrawing(doc, "draw on"); err != nil {
+		return toolResult{}, err
+	}
+	if err := requireLive(doc, "draw on"); err != nil {
 		return toolResult{}, err
 	}
 	if s.deps.Hocuspocus == nil {
@@ -509,6 +528,9 @@ func handleDrawWikiDiagram(ctx context.Context, s *Server, args drawWikiDiagramA
 		return toolResult{}, err
 	}
 	if err := requireDrawing(doc, "draw on"); err != nil {
+		return toolResult{}, err
+	}
+	if err := requireLive(doc, "draw on"); err != nil {
 		return toolResult{}, err
 	}
 	if s.deps.Hocuspocus == nil {

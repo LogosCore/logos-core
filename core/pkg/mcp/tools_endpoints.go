@@ -163,9 +163,12 @@ func handleFindEndpoints(ctx context.Context, s *Server, args findEndpointsArgs)
 	if err != nil {
 		return toolResult{}, toolError("failed to list endpoints", err)
 	}
-	items := make([]endpointView, 0, len(conn.Nodes))
-	for _, n := range conn.Nodes {
-		items = append(items, toEndpointView(n))
+	// Edges, not Nodes: the resolver fills the edges alone (find_builds).
+	items, cursors := make([]endpointView, 0, len(conn.Edges)), make([]string, 0, len(conn.Edges))
+	for _, e := range conn.Edges {
+		if e != nil && e.Node != nil {
+			items, cursors = append(items, toEndpointView(e.Node)), append(cursors, e.Cursor)
+		}
 	}
 	var notes []string
 	if len(items) == 0 && conn.TotalCount == 0 {
@@ -175,6 +178,7 @@ func handleFindEndpoints(ctx context.Context, s *Server, args findEndpointsArgs)
 	if err != nil {
 		return toolResult{}, err
 	}
+	result.NextCursor = cursorAfter(cursors, result.Returned, result.NextCursor)
 	return toolResult{
 		Payload:     result,
 		OperationID: &opID,

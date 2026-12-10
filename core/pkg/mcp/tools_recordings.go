@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,9 @@ const (
 	maxRecordingRead = 64 << 20
 	// recordingTextWindow is how much of a terminal's screen one read shows.
 	recordingTextWindow = 16 * 1024
+	// recordingTypedBytes is how much of the response budget a page of
+	// typed lines takes, as JSON.
+	recordingTypedBytes = MaxResponseBytes - 4096
 )
 
 type findRecordingsArgs struct {
@@ -140,7 +144,7 @@ func handleFindRecordings(ctx context.Context, s *Server, args findRecordingsArg
 		}
 		opID = parseOp(t.OperationID)
 		if page, err = s.deps.MinionTasks.Recordings(ctx, t.ID, &limit, optionalString(args.Cursor)); err != nil {
-			return toolResult{}, fmt.Errorf("failed to list the task's recordings: %w", err)
+			return toolResult{}, toolError("failed to list the task's recordings", err)
 		}
 	} else {
 		op, err := s.scopedOperation(ctx, args.OperationID, models.OperationRoleViewer)
@@ -156,7 +160,7 @@ func handleFindRecordings(ctx context.Context, s *Server, args findRecordingsArg
 		page, err = s.deps.MinionTasks.OperationRecordings(ctx, op.String(), optionalString(args.SessionID),
 			optionalString(strings.ToLower(strings.TrimSpace(args.Front))), optionalString(args.Since), &limit, optionalString(args.Cursor))
 		if err != nil {
-			return toolResult{}, fmt.Errorf("failed to list the recordings: %w", err)
+			return toolResult{}, toolError("failed to list the recordings", err)
 		}
 	}
 	views := make([]recordingView, 0, len(page.Nodes))
@@ -174,9 +178,33 @@ func handleFindRecordings(ctx context.Context, s *Server, args findRecordingsArg
 	return toolResult{Payload: result, OperationID: opID, Summary: fmt.Sprintf("listed %d recordings", len(views))}, nil
 }
 
+// recordingOpener is one of Recordings' files: its own, its video or its keys.
+type recordingOpener func(context.Context, uuid.UUID) (io.ReadCloser, *models.Recording, error)
+
 // openRecording opens a recording's file for an agent that may see its
 // operation: its bytes (up to maxRecordingRead) and record.
-func (s *Server) openRecording(ctx context.Context, id string, open func(context.Context, uuid.UUID) (io.ReadCloser, *models.Recording, error)) ([]byte, *models.Recording, error) {
+func (s *Server) openRecording(ctx context.Context, id string, open recordingOpener) ([]byte, *models.Recording, error) {
+	body, rec, err := s.openRecordingBody(ctx, id, open)
+	if err != nil {
+		return nil, rec, err
+	}
+	raw, err := readRecording(body, maxRecordingRead)
+	return raw, rec, err
+}
+
+// readRecording reads at most limit bytes of an opened file, and closes it.
+func readRecording(body io.ReadCloser, limit int64) ([]byte, error) {
+	defer func() { _ = body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(body, limit))
+	if err != nil && len(raw) == 0 {
+		return nil, fmt.Errorf("failed to read the recording: %w", err)
+	}
+	return raw, nil
+}
+
+// openRecordingBody is openRecording's checks, its file opened and not
+// read: for a caller that reads less of it, or none.
+func (s *Server) openRecordingBody(ctx context.Context, id string, open recordingOpener) (io.ReadCloser, *models.Recording, error) {
 	rid, err := uuid.Parse(strings.TrimSpace(id))
 	if err != nil {
 		return nil, nil, refuse("recording_id is not a recording id: find_recordings lists them")
@@ -202,12 +230,7 @@ func (s *Server) openRecording(ctx context.Context, id string, open func(context
 	case err != nil:
 		return nil, rec, err
 	}
-	defer func() { _ = body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(body, maxRecordingRead))
-	if err != nil && len(raw) == 0 {
-		return nil, rec, fmt.Errorf("failed to read the recording: %w", err)
-	}
-	return raw, rec, nil
+	return body, rec, nil
 }
 
 // lineAt is a typed line's time as a date: the recording's start plus its
@@ -217,17 +240,27 @@ func lineAt(rec *models.Recording, seconds float64) string {
 }
 
 // typedPage is a page of typed lines, searched, past a cursor (an index).
-func typedPage(rec *models.Recording, lines []recordings.TypedLine, search, cursor string, limit int) ([]string, string) {
+// A cursor no read gave is refused: a negative one would index before the
+// lines' start.
+func typedPage(rec *models.Recording, lines []recordings.TypedLine, search, cursor string, limit int) ([]string, string, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	limit = min(limit, 200)
 	from := 0
 	if cursor != "" {
-		from, _ = strconv.Atoi(cursor)
+		n, err := strconv.Atoi(cursor)
+		if err != nil || n < 0 {
+			return nil, "", refuse("cursor is the nextCursor of a previous read")
+		}
+		from = n
 	}
 	q := strings.ToLower(strings.TrimSpace(search))
 	var out []string
+	// A line is as long as what was typed or pasted: the page stops at the
+	// response budget (as JSON), the cursor at the first line not shown, and
+	// a first line past it alone is cut.
+	size := 0
 	i := from
 	for ; i < len(lines) && len(out) < limit; i++ {
 		l := lines[i]
@@ -238,13 +271,23 @@ func typedPage(rec *models.Recording, lines []recordings.TypedLine, search, curs
 		if !l.Ended {
 			text += "  (not entered)"
 		}
+		b, _ := json.Marshal(text)
+		if size+len(b) > recordingTypedBytes {
+			if len(out) > 0 {
+				break
+			}
+			runes := []rune(text)
+			text = string(runes[:min(len(runes), recordingTypedBytes/8)]) + "… (cut: too long for one read)"
+			b, _ = json.Marshal(text)
+		}
+		size += len(b) + 1
 		out = append(out, text)
 	}
 	next := ""
 	if i < len(lines) {
 		next = strconv.Itoa(i)
 	}
-	return out, next
+	return out, next, nil
 }
 
 func recordingHeader(rec *models.Recording) string {
@@ -264,7 +307,8 @@ func handleReadTerminalRecording(ctx context.Context, s *Server, args readTermin
 	if rec.Front != "terminal" {
 		return toolResult{}, refuse("it is a %s recording: read_desktop_keys reads what was typed in a desktop", rec.Front)
 	}
-	text, err := recordings.ReadTerminalText(strings.NewReader(string(raw)))
+	// Read in place: a string of raw would copy up to 64 MB again.
+	text, err := recordings.ReadTerminalText(bytes.NewReader(raw))
 	if err != nil {
 		return toolResult{}, fmt.Errorf("failed to read the recording: %w", err)
 	}
@@ -278,7 +322,10 @@ func handleReadTerminalRecording(ctx context.Context, s *Server, args readTermin
 	opID := &rec.OperationID
 	switch strings.ToLower(strings.TrimSpace(args.View)) {
 	case "typed":
-		lines, next := typedPage(rec, text.Typed, args.Search, args.Cursor, args.Limit)
+		lines, next, err := typedPage(rec, text.Typed, args.Search, args.Cursor, args.Limit)
+		if err != nil {
+			return toolResult{}, err
+		}
 		if len(text.Typed) == 0 {
 			notes = append(notes, "nothing was typed")
 		}
@@ -351,7 +398,7 @@ func (s *Server) desktopKeys(ctx context.Context, id string) (recordings.Recordi
 	if err != nil {
 		return recordings.RecordingKeys{}, rec, err
 	}
-	return recordings.ReadKeys(strings.NewReader(string(raw))), rec, nil
+	return recordings.ReadKeys(bytes.NewReader(raw)), rec, nil
 }
 
 func handleReadDesktopKeys(ctx context.Context, s *Server, args readDesktopKeysArgs) (toolResult, error) {
@@ -369,7 +416,10 @@ func handleReadDesktopKeys(ctx context.Context, s *Server, args readDesktopKeysA
 	if rec.State == models.RecordingStateRecording {
 		notes = append(notes, "it is still recording: this is as far as it came")
 	}
-	lines, next := typedPage(rec, recordings.DesktopTyped(keys), args.Search, args.Cursor, args.Limit)
+	lines, next, err := typedPage(rec, recordings.DesktopTyped(keys), args.Search, args.Cursor, args.Limit)
+	if err != nil {
+		return toolResult{}, err
+	}
 	return toolResult{Payload: struct {
 		Recording  string   `json:"recording"`
 		Typed      []string `json:"typed"`
@@ -383,24 +433,41 @@ func handleAttachRecording(ctx context.Context, s *Server, args attachRecordingA
 	if err != nil {
 		return toolResult{}, refuse("recording_id is not a recording id: find_recordings lists them")
 	}
-	raw, rec, err := s.openRecording(ctx, rid.String(), s.deps.Recordings.Open)
+	// Opened, not read: a desktop's own recording (its Guacamole parts, up
+	// to 64 MB read) is not what it attaches as.
+	file, rec, err := s.openRecordingBody(ctx, rid.String(), s.deps.Recordings.Open)
+	limit := int64(maxRecordingRead)
 	if rec != nil && rec.Front != "terminal" {
-		// A desktop's evidence is its video.
-		if raw, rec, err = s.openRecording(ctx, rid.String(), s.deps.Recordings.Video); errors.Is(err, recordings.ErrNotVideo) {
+		if file != nil {
+			_ = file.Close()
+		}
+		// A desktop's evidence is its video, refused past an attachment's
+		// size by its recorded size before any of it is read.
+		if file, rec, err = s.openRecordingBody(ctx, rid.String(), s.deps.Recordings.Video); errors.Is(err, recordings.ErrNotVideo) {
 			return toolResult{}, refuse("its video is not made (%s): a desktop recording attaches as its video", orDash(rec.Video))
 		}
+		if err == nil && rec.VideoSize > maxAttachmentBytes {
+			_ = file.Close()
+			return toolResult{}, refuse("its video is %d MB, past the %d MB a page attachment takes", rec.VideoSize>>20, maxAttachmentBytes>>20)
+		}
+		limit = maxAttachmentBytes + 1
 	}
 	if err != nil {
 		return toolResult{}, err
 	}
 	if rec.State == models.RecordingStateRecording {
+		_ = file.Close()
 		return toolResult{}, refuse("it is still recording: it attaches once it ended")
+	}
+	raw, err := readRecording(file, limit)
+	if err != nil {
+		return toolResult{}, err
 	}
 	base := fmt.Sprintf("%s-task-%s-%d", rec.Front, rec.TaskID.String()[:8], rec.Number)
 	name := strings.TrimSpace(args.Filename)
 	var body []byte
 	if rec.Front == "terminal" {
-		text, err := recordings.ReadTerminalText(strings.NewReader(string(raw)))
+		text, err := recordings.ReadTerminalText(bytes.NewReader(raw))
 		if err != nil {
 			return toolResult{}, fmt.Errorf("failed to read the recording: %w", err)
 		}

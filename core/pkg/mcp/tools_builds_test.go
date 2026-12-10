@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,12 +49,18 @@ func (w *buildWorld) Builds(_ context.Context, _ string, search *string, states,
 		if search != nil && !strings.Contains(strings.ToLower(b.Description+" "+b.Target+" "+b.ID), strings.ToLower(*search)) {
 			continue
 		}
-		if len(states) > 0 && !containsFold(states, b.State) || len(moduleNames) > 0 && !containsFold(moduleNames, b.ModuleName) {
+		// States match as Mongo's $in does: exactly.
+		if len(states) > 0 && !slices.Contains(states, b.State) || len(moduleNames) > 0 && !containsFold(moduleNames, b.ModuleName) {
 			continue
 		}
 		nodes = append(nodes, b)
 	}
-	return &model.BuildConnection{Nodes: nodes, TotalCount: len(nodes), PageInfo: &pagination.PageInfo{HasNextPage: len(nodes) > *first}}, nil
+	// Edges alone, as the resolver answers (Nodes is a GraphQL field resolver).
+	edges := make([]*model.BuildEdge, len(nodes))
+	for i, n := range nodes {
+		edges[i] = &model.BuildEdge{Node: n, Cursor: "c-" + n.ID}
+	}
+	return &model.BuildConnection{Edges: edges, TotalCount: len(nodes), PageInfo: &pagination.PageInfo{HasNextPage: len(nodes) > *first}}, nil
 }
 
 func (w *buildWorld) BuildLog(_ context.Context, id string, _ *int) (*model.BuildLog, error) {
@@ -378,5 +385,42 @@ func TestGetBuild(t *testing.T) {
 	var missing httpNotFound
 	if err == nil || !isRefusal(err) || !errors.As(err, &missing) {
 		t.Fatalf("a missing build: %v", err)
+	}
+}
+
+// A large record leaves less room for the log and the request: get_build
+// stays in the budget as encoded, a request's escaped quotes included, and
+// says the request was cut however far it was.
+func TestGetBuildLargeRecordStaysInBudget(t *testing.T) {
+	s, w, ctx := newBuildWorld(t, models.OperationRoleViewer, false)
+	b := w.builds["b2"]
+	// A record of 40 KB, and a request that is JSON text: each quote in it is
+	// two bytes in the answer.
+	b.Values = map[string]any{"blob": strings.Repeat("v", 40<<10)}
+	b.Request = strPtr(`{"config":{` + strings.Repeat(`"k":"v",`, 2500) + `"end":true}}`)
+	res, err := handleGetBuild(ctx, s, getBuildArgs{BuildID: "b2", Request: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := res.Payload.(*buildDetailView)
+	if n := len(mustJSON(t, view)); n > MaxResponseBytes {
+		t.Errorf("get_build answered %d bytes, over the %d budget", n, MaxResponseBytes)
+	}
+	if len(view.Request) >= len(*b.Request) || !strings.Contains(strings.Join(view.Notes, " "), fmt.Sprintf("its first %d are shown", len(view.Request))) {
+		t.Errorf("the request cut to %d of %d bytes, notes %v", len(view.Request), len(*b.Request), view.Notes)
+	}
+	if view.Log == nil || view.Log.LeftOut == 0 {
+		t.Errorf("the log gives up its first lines: %+v", view.Log)
+	}
+
+	// A request that fits whole is shown whole, and not said to be cut.
+	b.Values, b.Request = map[string]any{}, strPtr(`{"config":{"end":true}}`)
+	res, err = handleGetBuild(ctx, s, getBuildArgs{BuildID: "b2", Request: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view = res.Payload.(*buildDetailView)
+	if view.Request != *b.Request || strings.Contains(strings.Join(view.Notes, " "), "are shown") {
+		t.Errorf("a small request: %q, notes %v", view.Request, view.Notes)
 	}
 }

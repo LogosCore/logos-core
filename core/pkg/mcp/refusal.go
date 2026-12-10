@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 )
 
 // A refusal is a policy decision: the agent asked for something it is not
@@ -41,10 +43,24 @@ const forbiddenPrefix = "forbidden"
 // errors. That is the honest outcome: this layer cannot tell them apart from
 // a fault without the resolver saying so, and guessing is what produced the
 // wrong answers before.
+//
+// Authorization's refusals are matched however they are wrapped: a tool
+// that adds its own words ("failed to update host: forbidden: …") still
+// passes on a refusal, and the prefix alone filed those as faults.
 func isRefusal(err error) bool {
 	var r refusal
-	if errors.As(err, &r) {
+	if errors.As(err, &r) || errors.Is(err, apierr.ErrForbidden) {
 		return true
+	}
+	// A coded error the agent caused (bad input, a missing record, a
+	// conflict, a size) is the same answer codedRefusal gives a resolver's
+	// GraphQL error: something to act on, not a fault.
+	var coded *apierr.Error
+	if errors.As(err, &coded) {
+		switch coded.Code {
+		case apierr.CodeForbidden, apierr.CodeBadInput, apierr.CodeNotFound, apierr.CodeConflict, apierr.CodeTooLarge:
+			return true
+		}
 	}
 	return strings.HasPrefix(err.Error(), forbiddenPrefix)
 }

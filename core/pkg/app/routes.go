@@ -130,6 +130,7 @@ func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolve
 		MinionConnections:  a.minionSync,
 		MinionTasks:        res.minionTasks,
 		MinionFiles:        a.minionFiles,
+		MinionFileMaxSize:  a.env.MinionFileMaxSize,
 		Recordings:         a.recordings,
 		OperationRepo:      a.repos.Operation,
 		WikiFileRepo:       a.repos.WikiFile,

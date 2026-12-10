@@ -126,3 +126,22 @@ func TestRunFileAction(t *testing.T) {
 		}
 	}
 }
+
+// With no command named, a file action runs the first with its action that
+// the key may give: the first one alone was refused when the key's list
+// named another.
+func TestRunFileActionPicksAllowedCommand(t *testing.T) {
+	s, bw, sw, ctx, _ := newBrowserWorld(t, true)
+	bw.commands = append(bw.commands, &model.BuildCommand{ID: "dir", Action: strPtr("list_dir")})
+	gqlctx.AuthFromContext(ctx).Agent.Commands = []string{"dir"}
+	if _, err := handleRunFileAction(ctx, s, runFileActionArgs{SessionID: sw.session.ID, Action: "list", Path: "/etc"}); err != nil {
+		t.Fatal(err)
+	}
+	if last := bw.queued[len(bw.queued)-1]; last != "dir" {
+		t.Fatalf("ran %s", last)
+	}
+	if _, err := handleRunFileAction(ctx, s, runFileActionArgs{SessionID: sw.session.ID, Action: "list", Path: "/etc", Command: "ls"}); err == nil ||
+		!strings.Contains(err.Error(), "may not run ls") {
+		t.Fatalf("a command named that the key may not give: %v", err)
+	}
+}

@@ -45,9 +45,13 @@ const (
 	// usefully readable by a model anyway.
 	maxAttachmentBytes = 25 * 1024 * 1024
 
-	// maxAttachmentTextBytes bounds what is handed back. The response budget
-	// trims further; this stops a 20 MB log becoming a 20 MB string first.
-	maxAttachmentTextBytes = 200 * 1024
+	// maxAttachmentTextBytes bounds the text of one read, measured as it is
+	// encoded (see jsonPrefix), the same window get_wiki_document reads a
+	// body in. It was 200 KB of raw text, on the belief that the response
+	// budget trimmed further; nothing trims a single result, so a read came
+	// back at three times the 60 KB budget, and at ten times for markup,
+	// whose < > & encode as six bytes each.
+	maxAttachmentTextBytes = maxWikiBodyBytes
 
 	// maxInlineImageBytes bounds an image returned as ImageContent. Images are
 	// sent base64, so the wire cost is a third larger again, and a model gets
@@ -262,6 +266,12 @@ func handleReadWikiAttachment(ctx context.Context, s *Server, args readWikiAttac
 			"%q is %d MB, past the %d MB an attachment may be read at.",
 			file.Filename, file.SizeBytes/(1024*1024), maxAttachmentBytes/(1024*1024))
 	}
+	// An image over the inline limit is refused on its recorded size, before
+	// up to 25 MB is pulled from storage only to be refused; the check after
+	// the read stays for a size that was recorded wrong.
+	if kind == attachmentImage && file.SizeBytes > maxInlineImageBytes {
+		return toolResult{}, tooLargeToView(file.Filename, file.SizeBytes)
+	}
 
 	raw, err := s.readBlob(ctx, file.ObjectKey, maxAttachmentBytes)
 	if err != nil {
@@ -271,9 +281,7 @@ func handleReadWikiAttachment(ctx context.Context, s *Server, args readWikiAttac
 	switch kind {
 	case attachmentImage:
 		if int64(len(raw)) > maxInlineImageBytes {
-			return toolResult{}, refuse(
-				"%q is too large to view (%d KB, limit %d KB).",
-				file.Filename, len(raw)/1024, maxInlineImageBytes/1024)
+			return toolResult{}, tooLargeToView(file.Filename, int64(len(raw)))
 		}
 		return toolResult{
 			// Returned as real image content, not base64 in a JSON string —
@@ -292,6 +300,11 @@ func handleReadWikiAttachment(ctx context.Context, s *Server, args readWikiAttac
 	default:
 		return s.textAttachmentResult(file, string(raw), string(kind), false, args.Offset)
 	}
+}
+
+func tooLargeToView(filename string, size int64) error {
+	return refuse("%q is too large to view (%d KB, limit %d KB).",
+		filename, size/1024, maxInlineImageBytes/1024)
 }
 
 // readOfficeAttachment converts through the sidecar, which owns the docx and
@@ -330,8 +343,8 @@ func (s *Server) textAttachmentResult(file *models.WikiFile, text, kind string, 
 	start := clampBodyOffset(text, offset)
 	text = text[start:]
 	more := false
-	if len(text) > maxAttachmentTextBytes {
-		text = truncateUTF8(text, maxAttachmentTextBytes)
+	if cut := jsonPrefix(text, maxAttachmentTextBytes); cut < len(text) {
+		text = text[:cut]
 		more = true
 	}
 
@@ -368,9 +381,9 @@ func (s *Server) textAttachmentResult(file *models.WikiFile, text, kind string, 
 }
 
 // attachmentInScope resolves an attachment and checks the agent may read the
-// page it belongs to. Attachments carry their own operation id, but the
-// document's is what the agent was authorized against elsewhere, so both are
-// checked rather than trusting the denormalized copy.
+// operation it belongs to. The check is on the file's own operation id, which
+// ingest copies from its page and nothing changes afterwards (a page cannot
+// move between operations), the same check the browser's file route makes.
 func (s *Server) attachmentInScope(ctx context.Context, attachmentID string) (*models.WikiFile, error) {
 	fileID, err := parseUUIDArg(attachmentID, "attachment_id")
 	if err != nil {
@@ -401,6 +414,61 @@ func (s *Server) readBlob(ctx context.Context, key string, limit int64) ([]byte,
 
 	return io.ReadAll(io.LimitReader(reader, limit))
 }
+
+// jsonPrefix is the length in bytes of the longest prefix of s whose JSON
+// string encoding, as encodeResult writes it, fits in budget bytes. The cut
+// lands on a rune boundary.
+//
+// Raw length undercounts what an agent is sent: encoding/json writes a quote,
+// a backslash and \n \r \t as two bytes, other control characters,
+// U+2028 and U+2029 as six (< > & pass as they are: encodeResult does not
+// escape for HTML), and an invalid byte as
+// U+FFFD, escaped or not depending on the Go release (invalidUTF8Cost). A
+// window cut by raw bytes was a budget only for plain prose.
+func jsonPrefix(s string, budget int) int {
+	used := 0
+	for i := 0; i < len(s); {
+		b := s[i]
+		cost, size := 1, 1
+		if b < utf8.RuneSelf {
+			switch {
+			case b == '"' || b == '\\' || b == '\n' || b == '\r' || b == '\t' || b == '\b' || b == '\f':
+				cost = 2
+			case b < 0x20:
+				cost = 6
+			}
+		} else {
+			r, n := utf8.DecodeRuneInString(s[i:])
+			size = n
+			switch {
+			case r == utf8.RuneError && n == 1:
+				cost = invalidUTF8Cost
+			case r == ' ', r == ' ':
+				cost = 6
+			default:
+				cost = n
+			}
+		}
+		if used+cost > budget {
+			return i
+		}
+		used += cost
+		i += size
+	}
+	return len(s)
+}
+
+// invalidUTF8Cost is what encoding/json writes for one invalid byte: the
+// escape � (six bytes) in the Go release go.mod names, the character
+// itself (three) in newer ones. Measured rather than assumed, because CI and
+// a developer's machine do not always run the same release.
+var invalidUTF8Cost = func() int {
+	encoded, err := encodeResult("\xff")
+	if err != nil {
+		return 6
+	}
+	return len(encoded) - 2
+}()
 
 // truncateUTF8 cuts to a byte budget without splitting a rune, which would
 // otherwise put a replacement character at the end of every truncated file.

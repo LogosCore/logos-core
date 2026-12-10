@@ -225,11 +225,11 @@ func handleFindFileGroups(ctx context.Context, s *Server, args findFileGroupsArg
 	if err != nil {
 		return toolResult{}, toolError("failed to list file groups", err)
 	}
-	items := []fileGroupView{}
+	items, cursors := []fileGroupView{}, []string{}
 	if conn != nil {
 		for _, e := range conn.Edges {
 			if e != nil && e.Node != nil {
-				items = append(items, toFileGroupView(e.Node))
+				items, cursors = append(items, toFileGroupView(e.Node)), append(cursors, e.Cursor)
 			}
 		}
 	}
@@ -246,6 +246,7 @@ func handleFindFileGroups(ctx context.Context, s *Server, args findFileGroupsArg
 	if err != nil {
 		return toolResult{}, err
 	}
+	result.NextCursor = cursorAfter(cursors, result.Returned, result.NextCursor)
 	total := 0
 	if conn != nil {
 		total = conn.TotalCount
@@ -267,11 +268,11 @@ func handleFindOperationFiles(ctx context.Context, s *Server, args findOperation
 	if err != nil {
 		return toolResult{}, toolError("failed to list the group's files", err)
 	}
-	items := []operationFileView{}
+	items, cursors := []operationFileView{}, []string{}
 	if conn != nil {
 		for _, e := range conn.Edges {
 			if e != nil && e.Node != nil {
-				items = append(items, operationFileViewOf(e.Node))
+				items, cursors = append(items, operationFileViewOf(e.Node)), append(cursors, e.Cursor)
 			}
 		}
 	}
@@ -288,6 +289,7 @@ func handleFindOperationFiles(ctx context.Context, s *Server, args findOperation
 	if err != nil {
 		return toolResult{}, err
 	}
+	result.NextCursor = cursorAfter(cursors, result.Returned, result.NextCursor)
 	total := 0
 	if conn != nil {
 		total = conn.TotalCount
@@ -697,7 +699,41 @@ func toDistributionStrategyView(d *model.DistributionStrategy) distributionStrat
 		v.RulesMatch = string(d.RulesMatch)
 	}
 	v.Problems = problemTexts(d.Problems)
+	fitStrategyFiles(&v)
 	return v
+}
+
+// strategyViewRoom is what one strategy's view may take of an answer: the
+// budget, less room for the list around it and its notes.
+const strategyViewRoom = MaxResponseBytes - 1024
+
+// fitStrategyFiles lists fewer of a strategy's files when its view is over
+// strategyViewRoom (names run to 255 bytes, so 200 of them can be), the rest
+// counted. Without it a strategy too large alone was cut from its list whole,
+// and strategy_id answered no strategy either.
+func fitStrategyFiles(v *distributionStrategyView) {
+	size := func(n int) int {
+		trial := *v
+		trial.Files, trial.MoreFiles = v.Files[:n], v.MoreFiles+len(v.Files)-n
+		encoded, err := encodeResult(trial)
+		if err != nil {
+			return 0
+		}
+		return len(encoded)
+	}
+	if size(len(v.Files)) <= strategyViewRoom {
+		return
+	}
+	// The most files that fit: none always does, as far as the files go.
+	lo, hi := 0, len(v.Files)
+	for hi-lo > 1 {
+		if mid := (lo + hi) / 2; size(mid) <= strategyViewRoom {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	v.MoreFiles, v.Files = v.MoreFiles+len(v.Files)-lo, v.Files[:lo]
 }
 
 // strategyNote says what a strategy's state asks for; "" when it serves.
@@ -862,11 +898,11 @@ func handleFindDistributionRecords(ctx context.Context, s *Server, args findDist
 	if err != nil {
 		return toolResult{}, toolError("failed to list the distribution records", err)
 	}
-	items := []distributionRecordView{}
+	items, cursors := []distributionRecordView{}, []string{}
 	if conn != nil {
 		for _, e := range conn.Edges {
 			if e != nil && e.Node != nil {
-				items = append(items, toDistributionRecordView(e.Node))
+				items, cursors = append(items, toDistributionRecordView(e.Node)), append(cursors, e.Cursor)
 			}
 		}
 	}
@@ -880,27 +916,65 @@ func handleFindDistributionRecords(ctx context.Context, s *Server, args findDist
 		notes = append(notes, totalNote(conn.TotalCount, len(items))...)
 		next, total = endCursor(conn.PageInfo), conn.TotalCount
 	}
-	result, err := newPage(items, next, notes...)
+	// The facets, for the filters, on the first page. Read first: they share
+	// the answer with the page, which is fitted to the room they leave.
+	var facets *distributionFacetsView
+	beside := 0
+	if args.Cursor == "" {
+		if read, err := s.deps.OperationFiles.DistributionRecordFacets(ctx, g.ID); err != nil {
+			return toolResult{}, toolError("failed to read the distribution record facets", err)
+		} else if read != nil {
+			facets = toDistributionFacetsView(read)
+			if encoded, err := encodeResult(facets); err == nil {
+				beside = len(encoded) + len(`,"facets":`)
+			}
+		}
+	}
+	result, err := fitBeside(items, next, notes, beside)
 	if err != nil {
 		return toolResult{}, err
 	}
-	// The facets, for the filters, on the first page.
+	result.NextCursor = cursorAfter(cursors, result.Returned, result.NextCursor)
 	payload := struct {
 		page[distributionRecordView]
 		Facets *distributionFacetsView `json:"facets,omitempty"`
-	}{page: result}
-	if args.Cursor == "" {
-		if facets, err := s.deps.OperationFiles.DistributionRecordFacets(ctx, g.ID); err != nil {
-			return toolResult{}, toolError("failed to read the distribution record facets", err)
-		} else if facets != nil {
-			payload.Facets = toDistributionFacetsView(facets)
-		}
-	}
+	}{page: result, Facets: facets}
 	return toolResult{
 		Payload:     payload,
 		OperationID: opID,
 		Summary:     fmt.Sprintf("listed the distribution records of %s (%d shown of %d)", g.Name, len(items), total),
 	}, nil
+}
+
+// fitBeside is newPage for a page that shares the answer with beside bytes of
+// something else (a records page's facets): the rows that fit in the room
+// left, cut as fit cuts them and said as it says it. newPage alone fitted the
+// page to the whole budget, and what went beside it took the answer over.
+func fitBeside[T any](items []T, next string, notes []string, beside int) (page[T], error) {
+	p, err := newPage(items, next, notes...)
+	if err != nil || beside <= 0 {
+		return p, err
+	}
+	fits := func(q page[T]) bool {
+		encoded, err := encodeResult(q)
+		return err == nil && len(encoded)+beside <= MaxResponseBytes
+	}
+	if fits(p) {
+		return p, nil
+	}
+	cut := func(n int) page[T] {
+		return page[T]{Items: items[:n], Returned: n, NextCursor: next, Notes: append(append([]string{}, notes...), fmt.Sprintf(
+			"Truncated to fit the response budget: %d of %d results shown. Narrow the filter or page with the cursor.", n, len(items)))}
+	}
+	lo, hi := 0, p.Returned // lo fits (no row does), hi does not
+	for hi-lo > 1 {
+		if mid := (lo + hi) / 2; fits(cut(mid)) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return cut(lo), nil
 }
 
 func toDistributionFacetsView(f *model.DistributionRecordFacets) *distributionFacetsView {

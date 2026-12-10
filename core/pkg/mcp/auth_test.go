@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -172,3 +173,25 @@ func TestIsRefusal(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// An operation the agent named wrongly, or no operation at all, is a
+// refusal: the agent's to correct. It was a plain error, so the upload
+// routes answered 500 and the audit row said the server broke. A database
+// that does not answer stays a fault.
+func TestOperationMistakesAreRefusals(t *testing.T) {
+	s, w, ctx := newRecordsWorld(t, nil)
+
+	if _, err := s.scopedOperation(ctx, "not-an-id", models.OperationRoleViewer); err == nil || !isRefusal(err) {
+		t.Errorf("a malformed operation_id: %v, want a refusal", err)
+	}
+	_, err := s.scopedOperation(ctx, uuid.NewString(), models.OperationRoleViewer)
+	var missing httpNotFound
+	if err == nil || !isRefusal(err) || !errors.As(err, &missing) {
+		t.Errorf("an unknown operation: %v, want a not-found refusal", err)
+	}
+
+	w.ops.fail = errors.New("server selection timeout")
+	if _, err := s.scopedOperation(ctx, w.opA.String(), models.OperationRoleViewer); err == nil || isRefusal(err) {
+		t.Errorf("a database failure: %v, want a fault", err)
+	}
+}

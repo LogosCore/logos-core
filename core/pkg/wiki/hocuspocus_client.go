@@ -298,6 +298,14 @@ func (c *HocuspocusClient) YjsToProseMirror(ctx context.Context, contentState []
 // of discovering the limit as a 413 from a service they have never heard of.
 const MaxMarkdownBytes = 1024 * 1024
 
+// maxReplyBytes bounds a reply the sidecar sends for a write or a status
+// read. It was 4 KB (64 KB for the status reads), and a reply is not that
+// small: a write's names every stray file link on the page, uncapped, and a
+// status read every item. One past the window failed to decode after the
+// write was made, so the caller was told a done write failed, and an agent
+// retried an append into a duplicate.
+const maxReplyBytes = 4 << 20
+
 // ErrMarkdownTooLarge reports a body the sidecar refused on size. Typed so
 // callers can turn it into their own message rather than matching on the text
 // of an HTTP error.
@@ -421,7 +429,7 @@ func (c *HocuspocusClient) ApplyMarkdown(ctx context.Context, documentID, markdo
 		return result, fmt.Errorf("apply-markdown returned %d: %s", resp.StatusCode, string(errBody))
 	}
 
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&result); err != nil {
 		return result, fmt.Errorf("read apply-markdown response: %w", err)
 	}
 	return result, nil
@@ -525,7 +533,7 @@ func (c *HocuspocusClient) EditMarkdown(ctx context.Context, documentID, oldText
 
 	switch resp.StatusCode {
 	case http.StatusOK:
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&result); err != nil {
 			return result, fmt.Errorf("read apply-markdown response: %w", err)
 		}
 		return result, nil
@@ -533,7 +541,7 @@ func (c *HocuspocusClient) EditMarkdown(ctx context.Context, documentID, oldText
 		return result, ErrMarkdownTooLarge
 	case http.StatusConflict:
 		var refusal editRefusal
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&refusal); err != nil {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&refusal); err != nil {
 			return result, fmt.Errorf("read apply-markdown refusal: %w", err)
 		}
 		if refusal.Error == "ambiguous" {
@@ -836,7 +844,7 @@ func (c *HocuspocusClient) SetChecklistAnswers(
 			resp.StatusCode, string(errBody))
 	}
 
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&result); err != nil {
 		return result, fmt.Errorf("read set-checklist-answers response: %w", err)
 	}
 	return result, nil
@@ -907,7 +915,7 @@ func (c *HocuspocusClient) GetChecklistStatus(
 			resp.StatusCode, string(errBody))
 	}
 
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&result); err != nil {
 		return result, fmt.Errorf("read get-checklist-status response: %w", err)
 	}
 	return result, nil
@@ -985,7 +993,7 @@ func (c *HocuspocusClient) SetBlockContent(
 			resp.StatusCode, string(errBody))
 	}
 
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&result); err != nil {
 		return result, fmt.Errorf("read set-block-content response: %w", err)
 	}
 	return result, nil
@@ -1054,7 +1062,7 @@ func (c *HocuspocusClient) GetBlockStatus(
 			resp.StatusCode, string(errBody))
 	}
 
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReplyBytes)).Decode(&result); err != nil {
 		return result, fmt.Errorf("read get-block-status response: %w", err)
 	}
 	return result, nil

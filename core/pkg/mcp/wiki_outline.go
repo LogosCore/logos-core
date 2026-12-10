@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -155,18 +156,43 @@ func trimHeadingText(rest string) string {
 	return title
 }
 
+// maxOutlineHeadingBytes clips a heading as an outline or a refusal names
+// it. A heading is one line, and nothing stops that line being the size of
+// the page.
+const maxOutlineHeadingBytes = 256
+
 // buildOutline renders a page's heading structure.
 func buildOutline(markdown string) []outlineEntry {
 	spans := parseHeadings(markdown)
 	entries := make([]outlineEntry, 0, len(spans))
 	for _, span := range spans {
 		entries = append(entries, outlineEntry{
-			Heading: span.title,
+			Heading: clipRunes(span.title, maxOutlineHeadingBytes),
 			Level:   span.level,
 			Bytes:   span.end - span.start,
 		})
 	}
 	return entries
+}
+
+// fitOutline keeps as many leading entries as fit in budget bytes once the
+// rest of the view is encoded, and reports how many it kept. An outline is
+// one entry per heading and a page may hold tens of thousands of them, so
+// without this a page of short headings answered with megabytes.
+func fitOutline(entries []outlineEntry, budget int) int {
+	used := 0
+	for i, e := range entries {
+		encoded, err := encodeResult(e)
+		if err != nil {
+			return i
+		}
+		// One byte for the comma between entries.
+		if used+len(encoded)+1 > budget {
+			return i
+		}
+		used += len(encoded) + 1
+	}
+	return len(entries)
 }
 
 // preambleBytes is the size of whatever sits above the first heading.
@@ -216,6 +242,10 @@ func normalizeHeading(heading string) string {
 	return strings.ToLower(strings.TrimSpace(h))
 }
 
+// headingListBytes bounds the "did you mean" line. It named every heading,
+// so a refusal on a page of thousands of them was megabytes of error text.
+const headingListBytes = 4 * 1024
+
 // headingList is the "did you mean" line for a section that was not found.
 // Naming the available headings turns a dead end into the agent's next call.
 func headingList(markdown string) string {
@@ -224,11 +254,18 @@ func headingList(markdown string) string {
 		return ""
 	}
 	titles := make([]string, 0, len(spans))
-	for _, span := range spans {
+	used := 0
+	for i, span := range spans {
 		// Plain quotes rather than %q: real headings carry backticks and
 		// apostrophes, and escaping them makes the suggestion harder to copy
 		// back into the `section` argument.
-		titles = append(titles, "\""+span.title+"\"")
+		title := "\"" + clipRunes(span.title, maxOutlineHeadingBytes) + "\""
+		if used+len(title) > headingListBytes && i > 0 {
+			titles = append(titles, fmt.Sprintf("and %d more (outline:true lists them)", len(spans)-i))
+			break
+		}
+		used += len(title) + 2
+		titles = append(titles, title)
 	}
 	return strings.Join(titles, ", ")
 }

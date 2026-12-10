@@ -41,8 +41,7 @@ func (s *Server) TaskFileHandler() gin.HandlerFunc {
 			return
 		}
 		ctx := gqlctx.WithOperationMemo(gqlctx.WithAuthInfo(c.Request.Context(), auth))
-		if err := c.Request.ParseMultipartForm(uploadMultipartMemory); err != nil {
-			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("expected a multipart/form-data body: %s", err.Error()))
+		if !s.parseAgentUpload(ctx, c, taskFileToolName, commandTool, s.deps.MinionFileMaxSize) {
 			return
 		}
 		header, err := c.FormFile("file")
@@ -62,15 +61,13 @@ func (s *Server) TaskFileHandler() gin.HandlerFunc {
 				return toolResult{}, refuse("could not read file: %s", err.Error())
 			}
 			defer func() { _ = body.Close() }()
-			return s.keepTaskFile(ctx, opID, a.Name, body)
+			return s.keepTaskFile(ctx, opID, a.Name, body, header.Size)
 		})
 		s.record(ctx, auditEntry{tool: taskFileToolName, kind: commandTool, args: args, result: result, err: err, duration: time.Since(started)})
 		if err != nil {
-			status := http.StatusInternalServerError
-			if isRefusal(err) {
-				status = http.StatusUnprocessableEntity
-			}
-			c.JSON(status, responses.NewErrorResponse("%s", err.Error()))
+			// A refusal as 422; a fault as 500, and logged, as the other
+			// agent byte routes do.
+			s.writeAgentError(c, "task file upload", err)
 			return
 		}
 		c.JSON(http.StatusCreated, result.Payload)

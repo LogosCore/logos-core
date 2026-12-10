@@ -25,6 +25,12 @@ type blockContentEntry struct {
 	StageRef
 }
 
+// maxBlocksPerCall bounds one set_block_content batch. It was cut to 25
+// while the sidecar client read the reply through a 4 KB window, which fifty
+// rows passed (wiki.SetBlockContent: the batch was written, then reported
+// failed); the window is now maxReplyBytes there, and fifty is back.
+const maxBlocksPerCall = 50
+
 func (a setBlockContentArgs) stageIDs() []string {
 	ids := a.StageRef.stageIDs()
 	for _, entry := range a.Blocks {
@@ -69,8 +75,8 @@ func (a setBlockContentArgs) mergedBlocks(ctx context.Context, s *Server) ([]wik
 	if len(out) == 0 {
 		return nil, refuse("give key + markdown for one block, or blocks[] for several.")
 	}
-	if len(out) > 50 {
-		return nil, refuse("that is %d blocks in one call; the limit is 50.", len(out))
+	if len(out) > maxBlocksPerCall {
+		return nil, refuse("that is %d blocks in one call; the limit is %d.", len(out), maxBlocksPerCall)
 	}
 	return out, nil
 }
@@ -97,6 +103,9 @@ func handleSetBlockContent(ctx context.Context, s *Server, args setBlockContentA
 		return toolResult{}, err
 	}
 	if err := requireProse(doc, "set block content on"); err != nil {
+		return toolResult{}, err
+	}
+	if err := requireLive(doc, "set block content on"); err != nil {
 		return toolResult{}, err
 	}
 

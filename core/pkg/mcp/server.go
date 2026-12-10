@@ -26,6 +26,12 @@ type Server struct {
 	audit     chan auditJob
 	auditDone sync.WaitGroup
 	closeOnce sync.Once
+	// auditMu guards auditClosed: a call still running when Close comes (the
+	// HTTP server's shutdown gives up after five seconds, a long download
+	// does not) records itself after it, and a send on the closed queue
+	// would panic.
+	auditMu     sync.RWMutex
+	auditClosed bool
 }
 
 // toolDoc is one tool as the skill describes it.
@@ -33,6 +39,10 @@ type toolDoc struct {
 	Name        string
 	Description string
 	Write       bool
+	// Idempotent says the tool's arguments take an idempotency_key. Kept for
+	// the test that every write tool does: a hand-kept list of them went
+	// stale as the tools grew.
+	Idempotent bool
 }
 
 // New builds the MCP server and registers the tool surface.

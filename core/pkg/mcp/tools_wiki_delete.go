@@ -75,11 +75,13 @@ func handleDeleteWikiDocument(ctx context.Context, s *Server, args deleteWikiDoc
 
 // countWikiDescendants counts the active pages below doc, at any depth.
 //
-// Read from the operation's tree rather than a dedicated repository call: the
-// MCP layer only sees the resolver, and the tree is one query it already
-// makes for list_wiki_tree.
+// Read from the operation's page summaries, the query list_wiki_tree makes.
+// It was the resolver's tree, which outside a GraphQL request cannot see
+// which fields are wanted and so loads every page's text: a delete or a move
+// read the whole wiki's bodies to count ids. The caller has authorized doc's
+// operation already, which is what wikiSummaries relies on.
 func (s *Server) countWikiDescendants(ctx context.Context, doc *models.WikiDocument) (int, error) {
-	tree, err := s.deps.WikiDocs.WikiDocumentTree(ctx, doc.OperationID.String())
+	tree, err := s.wikiSummaries(ctx, doc.OperationID, false)
 	if err != nil {
 		return 0, fmt.Errorf("failed to read wiki tree: %w", err)
 	}
@@ -87,7 +89,7 @@ func (s *Server) countWikiDescendants(ctx context.Context, doc *models.WikiDocum
 }
 
 // countDescendantsIn counts the pages in docs whose ancestor path contains id.
-func countDescendantsIn(docs []*models.WikiDocument, id uuid.UUID) int {
+func countDescendantsIn(docs []models.WikiDocument, id uuid.UUID) int {
 	n := 0
 	for _, d := range docs {
 		for _, ancestor := range d.PathIDs {

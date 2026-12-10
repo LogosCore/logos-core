@@ -48,8 +48,7 @@ func (s *Server) PublishSkillHandler() gin.HandlerFunc {
 			return
 		}
 
-		if err := c.Request.ParseMultipartForm(uploadMultipartMemory); err != nil {
-			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("expected a multipart/form-data body: %s", err.Error()))
+		if !s.parseAgentUpload(ctx, c, publishSkillToolName, writeTool, s.deps.Skills.MaxSize()) {
 			return
 		}
 		header, err := c.FormFile("file")
@@ -163,7 +162,7 @@ func (s *Server) DownloadSkillHandler() gin.HandlerFunc {
 		// already uses, so there is one download URL to know rather than two —
 		// the human route stays for the UI.
 		if skills.IsReserved(strings.ToLower(strings.TrimSpace(name))) {
-			s.serveBuiltinSkill(c)
+			s.serveBuiltinSkill(ctx, c, name)
 			return
 		}
 		version := 0
@@ -301,7 +300,30 @@ type publishSkillView struct {
 // a person who downloads and never unzips is already indistinguishable from
 // one who installs — so treating an agent fetching on their behalf as the same
 // event keeps one meaning for the flag rather than two.
-func (s *Server) serveBuiltinSkill(c *gin.Context) {
+//
+// Through invoke and the audit trail like a registry download: it skipped
+// both, so a loop fetching it rendered a zip on every request past the rate
+// limit, and the operator saw nothing of it.
+func (s *Server) serveBuiltinSkill(ctx context.Context, c *gin.Context, name string) {
+	args := downloadSkillArgs{Name: name}
+	started := time.Now()
+	result, err := invoke(ctx, s, downloadSkillToolName, readTool, args,
+		func(context.Context, *Server, downloadSkillArgs) (toolResult, error) {
+			return toolResult{Summary: "downloaded the built-in skill " + SkillName}, nil
+		})
+	s.record(ctx, auditEntry{
+		tool:     downloadSkillToolName,
+		kind:     readTool,
+		args:     args,
+		result:   result,
+		err:      err,
+		duration: time.Since(started),
+	})
+	if err != nil {
+		s.writeToolError(c, err)
+		return
+	}
+
 	c.Header("Content-Type", "application/zip")
 	c.Header("Content-Disposition", `attachment; filename="`+SkillName+`-skill.zip"`)
 	c.Header("X-Content-Type-Options", "nosniff")

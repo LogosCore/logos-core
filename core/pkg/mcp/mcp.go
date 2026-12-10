@@ -140,6 +140,10 @@ type Deps struct {
 	// MinionFiles are the files minions sent core (read, copied to a page)
 	// and the task files kept for them.
 	MinionFiles MinionFiles
+	// MinionFileMaxSize caps a task file POST /api/v1/mcp/minion-files takes,
+	// before its bytes are read (MINION_FILE_MAX_SIZE); zero leaves it to the
+	// minion files service alone.
+	MinionFileMaxSize int64
 	// Recordings are the terminals' and desktops' recordings' files.
 	Recordings        Recordings
 	MinionConnections interface{ Connected(session uuid.UUID) bool }

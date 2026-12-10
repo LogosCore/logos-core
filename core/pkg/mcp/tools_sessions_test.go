@@ -36,7 +36,10 @@ func (w *sessWorld) MinionSessionFolders(context.Context, string) ([]*model.Mini
 func (w *sessWorld) MinionSessions(_ context.Context, _ string, archived *bool, folderID *string, _ *string, filters []*model.MinionSessionFilterInput,
 	_ *model.MinionSessionSortInput, delegatesFor *model.MinionDelegatesForInput, _ *int, _ *string, _ *int, _ *string) (*model.MinionSessionConnection, error) {
 	w.gotFilters, w.gotFolder, w.gotArchived, w.gotDelegates = filters, folderID, *archived, delegatesFor
-	return &model.MinionSessionConnection{Nodes: []*model.MinionSession{&w.session}, PageInfo: &pagination.PageInfo{}, TotalCount: 1}, nil
+	// Edges alone, as the resolver answers: nodes is a GraphQL field
+	// resolver, which a call in process never runs.
+	return &model.MinionSessionConnection{Edges: []*model.MinionSessionEdge{{Node: &w.session, Cursor: "c1"}}, PageInfo: &pagination.PageInfo{},
+		TotalCount: 1}, nil
 }
 
 func (w *sessWorld) MinionSession(_ context.Context, id string) (*model.MinionSession, error) {
@@ -143,6 +146,35 @@ func TestFindSessions(t *testing.T) {
 	}
 	if _, err := handleFindSessions(ctx, s, findSessionsArgs{OperationID: w.opID, Folder: "unfiled"}); err != nil || *w.gotFolder != unfiledFolder {
 		t.Errorf("unfiled: %v", err)
+	}
+	if _, err := handleFindSessions(ctx, s, findSessionsArgs{OperationID: w.opID, OpenedSince: "yesterday"}); err == nil || !isRefusal(err) {
+		t.Errorf("a time that does not read: %v", err)
+	}
+	if _, err := handleFindSessions(ctx, s, findSessionsArgs{OperationID: w.opID, Archived: true}); err != nil || !w.gotArchived {
+		t.Errorf("archived: %v", err)
+	}
+	if _, err := handleFindSessions(ctx, s, findSessionsArgs{OperationID: uuid.NewString()}); err == nil {
+		t.Error("an operation the key's owner is not in")
+	}
+}
+
+// A session's status follows its schedule: none without one, lost past its
+// lost time, late past its late time, else live.
+func TestSessionStatus(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) *string { s := now.Add(d).Format(time.RFC3339Nano); return &s }
+	for _, tc := range []struct {
+		late, lost *string
+		want       string
+	}{
+		{nil, nil, ""},
+		{at(time.Minute), at(time.Hour), "live"},
+		{at(-time.Minute), at(time.Hour), "late"},
+		{at(-time.Hour), at(-time.Minute), "lost"},
+	} {
+		if got := sessionStatus(&model.MinionSession{LateAt: tc.late, LostAt: tc.lost}, now); got != tc.want {
+			t.Errorf("late %v lost %v: %q, want %q", deref(tc.late), deref(tc.lost), got, tc.want)
+		}
 	}
 }
 

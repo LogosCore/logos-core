@@ -660,6 +660,26 @@ func fieldNotes(s *model.BuildSchema) []string {
 	return notes
 }
 
+// spelledAs is each of sent as known spells it. The checks take a state in
+// any case, and the lists' filters match it exactly ($in): "failed" passed
+// the check and matched no build.
+func spelledAs(sent, known []string) []string {
+	if len(sent) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(sent))
+	for _, s := range sent {
+		for _, k := range known {
+			if strings.EqualFold(s, k) {
+				s = k
+				break
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
 func boolCount(values ...bool) int {
 	n := 0
 	for _, v := range values {
@@ -679,14 +699,19 @@ func handleFindBuilds(ctx context.Context, s *Server, args findBuildsArgs) (tool
 		return toolResult{}, err
 	}
 	limit := clampPageSize(args.Limit)
-	conn, err := s.deps.Builds.Builds(ctx, opID.String(), optionalString(args.Search), listFilter(args.States), listFilter(args.Factories),
+	conn, err := s.deps.Builds.Builds(ctx, opID.String(), optionalString(args.Search), spelledAs(args.States, buildStates), listFilter(args.Factories),
 		&limit, optionalString(args.Cursor), nil, nil)
 	if err != nil {
 		return toolResult{}, toolError("failed to list builds", err)
 	}
-	items := make([]buildRowView, 0, len(conn.Nodes))
-	for _, n := range conn.Nodes {
-		items = append(items, toBuildRowView(n))
+	// Edges, not Nodes: the resolver fills the edges alone, and nodes is a
+	// GraphQL field resolver that copies them, which a call in-process never
+	// reaches.
+	items, cursors := make([]buildRowView, 0, len(conn.Edges)), make([]string, 0, len(conn.Edges))
+	for _, e := range conn.Edges {
+		if e != nil && e.Node != nil {
+			items, cursors = append(items, toBuildRowView(e.Node)), append(cursors, e.Cursor)
+		}
 	}
 	var notes []string
 	if len(items) == 0 && conn.TotalCount == 0 {
@@ -696,6 +721,7 @@ func handleFindBuilds(ctx context.Context, s *Server, args findBuildsArgs) (tool
 	if err != nil {
 		return toolResult{}, err
 	}
+	result.NextCursor = cursorAfter(cursors, result.Returned, result.NextCursor)
 	return toolResult{
 		Payload:     result,
 		OperationID: &opID,
@@ -750,13 +776,14 @@ func (s *Server) buildDetail(ctx context.Context, b *model.Build, logAfter *int,
 			v.Log = logViewOf(log, maxBuildLogBytes)
 		}
 	}
+	// The note that a request was cut is written before the fit with the
+	// request's whole length, and rewritten after it with the length shown:
+	// never longer, so the rewrite keeps the answer in the budget.
+	cutNote := -1
 	if request && b.Request != nil {
-		v.Request = *b.Request
-		if len(v.Request) > maxBuildRequestBytes {
-			v.Request = v.Request[:maxBuildRequestBytes]
-			v.Notes = append(v.Notes, fmt.Sprintf(
-				"The request is %d bytes; its first %d are shown, and all of it is on the build's JSON tab", len(*b.Request), maxBuildRequestBytes))
-		}
+		v.Request = string(trimPartialRune([]byte((*b.Request)[:min(len(*b.Request), maxBuildRequestBytes)])))
+		cutNote = len(v.Notes)
+		v.Notes = append(v.Notes, requestCutNote(len(*b.Request), len(*b.Request)))
 	}
 	if s.deps.MinionTargets != nil {
 		if conns, err := s.deps.MinionTargets.BindConnections(ctx, b); err != nil {
@@ -766,11 +793,23 @@ func (s *Server) buildDetail(ctx context.Context, b *model.Build, logAfter *int,
 			v.Notes = append(v.Notes, "a target is added to one of targetConnections with add_minion_target")
 		}
 	}
-	shrinkToFit(v)
 	if a := v.Artifact; a != nil && a.DownloadURL != "" {
 		v.Notes = append(v.Notes, "the artifact is fetched from artifact.downloadUrl with your agent key (Authorization: Bearer)")
 	}
+	shrinkToFit(v)
+	if cutNote >= 0 {
+		if len(v.Request) < len(*b.Request) {
+			v.Notes[cutNote] = requestCutNote(len(*b.Request), len(v.Request))
+		} else {
+			v.Notes = append(v.Notes[:cutNote], v.Notes[cutNote+1:]...)
+		}
+	}
 	return v, nil
+}
+
+// requestCutNote says how much of a build's request is shown.
+func requestCutNote(size, shown int) string {
+	return fmt.Sprintf("The request is %d bytes; its first %d are shown, and all of it is on the build's JSON tab", size, shown)
 }
 
 // Room a get_build gives its two texts. The log is read a page at a time, so
@@ -815,27 +854,28 @@ func lastLines(lines []string, maxBytes int) (string, int) {
 
 // shrinkToFit keeps a build in the tool result's budget when its record is a
 // large one: the log gives up its first lines (a page is read again with
-// log_after), then the request its end. A record that is over the budget
-// alone goes as it is, as any other tool's would.
+// log_after), then the request its end. Both are measured as the answer
+// encodes them: a request is JSON text, and each quote in it takes two
+// bytes there. It used to weigh the record alone, so a large record with a
+// request went out over the budget. A record that is over the budget alone
+// goes as it is, as any other tool's would, without its log's text or its
+// request.
 func shrinkToFit(v *buildDetailView) {
-	size := func() int {
-		log, request := v.Log, v.Request
-		v.Log, v.Request = nil, ""
+	over := func() int {
 		encoded, err := encodeResult(v)
-		v.Log, v.Request = log, request
 		if err != nil {
 			return 0
 		}
-		return len(encoded)
+		return len(encoded) - MaxResponseBytes
 	}
-	record := size()
-	if v.Log != nil {
-		room := min(maxBuildLogBytes, max(0, MaxResponseBytes-record-len(v.Request)))
-		text, leftOut := lastLines(strings.Split(v.Log.Text, "\n"), room)
+	// Each pass cuts at least what is over, as raw text: escaping only adds
+	// to it, so a pass or two fits.
+	for n := over(); n > 0 && v.Log != nil && v.Log.Text != ""; n = over() {
+		text, leftOut := lastLines(strings.Split(v.Log.Text, "\n"), max(0, len(v.Log.Text)-n))
 		v.Log.Text, v.Log.LeftOut = text, v.Log.LeftOut+leftOut
 	}
-	for len(v.Request) > 0 && size() > MaxResponseBytes {
-		v.Request = v.Request[:len(v.Request)/2]
+	for n := over(); n > 0 && v.Request != ""; n = over() {
+		v.Request = string(trimPartialRune([]byte(v.Request[:max(0, len(v.Request)-n)])))
 	}
 }
 

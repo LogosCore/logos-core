@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -50,7 +51,13 @@ func (w *endpointWorld) ChannelEndpoints(_ context.Context, _ string, search *st
 		}
 		nodes = append(nodes, e)
 	}
-	return &model.ChannelEndpointConnection{Nodes: nodes, TotalCount: len(nodes), PageInfo: &pagination.PageInfo{HasNextPage: len(nodes) > *first}}, nil
+	// Edges alone, as the resolver answers: Nodes is a GraphQL field
+	// resolver, so a tool reading it in-process would list nothing.
+	edges := make([]*model.ChannelEndpointEdge, len(nodes))
+	for i, n := range nodes {
+		edges[i] = &model.ChannelEndpointEdge{Node: n, Cursor: "c-" + n.ID}
+	}
+	return &model.ChannelEndpointConnection{Edges: edges, TotalCount: len(nodes), PageInfo: &pagination.PageInfo{HasNextPage: len(nodes) > *first}}, nil
 }
 
 func (w *endpointWorld) ChannelEndpoint(_ context.Context, id string) (*model.ChannelEndpoint, error) {
@@ -154,6 +161,42 @@ func TestFindEndpoints(t *testing.T) {
 	}
 	if got := mustJSON(t, res.Payload); !strings.Contains(got, `"notes":["no endpoint matches"]`) {
 		t.Errorf("nothing matches: %s", got)
+	}
+}
+
+// A page cut to the budget goes on after the last row shown: the resolver's
+// cursor is after the rows it read, and here (its last page) there is none.
+func TestFindEndpointsCutPageCursor(t *testing.T) {
+	s, w, ctx := newEndpointWorld(t, models.OperationRoleViewer, false)
+	for i := 0; i < 40; i++ {
+		id := "big-" + strings.Repeat("0", 2-len(strconv.Itoa(i))) + strconv.Itoa(i)
+		w.endpoints[id] = &model.ChannelEndpoint{ID: id, OperationID: w.opID.String(), Name: id, Slug: id, ModuleName: "http", Kind: "reverse-call",
+			Values: map[string]any{"headers": strings.Repeat("h", 3000)}, CreatedBy: actor("alice"), UpdatedBy: actor("alice")}
+	}
+	res, err := handleFindEndpoints(ctx, s, findEndpointsArgs{OperationID: w.opID.String(), Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := res.Payload.(page[endpointView])
+	if p.Returned == 0 || p.Returned >= len(w.endpoints) || p.NextCursor != "c-"+p.Items[p.Returned-1].ID {
+		t.Errorf("%d of %d shown, next from %q", p.Returned, len(w.endpoints), p.NextCursor)
+	}
+}
+
+// cursorAfter keeps the resolver's cursor for a whole page, and passes a
+// first row too large to show alone.
+func TestCursorAfter(t *testing.T) {
+	cursors := []string{"a", "b", "c"}
+	for _, c := range []struct {
+		kept       int
+		next, want string
+	}{{3, "z", "z"}, {3, "", ""}, {2, "z", "b"}, {1, "", "a"}, {0, "z", "a"}} {
+		if got := cursorAfter(cursors, c.kept, c.next); got != c.want {
+			t.Errorf("%d kept, next %q: %q, want %q", c.kept, c.next, got, c.want)
+		}
+	}
+	if got := cursorAfter(nil, 0, "z"); got != "z" {
+		t.Errorf("no rows: %q", got)
 	}
 }
 

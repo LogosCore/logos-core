@@ -1291,6 +1291,9 @@ func (r *minionTaskResolver) CancelMinionTask(ctx context.Context, id string) (*
 	if _, err := r.agentSession(ctx, t.SessionID.String(), models.OperationRoleOperator, mayCommand); err != nil {
 		return nil, err
 	}
+	if err := agentMayStop(ctx, t); err != nil {
+		return nil, err
+	}
 	if models.IsCoreCommand(t.Command) && !t.Finished() {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("core runs %s itself: it ends on its own", t.Command))
 	}

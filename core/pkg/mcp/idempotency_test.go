@@ -103,14 +103,14 @@ func TestIdempotency_ReplaysARecordedResult(t *testing.T) {
 	s, _ := idemServer()
 	ctx := context.Background()
 
-	if _, hit := s.replay(ctx, "key-1", "create_task", "abc"); hit {
-		t.Fatal("replayed a result that was never recorded")
+	if _, outcome := s.claim(ctx, "key-1", "create_task", "abc", "fp"); outcome != claimRun {
+		t.Fatal("did not run a call that never ran")
 	}
 
-	s.remember(ctx, "key-1", "create_task", "abc", `{"id":"task-1"}`)
+	s.remember(ctx, "key-1", "create_task", "abc", "fp", `{"id":"task-1"}`)
 
-	got, hit := s.replay(ctx, "key-1", "create_task", "abc")
-	if !hit {
+	got, outcome := s.claim(ctx, "key-1", "create_task", "abc", "fp")
+	if outcome != claimReplay {
 		t.Fatal("a recorded result was not replayed; a retry would duplicate the write")
 	}
 	if got != `{"id":"task-1"}` {
@@ -124,7 +124,7 @@ func TestIdempotency_ScopeSeparation(t *testing.T) {
 	s, _ := idemServer()
 	ctx := context.Background()
 
-	s.remember(ctx, "key-1", "create_task", "abc", `{"id":"task-1"}`)
+	s.remember(ctx, "key-1", "create_task", "abc", "fp", `{"id":"task-1"}`)
 
 	cases := []struct {
 		name             string
@@ -136,7 +136,7 @@ func TestIdempotency_ScopeSeparation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, hit := s.replay(ctx, tc.agent, tc.tool, tc.key); hit {
+			if _, outcome := s.claim(ctx, tc.agent, tc.tool, tc.key, "fp"); outcome != claimRun {
 				t.Fatal("replayed across a scope boundary")
 			}
 		})
@@ -149,12 +149,12 @@ func TestIdempotency_EmptyKeyIsInert(t *testing.T) {
 	s, c := idemServer()
 	ctx := context.Background()
 
-	s.remember(ctx, "key-1", "create_task", "", `{"id":"task-1"}`)
-	if len(c.data) != 0 {
-		t.Fatalf("recorded a result under an empty key: %v", c.data)
+	s.remember(ctx, "key-1", "create_task", "", "fp", `{"id":"task-1"}`)
+	if _, outcome := s.claim(ctx, "key-1", "create_task", "", "fp"); outcome != claimRun {
+		t.Fatal("replayed or held an empty key")
 	}
-	if _, hit := s.replay(ctx, "key-1", "create_task", ""); hit {
-		t.Fatal("replayed for an empty key")
+	if len(c.data) != 0 {
+		t.Fatalf("recorded or held something under an empty key: %v", c.data)
 	}
 }
 
@@ -163,39 +163,29 @@ func TestIdempotency_NoCacheDegradesQuietly(t *testing.T) {
 	s := &Server{deps: Deps{Logger: zap.NewNop()}}
 	ctx := context.Background()
 
-	s.remember(ctx, "key-1", "create_task", "abc", `{"id":"task-1"}`)
-	if _, hit := s.replay(ctx, "key-1", "create_task", "abc"); hit {
-		t.Fatal("replayed with no cache configured")
+	s.remember(ctx, "key-1", "create_task", "abc", "fp", `{"id":"task-1"}`)
+	if _, outcome := s.claim(ctx, "key-1", "create_task", "abc", "fp"); outcome != claimRun {
+		t.Fatal("replayed or refused with no cache configured")
 	}
 }
 
 // Every write tool must accept a key. A write that cannot be retried safely is
-// the failure this guards.
+// the failure this guards. Read from the registry, so a tool added later is
+// held to it too: the hand-kept list this replaced named 19 of 63.
 func TestIdempotency_EveryWriteToolAcceptsAKey(t *testing.T) {
-	writeArgs := []any{
-		createHostArgs{},
-		updateHostArgs{},
-		createCredentialArgs{},
-		createHashArgs{},
-		importHashesArgs{},
-		updateHashArgs{},
-		markHashCrackedArgs{},
-		addCredentialCommentArgs{},
-		createTaskArgs{},
-		updateTaskArgs{},
-		linkTaskArgs{},
-		setTaskAssignmentArgs{},
-		changeTaskStageArgs{},
-		createWikiDocumentArgs{},
-		setWikiTemplateArgs{},
-		sectionWriteArgs{},
-		updateWikiDocumentArgs{},
-		moveWikiDocumentArgs{},
-		createTimelineEventArgs{},
-	}
-	for _, args := range writeArgs {
-		if _, ok := args.(idempotent); !ok {
-			t.Errorf("%T does not embed IdempotencyKey; retrying it would duplicate the write", args)
+	s := New(Deps{Logger: zap.NewNop()})
+	defer s.Close()
+	writes := 0
+	for _, d := range s.tools {
+		if !d.Write {
+			continue
 		}
+		writes++
+		if !d.Idempotent {
+			t.Errorf("%s changes something but its args do not embed IdempotencyKey; retrying it would repeat the write", d.Name)
+		}
+	}
+	if writes == 0 {
+		t.Fatal("no write tools registered; the check above checked nothing")
 	}
 }

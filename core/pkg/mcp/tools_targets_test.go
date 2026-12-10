@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,12 +55,18 @@ func (w *targetWorld) MinionTargets(_ context.Context, _ string, search *string,
 		if search != nil && !strings.Contains(strings.ToLower(t.Name+" "+t.ModuleName+" "+t.State), strings.ToLower(*search)) {
 			continue
 		}
-		if buildID != nil && *buildID != t.BuildID || len(states) > 0 && !containsFold(states, t.State) {
+		// States match as Mongo's $in does: exactly.
+		if buildID != nil && *buildID != t.BuildID || len(states) > 0 && !slices.Contains(states, t.State) {
 			continue
 		}
 		nodes = append(nodes, t)
 	}
-	return &model.MinionTargetConnection{Nodes: nodes, TotalCount: len(nodes), PageInfo: &pagination.PageInfo{HasNextPage: len(nodes) > *first}}, nil
+	// Edges alone, as the resolver answers (Nodes is a GraphQL field resolver).
+	edges := make([]*model.MinionTargetEdge, len(nodes))
+	for i, n := range nodes {
+		edges[i] = &model.MinionTargetEdge{Node: n, Cursor: "c-" + n.ID}
+	}
+	return &model.MinionTargetConnection{Edges: edges, TotalCount: len(nodes), PageInfo: &pagination.PageInfo{HasNextPage: len(nodes) > *first}}, nil
 }
 
 func (w *targetWorld) MinionTarget(_ context.Context, id string) (*model.MinionTarget, error) {

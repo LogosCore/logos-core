@@ -3,8 +3,10 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
 
@@ -124,6 +126,15 @@ func (s *Server) createFromTemplate(ctx context.Context, opID uuid.UUID, args cr
 	if err := args.validate(); err != nil {
 		return toolResult{}, err
 	}
+	// page_type, tags and status were taken and dropped on this path: the page
+	// carried the template's, so an agent filing a finding from a template
+	// believed it typed and tagged. They are set over the template's once the
+	// page exists; the status is checked first, the one of the three that can
+	// be refused, so a bad one does not leave a page behind.
+	meta, err := args.templateMetadata()
+	if err != nil {
+		return toolResult{}, err
+	}
 
 	// The template may live in a different operation, so it gets its own
 	// check. The resolver authorizes both sides too; doing it here as well
@@ -149,12 +160,46 @@ func (s *Server) createFromTemplate(ctx context.Context, opID uuid.UUID, args cr
 	if err != nil {
 		return toolResult{}, fmt.Errorf("failed to create the page from the template: %w", err)
 	}
+	if meta != nil {
+		updated, err := s.deps.WikiDocs.UpdateWikiDocument(ctx, doc.DocumentID.String(), *meta)
+		if err != nil {
+			// The page exists; say so, with its id, rather than inviting a
+			// retry that makes a second one.
+			return toolResult{}, fmt.Errorf(
+				"created %q (%s) from the template, but could not set its page type, tags or status: %w. "+
+					"Set them on that page rather than creating it again", doc.Title, doc.DocumentID, err)
+		}
+		doc = updated
+	}
 
 	return toolResult{
 		Payload:     toWikiDocView(doc),
 		OperationID: &opID,
 		Summary:     fmt.Sprintf("created %s from template %s", doc.Title, template.Title),
 	}, nil
+}
+
+// templateMetadata is the page type, tags and status to set on a page made
+// from a template, as one resolver update, or nil when none were given.
+func (a createWikiDocumentArgs) templateMetadata() (*model.UpdateWikiDocumentInput, error) {
+	if a.PageType == "" && len(a.Tags) == 0 && a.Status == "" {
+		return nil, nil
+	}
+	var input model.UpdateWikiDocumentInput
+	if a.PageType != "" {
+		input.PageType = &a.PageType
+	}
+	if len(a.Tags) > 0 {
+		input.Tags = a.Tags
+	}
+	if a.Status != "" {
+		if !models.WikiDocumentStatus(strings.ToLower(a.Status)).Valid() {
+			return nil, refuse("status %q is not one of draft, stable or deprecated.", a.Status)
+		}
+		status := model.WikiDocumentStatus(strings.ToUpper(a.Status))
+		input.Status = &status
+	}
+	return &input, nil
 }
 
 func handleSetWikiTemplate(ctx context.Context, s *Server, args setWikiTemplateArgs) (toolResult, error) {

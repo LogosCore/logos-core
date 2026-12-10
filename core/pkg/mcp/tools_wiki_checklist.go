@@ -107,6 +107,9 @@ func handleSetChecklistAnswer(ctx context.Context, s *Server, args setChecklistA
 	if err := requireProse(doc, "fill checklist on"); err != nil {
 		return toolResult{}, err
 	}
+	if err := requireLive(doc, "fill the checklist on"); err != nil {
+		return toolResult{}, err
+	}
 
 	answers, err := args.mergedAnswers(ctx, s)
 	if err != nil {

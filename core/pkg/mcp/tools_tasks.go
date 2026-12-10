@@ -45,14 +45,13 @@ type setTaskAssignmentArgs struct {
 
 type updateTaskArgs struct {
 	IdempotencyKey
-	TaskID string `json:"task_id"                     jsonschema:"Task id."`
-	Name   string `json:"name,omitempty"              jsonschema:"New name."`
-	// Scores use -1 as "leave alone" because 0 is a legitimate score and the
-	// two have to be distinguishable.
-	Description       string `json:"description,omitempty"        jsonschema:"New description."`
-	RiskScore         int    `json:"risk_score,omitempty"         jsonschema:"Risk 0-10; omit to keep."`
+	TaskID      string `json:"task_id"                     jsonschema:"Task id."`
+	Name        string `json:"name,omitempty"              jsonschema:"New name."`
+	Description string `json:"description,omitempty"        jsonschema:"New description."`
+	// Pointers: 0 is a score, and only an omitted field keeps the old one.
+	RiskScore         *int   `json:"risk_score,omitempty"         jsonschema:"Risk 0-10; omit to keep."`
 	RiskDescription   string `json:"risk_description,omitempty"   jsonschema:"Why that risk."`
-	ProfitScore       int    `json:"profit_score,omitempty"       jsonschema:"Value 0-10; omit to keep."`
+	ProfitScore       *int   `json:"profit_score,omitempty"       jsonschema:"Value 0-10; omit to keep."`
 	ProfitDescription string `json:"profit_description,omitempty" jsonschema:"Why that value."`
 }
 
@@ -148,6 +147,7 @@ func handleFindTasks(ctx context.Context, s *Server, args findTasksArgs) (toolRe
 	// that reads "3 tasks" without being told some were withheld will conclude
 	// the board is nearly empty.
 	views := make([]taskView, 0, len(conn.Edges))
+	cursors := make([]string, 0, len(conn.Edges))
 	hidden := 0
 	for _, edge := range conn.Edges {
 		if !taskInAgentScope(edge.Node, owner) {
@@ -155,6 +155,7 @@ func handleFindTasks(ctx context.Context, s *Server, args findTasksArgs) (toolRe
 			continue
 		}
 		views = append(views, toTaskView(edge.Node))
+		cursors = append(cursors, edge.Cursor)
 	}
 
 	notes := totalNote(conn.TotalCount, len(views)+hidden)
@@ -167,15 +168,16 @@ func handleFindTasks(ctx context.Context, s *Server, args findTasksArgs) (toolRe
 
 	// The cursor comes from the underlying page, not from what survived the
 	// filter: paging has to continue from where the scan stopped, or the
-	// withheld rows would be scanned again on every subsequent page.
-	result, err := newPage(views, endCursor(conn.PageInfo), notes...)
+	// withheld rows would be scanned again on every subsequent page. Unless
+	// the budget cut the page: then it continues after the last row shown.
+	result, err := connectionPage(views, cursors, endCursor(conn.PageInfo), notes...)
 	if err != nil {
 		return toolResult{}, err
 	}
 	return toolResult{
 		Payload:     result,
 		OperationID: &opID,
-		Summary:     fmt.Sprintf("searched tasks (%d shown, %d withheld)", len(views), hidden),
+		Summary:     fmt.Sprintf("searched tasks (%d shown, %d withheld)", result.Returned, hidden),
 	}, nil
 }
 
@@ -283,7 +285,7 @@ func handleCreateTask(ctx context.Context, s *Server, args createTaskArgs) (tool
 	// Links are applied after creation because the create mutation does not
 	// take them. A link that fails does not fail the task — the task exists,
 	// and unwinding it would be worse than saying which link did not stick.
-	task, notes := s.linkOnCreate(ctx, task, args)
+	task, _, notes := s.linkReferences(ctx, task, args.WikiIDs, args.CredentialIDs)
 
 	payload := struct {
 		taskView
@@ -297,29 +299,49 @@ func handleCreateTask(ctx context.Context, s *Server, args createTaskArgs) (tool
 	}, nil
 }
 
-// linkOnCreate applies the reference lists supplied to create_task, returning
-// the latest task and a note for anything that would not link.
-func (s *Server) linkOnCreate(ctx context.Context, task *models.Task, args createTaskArgs) (*models.Task, []string) {
+// linkReferences links pages and credentials to a task, for create_task and
+// link_task alike, returning the latest task, how many linked, and a note for
+// each that did not.
+//
+// Every target has to be readable by this key too, or a link could be used to
+// point at a document or credential the agent is not allowed to open.
+// create_task linked without that check, straight through the resolver, whose
+// refusal tells an id in another operation ("not in the task's operation")
+// from one that does not exist: link_task's own check is what keeps the two
+// alike. A target that fails does not fail the rest: the links that stuck
+// are real.
+func (s *Server) linkReferences(ctx context.Context, task *models.Task, wikiIDs, credIDs []string) (*models.Task, int, []string) {
 	var notes []string
+	linked := 0
 	id := task.TaskID.String()
 
-	for _, wikiID := range args.WikiIDs {
+	for _, wikiID := range wikiIDs {
+		if _, err := s.loadWikiDocument(ctx, wikiID, models.OperationRoleViewer); err != nil {
+			notes = append(notes, fmt.Sprintf("could not link wiki page %s: %v", wikiID, err))
+			continue
+		}
 		updated, err := s.deps.Tasks.AddTaskWikiReference(ctx, id, wikiID)
 		if err != nil {
 			notes = append(notes, fmt.Sprintf("could not link wiki page %s: %v", wikiID, err))
 			continue
 		}
 		task = updated
+		linked++
 	}
-	for _, credID := range args.CredentialIDs {
+	for _, credID := range credIDs {
+		if _, err := s.loadCredential(ctx, credID, models.OperationRoleViewer); err != nil {
+			notes = append(notes, fmt.Sprintf("could not link credential %s: %v", credID, err))
+			continue
+		}
 		updated, err := s.deps.Tasks.AddTaskCredentialReference(ctx, id, credID)
 		if err != nil {
 			notes = append(notes, fmt.Sprintf("could not link credential %s: %v", credID, err))
 			continue
 		}
 		task = updated
+		linked++
 	}
-	return task, notes
+	return task, linked, notes
 }
 
 func handleUpdateTask(ctx context.Context, s *Server, args updateTaskArgs) (toolResult, error) {
@@ -328,17 +350,14 @@ func handleUpdateTask(ctx context.Context, s *Server, args updateTaskArgs) (tool
 		return toolResult{}, err
 	}
 
-	// Zero is a real score, so an omitted field cannot be told apart from a
-	// deliberate 0 through the JSON alone. Treat 0 as "unchanged" and require
-	// an explicit range check on anything else — scoring a task 0 when the
-	// agent meant to leave it alone is a quiet way to mislead the operator.
-	if args.RiskScore != 0 {
-		if err := validateScore("risk_score", args.RiskScore); err != nil {
+	// An omitted score keeps the old one; a given one, 0 included, is set.
+	if args.RiskScore != nil {
+		if err := validateScore("risk_score", *args.RiskScore); err != nil {
 			return toolResult{}, err
 		}
 	}
-	if args.ProfitScore != 0 {
-		if err := validateScore("profit_score", args.ProfitScore); err != nil {
+	if args.ProfitScore != nil {
+		if err := validateScore("profit_score", *args.ProfitScore); err != nil {
 			return toolResult{}, err
 		}
 	}
@@ -346,9 +365,9 @@ func handleUpdateTask(ctx context.Context, s *Server, args updateTaskArgs) (tool
 	updated, err := s.deps.Tasks.UpdateTask(ctx, args.TaskID, model.UpdateTaskInput{
 		Name:              optionalString(args.Name),
 		Description:       optionalString(args.Description),
-		RiskScore:         optionalInt(args.RiskScore, 0),
+		RiskScore:         args.RiskScore,
 		RiskDescription:   optionalString(args.RiskDescription),
-		ProfitScore:       optionalInt(args.ProfitScore, 0),
+		ProfitScore:       args.ProfitScore,
 		ProfitDescription: optionalString(args.ProfitDescription),
 	})
 	if err != nil {
@@ -362,12 +381,8 @@ func handleUpdateTask(ctx context.Context, s *Server, args updateTaskArgs) (tool
 	}, nil
 }
 
-// handleLinkTask attaches pages and credentials to a task in one call.
-//
-// Every target has to be readable by this key too, or a link could be used to
-// point at a document or credential the agent is not allowed to open. A
-// target that fails does not fail the rest: the links that stuck are real,
-// and the result names the ones that did not.
+// handleLinkTask attaches pages and credentials to a task in one call. The
+// result names the links that did not stick (see linkReferences).
 func handleLinkTask(ctx context.Context, s *Server, args linkTaskArgs) (toolResult, error) {
 	task, err := s.loadTaskInScope(ctx, args.TaskID, models.OperationRoleOperator)
 	if err != nil {
@@ -377,36 +392,7 @@ func handleLinkTask(ctx context.Context, s *Server, args linkTaskArgs) (toolResu
 		return toolResult{}, refuse("give wiki_ids, credential_ids, or both.")
 	}
 
-	var notes []string
-	linked := 0
-	updated := task
-	for _, wikiID := range args.WikiIDs {
-		if _, err := s.loadWikiDocument(ctx, wikiID, models.OperationRoleViewer); err != nil {
-			notes = append(notes, fmt.Sprintf("could not link wiki page %s: %v", wikiID, err))
-			continue
-		}
-		next, err := s.deps.Tasks.AddTaskWikiReference(ctx, args.TaskID, wikiID)
-		if err != nil {
-			notes = append(notes, fmt.Sprintf("could not link wiki page %s: %v", wikiID, err))
-			continue
-		}
-		updated = next
-		linked++
-	}
-	for _, credID := range args.CredentialIDs {
-		if _, err := s.loadCredential(ctx, credID, models.OperationRoleViewer); err != nil {
-			notes = append(notes, fmt.Sprintf("could not link credential %s: %v", credID, err))
-			continue
-		}
-		next, err := s.deps.Tasks.AddTaskCredentialReference(ctx, args.TaskID, credID)
-		if err != nil {
-			notes = append(notes, fmt.Sprintf("could not link credential %s: %v", credID, err))
-			continue
-		}
-		updated = next
-		linked++
-	}
-
+	updated, linked, notes := s.linkReferences(ctx, task, args.WikiIDs, args.CredentialIDs)
 	if linked == 0 {
 		return toolResult{}, fmt.Errorf("nothing could be linked: %s", strings.Join(notes, "; "))
 	}

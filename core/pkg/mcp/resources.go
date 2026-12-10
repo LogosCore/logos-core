@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/focus"
@@ -92,57 +93,109 @@ func (s *Server) readResource(ctx context.Context, req *mcp.ReadResourceRequest)
 		return nil, fmt.Errorf("unknown guide %q", uri)
 	}
 
+	// What is left reads the operator's data, so it is a call like any tool's:
+	// rate limited, and recorded on the audit trail and the activity rail.
+	// Read straight from here it was neither — a page read by URI left no
+	// trace, and a loop over resources ran past the limit the tools keep.
+	started := time.Now()
+	var out *mcp.ReadResourceResult
+	args := readResourceArgs{URI: uri}
+	result, err := invoke(ctx, s, readResourceToolName, readTool, args,
+		func(ctx context.Context, s *Server, _ readResourceArgs) (toolResult, error) {
+			read, res, readErr := s.readOperationResource(ctx, uri)
+			out = read
+			return res, readErr
+		})
+	s.record(ctx, auditEntry{
+		tool:     readResourceToolName,
+		kind:     readTool,
+		args:     args,
+		result:   result,
+		err:      err,
+		duration: time.Since(started),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// readResourceToolName is how a resource read appears in the audit trail and
+// the activity rail.
+const readResourceToolName = "read_resource"
+
+// readResourceArgs is what the audit row records of a resource read.
+type readResourceArgs struct {
+	URI string `json:"uri"`
+}
+
+// readOperationResource reads the focus or a record by its URI.
+func (s *Server) readOperationResource(ctx context.Context, uri string) (*mcp.ReadResourceResult, toolResult, error) {
 	if uri == focusResourceURI {
-		return s.readFocusResource(ctx, uri)
+		out, opID, err := s.readFocusResource(ctx, uri)
+		return out, toolResult{OperationID: opID, Summary: "checked operator focus"}, err
 	}
 
 	opID, kind, id, err := parseLogosURI(uri)
 	if err != nil {
-		return nil, err
+		return nil, toolResult{}, err
 	}
 	if _, err := s.authorizeOperation(ctx, opID, models.OperationRoleViewer); err != nil {
-		return nil, err
+		return nil, toolResult{}, err
 	}
 
 	switch kind {
 	case "wiki":
 		doc, err := s.deps.WikiDocs.WikiDocument(ctx, id)
 		if err != nil || doc.OperationID != opID {
-			return nil, fmt.Errorf("wiki page not found")
+			return nil, toolResult{}, fmt.Errorf("wiki page not found")
 		}
 		md := s.documentMarkdown(ctx, doc)
-		body, truncated, shown := truncateBody(md)
+		body, truncated, shown := bodyWindow(md)
 		if truncated {
 			body += "\n\n" + continuationSentinel("get_wiki_document full:true", 0, shown, len(md))
 		}
-		return textResource(uri, resourceMIMEText, body), nil
+		return textResource(uri, resourceMIMEText, body),
+			toolResult{OperationID: &opID, Summary: fmt.Sprintf("read wiki page %s", doc.Title)}, nil
 	case "host":
 		host, err := s.deps.Hosts.Host(ctx, id)
 		if err != nil || host.OperationID != opID {
-			return nil, fmt.Errorf("host not found")
+			return nil, toolResult{}, fmt.Errorf("host not found")
 		}
-		encoded, err := encodeResult(toHostDetailView(host))
+		view, err := fittedHostDetail(host)
 		if err != nil {
-			return nil, fmt.Errorf("failed to encode host: %w", err)
+			return nil, toolResult{}, err
 		}
-		return textResource(uri, resourceMIMEJSON, string(encoded)), nil
+		encoded, err := encodeResult(view)
+		if err != nil {
+			return nil, toolResult{}, fmt.Errorf("failed to encode host: %w", err)
+		}
+		return textResource(uri, resourceMIMEJSON, string(encoded)),
+			toolResult{OperationID: &opID, Summary: fmt.Sprintf("read host %s", host.Hostname)}, nil
 	}
 
-	return nil, fmt.Errorf("unknown resource %q", uri)
+	return nil, toolResult{}, fmt.Errorf("unknown resource %q", uri)
 }
 
-func (s *Server) readFocusResource(ctx context.Context, uri string) (*mcp.ReadResourceResult, error) {
+func (s *Server) readFocusResource(ctx context.Context, uri string) (*mcp.ReadResourceResult, *uuid.UUID, error) {
 	auth := gqlctx.AuthFromContext(ctx)
 	current, ok := focus.Read(ctx, s.deps.Cache, auth.UserID)
 	if !ok {
 		return textResource(uri, resourceMIMEPlain,
-			"The operator is not currently active in the app."), nil
+			"The operator is not currently active in the app."), nil, nil
 	}
-	encoded, err := json.Marshal(current)
+	// The same view of it get_user_focus gives: nothing of an operation the
+	// key may not read.
+	visible, opID, withheld := s.scopedFocus(ctx, current)
+	if withheld {
+		return textResource(uri, resourceMIMEPlain,
+			"The operator is active in an operation outside this key's scope."), nil, nil
+	}
+	encoded, err := json.Marshal(visible)
 	if err != nil {
-		return nil, fmt.Errorf("failed to encode focus: %w", err)
+		return nil, nil, fmt.Errorf("failed to encode focus: %w", err)
 	}
-	return textResource(uri, resourceMIMEJSON, string(encoded)), nil
+	return textResource(uri, resourceMIMEJSON, string(encoded)), opID, nil
 }
 
 func textResource(uri, mime, text string) *mcp.ReadResourceResult {

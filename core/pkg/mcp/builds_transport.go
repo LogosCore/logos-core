@@ -57,7 +57,7 @@ type uploadedBuildFileView struct {
 }
 
 // BuildFileHandler is POST /api/v1/mcp/build-files: a file for a build's
-// file fields, as raw bytes (multipart: operationId, optional, and file) —
+// file fields, as raw bytes (multipart: operationId, required, and file) —
 // a tool argument holds a megabyte, and a build file may be far larger. The
 // same gates as the write tools: an agent key, its rate limit, writes
 // allowed, an operator's role; the same audit row. It answers the file's id,
@@ -74,8 +74,7 @@ func (s *Server) BuildFileHandler() gin.HandlerFunc {
 			return
 		}
 		ctx := gqlctx.WithOperationMemo(gqlctx.WithAuthInfo(c.Request.Context(), auth))
-		if err := c.Request.ParseMultipartForm(uploadMultipartMemory); err != nil {
-			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("expected a multipart/form-data body: %s", err.Error()))
+		if !s.parseAgentUpload(ctx, c, uploadBuildFileToolName, writeTool, s.deps.BuildFileMaxSize) {
 			return
 		}
 		if c.PostForm("operationId") == "" {

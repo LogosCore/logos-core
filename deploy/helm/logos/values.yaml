@@ -494,6 +494,8 @@ ingress:
   #   POST /api/v1/operation-files (the Files page's uploads): no body
   #     limit, passed to core as they come; core refuses one over
   #     core.config.operationFile.maxSize itself.
+  #   POST /api/v1/mcp/minion-files and /api/v1/mcp/operation-files: the
+  #     same two for agents (MCP), with the same limits.
   #   /api/v1/minion-streams/ (stream_download, stream_upload): no body
   #     limit, nothing buffered either way, an hour's timeouts (a stream
   #     waits on the minion's check-ins; curl resumes one cut off).
