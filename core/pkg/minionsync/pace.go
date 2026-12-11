@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
+	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/minionstreams"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
@@ -106,6 +108,11 @@ func (s *Service) paceLater(ctx context.Context, t *models.MinionTarget) {
 	}
 }
 
+type streamAckPacer interface {
+	PacedAcks(ctx context.Context, session *models.MinionSession, answered map[string]bool, now time.Time) ([]minionstreams.Owed, time.Duration, error)
+	AckWent(ctx context.Context, taskID uuid.UUID) error
+}
+
 // pacedAcks is what a call carries for the session's capped transfers
 // (above): the acks core owes its pages, and those that have one ask again
 // for an upload. Those in answered are left out: their pull is answered by
@@ -136,6 +143,29 @@ func (s *Service) pacedAcks(ctx context.Context, session *models.MinionSession, 
 			note.markCarried()
 		}
 	}
+	if sp, ok := s.streams.(streamAckPacer); ok {
+		owed, wait, err := sp.PacedAcks(ctx, session, answered, now)
+		if err != nil {
+			return fmt.Errorf("the stream acks owed: %w", err)
+		}
+		note.soon(wait, now)
+		for _, w := range owed {
+			item, err := protocol.MarshalCBOR(w.Ack)
+			if err != nil {
+				return err
+			}
+			if !add(item) {
+				break
+			}
+			commitOn(ctx, o.items[len(o.items)-1], func(ctx context.Context) {
+				if err := sp.AckWent(ctx, w.TaskID); err != nil {
+					s.logger.Warn("minion stream: the ack that went", zap.String("task_id", w.TaskID.String()), zap.Error(err))
+				}
+			})
+			o.going = o.going || !w.Ack.Hold
+			note.markCarried()
+		}
+	}
 	if s.tasks == nil {
 		return nil
 	}
@@ -148,10 +178,16 @@ func (s *Service) pacedAcks(ctx context.Context, session *models.MinionSession, 
 		up := t.Upload
 		// One its page asked for at least once (it knows to ask again), not
 		// whole, and not this message's.
-		if up == nil || up.Stream || t.MaxRate <= 0 || up.FirstAckAt == nil || up.Acked >= up.Size || answered[string(up.Xfer)] {
+		if up == nil || t.MaxRate <= 0 || up.FirstAckAt == nil || (up.Sized && up.Acked >= up.Size) || answered[string(up.Xfer)] {
 			continue
 		}
-		chunk := min(int64(models.PaceChunk(t.MaxRate)), up.Size-up.Acked)
+		if up.Stream && up.Received <= up.Acked {
+			continue
+		}
+		chunk := int64(models.PaceChunk(t.MaxRate))
+		if up.Sized {
+			chunk = min(chunk, up.Size-up.Acked)
+		}
 		if wait := models.PaceOf(t.MaxRate, up.PaceFullAt).Wait(chunk, now); wait > 0 {
 			note.soon(wait, now)
 			continue

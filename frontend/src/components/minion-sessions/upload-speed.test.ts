@@ -11,7 +11,7 @@ function command(fields: Partial<ConsoleCommand["fields"][number]>[]): Pick<Cons
 }
 
 describe("upload speed", () => {
-  test("a command that declares max_rate has the row; a stream's does not", () => {
+  test("a command that declares max_rate has the row; one without does not", () => {
     const capped = command([{ key: "max_rate", type: "bytes", default: 0 }])
     const stream = command([{ key: "stream", type: "stream" }, { key: "path", type: "string" }])
     expect(speedField(capped)?.key).toBe("max_rate")

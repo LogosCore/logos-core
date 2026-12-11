@@ -57,6 +57,8 @@ type Tasks interface {
 	StreamDelivered(ctx context.Context, taskID uuid.UUID, gen, delivered int64, at time.Time) (bool, error)
 	StreamDetach(ctx context.Context, taskID uuid.UUID, gen int64, at time.Time) error
 	StreamTook(ctx context.Context, taskID uuid.UUID, gen, off, n int64, sha256 []byte) (bool, error)
+	StreamPace(ctx context.Context, taskID uuid.UUID, fullAt, dueAt *time.Time) error
+	StreamAckWent(ctx context.Context, taskID uuid.UUID) error
 	ActiveStreams(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error)
 	IdleStreams(ctx context.Context, before time.Time) ([]models.MinionTask, error)
 	RequestCancel(ctx context.Context, taskID uuid.UUID, at time.Time) (*models.MinionTask, error)
@@ -232,10 +234,11 @@ func (s *Service) soon(st *models.MinionTaskStream) bool {
 	return s.readerAlive(st) && s.ack(st).Hold
 }
 
-// Reply is the service's answer to a chunk: an ack, or an err item's code
-// and message.
+// Reply is the service's answer to a chunk: an ack, a wait (for a capped
+// bind-call stream whose ack is due later), or an err item's code and message.
 type Reply struct {
 	Ack  *protocol.AckItem
+	Wait time.Duration
 	Code int
 	Msg  string
 }
@@ -243,6 +246,12 @@ type Reply struct {
 // TakeChunk takes a chunk if it is a stream's; handled false for one of
 // another transfer (a download's).
 func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem) (Reply, bool, error) {
+	return s.TakeChunkPaced(ctx, session, c, false)
+}
+
+// TakeChunkPaced is TakeChunk with hold saying whether core keeps the task's
+// max_rate cap on this connection (bind-call).
+func (s *Service) TakeChunkPaced(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem, hold bool) (Reply, bool, error) {
 	if c.Off == 0 && c.Total != nil && c.Task != nil && len(c.Data) == 0 {
 		taskID, _ := uuid.FromBytes(c.Task)
 		t, err := s.tasks.FindByTaskID(ctx, taskID)
@@ -301,6 +310,24 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 			if s.keeper != nil {
 				s.keeper.StreamChunk(ctx, session, c)
 			}
+			if hold && t.MaxRate > 0 && off+n < st.Size {
+				now := s.now()
+				b := models.PaceOf(t.MaxRate, st.PaceFullAt).Took(n, now)
+				wait := b.Wait(n, now)
+				var dueAt *time.Time
+				if wait > 0 {
+					d := now.Add(wait)
+					dueAt = &d
+				}
+				if err := s.tasks.StreamPace(ctx, t.TaskID, &b.FullAt, dueAt); err != nil {
+					return Reply{}, true, err
+				}
+				if wait > 0 {
+					return Reply{Wait: wait}, true, nil
+				}
+			} else if st.PaceDueAt != nil {
+				_ = s.tasks.StreamAckWent(ctx, t.TaskID)
+			}
 		}
 	}
 	a := s.ack(st)
@@ -312,6 +339,43 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 // minion's stream may do now, said with every exchange, as a downloader
 // comes, catches up or goes.
 //
+// Owed is a stream ack core owes a capped bind-call page once its pace
+// bucket is ready again.
+type Owed struct {
+	TaskID uuid.UUID
+	Ack    protocol.AckItem
+}
+
+// PacedAcks are the stream acks core owes the capped streams of a session
+// whose pace wait has elapsed at now, and how long until the next is due.
+func (s *Service) PacedAcks(ctx context.Context, session *models.MinionSession, answered map[string]bool, now time.Time) ([]Owed, time.Duration, error) {
+	tasks, err := s.tasks.ActiveStreams(ctx, session.SessionID)
+	if err != nil {
+		return nil, 0, err
+	}
+	var out []Owed
+	var wait time.Duration
+	for _, t := range tasks {
+		st := t.Stream
+		if st == nil || st.PaceDueAt == nil || answered[string(st.Xfer)] {
+			continue
+		}
+		if st.PaceDueAt.After(now) {
+			if w := st.PaceDueAt.Sub(now); wait == 0 || w < wait {
+				wait = w
+			}
+			continue
+		}
+		out = append(out, Owed{TaskID: t.TaskID, Ack: s.ack(st)})
+	}
+	return out, wait, nil
+}
+
+// AckWent clears a stream's owed ack after it was sent.
+func (s *Service) AckWent(ctx context.Context, taskID uuid.UUID) error {
+	return s.tasks.StreamAckWent(ctx, taskID)
+}
+
 // soon says a stream is held while its downloader or uploader is there
 // (answered or not): it may go on any moment, so a minion that starts its
 // exchanges is told to come back soon (a poll).
@@ -325,12 +389,20 @@ func (s *Service) Acks(ctx context.Context, session *models.MinionSession, answe
 	for _, t := range tasks {
 		switch {
 		case t.Stream != nil:
+			if t.Stream.PaceDueAt != nil {
+				continue
+			}
 			soon = soon || s.soon(t.Stream)
 			if !answered[string(t.Stream.Xfer)] {
 				out = append(out, s.ack(t.Stream))
 			}
 		case t.Upload != nil && t.Upload.Stream:
 			a := s.upAck(t.Upload, t.Upload.Acked)
+			if !a.Hold && t.MaxRate > 0 && t.Upload.PaceFullAt != nil {
+				if models.PaceOf(t.MaxRate, t.Upload.PaceFullAt).Wait(int64(models.PaceChunk(t.MaxRate)), s.now()) > 0 {
+					continue
+				}
+			}
 			soon = soon || (a.Hold && s.uploaderAlive(t.Upload))
 			if !answered[string(t.Upload.Xfer)] {
 				out = append(out, a)

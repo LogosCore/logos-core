@@ -111,8 +111,8 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 			s.publishProgress(after)
 		}
 	}
-	// Capped: the task's max_rate, for a file of its own (not a stream's).
-	capped := !up.Stream && t.MaxRate > 0
+	// Capped: the task's max_rate (for both upload_file and upload_stream).
+	capped := t.MaxRate > 0
 	if (up.Stream || capped) && p.ctx != nil && !bytes.Equal(p.ctx, up.Ctx) {
 		// Kept for the acks core sends it unasked, which carry it: a
 		// stream's, its uploader's bytes came; a capped upload's, the cap
@@ -123,8 +123,28 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 		up.Ctx = p.ctx
 	}
 	if up.Stream {
+		most, bucket := room, models.Pace{}
+		if capped {
+			most = min(room, models.PaceChunk(t.MaxRate))
+			bucket = models.PaceOf(t.MaxRate, up.PaceFullAt)
+			if call {
+				rem := int64(most)
+				if up.Sized {
+					rem = min(rem, up.Size-next)
+				}
+				if wait := bucket.Wait(rem, now); wait > 0 {
+					paceNoteOf(ctx).soon(wait, now)
+					asked := p.next
+					item, err := protocol.MarshalCBOR(protocol.AckItem{T: protocol.ItemAck, Xfer: p.xfer, Next: &asked, Hold: true, Ctx: p.ctx})
+					if err != nil {
+						return nil, err
+					}
+					return []cbor.RawMessage{item}, nil
+				}
+			}
+		}
 		// From the uploader's buffer: the chunk, or hold (minionstreams).
-		c, a, err := s.streams.Pull(ctx, t, next, room)
+		c, a, err := s.streams.Pull(ctx, t, next, most)
 		var gone *minionstreams.GoneError
 		if errors.As(err, &gone) {
 			return errItem(protocol.ErrItemBadMessage, gone.Error(), p.i)
@@ -139,6 +159,24 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 		var item []byte
 		switch {
 		case c != nil:
+			if capped {
+				after := bucket.Took(int64(len(c.Data)), now)
+				if !up.Sized || next+int64(len(c.Data)) < up.Size {
+					rem := int64(most)
+					if up.Sized {
+						rem = min(rem, up.Size-next-int64(len(c.Data)))
+					}
+					wait := after.Wait(rem, now)
+					if err := s.tasks.UploadPace(ctx, t.TaskID, &after.FullAt); err != nil {
+						return nil, fmt.Errorf("record the upload's pace: %w", err)
+					}
+					if call {
+						paceNoteOf(ctx).soon(wait, now)
+					}
+				} else if err := s.tasks.UploadPace(ctx, t.TaskID, nil); err != nil {
+					return nil, fmt.Errorf("record the upload's pace: %w", err)
+				}
+			}
 			c.Ctx = p.ctx
 			item, err = protocol.MarshalCBOR(*c)
 		case a != nil:

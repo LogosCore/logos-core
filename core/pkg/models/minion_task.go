@@ -442,7 +442,12 @@ type MinionTaskStream struct {
 	AttachedAt *time.Time `bson:"attached_at,omitempty" json:"attached_at,omitempty"`
 	// IdleSince is when the stream last had no downloader: an hour of it
 	// ends the task.
-	IdleSince   *time.Time `bson:"idle_since,omitempty" json:"idle_since,omitempty"`
+	IdleSince *time.Time `bson:"idle_since,omitempty" json:"idle_since,omitempty"`
+	// A capped stream (models.Pace; task's MaxRate). PaceFullAt is when its
+	// bucket is full again; PaceDueAt is when core owes its bind-call page
+	// the next ack.
+	PaceFullAt  *time.Time `bson:"pace_full_at,omitempty" json:"-"`
+	PaceDueAt   *time.Time `bson:"pace_due_at,omitempty" json:"-"`
 	AnnouncedAt time.Time  `bson:"announced_at" json:"announced_at"`
 	// SHA256 is the whole's, when the minion read it in order once.
 	SHA256 []byte `bson:"sha256,omitempty" json:"sha256,omitempty"`

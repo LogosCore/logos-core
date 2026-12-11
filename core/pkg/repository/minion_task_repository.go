@@ -231,8 +231,9 @@ type IMinionTaskRepository interface {
 	// UploadPace records when the bucket of a capped upload is full again
 	// (models.Pace); nil, that it has none to keep (its last chunk went).
 	UploadPace(ctx context.Context, taskID uuid.UUID, fullAt *time.Time) error
-	// PacedUploads are a session's uploads with a max_rate whose tasks have
-	// not ended, but streams': the ones a call may tell to ask again.
+	// PacedUploads are a session's uploads (including streams) with a
+	// max_rate whose tasks have not ended: the ones a call may tell to
+	// ask again.
 	PacedUploads(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error)
 	// UploadFileUse says whether a task file is named by a task that has not
 	// ended (open), and by any task at all (named): as its upload, or as one
@@ -271,6 +272,11 @@ type IMinionTaskRepository interface {
 	// is its offset; false when it was not (a chunk from elsewhere, or
 	// another downloader's). sha256, when given, is the whole's.
 	StreamTook(ctx context.Context, taskID uuid.UUID, gen, off, n int64, sha256 []byte) (bool, error)
+	// StreamPace records when a capped stream's bucket is full again and
+	// when core owes its bind-call page the next ack (nil to clear).
+	StreamPace(ctx context.Context, taskID uuid.UUID, fullAt, dueAt *time.Time) error
+	// StreamAckWent clears a stream's owed ack after it was sent.
+	StreamAckWent(ctx context.Context, taskID uuid.UUID) error
 	// ActiveStreams are a session's streams whose tasks have not ended.
 	ActiveStreams(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error)
 	// Resumable are a session's tasks under way whose newest part said a
@@ -1215,7 +1221,7 @@ func (r *minionTaskRepository) UploadPace(ctx context.Context, taskID uuid.UUID,
 func (r *minionTaskRepository) PacedUploads(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error) {
 	var out []models.MinionTask
 	err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "state": bson.M{"$in": openStates}, "max_rate": bson.M{"$gt": 0},
-		"upload": bson.M{"$exists": true}, "upload.stream": bson.M{"$ne": true}}).All(&out)
+		"upload": bson.M{"$exists": true}}).All(&out)
 	return out, err
 }
 
@@ -1344,6 +1350,23 @@ func (r *minionTaskRepository) StreamTook(ctx context.Context, taskID uuid.UUID,
 		return false, nil
 	}
 	return err == nil, err
+}
+
+func (r *minionTaskRepository) StreamPace(ctx context.Context, taskID uuid.UUID, fullAt, dueAt *time.Time) error {
+	set := bson.M{"stream.pace_full_at": fullAt}
+	if dueAt != nil {
+		set["stream.pace_due_at"] = dueAt
+	}
+	upd := bson.M{"$set": set}
+	if dueAt == nil {
+		upd["$unset"] = bson.M{"stream.pace_due_at": ""}
+	}
+	return r.tasks.UpdateOne(ctx, bson.M{"task_id": taskID, "stream": bson.M{"$exists": true}}, upd)
+}
+
+func (r *minionTaskRepository) StreamAckWent(ctx context.Context, taskID uuid.UUID) error {
+	return r.tasks.UpdateOne(ctx, bson.M{"task_id": taskID, "stream": bson.M{"$exists": true}},
+		bson.M{"$unset": bson.M{"stream.pace_due_at": ""}})
 }
 
 func (r *minionTaskRepository) ActiveStreams(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error) {

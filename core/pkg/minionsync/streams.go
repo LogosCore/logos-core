@@ -109,12 +109,25 @@ func (s *Service) knownStream(session *models.MinionSession, xfer []byte) bool {
 	return ok && k.Knows(session.SessionID, xfer)
 }
 
+type streamPacer interface {
+	TakeChunkPaced(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem, hold bool) (minionstreams.Reply, bool, error)
+}
+
 // streamChunk takes a chunk of a stream; handled false for another's.
-func (s *Service) streamChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem, i int, answered map[string]bool) ([]cbor.RawMessage, bool, error) {
+func (s *Service) streamChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem, i int, answered map[string]bool, hold bool) ([]cbor.RawMessage, bool, error) {
 	if s.streams == nil {
 		return nil, false, nil
 	}
-	reply, handled, err := s.streams.TakeChunk(ctx, session, c)
+	var (
+		reply   minionstreams.Reply
+		handled bool
+		err     error
+	)
+	if p, ok := s.streams.(streamPacer); ok {
+		reply, handled, err = p.TakeChunkPaced(ctx, session, c, hold)
+	} else {
+		reply, handled, err = s.streams.TakeChunk(ctx, session, c)
+	}
 	if err != nil {
 		return nil, true, fmt.Errorf("take a stream's chunk: %w", err)
 	}
@@ -126,6 +139,10 @@ func (s *Service) streamChunk(ctx context.Context, session *models.MinionSession
 		return out, true, err
 	}
 	answered[string(c.Xfer)] = true
+	if reply.Wait > 0 {
+		paceNoteOf(ctx).soon(reply.Wait, s.now())
+		return nil, true, nil
+	}
 	// The minion's ctx goes back on the ack that answers its chunk.
 	ack := *reply.Ack
 	ack.Ctx = c.Ctx

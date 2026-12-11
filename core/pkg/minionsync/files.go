@@ -70,12 +70,12 @@ func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, 
 	}
 	announce := c.Off == 0 && len(c.Data) == 0 && c.Total != nil && c.Task != nil
 	if announce || s.knownStream(session, c.Xfer) {
-		if out, handled, err := s.streamChunk(ctx, session, c, i, answered); handled || err != nil {
+		if out, handled, err := s.streamChunk(ctx, session, c, i, answered, hold); handled || err != nil {
 			return out, err
 		}
 	}
 	if s.files == nil {
-		if out, handled, err := s.streamChunk(ctx, session, c, i, answered); handled || err != nil {
+		if out, handled, err := s.streamChunk(ctx, session, c, i, answered, hold); handled || err != nil {
 			return out, err
 		}
 		return errItem(protocol.ErrItemUnknownItem, "no files are taken", i)
@@ -85,7 +85,7 @@ func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, 
 		return nil, fmt.Errorf("take a chunk: %w", err)
 	}
 	if reply.Pass {
-		if out, handled, err := s.streamChunk(ctx, session, c, i, answered); handled || err != nil {
+		if out, handled, err := s.streamChunk(ctx, session, c, i, answered, hold); handled || err != nil {
 			return out, err
 		}
 	}

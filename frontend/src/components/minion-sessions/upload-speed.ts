@@ -1,10 +1,9 @@
 import { byteUnitFactor, splitBytes, type Draft, type FieldDef } from "@/components/modules/management/field-values"
 
 // Upload here's Max speed (docs: contracts/task-results-and-actions.md, Max
-// speed): the upload_file command's max_rate param, as the form's bytes
+// speed): the upload command's max_rate param, as the form's bytes
 // control shows it. The row starts from the command's default and goes into
-// the task's args. An upload_stream command declares none (a stream takes no
-// cap), so its dialog shows no row.
+// the task's args. A command that declares none shows no row.
 
 export type Speed = Extract<Draft, { kind: "bytes" }>
 

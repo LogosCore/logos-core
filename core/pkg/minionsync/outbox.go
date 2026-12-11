@@ -295,6 +295,12 @@ func (s *Service) outbox(ctx context.Context, session *models.MinionSession, d d
 					break
 				}
 				o.going = o.going || !a.Hold
+				if !a.Hold {
+					if d.answered == nil {
+						d.answered = make(map[string]bool)
+					}
+					d.answered[string(a.Xfer)] = true
+				}
 			}
 		}
 	}

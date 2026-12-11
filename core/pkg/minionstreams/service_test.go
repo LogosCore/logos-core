@@ -135,6 +135,22 @@ func (m *memTasks) StreamTook(_ context.Context, _ uuid.UUID, gen, off, n int64,
 	}
 	return true, nil
 }
+func (m *memTasks) StreamPace(_ context.Context, _ uuid.UUID, fullAt, dueAt *time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.t.Stream != nil {
+		m.t.Stream.PaceFullAt, m.t.Stream.PaceDueAt = fullAt, dueAt
+	}
+	return nil
+}
+func (m *memTasks) StreamAckWent(_ context.Context, _ uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.t.Stream != nil {
+		m.t.Stream.PaceDueAt = nil
+	}
+	return nil
+}
 
 func (m *memTasks) ActiveStreams(_ context.Context, sid uuid.UUID) ([]models.MinionTask, error) {
 	t := m.get()
@@ -521,5 +537,45 @@ func TestStreamDetachDropsChunks(t *testing.T) {
 	buf.mu.Unlock()
 	if n != 0 {
 		t.Fatalf("%d chunks left in the buffer", n)
+	}
+}
+
+func TestStreamPaceBindCall(t *testing.T) {
+	const rate = 64 * 1024
+	s, tasks, session, body, xfer := setup(t, rate*2)
+	tasks.mu.Lock()
+	tasks.t.MaxRate = rate
+	tasks.mu.Unlock()
+	now := time.Unix(1000, 0)
+	s.now = func() time.Time { return now }
+
+	_ = announce(t, s, tasks, session, body, xfer)
+	_, err := tasks.StreamAttach(context.Background(), tasks.t.TaskID, "reader-1", 0, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// First chunk takes a full second's worth of rate, so bind-call owes the ack 1s later.
+	r, handled, err := s.TakeChunkPaced(context.Background(), session, protocol.ChunkItem{Xfer: xfer, Off: 0, Data: body[:rate]}, true)
+	if err != nil || !handled || r.Ack != nil || r.Wait != time.Second {
+		t.Fatalf("first chunk: handled=%v ack=%v wait=%v err=%v", handled, r.Ack, r.Wait, err)
+	}
+
+	// Before 1s, PacedAcks returns nothing and reports the remaining wait.
+	owed, wait, err := s.PacedAcks(context.Background(), session, nil, now.Add(400*time.Millisecond))
+	if err != nil || len(owed) != 0 || wait != 600*time.Millisecond {
+		t.Fatalf("early PacedAcks: owed=%v wait=%v err=%v", owed, wait, err)
+	}
+
+	// At 1s, PacedAcks returns the owed ack; AckWent clears PaceDueAt.
+	owed, wait, err = s.PacedAcks(context.Background(), session, nil, now.Add(time.Second))
+	if err != nil || len(owed) != 1 || wait != 0 || *owed[0].Ack.Next != rate {
+		t.Fatalf("due PacedAcks: owed=%v wait=%v err=%v", owed, wait, err)
+	}
+	if err := s.AckWent(context.Background(), owed[0].TaskID); err != nil {
+		t.Fatal(err)
+	}
+	if tasks.get().Stream.PaceDueAt != nil {
+		t.Fatal("PaceDueAt not cleared")
 	}
 }
