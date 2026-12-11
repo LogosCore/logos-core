@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/logoscore/logos-core/core/pkg/minionstreams"
@@ -159,26 +160,30 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 		var item []byte
 		switch {
 		case c != nil:
-			if capped {
+			c.Ctx = p.ctx
+			item, err = protocol.MarshalCBOR(*c)
+			if err == nil && capped {
 				after := bucket.Took(int64(len(c.Data)), now)
+				var fullAt *time.Time
+				var wait time.Duration
 				if !up.Sized || next+int64(len(c.Data)) < up.Size {
 					rem := int64(most)
 					if up.Sized {
 						rem = min(rem, up.Size-next-int64(len(c.Data)))
 					}
-					wait := after.Wait(rem, now)
-					if err := s.tasks.UploadPace(ctx, t.TaskID, &after.FullAt); err != nil {
-						return nil, fmt.Errorf("record the upload's pace: %w", err)
+					wait = after.Wait(rem, now)
+					full := after.FullAt
+					fullAt = &full
+				}
+				commitOn(ctx, item, func(ctx context.Context) {
+					if perr := s.tasks.UploadPace(ctx, t.TaskID, fullAt); perr != nil {
+						s.logger.Warn("minion upload: record the stream's pace", zap.String("task_id", t.TaskID.String()), zap.Error(perr))
 					}
-					if call {
+					if call && fullAt != nil {
 						paceNoteOf(ctx).soon(wait, now)
 					}
-				} else if err := s.tasks.UploadPace(ctx, t.TaskID, nil); err != nil {
-					return nil, fmt.Errorf("record the upload's pace: %w", err)
-				}
+				})
 			}
-			c.Ctx = p.ctx
-			item, err = protocol.MarshalCBOR(*c)
 		case a != nil:
 			a.Ctx = p.ctx
 			item, err = protocol.MarshalCBOR(*a)
@@ -221,23 +226,6 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 			zap.String("file_id", up.FileID.String()), zap.Error(err))
 		return errItem(protocol.ErrItemBadMessage, "the file is gone from core", p.i)
 	}
-	if capped {
-		// Its bucket after the chunk; none kept once the file is whole. On a
-		// call, when the next may go is noted: a page that waits to be told
-		// is called again then.
-		after, left := bucket.Took(int64(len(data)), now), up.Size-next-int64(len(data))
-		if left > 0 {
-			wait := after.Wait(min(int64(most), left), now)
-			if err := s.tasks.UploadPace(ctx, t.TaskID, &after.FullAt); err != nil {
-				return nil, fmt.Errorf("record the upload's pace: %w", err)
-			}
-			if call {
-				paceNoteOf(ctx).soon(wait, now)
-			}
-		} else if err := s.tasks.UploadPace(ctx, t.TaskID, nil); err != nil {
-			return nil, fmt.Errorf("record the upload's pace: %w", err)
-		}
-	}
 	c := protocol.ChunkItem{T: protocol.ItemChunk, Xfer: p.xfer, Off: p.next, Data: data, Ctx: p.ctx}
 	if next == 0 {
 		total := uint64(up.Size)
@@ -249,6 +237,26 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 	item, err := protocol.MarshalCBOR(c)
 	if err != nil {
 		return nil, err
+	}
+	if capped {
+		// Charged once the chunk went: a call that fails or trims the chunk
+		// leaves the bucket untouched. None kept once the file is whole.
+		after, left := bucket.Took(int64(len(data)), now), up.Size-next-int64(len(data))
+		var fullAt *time.Time
+		var wait time.Duration
+		if left > 0 {
+			wait = after.Wait(min(int64(most), left), now)
+			full := after.FullAt
+			fullAt = &full
+		}
+		commitOn(ctx, item, func(ctx context.Context) {
+			if perr := s.tasks.UploadPace(ctx, t.TaskID, fullAt); perr != nil {
+				s.logger.Warn("minion upload: record the pace", zap.String("task_id", t.TaskID.String()), zap.Error(perr))
+			}
+			if call && fullAt != nil {
+				paceNoteOf(ctx).soon(wait, now)
+			}
+		})
 	}
 	return []cbor.RawMessage{item}, nil
 }
@@ -263,6 +271,7 @@ func (s *Service) endUpload(ctx context.Context, task *models.MinionTask, res pr
 	if task.Result == protocol.ResultFileUpload && len(res.Data) > 0 {
 		if problem := uploadProblem(*up, res); problem != "" {
 			if after, err := s.tasks.SetDataProblem(ctx, task.TaskID, problem); err == nil {
+				task.DataProblem = after.DataProblem
 				s.publishTask(after)
 			}
 		}

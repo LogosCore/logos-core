@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -51,6 +52,36 @@ func Signed(c *gin.Context) bool {
 }
 
 var byteRange = regexp.MustCompile(`^bytes=(\d+)-(\d*)$`)
+
+// parseByteRange parses "bytes=N-" or "bytes=N-M" within [0, size), clamping
+// M >= size-1 to size without signed int64 overflow.
+func parseByteRange(r string, size int64) (start, end int64, ok bool) {
+	m := byteRange.FindStringSubmatch(r)
+	if m == nil || size <= 0 {
+		return 0, 0, false
+	}
+	var err error
+	start, err = strconv.ParseInt(m[1], 10, 64)
+	if err != nil || start < 0 || start >= size {
+		return 0, 0, false
+	}
+	end = size
+	if m[2] != "" {
+		last, err := strconv.ParseInt(m[2], 10, 64)
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
+			return 0, 0, false
+		}
+		if err == nil {
+			if last < start {
+				return 0, 0, false
+			}
+			if last < size-1 {
+				end = last + 1
+			}
+		}
+	}
+	return start, end, start < end
+}
 
 // Download handles GET /api/v1/minion-streams/{task}.
 //
@@ -123,18 +154,9 @@ func (sc *MinionStreamController) Download(c *gin.Context) {
 	start, end := int64(0), size
 	ranged := false
 	if r := c.GetHeader("Range"); r != "" && (c.GetHeader("If-Range") == "" || c.GetHeader("If-Range") == etag) {
-		m := byteRange.FindStringSubmatch(r)
-		if m == nil {
-			c.Header("Content-Range", "bytes */"+strconv.FormatInt(size, 10))
-			c.Status(http.StatusRequestedRangeNotSatisfiable)
-			return
-		}
-		start, _ = strconv.ParseInt(m[1], 10, 64)
-		if m[2] != "" {
-			last, _ := strconv.ParseInt(m[2], 10, 64)
-			end = min(last+1, size)
-		}
-		if start >= size || start >= end {
+		var ok bool
+		start, end, ok = parseByteRange(r, size)
+		if !ok {
 			c.Header("Content-Range", "bytes */"+strconv.FormatInt(size, 10))
 			c.Status(http.StatusRequestedRangeNotSatisfiable)
 			return
@@ -265,10 +287,29 @@ func (sc *MinionStreamController) Upload(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("Content-Range is bytes N-M/total"))
 			return
 		}
-		start, _ = strconv.ParseInt(m[1], 10, 64)
+		var err error
+		start, err = strconv.ParseInt(m[1], 10, 64)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid Content-Range start"))
+			return
+		}
+		last, err := strconv.ParseInt(m[2], 10, 64)
+		if err != nil || last < start || last-start == math.MaxInt64 {
+			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid Content-Range end"))
+			return
+		}
+		partLen := last - start + 1
+		if c.Request.ContentLength >= 0 && c.Request.ContentLength != partLen {
+			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("Content-Length does not match Content-Range"))
+			return
+		}
 		total = -1
 		if m[3] != "*" {
-			total, _ = strconv.ParseInt(m[3], 10, 64)
+			total, err = strconv.ParseInt(m[3], 10, 64)
+			if err != nil || last >= total {
+				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid Content-Range total"))
+				return
+			}
 		}
 	}
 	at, err := sc.streams.Write(c.Request.Context(), t.TaskID, start, total, c.Request.Body)

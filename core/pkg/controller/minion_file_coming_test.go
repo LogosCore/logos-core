@@ -125,3 +125,115 @@ func TestDownloadFileComing(t *testing.T) {
 		t.Fatalf("one not in the operation: %d", w.Code)
 	}
 }
+
+type finderFiles struct {
+	MinionFiles
+	f     models.MinionFile
+	opens int
+}
+
+func (ff *finderFiles) FileByID(_ context.Context, id uuid.UUID) (*models.MinionFile, error) {
+	if id != ff.f.FileID {
+		return nil, nil
+	}
+	c := ff.f
+	return &c, nil
+}
+
+func (ff *finderFiles) Open(_ context.Context, _ uuid.UUID) (io.ReadCloser, *models.MinionFile, error) {
+	ff.opens++
+	c := ff.f
+	return io.NopCloser(bytes.NewReader([]byte("payload"))), &c, nil
+}
+
+type stubStreams struct {
+	t models.MinionTask
+}
+
+func (s *stubStreams) Stream(context.Context, uuid.UUID) (*models.MinionTask, error) {
+	return &s.t, nil
+}
+func (s *stubStreams) Read(_ context.Context, _ uuid.UUID, from, end int64, write func([]byte) error) (int64, error) {
+	_ = write(bytes.Repeat([]byte("x"), int(end-from)))
+	return end, nil
+}
+func (s *stubStreams) Verify(uuid.UUID, string, string) bool { return true }
+func (s *stubStreams) Upstream(context.Context, uuid.UUID) (*models.MinionTask, error) {
+	return &s.t, nil
+}
+func (s *stubStreams) Write(context.Context, uuid.UUID, int64, int64, io.Reader) (int64, error) {
+	return 0, nil
+}
+
+func TestRangeBoundsAndIfNoneMatchBeforeOpen(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	viewer := uuid.New()
+	opID := uuid.New()
+	ops := operationsByID{opID: {OperationID: opID, Members: []models.OperationMember{
+		{UserID: viewer, Role: models.OperationRoleOperator},
+	}}}
+
+	// 1. parseByteRange handles math.MaxInt64 without overflowing last+1 to negative.
+	if s, e, ok := parseByteRange("bytes=0-9223372036854775807", 50); !ok || s != 0 || e != 50 {
+		t.Fatalf("MaxInt64 range: s=%d e=%d ok=%v", s, e, ok)
+	}
+	if _, _, ok := parseByteRange("bytes=20-10", 50); ok {
+		t.Fatal("inverted range should be rejected")
+	}
+
+	// 2. DownloadFile checks auth and If-None-Match (304) before calling Open (S3 Get).
+	ff := &finderFiles{f: models.MinionFile{
+		FileID:      uuid.New(),
+		OperationID: opID,
+		Name:        "report.bin",
+		Total:       7,
+		Received:    7,
+		SHA256:      []byte{0xab, 0xcd},
+		State:       models.MinionFileComplete,
+	}}
+	mc := NewMinionTaskController(nil, ff, opsRepo{ops: ops}, zap.NewNop())
+	r := gin.New()
+	who := uuid.New() // outsider
+	r.GET("/minion-files/:id", func(c *gin.Context) {
+		c.Set("userID", who.String())
+		c.Set("roles", []string{"user"})
+	}, mc.DownloadFile)
+
+	req := httptest.NewRequest(http.MethodGet, "/minion-files/"+ff.f.FileID.String(), nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound || ff.opens != 0 {
+		t.Fatalf("outsider: code=%d opens=%d", w.Code, ff.opens)
+	}
+
+	who = viewer
+	req = httptest.NewRequest(http.MethodGet, "/minion-files/"+ff.f.FileID.String(), nil)
+	req.Header.Set("If-None-Match", `"abcd"`)
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusNotModified || ff.opens != 0 {
+		t.Fatalf("304 Not Modified: code=%d opens=%d", w.Code, ff.opens)
+	}
+
+	// 3. MinionStreamController.Upload rejects invalid Content-Range headers with 400.
+	taskID := uuid.New()
+	sc := NewMinionStreamController(&stubStreams{t: models.MinionTask{
+		TaskID: taskID, OperationID: opID,
+		Upload: &models.MinionTaskUpload{Stream: true},
+	}}, opsRepo{ops: ops}, zap.NewNop())
+	r.PUT("/minion-streams/:id", func(c *gin.Context) {
+		c.Set("userID", viewer.String())
+		c.Set("roles", []string{"user"})
+	}, sc.Upload)
+
+	for _, badRange := range []string{"bytes 10-5/20", "bytes 0-20/20", "bytes 0-9/20"} {
+		body := bytes.NewReader([]byte("five!"))
+		req := httptest.NewRequest(http.MethodPut, "/minion-streams/"+taskID.String(), body)
+		req.Header.Set("Content-Range", badRange)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("Content-Range %q: got %d, want 400", badRange, w.Code)
+		}
+	}
+}

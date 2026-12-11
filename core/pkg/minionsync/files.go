@@ -37,6 +37,9 @@ type Files interface {
 	// TakeScreenshot copies a screenshot task's data onto its picture, and
 	// says why the data is not the picture core has ("" when it is).
 	TakeScreenshot(ctx context.Context, taskID uuid.UUID, shot protocol.Screenshot) (string, error)
+	// CheckDownload says why a file_download task's data is not the file core
+	// received for it ("" when it is).
+	CheckDownload(ctx context.Context, taskID uuid.UUID, dl protocol.FileDownload) (string, error)
 }
 
 // WithFiles gives the service the files minions send. Without it, a chunk
@@ -145,6 +148,34 @@ func (s *Service) endScreenshot(ctx context.Context, task *models.MinionTask, re
 	}
 	if problem != "" {
 		if after, err := s.tasks.SetDataProblem(ctx, task.TaskID, problem); err == nil {
+			task.DataProblem = after.DataProblem
+			s.publishTask(after)
+		}
+	}
+}
+
+// endDownload checks a completed file_download task's data against the file
+// core received for it, recording a data problem on mismatch.
+func (s *Service) endDownload(ctx context.Context, task *models.MinionTask, res protocol.ResultItem) {
+	if s.files == nil || task.Result != protocol.ResultFileDownload || task.State != models.MinionTaskDone || len(res.Data) == 0 {
+		return
+	}
+	data, err := protocol.NamedResultData(protocol.ResultFileDownload, res.Data)
+	if err != nil {
+		return // taskdata's check says it
+	}
+	dl, err := protocol.ReadFileDownload(res.Seq, data)
+	if err != nil {
+		return // taskdata's check says it
+	}
+	problem, err := s.files.CheckDownload(ctx, task.TaskID, *dl)
+	if err != nil {
+		s.logger.Error("minion download: check its data", zap.String("task_id", task.TaskID.String()), zap.Error(err))
+		return
+	}
+	if problem != "" {
+		if after, err := s.tasks.SetDataProblem(ctx, task.TaskID, problem); err == nil {
+			task.DataProblem = after.DataProblem
 			s.publishTask(after)
 		}
 	}

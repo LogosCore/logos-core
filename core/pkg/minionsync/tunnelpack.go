@@ -22,17 +22,22 @@ import (
 const (
 	tunnelPackMisses = 3
 	tunnelPackSkip   = 1 << 20
+	// chunkPackSkip is how many bytes of a file transfer go unpacked after
+	// tunnelPackMisses non-shrinking chunks in a row (8 full 512 KiB chunks).
+	chunkPackSkip = 4 << 20
 	// tunnelPackIdle: what core keeps of a stream untouched that long (it
 	// ended, or goes quiet) is let go, at most once a tunnelPackSweep.
 	tunnelPackIdle  = 10 * time.Minute
 	tunnelPackSweep = time.Minute
 )
 
-// tunnelPackKey is a stream of a session's tunnel.
+// tunnelPackKey is a stream of a session's tunnel, or a file transfer's xfer
+// (chunk true).
 type tunnelPackKey struct {
 	session uuid.UUID
 	task    [16]byte
 	stream  uint64
+	chunk   bool
 }
 
 // tunnelPackState is a stream whose bytes did not shrink lately: misses in
@@ -69,9 +74,63 @@ func (s *Service) packItem(session *models.MinionSession, item cbor.RawMessage) 
 	}
 	out := pack(session, item)
 	if len(item) >= protocol.PackMinSize {
-		s.tunnelPack.tried(key, protocol.ItemType(out) == protocol.ItemPacked, now)
+		s.tunnelPack.tried(key, protocol.ItemType(out) == protocol.ItemPacked, tunnelPackSkip, now)
 	}
 	return out
+}
+
+// packChunk packs an outbound chunk item unless its transfer has missed
+// tunnelPackMisses times in a row, in which case it skips DEFLATE for
+// chunkPackSkip bytes before sampling again.
+func (s *Service) packChunk(session *models.MinionSession, item cbor.RawMessage) cbor.RawMessage {
+	if session == nil || session.Compression == "" {
+		return item
+	}
+	if _, ok := sessionEnvelope(session); !ok {
+		return item
+	}
+	key, ok := chunkPackKey(session.SessionID, item)
+	if !ok {
+		return pack(session, item)
+	}
+	now := s.now()
+	if s.tunnelPack.skipping(key, len(item), now) {
+		return item
+	}
+	out := pack(session, item)
+	if len(item) >= protocol.PackMinSize {
+		s.tunnelPack.tried(key, protocol.ItemType(out) == protocol.ItemPacked, chunkPackSkip, now)
+	}
+	return out
+}
+
+// chunkPackKey reads a chunk item's 16-byte transfer id without decoding its
+// up to 512 KiB payload when written by core's encoder.
+func chunkPackKey(session uuid.UUID, item cbor.RawMessage) (tunnelPackKey, bool) {
+	if xfer, ok := chunkXferHead(item); ok {
+		key := tunnelPackKey{session: session, chunk: true}
+		copy(key.task[:], xfer)
+		return key, true
+	}
+	var head struct {
+		Xfer []byte `cbor:"1,keyasint"`
+	}
+	if protocol.UnmarshalCBOR(item, &head) != nil || len(head.Xfer) != len(tunnelPackKey{}.task) {
+		return tunnelPackKey{}, false
+	}
+	key := tunnelPackKey{session: session, chunk: true}
+	copy(key.task[:], head.Xfer)
+	return key, true
+}
+
+// chunkXferHead reads a chunk item's xfer from its header bytes: a CBOR map of
+// up to 23 pairs starting with 0: 12 (ItemChunk) and 1: 16-byte bstr.
+func chunkXferHead(item []byte) ([]byte, bool) {
+	if len(item) < 21 || item[0]&0xe0 != 0xa0 || item[0]&0x1f > 23 ||
+		item[1] != 0x00 || item[2] != protocol.ItemChunk || item[3] != 0x01 || item[4] != 0x50 {
+		return nil, false
+	}
+	return item[5:21], true
 }
 
 // tunnelDataKey is the stream a tunnel_data item is of: read where core's
@@ -144,7 +203,7 @@ func (p *tunnelPacking) skipping(key tunnelPackKey, size int, now time.Time) boo
 
 // tried notes how packing an item of key's stream went: one that shrank
 // forgets the misses; tunnelPackMisses in a row start a skip.
-func (p *tunnelPacking) tried(key tunnelPackKey, paid bool, now time.Time) {
+func (p *tunnelPacking) tried(key tunnelPackKey, paid bool, skipBytes int, now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if paid {
@@ -162,7 +221,7 @@ func (p *tunnelPacking) tried(key tunnelPackKey, paid bool, now time.Time) {
 	st.misses++
 	st.used = now
 	if st.misses >= tunnelPackMisses {
-		st.misses, st.skip = 0, tunnelPackSkip
+		st.misses, st.skip = 0, skipBytes
 	}
 }
 

@@ -116,3 +116,31 @@ func TestScanStringsPaged(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkScanStringsSearch(b *testing.B) {
+	rng := rand.New(rand.NewSource(42))
+	data := make([]byte, 1<<20) // 1 MiB binary with ~25k printable runs
+	for i := 0; i < len(data); {
+		if rng.Intn(3) == 0 {
+			n := 6 + rng.Intn(26)
+			for j := 0; j < n && i < len(data); j++ {
+				data[i] = byte('A' + rng.Intn(26))
+				i++
+			}
+		} else {
+			data[i] = 0
+			i++
+		}
+	}
+	copy(data[len(data)/2:], "NeedleInHaystack42\x00")
+	q := StringsQuery{First: 100, MinLength: 4, Search: "needleinhaystack"}
+	b.SetBytes(int64(len(data)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		p, err := scanStrings(bytes.NewReader(data), q, int64(len(data))+1, true)
+		if err != nil || len(p.Strings) != 1 {
+			b.Fatalf("scanStrings: %+v %v", p, err)
+		}
+	}
+}

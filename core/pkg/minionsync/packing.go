@@ -82,6 +82,25 @@ func packMessage(session *models.MinionSession, items []cbor.RawMessage) []cbor.
 	return out
 }
 
+// packMessage seals items with adaptive per-transfer skip on chunk items.
+func (s *Service) packMessage(session *models.MinionSession, items []cbor.RawMessage) []cbor.RawMessage {
+	if session == nil || session.Compression == "" || len(items) == 0 {
+		return items
+	}
+	out := make([]cbor.RawMessage, len(items))
+	for i, it := range items {
+		switch protocol.ItemType(it) {
+		case protocol.ItemTunnelData:
+			out[i] = it
+		case protocol.ItemChunk:
+			out[i] = s.packChunk(session, it)
+		default:
+			out[i] = pack(session, it)
+		}
+	}
+	return out
+}
+
 // packedErr answers item i of items, a packed item the minion sent that
 // did not unpack in env (protocol.UnpackItemsIn left it): too_large past
 // the room its message had left, bad_message otherwise. A message's items

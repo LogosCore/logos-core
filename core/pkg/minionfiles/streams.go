@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"math"
 
+	"github.com/gabriel-vasile/mimetype"
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -36,7 +38,7 @@ func copyXfer(xfer []byte) []byte { return append([]byte{'s'}, xfer...) }
 // same announce again leaves the copy as it is; a new one (another
 // transfer) cancels the earlier copy and starts over.
 func (s *Service) KeepStream(ctx context.Context, session *models.MinionSession, t *models.MinionTask, c protocol.ChunkItem) {
-	if c.Total == nil {
+	if c.Total == nil || *c.Total > math.MaxInt64 {
 		return
 	}
 	total := int64(*c.Total)
@@ -63,9 +65,9 @@ func (s *Service) KeepStream(ctx context.Context, session *models.MinionSession,
 	}
 	log.Info("minion stream kept as it passes", zap.String("file_id", f.FileID.String()))
 	if total == 0 {
-		// No chunk comes for an empty file: it is all there.
+		// No chunk comes for an empty file: keep it straight away.
 		empty := sha256.Sum256(nil)
-		s.finishCopy(ctx, *f, empty[:])
+		s.keepCopyWhole(ctx, *f, nil, empty[:])
 		return
 	}
 	s.publish(f)
@@ -74,6 +76,9 @@ func (s *Service) KeepStream(ctx context.Context, session *models.MinionSession,
 // StreamChunk adds a chunk core took for a stream's downloader to the
 // stream's copy, if core keeps one.
 func (s *Service) StreamChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem) {
+	if c.Off > math.MaxInt64-uint64(len(c.Data)) {
+		return
+	}
 	defer s.xfers.lock(session.SessionID.String() + string(copyXfer(c.Xfer)))()
 	f, err := s.files.FindByXfer(ctx, session.SessionID, copyXfer(c.Xfer))
 	if err != nil || f.State != models.MinionFileReceiving {
@@ -94,11 +99,19 @@ func (s *Service) StreamChunk(ctx context.Context, session *models.MinionSession
 		data, off = data[f.Received-off:], f.Received
 	}
 	n := int64(len(data))
+	if off == 0 && n == f.Total {
+		s.keepCopyWhole(ctx, *f, data, c.SHA256)
+		return
+	}
 	if err := s.store.Put(ctx, stagingKey(f.FileID, off), bytes.NewReader(data), n, "application/octet-stream"); err != nil {
 		s.giveUp(ctx, *f, models.MinionFileFailed, "could not keep a chunk: "+err.Error())
 		return
 	}
-	after, err := s.files.Advance(ctx, f.FileID, off, n, s.now(), nil)
+	var set bson.M
+	if off == 0 && n > 0 {
+		set = bson.M{"content_type": mimetype.Detect(data[:min(len(data), sniffLen)]).String()}
+	}
+	after, err := s.files.Advance(ctx, f.FileID, off, n, s.now(), set)
 	if err != nil {
 		// Raced by the same chunk: the copy is where the other left it.
 		return
@@ -111,6 +124,34 @@ func (s *Service) StreamChunk(ctx context.Context, session *models.MinionSession
 	if off == 0 || progressDue(f.LastChunkAt, after.LastChunkAt) {
 		s.publish(after)
 	}
+}
+
+// keepCopyWhole keeps a one-chunk stream copy directly in its final object,
+// without staging or a background join.
+func (s *Service) keepCopyWhole(ctx context.Context, f models.MinionFile, data, wantSum []byte) {
+	sum := sha256.Sum256(data)
+	at := s.now()
+	if wantSum != nil && !bytes.Equal(sum[:], wantSum) {
+		const problem = "its SHA-256 is not the one the minion said"
+		after, err := s.files.Move(ctx, f.FileID, []string{models.MinionFileReceiving}, models.MinionFileFailed,
+			bson.M{"received": int64(len(data)), "last_chunk_at": at, "err": problem, "done_at": at})
+		if err == nil {
+			s.publish(after)
+		}
+		return
+	}
+	if err := s.store.Put(ctx, objectKey(f.FileID), bytes.NewReader(data), int64(len(data)), "application/octet-stream"); err != nil {
+		s.giveUp(ctx, f, models.MinionFileFailed, "could not keep the file: "+err.Error())
+		return
+	}
+	ct := mimetype.Detect(data[:min(len(data), sniffLen)]).String()
+	after, err := s.files.Move(ctx, f.FileID, []string{models.MinionFileReceiving}, models.MinionFileComplete,
+		bson.M{"received": int64(len(data)), "last_chunk_at": at, "done_at": at, "content_type": ct, "sha256": sum[:]})
+	if err != nil {
+		s.logger.Warn("minion stream copy: keep whole", zap.String("file_id", f.FileID.String()), zap.Error(err))
+		return
+	}
+	s.publish(after)
 }
 
 // finishCopy joins a copy all of whose bytes came, checked against the

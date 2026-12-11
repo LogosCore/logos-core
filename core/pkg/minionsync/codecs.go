@@ -174,7 +174,7 @@ func (s *Service) writeMessage(ctx context.Context, from *sender, id uuid.UUID, 
 	ended := 0
 	items := all
 	for {
-		msg.Items = packMessage(from.session, items)
+		msg.Items = s.packMessage(from.session, items)
 		payload, err = s.writeOnce(ctx, from, id, msg)
 		fewer := errors.Is(err, errOutgrew) || errors.Is(err, errUnwritable)
 		switch {

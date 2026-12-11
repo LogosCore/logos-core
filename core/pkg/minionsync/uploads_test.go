@@ -96,15 +96,22 @@ func (f *fakeTasks) AddFeedback(_ context.Context, sid, id uuid.UUID, errs, warn
 // fakeFiles holds task files in memory, and takes screenshots' data,
 // answering each with shotProblem.
 type fakeFiles struct {
-	bodies      map[uuid.UUID][]byte
-	released    []uuid.UUID
-	shots       []protocol.Screenshot
-	shotProblem string
+	bodies          map[uuid.UUID][]byte
+	released        []uuid.UUID
+	shots           []protocol.Screenshot
+	shotProblem     string
+	downloads       []protocol.FileDownload
+	downloadProblem string
 }
 
 func (f *fakeFiles) TakeScreenshot(_ context.Context, _ uuid.UUID, shot protocol.Screenshot) (string, error) {
 	f.shots = append(f.shots, shot)
 	return f.shotProblem, nil
+}
+
+func (f *fakeFiles) CheckDownload(_ context.Context, _ uuid.UUID, dl protocol.FileDownload) (string, error) {
+	f.downloads = append(f.downloads, dl)
+	return f.downloadProblem, nil
 }
 
 func (f *fakeFiles) TakeChunk(context.Context, *models.MinionSession, protocol.ChunkItem, bool) (minionfiles.Reply, error) {
@@ -253,5 +260,103 @@ func TestScreenshotEnd(t *testing.T) {
 	}
 	if p := tasks.find(taskID).DataProblem; p != "the data names another transfer" {
 		t.Fatalf("problem: %q", p)
+	}
+}
+
+func TestDownloadEndAndDataProblemPropagatedToFileBrowser(t *testing.T) {
+	r := newRig(t)
+	sid, tasks := openSession(t, r)
+	files := &fakeFiles{bodies: map[uuid.UUID][]byte{}, downloadProblem: "the data's SHA-256 is not the file's"}
+	fbDone := make(chan models.MinionTask, 1)
+	fb := &notifyingFB{ch: fbDone}
+	r.svc.WithFiles(files).WithFileBrowser(fb)
+	taskID, xfer := uuid.New(), bytes.Repeat([]byte{4}, 16)
+	tasks.rows = append(tasks.rows, models.MinionTask{TaskID: taskID, SessionID: sid, OperationID: r.build.OperationID,
+		Command: "download", Result: protocol.ResultFileDownload, State: models.MinionTaskRunning})
+	data, err := protocol.WireResultData(protocol.FileDownload{Xfer: xfer, Path: "/etc/hosts", Size: 42, SHA256: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := true
+	if _, err := r.sendUnder(t, sid, r.keys, protocol.NewMessageID(),
+		protocol.ResultItem{T: protocol.ItemResult, Task: taskID[:], Seq: 0, Done: true, OK: &ok, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	if p := tasks.find(taskID).DataProblem; p != "the data's SHA-256 is not the file's" {
+		t.Fatalf("DataProblem = %q", p)
+	}
+	select {
+	case ended := <-fbDone:
+		if ended.DataProblem != "the data's SHA-256 is not the file's" {
+			t.Fatalf("fileBrowser saw DataProblem = %q, want propagated problem", ended.DataProblem)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for fileBrowser.TaskEnded")
+	}
+}
+
+type notifyingFB struct {
+	ch chan models.MinionTask
+}
+
+func (n *notifyingFB) TaskEnded(_ context.Context, t *models.MinionTask) {
+	n.ch <- *t
+}
+
+func (n *notifyingFB) Listings(context.Context, *models.MinionTask, *models.MinionSession, []protocol.ListingPiece, time.Time) {
+}
+
+func TestUploadPaceDeferredUntilCommit(t *testing.T) {
+	r := newRig(t)
+	sid, tasks := openSession(t, r)
+	body := make([]byte, 128<<10)
+	sum := sha256.Sum256(body)
+	files := &fakeFiles{bodies: map[uuid.UUID][]byte{}}
+	r.svc.WithFiles(files)
+	fileID, taskID, xfer := uuid.New(), uuid.New(), bytes.Repeat([]byte{0x22}, 16)
+	files.bodies[fileID] = body
+	tasks.rows = append(tasks.rows, models.MinionTask{
+		TaskID: taskID, SessionID: sid, OperationID: r.build.OperationID,
+		Command: "upload", Result: protocol.ResultFileUpload, State: models.MinionTaskRunning,
+		MaxRate: 64 << 10,
+		Upload:  &models.MinionTaskUpload{FileID: fileID, Name: "cap.bin", Size: int64(len(body)), SHA256: sum[:], Xfer: xfer},
+	})
+	session := &models.MinionSession{SessionID: sid, OperationID: r.build.OperationID}
+	ctx, c := withCommits(context.Background())
+	items, err := r.svc.serveUpload(ctx, session, pull{xfer: xfer, next: 0, i: 0}, protocol.MaxChunkData, models.MinChunk, true)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("serveUpload: %d items, err=%v", len(items), err)
+	}
+	// Before commit (e.g., if delivery fails or trims the chunk), PaceFullAt is not charged.
+	if tasks.find(taskID).Upload.PaceFullAt != nil {
+		t.Fatal("PaceFullAt charged before item committed")
+	}
+	c.went(ctx, items)
+	if tasks.find(taskID).Upload.PaceFullAt == nil {
+		t.Fatal("PaceFullAt not charged after commit")
+	}
+}
+
+func TestStreamProblemAllowsOmittedOptionalSHA256(t *testing.T) {
+	xfer := bytes.Repeat([]byte{0x33}, 16)
+	sum := sha256.Sum256([]byte("payload"))
+	st := &models.MinionTaskStream{Xfer: xfer, Size: 7, SHA256: sum[:]}
+
+	// Resumed from the middle on a second generation: minion omits optional SHA256.
+	omitted, err := protocol.WireResultData(protocol.FileStream{Xfer: xfer, Path: "/var/a.bin", Size: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := streamProblem(st, protocol.ResultItem{Seq: 0, Data: omitted}); p != "" {
+		t.Fatalf("omitted optional SHA256 flagged problem: %q", p)
+	}
+
+	// Present but wrong SHA256 is still flagged.
+	wrong, err := protocol.WireResultData(protocol.FileStream{Xfer: xfer, Path: "/var/a.bin", Size: 7, SHA256: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := streamProblem(st, protocol.ResultItem{Seq: 0, Data: wrong}); p == "" {
+		t.Fatal("expected mismatching SHA256 to be flagged")
 	}
 }

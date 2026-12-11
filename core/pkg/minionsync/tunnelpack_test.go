@@ -140,3 +140,80 @@ func TestTunnelDataHead(t *testing.T) {
 func item0(task uuid.UUID) []byte {
 	return append([]byte{0xa4, 0x00, 0x17, 0x01, 0x50}, task[:]...)
 }
+
+func TestChunkPackSkipsIncompressibleXfer(t *testing.T) {
+	r := newRig(t)
+	now := time.Unix(2000, 0)
+	r.svc.now = func() time.Time { return now }
+	session := &models.MinionSession{SessionID: uuid.New(), Compression: protocol.CompressionDeflate}
+	xfer := bytes.Repeat([]byte{0x42}, 16)
+	rawChunk, err := protocol.MarshalCBOR(protocol.ChunkItem{
+		T: protocol.ItemChunk, Xfer: xfer, Off: 0, Data: randomBytes(protocol.MaxChunkData),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if allocs := testing.AllocsPerRun(10, func() { _, _ = chunkPackKey(session.SessionID, rawChunk) }); allocs != 0 {
+		t.Fatalf("chunkPackKey allocs = %v, want 0", allocs)
+	}
+	for i := range tunnelPackMisses {
+		out := r.svc.packMessage(session, []cbor.RawMessage{rawChunk})
+		if !bytes.Equal(out[0], rawChunk) {
+			t.Fatalf("incompressible chunk packed on miss %d", i)
+		}
+	}
+	key, _ := chunkPackKey(session.SessionID, rawChunk)
+	r.svc.tunnelPack.mu.Lock()
+	skip := r.svc.tunnelPack.states[key].skip
+	r.svc.tunnelPack.mu.Unlock()
+	if skip != chunkPackSkip {
+		t.Fatalf("skip = %d, want %d", skip, chunkPackSkip)
+	}
+	// While skipping, even a compressible chunk on that xfer goes straight through without DEFLATE,
+	// while a different xfer still packs immediately.
+	compChunk, err := protocol.MarshalCBOR(protocol.ChunkItem{
+		T: protocol.ItemChunk, Xfer: xfer, Off: protocol.MaxChunkData, Data: bytes.Repeat([]byte("AAAA"), 1024),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := r.svc.packMessage(session, []cbor.RawMessage{compChunk}); !bytes.Equal(out[0], compChunk) {
+		t.Fatal("expected chunk on skipping xfer to bypass DEFLATE")
+	}
+	otherChunk, err := protocol.MarshalCBOR(protocol.ChunkItem{
+		T: protocol.ItemChunk, Xfer: bytes.Repeat([]byte{0x99}, 16), Off: 0, Data: bytes.Repeat([]byte("BBBB"), 1024),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := r.svc.packMessage(session, []cbor.RawMessage{otherChunk}); protocol.ItemType(out[0]) != protocol.ItemPacked {
+		t.Fatal("expected compressible chunk on another xfer to pack")
+	}
+}
+
+func BenchmarkAdaptiveChunkPack512K(b *testing.B) {
+	svc := &Service{now: time.Now}
+	session := &models.MinionSession{SessionID: uuid.New(), Compression: protocol.CompressionDeflate}
+	xfer := bytes.Repeat([]byte{0x77}, 16)
+	rawChunk, err := protocol.MarshalCBOR(protocol.ChunkItem{
+		T: protocol.ItemChunk, Xfer: xfer, Off: 0, Data: randomBytes(protocol.MaxChunkData),
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	items := []cbor.RawMessage{rawChunk}
+	b.Run("always_try_deflate", func(b *testing.B) {
+		b.SetBytes(protocol.MaxChunkData)
+		b.ReportAllocs()
+		for range b.N {
+			_ = packMessage(session, items)
+		}
+	})
+	b.Run("adaptive_3miss_skip", func(b *testing.B) {
+		b.SetBytes(protocol.MaxChunkData)
+		b.ReportAllocs()
+		for range b.N {
+			_ = svc.packMessage(session, items)
+		}
+	})
+}

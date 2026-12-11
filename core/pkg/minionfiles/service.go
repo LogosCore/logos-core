@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sync"
 	"time"
 
@@ -174,6 +175,9 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 	case models.MinionFileFailed, models.MinionFileCancelled:
 		return refuse(protocol.ErrItemBadMessage, "the transfer ended: "+f.Err), nil
 	}
+	if c.Off > math.MaxInt64-uint64(len(c.Data)) {
+		return refuse(protocol.ErrItemBadMessage, fmt.Sprintf("past the file's %d bytes", f.Total)), nil
+	}
 	off, n := int64(c.Off), int64(len(c.Data))
 	if off != f.Received {
 		return Reply{Next: f.Received}, nil
@@ -185,6 +189,11 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 	if last && c.SHA256 == nil {
 		return refuse(protocol.ErrItemBadMessage, "the last chunk says sha256"), nil
 	}
+	// A one-chunk file goes straight to its kept object, checked in memory,
+	// without staging or a background join.
+	if off == 0 && last {
+		return s.keepWhole(ctx, f, c)
+	}
 	if n > 0 {
 		if err := s.store.Put(ctx, stagingKey(f.FileID, off), bytes.NewReader(c.Data), n, "application/octet-stream"); err != nil {
 			return Reply{}, fmt.Errorf("keep a chunk: %w", err)
@@ -192,9 +201,16 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 	}
 	before := f.LastChunkAt
 	// A capped transfer's bucket goes with the chunk, in one write: a core
-	// that stopped between the two would owe an ack it forgot.
+	// that stopped between the two would owe an ack it forgot. What the first
+	// bytes say the file is goes in the same write, so a live view has it.
 	at := s.now()
 	set, wait := paceSet(f, c, n, last, hold, at)
+	if off == 0 && n > 0 {
+		if set == nil {
+			set = bson.M{}
+		}
+		set["content_type"] = mimetype.Detect(c.Data[:min(len(c.Data), sniffLen)]).String()
+	}
 	after, err := s.files.Advance(ctx, f.FileID, off, n, at, set)
 	if repository.IsNotFound(err) {
 		// Raced by the same chunk sent again: where it is now.
@@ -206,14 +222,6 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 	}
 	if err != nil {
 		return Reply{}, fmt.Errorf("advance the transfer: %w", err)
-	}
-	if off == 0 && n > 0 {
-		// What it is, from its first bytes: a view of it while it comes
-		// (a picture drawn as it comes, text) needs it before the end. The
-		// join reads it again from the whole.
-		if typed, err := s.files.Update(ctx, f.FileID, bson.M{"content_type": mimetype.Detect(c.Data[:min(len(c.Data), sniffLen)]).String()}); err == nil {
-			after = typed
-		}
 	}
 	if last {
 		if after, err = s.files.Move(ctx, f.FileID, []string{models.MinionFileReceiving}, models.MinionFileJoining,
@@ -231,6 +239,62 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 		s.publish(after)
 	}
 	return Reply{Next: after.Received, Wait: wait}, nil
+}
+
+// keepWhole keeps a one-chunk file directly in its final object, checked
+// against its SHA-256 in memory, with no staging object or join pass.
+func (s *Service) keepWhole(ctx context.Context, f *models.MinionFile, c protocol.ChunkItem) (Reply, error) {
+	n := int64(len(c.Data))
+	at := s.now()
+	sum := sha256.Sum256(c.Data)
+	if !bytes.Equal(sum[:], c.SHA256) {
+		const problem = "its SHA-256 is not the one the minion said"
+		after, err := s.files.Move(ctx, f.FileID, []string{models.MinionFileReceiving}, models.MinionFileFailed,
+			bson.M{"received": n, "last_chunk_at": at, "err": problem, "done_at": at})
+		if repository.IsNotFound(err) {
+			now, ferr := s.files.FindByID(ctx, f.FileID)
+			if ferr != nil {
+				return Reply{}, ferr
+			}
+			return Reply{Next: now.Received}, nil
+		}
+		if err != nil {
+			return Reply{}, fmt.Errorf("finish the transfer: %w", err)
+		}
+		s.logger.Warn("minion file did not check out", zap.String("file_id", f.FileID.String()), zap.String("problem", problem))
+		s.publish(after)
+		return Reply{Next: after.Received}, nil
+	}
+	if err := s.store.Put(ctx, objectKey(f.FileID), bytes.NewReader(c.Data), n, "application/octet-stream"); err != nil {
+		return Reply{}, fmt.Errorf("keep the file: %w", err)
+	}
+	ct := mimetype.Detect(c.Data[:min(len(c.Data), sniffLen)]).String()
+	after, err := s.files.Move(ctx, f.FileID, []string{models.MinionFileReceiving}, models.MinionFileComplete,
+		bson.M{"received": n, "last_chunk_at": at, "done_at": at, "content_type": ct, "sha256": sum[:]})
+	if repository.IsNotFound(err) {
+		now, ferr := s.files.FindByID(ctx, f.FileID)
+		if ferr != nil {
+			return Reply{}, ferr
+		}
+		return Reply{Next: now.Received}, nil
+	}
+	if err != nil {
+		return Reply{}, fmt.Errorf("finish the transfer: %w", err)
+	}
+	s.logger.Info("minion file kept", zap.String("file_id", f.FileID.String()), zap.Int64("size", f.Total))
+	s.publish(after)
+	if after.Kind == models.MinionFileKindScreenshot {
+		raw := bytes.Clone(c.Data)
+		shot := *after
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			if updated := s.keptScreenshot(context.Background(), shot, raw); updated != nil {
+				s.publish(updated)
+			}
+		}()
+	}
+	return Reply{Next: after.Received}, nil
 }
 
 // paceSet is what the chunk of a capped file sets on it: its bucket after
@@ -326,7 +390,7 @@ func (s *Service) begin(ctx context.Context, session *models.MinionSession, c pr
 		r := refuse(protocol.ErrItemUnknownTask, "the task ended")
 		return nil, &r, nil
 	}
-	if *c.Total > uint64(s.cfg.MaxSize) {
+	if *c.Total > math.MaxInt64 || *c.Total > uint64(max(s.cfg.MaxSize, 0)) {
 		r := refuse(protocol.ErrItemTooLarge, fmt.Sprintf("a file of %d bytes is over core's %d", *c.Total, s.cfg.MaxSize))
 		return nil, &r, nil
 	}
@@ -443,7 +507,7 @@ func (s *Service) join(ctx context.Context, f models.MinionFile) {
 	s.dropStaging(ctx, *after)
 	// A screenshot's picture: checked to be one, and its thumbnail made.
 	if after.Kind == models.MinionFileKindScreenshot && after.State == models.MinionFileComplete {
-		if shot := s.keptScreenshot(ctx, *after); shot != nil {
+		if shot := s.keptScreenshot(ctx, *after, nil); shot != nil {
 			after = shot
 		}
 	}

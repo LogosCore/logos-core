@@ -145,6 +145,24 @@ func (s *Service) Write(ctx context.Context, taskID uuid.UUID, start, total int6
 	}
 
 	buf := make([]byte, upSlot)
+	if size == 0 {
+		if n, _ := body.Read(buf[:1]); n > 0 {
+			return pos, ErrSize
+		}
+		state, err := h.(encoding.BinaryMarshaler).MarshalBinary()
+		if err != nil {
+			return pos, err
+		}
+		empty := sha256.Sum256(nil)
+		ours, err := up.UploadReceived(wctx, taskID, gen, 0, 0, state, empty[:], s.now())
+		if err != nil || !ours {
+			return pos, err
+		}
+		_ = s.buf.Set(wctx, upAtKey(taskID), "0", s.cfg.ChunkTTL)
+		s.wake(t)
+		clean = true
+		return 0, nil
+	}
 	lastPublish := s.now()
 	for pos < size {
 		// Room in the window: the minion is not too far behind.
@@ -176,7 +194,7 @@ func (s *Service) Write(ctx context.Context, taskID uuid.UUID, start, total int6
 					return pos, err
 				}
 			}
-			if err := s.buf.Set(wctx, upKey(taskID, slot), string(value), s.cfg.ChunkTTL); err != nil {
+			if err := s.buf.Set(wctx, upKey(taskID, slot), value, s.cfg.ChunkTTL); err != nil {
 				return pos, fmt.Errorf("buffer a chunk: %w", err)
 			}
 			h.Write(buf[:n])
@@ -231,15 +249,14 @@ func (s *Service) fillSlot(ctx context.Context, taskID uuid.UUID, slot, pos, ack
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(have)) < pos-slot {
-		if acked < pos {
-			return nil, &GoneError{From: slot + int64(len(have))}
-		}
-		have += string(make([]byte, pos-slot-int64(len(have))))
+	prefix := pos - slot
+	if int64(len(have)) < prefix && acked < pos {
+		return nil, &GoneError{From: slot + int64(len(have))}
 	}
-	out := make([]byte, 0, pos-slot+int64(len(b)))
-	out = append(out, have[:pos-slot]...)
-	return append(out, b...), nil
+	out := make([]byte, prefix+int64(len(b)))
+	copy(out, have[:min(int64(len(have)), prefix)])
+	copy(out[prefix:], b)
+	return out, nil
 }
 
 // Pull answers a minion asking for its stream's chunk from next: as much
@@ -263,12 +280,28 @@ func (s *Service) Pull(ctx context.Context, t *models.MinionTask, next int64, ro
 			_ = s.buf.Del(ctx, upKey(t.TaskID, slot))
 		}
 	}
-	if u.Sized && next >= u.Size {
+	if u.Sized && u.Size == 0 && next == 0 && u.SHA256 != nil {
+		if room <= len(u.Name) {
+			return nil, nil, nil
+		}
+		var zero uint64
+		return &protocol.ChunkItem{T: protocol.ItemChunk, Xfer: u.Xfer, Off: 0, Data: []byte{},
+			Total: &zero, Task: t.TaskID[:], Name: u.Name, SHA256: u.SHA256}, nil, nil
+	}
+	if u.Sized && u.Size > 0 && next >= u.Size {
 		return nil, nil, nil
 	}
 	if next >= u.Received && s.uploaderAlive(u) {
 		if after, ok := s.awaitChunk(ctx, t.TaskID, next); ok {
 			t, u = after, after.Upload
+			if u.Sized && u.Size == 0 && next == 0 && u.SHA256 != nil {
+				if room <= len(u.Name) {
+					return nil, nil, nil
+				}
+				var zero uint64
+				return &protocol.ChunkItem{T: protocol.ItemChunk, Xfer: u.Xfer, Off: 0, Data: []byte{},
+					Total: &zero, Task: t.TaskID[:], Name: u.Name, SHA256: u.SHA256}, nil, nil
+			}
 		}
 	}
 	if next >= u.Received {
@@ -326,7 +359,8 @@ type rangeBuffer interface {
 // hold while core has nothing past that.
 func (s *Service) upAck(u *models.MinionTaskUpload, at int64) protocol.AckItem {
 	next := uint64(at)
-	return protocol.AckItem{T: protocol.ItemAck, Xfer: u.Xfer, Next: &next, Hold: u.Received <= at && !(u.Sized && at >= u.Size), Ctx: u.Ctx}
+	ready := u.Sized && ((u.Size > 0 && at >= u.Size) || (u.Size == 0 && u.SHA256 != nil))
+	return protocol.AckItem{T: protocol.ItemAck, Xfer: u.Xfer, Next: &next, Hold: u.Received <= at && !ready, Ctx: u.Ctx}
 }
 
 // uploaderAlive: the stream has an uploader that sent lately.
@@ -346,7 +380,7 @@ func (s *Service) awaitChunk(ctx context.Context, taskID uuid.UUID, next int64) 
 		case <-time.After(s.cfg.PullPoll):
 		}
 		at, err := s.buf.Get(ctx, upAtKey(taskID))
-		if n, perr := strconv.ParseInt(at, 10, 64); err != nil || perr != nil || n <= next {
+		if n, perr := strconv.ParseInt(at, 10, 64); err != nil || perr != nil || n < next || (n == next && next > 0) {
 			continue
 		}
 		// Come: the task as it is now (its size, and the SHA-256 when the
@@ -356,7 +390,7 @@ func (s *Service) awaitChunk(ctx context.Context, taskID uuid.UUID, next int64) 
 		if err != nil || t.Upload == nil {
 			return nil, false
 		}
-		if t.Upload.Received > next {
+		if t.Upload.Received > next || (next == 0 && t.Upload.Sized && t.Upload.Size == 0 && t.Upload.SHA256 != nil) {
 			return t, true
 		}
 	}

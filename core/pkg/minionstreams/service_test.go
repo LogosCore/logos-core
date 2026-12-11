@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"sync"
 	"testing"
 	"time"
@@ -30,7 +31,12 @@ func (b *memBuf) Get(_ context.Context, k string) (string, error) {
 func (b *memBuf) Set(_ context.Context, k string, v interface{}, _ time.Duration) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.m[k] = v.(string)
+	switch x := v.(type) {
+	case []byte:
+		b.m[k] = string(x)
+	case string:
+		b.m[k] = x
+	}
 	return nil
 }
 func (b *memBuf) Del(_ context.Context, keys ...string) error {
@@ -123,7 +129,7 @@ func (m *memTasks) StreamDetach(_ context.Context, _ uuid.UUID, gen int64, at ti
 	return nil
 }
 
-func (m *memTasks) StreamTook(_ context.Context, _ uuid.UUID, gen, off, n int64, sum []byte) (bool, error) {
+func (m *memTasks) StreamTook(_ context.Context, _ uuid.UUID, gen, off, n int64, sum, chunkCtx []byte) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.t.Stream.Gen != gen || m.t.Stream.Want != off {
@@ -132,6 +138,9 @@ func (m *memTasks) StreamTook(_ context.Context, _ uuid.UUID, gen, off, n int64,
 	m.t.Stream.Want += n
 	if sum != nil {
 		m.t.Stream.SHA256 = sum
+	}
+	if len(chunkCtx) > 0 {
+		m.t.Stream.Ctx = chunkCtx
 	}
 	return true, nil
 }
@@ -154,7 +163,7 @@ func (m *memTasks) StreamAckWent(_ context.Context, _ uuid.UUID) error {
 
 func (m *memTasks) ActiveStreams(_ context.Context, sid uuid.UUID) ([]models.MinionTask, error) {
 	t := m.get()
-	if t.Stream == nil || t.Finished() || t.SessionID != sid {
+	if (t.Stream == nil && (t.Upload == nil || !t.Upload.Stream)) || t.Finished() || t.SessionID != sid {
 		return nil, nil
 	}
 	return []models.MinionTask{t}, nil
@@ -577,5 +586,79 @@ func TestStreamPaceBindCall(t *testing.T) {
 	}
 	if tasks.get().Stream.PaceDueAt != nil {
 		t.Fatal("PaceDueAt not cleared")
+	}
+}
+
+func TestStreamCtxUpdatesAcrossChunks(t *testing.T) {
+	const rate = 64 * 1024
+	s, tasks, session, body, xfer := setup(t, rate*2)
+	tasks.mu.Lock()
+	tasks.t.MaxRate = rate
+	tasks.mu.Unlock()
+	now := time.Unix(2000, 0)
+	s.now = func() time.Time { return now }
+
+	_ = announce(t, s, tasks, session, body, xfer)
+	if _, err := tasks.StreamAttach(context.Background(), tasks.t.TaskID, "reader-1", 0, now); err != nil {
+		t.Fatal(err)
+	}
+	// Stateless bind-call chunk updates Ctx (e.g., running SHA-256 progress).
+	nextCtx := []byte("path=/var/big.iso;hashed=65536")
+	r, handled, err := s.TakeChunkPaced(context.Background(), session, protocol.ChunkItem{
+		Xfer: xfer, Off: 0, Data: body[:rate], Ctx: nextCtx,
+	}, true)
+	if err != nil || !handled || r.Wait != time.Second {
+		t.Fatalf("chunk: %+v %v %v", r, handled, err)
+	}
+	owed, _, err := s.PacedAcks(context.Background(), session, nil, now.Add(time.Second))
+	if err != nil || len(owed) != 1 || !bytes.Equal(owed[0].Ack.Ctx, nextCtx) {
+		t.Fatalf("paced acks = %+v, want ctx %q (err=%v)", owed, nextCtx, err)
+	}
+}
+
+func TestZeroByteUploadStream(t *testing.T) {
+	session := &models.MinionSession{SessionID: uuid.New()}
+	xfer := bytes.Repeat([]byte{9}, 16)
+	taskID := uuid.New()
+	tasks := &memTasks{t: models.MinionTask{
+		TaskID:    taskID,
+		SessionID: session.SessionID,
+		Result:    protocol.ResultFileUpload,
+		State:     models.MinionTaskRunning,
+		Upload:    &models.MinionTaskUpload{Xfer: xfer, Name: "empty.bin", Stream: true, Ctx: []byte("tmp=/tmp/.empty.part")},
+	}}
+	cfg := DefaultConfig()
+	cfg.Poll, cfg.PullPoll, cfg.PullWait = 2*time.Millisecond, 2*time.Millisecond, 100*time.Millisecond
+	s := NewService(tasks, &memBuf{m: map[string]string{}}, nil, []byte("key"), cfg, zap.NewNop())
+	w := &wakes{}
+	s.WithWaker(w)
+	ctx := context.Background()
+
+	// Before the uploader arrives, the minion's pull at 0 is told to hold.
+	c, a, err := s.Pull(ctx, &tasks.t, 0, protocol.MaxChunkData)
+	if err != nil || c != nil || a == nil || !a.Hold {
+		t.Fatalf("before uploader: chunk=%+v ack=%+v err=%v", c, a, err)
+	}
+
+	// Uploader PUTs 0 bytes: wakes the held minion and un-holds Acks.
+	n, err := s.Write(ctx, taskID, 0, 0, bytes.NewReader(nil))
+	if err != nil || n != 0 {
+		t.Fatalf("write 0 bytes: n=%d err=%v", n, err)
+	}
+	if w.count() != 1 {
+		t.Fatalf("wakes = %d, want 1", w.count())
+	}
+	acks, _, err := s.Acks(ctx, session, nil)
+	if err != nil || len(acks) != 1 || acks[0].Hold || *acks[0].Next != 0 {
+		t.Fatalf("acks after 0-byte write: %+v %v", acks, err)
+	}
+
+	// Minion pulls from 0 and receives the 0-byte chunk with Total=0 and SHA-256("").
+	cur := tasks.get()
+	c, a, err = s.Pull(ctx, &cur, 0, protocol.MaxChunkData)
+	empty := sha256.Sum256(nil)
+	if err != nil || a != nil || c == nil || c.Off != 0 || len(c.Data) != 0 ||
+		c.Total == nil || *c.Total != 0 || c.Name != "empty.bin" || !bytes.Equal(c.SHA256, empty[:]) {
+		t.Fatalf("0-byte pull: chunk=%+v ack=%+v err=%v", c, a, err)
 	}
 }

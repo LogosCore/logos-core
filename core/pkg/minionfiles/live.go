@@ -210,16 +210,3 @@ func (r *liveReader) openChunk() error {
 		return nil
 	}
 }
-
-// skipTo moves a body n bytes in: by Seek where it can.
-func skipTo(body io.Reader, n int64) error {
-	if n == 0 {
-		return nil
-	}
-	if sk, ok := body.(io.Seeker); ok {
-		_, err := sk.Seek(n, io.SeekStart)
-		return err
-	}
-	_, err := io.CopyN(io.Discard, body, n)
-	return err
-}

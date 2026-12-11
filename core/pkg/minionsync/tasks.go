@@ -170,9 +170,11 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 			}
 			s.logger.Info("minion task done", zap.String("task_id", id.String()), zap.String("state", task.State),
 				zap.String("session_id", session.SessionID.String()))
-			// A file still coming for it stops with it; one going to it
+			// A file still coming for it stops with it; one going to or from it
 			// is checked, and let go.
 			s.endFile(ctx, task)
+			s.endDownload(ctx, task, res)
+			s.endStream(ctx, task, res)
 			s.endUpload(ctx, task, res)
 			s.endScreenshot(ctx, task, res)
 			// The file browser takes what it says of its machine's files,

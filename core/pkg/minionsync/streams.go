@@ -1,7 +1,9 @@
 package minionsync
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"time"
 
@@ -151,4 +153,44 @@ func (s *Service) streamChunk(ctx context.Context, session *models.MinionSession
 		return nil, true, err
 	}
 	return []cbor.RawMessage{item}, true, nil
+}
+
+// endStream checks a completed file_stream task's result data against the
+// stream core relayed for it, recording a data problem on mismatch.
+func (s *Service) endStream(ctx context.Context, task *models.MinionTask, res protocol.ResultItem) {
+	if s.streams == nil || task.Result != protocol.ResultFileStream || task.State != models.MinionTaskDone || len(res.Data) == 0 {
+		return
+	}
+	if problem := streamProblem(task.Stream, res); problem != "" {
+		if after, err := s.tasks.SetDataProblem(ctx, task.TaskID, problem); err == nil {
+			task.DataProblem = after.DataProblem
+			s.publishTask(after)
+		}
+	}
+}
+
+func streamProblem(st *models.MinionTaskStream, res protocol.ResultItem) string {
+	data, err := protocol.NamedResultData(protocol.ResultFileStream, res.Data)
+	if err != nil {
+		return "" // taskdata's check says it
+	}
+	f, err := protocol.ReadFileStream(res.Seq, data)
+	switch {
+	case err != nil:
+		return "" // taskdata's check says it
+	case st == nil:
+		return "no stream was announced for it"
+	case !bytes.Equal(f.Xfer, st.Xfer):
+		return "the data names another transfer"
+	case f.Size != uint64(st.Size):
+		return fmt.Sprintf("the data says %d bytes, the stream announced %d", f.Size, st.Size)
+	case len(f.SHA256) > 0 && len(st.SHA256) > 0 && !bytes.Equal(f.SHA256, st.SHA256):
+		return "the data's SHA-256 is not the stream's"
+	case len(f.SHA256) > 0 && st.Size == 0:
+		empty := sha256.Sum256(nil)
+		if !bytes.Equal(f.SHA256, empty[:]) {
+			return "the data's SHA-256 is not the stream's"
+		}
+	}
+	return ""
 }

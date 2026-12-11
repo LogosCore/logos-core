@@ -11,12 +11,14 @@
 package minionstreams
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"sync"
 	"time"
@@ -56,7 +58,7 @@ type Tasks interface {
 	StreamAttach(ctx context.Context, taskID uuid.UUID, reader string, from int64, at time.Time) (*models.MinionTask, error)
 	StreamDelivered(ctx context.Context, taskID uuid.UUID, gen, delivered int64, at time.Time) (bool, error)
 	StreamDetach(ctx context.Context, taskID uuid.UUID, gen int64, at time.Time) error
-	StreamTook(ctx context.Context, taskID uuid.UUID, gen, off, n int64, sha256 []byte) (bool, error)
+	StreamTook(ctx context.Context, taskID uuid.UUID, gen, off, n int64, sha256, chunkCtx []byte) (bool, error)
 	StreamPace(ctx context.Context, taskID uuid.UUID, fullAt, dueAt *time.Time) error
 	StreamAckWent(ctx context.Context, taskID uuid.UUID) error
 	ActiveStreams(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error)
@@ -253,6 +255,9 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 // max_rate cap on this connection (bind-call).
 func (s *Service) TakeChunkPaced(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem, hold bool) (Reply, bool, error) {
 	if c.Off == 0 && c.Total != nil && c.Task != nil && len(c.Data) == 0 {
+		if *c.Total > math.MaxInt64 {
+			return Reply{Code: protocol.ErrItemBadMessage, Msg: "chunk: total overflows int64"}, true, nil
+		}
 		taskID, _ := uuid.FromBytes(c.Task)
 		t, err := s.tasks.FindByTaskID(ctx, taskID)
 		if repository.IsNotFound(err) || (err == nil && t.Result != protocol.ResultFileStream) {
@@ -292,21 +297,27 @@ func (s *Service) TakeChunkPaced(ctx context.Context, session *models.MinionSess
 	}
 	s.remember(session.SessionID, c.Xfer, false)
 	st := t.Stream
+	if c.Off > math.MaxInt64-uint64(len(c.Data)) {
+		return Reply{Code: protocol.ErrItemBadMessage, Msg: fmt.Sprintf("past the stream's %d bytes", st.Size)}, true, nil
+	}
 	off, n := int64(c.Off), int64(len(c.Data))
 	if off+n > st.Size {
 		return Reply{Code: protocol.ErrItemBadMessage, Msg: fmt.Sprintf("past the stream's %d bytes", st.Size)}, true, nil
 	}
 	// Kept only from where the downloader wants it, while it is there.
 	if off == st.Want && n > 0 && s.readerAlive(st) {
-		if err := s.buf.Set(ctx, chunkKey(t.TaskID, st.Gen, off), string(c.Data), s.cfg.ChunkTTL); err != nil {
+		if err := s.buf.Set(ctx, chunkKey(t.TaskID, st.Gen, off), c.Data, s.cfg.ChunkTTL); err != nil {
 			return Reply{}, true, fmt.Errorf("buffer a chunk: %w", err)
 		}
-		took, err := s.tasks.StreamTook(ctx, t.TaskID, st.Gen, off, n, c.SHA256)
+		took, err := s.tasks.StreamTook(ctx, t.TaskID, st.Gen, off, n, c.SHA256, c.Ctx)
 		if err != nil {
 			return Reply{}, true, err
 		}
 		if took {
 			st.Want += n
+			if len(c.Ctx) > 0 && !bytes.Equal(c.Ctx, st.Ctx) {
+				st.Ctx = c.Ctx
+			}
 			if s.keeper != nil {
 				s.keeper.StreamChunk(ctx, session, c)
 			}

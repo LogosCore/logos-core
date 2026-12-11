@@ -201,6 +201,9 @@ func (m *memFiles) Advance(_ context.Context, id uuid.UUID, off, n int64, at tim
 	if v, ok := set["ctx"]; ok {
 		f.Ctx, _ = v.([]byte)
 	}
+	if v, ok := set["content_type"].(string); ok {
+		f.ContentType = v
+	}
 	c := *f
 	return &c, nil
 }
@@ -246,6 +249,15 @@ func (m *memFiles) Move(_ context.Context, id uuid.UUID, from []string, state st
 	}
 	if v, ok := set["content_type"].(string); ok {
 		f.ContentType = v
+	}
+	if v, ok := set["received"].(int64); ok {
+		f.Received = v
+	}
+	if v, ok := set["last_chunk_at"].(time.Time); ok {
+		f.LastChunkAt = v
+	}
+	if v, ok := set["done_at"].(time.Time); ok {
+		f.DoneAt = &v
 	}
 	c := *f
 	return &c, nil
@@ -296,6 +308,15 @@ func (m *memFiles) Update(_ context.Context, id uuid.UUID, set bson.M) (*models.
 	}
 	if v, ok := set["content_type"].(string); ok {
 		f.ContentType = v
+	}
+	if v, ok := set["received"].(int64); ok {
+		f.Received = v
+	}
+	if v, ok := set["last_chunk_at"].(time.Time); ok {
+		f.LastChunkAt = v
+	}
+	if v, ok := set["done_at"].(time.Time); ok {
+		f.DoneAt = &v
 	}
 	c := *f
 	return &c, nil
@@ -515,5 +536,51 @@ func TestAbortAndSweep(t *testing.T) {
 	f2, _ := files.FindByXfer(ctx, session.SessionID, xfer2)
 	if f2.State != models.MinionFileFailed || !strings.Contains(f2.Err, "no chunk came") {
 		t.Fatalf("swept: %+v", f2)
+	}
+}
+
+func TestSingleChunkFastPathAndStringsRanged(t *testing.T) {
+	s, store, files, session, taskID := setup(t)
+	ctx := context.Background()
+	body := []byte("hello single-chunk world\x00FINDME_TOKEN\x00tail")
+	sum := sha256.Sum256(body)
+	xfer := bytes.Repeat([]byte{0x11}, 16)
+	total := uint64(len(body))
+
+	r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{
+		Xfer: xfer, Off: 0, Data: body, Total: &total, Task: taskID[:], Name: "/tmp/one.bin", SHA256: sum[:],
+	}, false)
+	if err != nil || r.Code != 0 || r.Next != int64(total) {
+		t.Fatalf("TakeChunk: %+v %v", r, err)
+	}
+	f, err := files.FindByXfer(ctx, session.SessionID, xfer)
+	if err != nil || f.State != models.MinionFileComplete || f.Received != int64(total) {
+		t.Fatalf("expected immediate COMPLETE without background join: %+v %v", f, err)
+	}
+	// Single-chunk fast path writes directly to files/<id> with 0 staging objects and 0 store reads.
+	if store.keys("staging/") != 0 || store.keys("files/") != 1 || store.gets != 0 || store.ranges != 0 {
+		t.Fatalf("unexpected store activity: staging=%d files=%d gets=%d ranges=%d",
+			store.keys("staging/"), store.keys("files/"), store.gets, store.ranges)
+	}
+
+	// Strings on a complete file uses a ranged read from After rather than a whole Get + skip.
+	page, err := s.Strings(ctx, *f, StringsQuery{After: 25, First: 10, MinLength: 4, Search: "findme"})
+	if err != nil || len(page.Strings) != 1 || page.Strings[0].Text != "FINDME_TOKEN" {
+		t.Fatalf("Strings: %+v %v", page, err)
+	}
+	if store.gets != 0 || store.ranges != 1 {
+		t.Fatalf("Strings used gets=%d ranges=%d, want 0 gets and 1 range", store.gets, store.ranges)
+	}
+
+	// CheckDownload validates result data against the kept file.
+	if p, err := s.CheckDownload(ctx, taskID, protocol.FileDownload{
+		Xfer: xfer, Path: "/tmp/one.bin", Size: total, SHA256: sum[:],
+	}); err != nil || p != "" {
+		t.Fatalf("CheckDownload valid: %q %v", p, err)
+	}
+	if p, _ := s.CheckDownload(ctx, taskID, protocol.FileDownload{
+		Xfer: xfer, Path: "/tmp/one.bin", Size: total + 1, SHA256: sum[:],
+	}); !strings.Contains(p, "bytes") {
+		t.Fatalf("CheckDownload wrong size: %q", p)
 	}
 }

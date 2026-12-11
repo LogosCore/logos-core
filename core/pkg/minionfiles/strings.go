@@ -89,13 +89,10 @@ func (s *Service) Strings(ctx context.Context, f models.MinionFile, q StringsQue
 	}
 	var body io.ReadCloser
 	if whole {
-		kept, _, err := s.store.Get(ctx, objectKey(f.FileID))
+		most := min(f.Total-q.After, stringsBudget+maxStringLen*2)
+		kept, err := s.store.GetRange(ctx, objectKey(f.FileID), q.After, most)
 		if err != nil {
 			return StringsPage{}, err
-		}
-		if err := skipTo(kept, q.After); err != nil {
-			_ = kept.Close()
-			return StringsPage{}, fmt.Errorf("read from %d: %w", q.After, err)
 		}
 		body = kept
 	} else {
@@ -119,6 +116,44 @@ type half struct {
 
 func printable(b byte) bool { return b >= 0x20 && b <= 0x7e || b == '\t' }
 
+// containsFoldASCII reports whether b (printable ASCII) holds needleLower
+// (already lowercased), without allocating a string or lowered copy.
+func containsFoldASCII(b []byte, needleLower string) bool {
+	n := len(needleLower)
+	if n == 0 {
+		return true
+	}
+	if len(b) < n {
+		return false
+	}
+	first := needleLower[0]
+	limit := len(b) - n
+	for i := 0; i <= limit; i++ {
+		c := b[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != first {
+			continue
+		}
+		match := true
+		for j := 1; j < n; j++ {
+			d := b[i+j]
+			if d >= 'A' && d <= 'Z' {
+				d += 'a' - 'A'
+			}
+			if d != needleLower[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
+}
+
 // scanStrings reads r, which starts at q.After, for at most budget bytes;
 // whole: r ends where the file does, else where the bytes that have come
 // do (a page that gets there is not the last).
@@ -132,11 +167,8 @@ func scanStrings(r io.ByteReader, q StringsQuery, budget int64, whole bool) (Str
 	needle := strings.ToLower(q.Search)
 	var found []FoundString
 	emit := func(r *run, enc string, width int64) {
-		if r.start >= 0 && len(r.text) >= q.MinLength {
-			text := string(r.text)
-			if needle == "" || strings.Contains(strings.ToLower(text), needle) {
-				found = append(found, FoundString{Off: r.start, Len: int64(len(r.text)) * width, Encoding: enc, Text: text})
-			}
+		if r.start >= 0 && len(r.text) >= q.MinLength && (needle == "" || containsFoldASCII(r.text, needle)) {
+			found = append(found, FoundString{Off: r.start, Len: int64(len(r.text)) * width, Encoding: enc, Text: string(r.text)})
 		}
 		r.start, r.text = -1, r.text[:0]
 	}

@@ -387,10 +387,10 @@ func TestIntegrationMinionStreams(t *testing.T) {
 	if err != nil || a.Stream.Gen != 1 || a.Stream.Want != 10 || a.Stream.Delivered != 10 || a.Stream.IdleSince != nil || !a.Stream.Ran {
 		t.Fatalf("attach: %+v %v", a.Stream, err)
 	}
-	if took, _ := repo.StreamTook(ctx, task.TaskID, 1, 0, 5, nil); took {
+	if took, _ := repo.StreamTook(ctx, task.TaskID, 1, 0, 5, nil, nil); took {
 		t.Fatal("took a chunk from elsewhere")
 	}
-	if took, _ := repo.StreamTook(ctx, task.TaskID, 1, 10, 5, []byte{1}); !took {
+	if took, _ := repo.StreamTook(ctx, task.TaskID, 1, 10, 5, []byte{1}, []byte("ctx-2")); !took {
 		t.Fatal("did not take a chunk from want")
 	}
 	if ok, _ := repo.StreamDelivered(ctx, task.TaskID, 1, 15, t0); !ok {

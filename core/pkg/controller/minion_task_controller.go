@@ -162,6 +162,14 @@ func NewMinionTaskController(tasks repository.IMinionTaskRepository, files Minio
 //	@Param			thumb	query	bool	false	"A screenshot's thumbnail (a JPEG, inline) instead"
 //	@Param			follow	query	bool	false	"For a file still coming: its bytes as they come, to its end"
 //	@Router			/minion-files/{id} [get]
+//
+// minionFileFinder is an optional metadata lookup on MinionFiles
+// (satisfied by *minionfiles.Service) so auth, live-transfer routing, and
+// 304 Not Modified checks happen before opening the object in S3.
+type minionFileFinder interface {
+	FileByID(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error)
+}
+
 func (mc *MinionTaskController) DownloadFile(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -171,6 +179,34 @@ func (mc *MinionTaskController) DownloadFile(c *gin.Context) {
 	if c.Query("thumb") == "1" || c.Query("thumb") == "true" {
 		mc.downloadThumb(c, id)
 		return
+	}
+	if finder, ok := mc.files.(minionFileFinder); ok {
+		f, err := finder.FileByID(c.Request.Context(), id)
+		if err != nil {
+			mc.logger.Error("Failed to load a minion file", zap.String("file_id", id.String()), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+			return
+		}
+		if f == nil || !callerHasOperationRole(c, mc.opRepo, f.OperationID, models.OperationRoleViewer) {
+			c.JSON(http.StatusNotFound, responses.NewErrorResponse("file not found"))
+			return
+		}
+		if f.State == models.MinionFileReceiving || f.State == models.MinionFileJoining {
+			mc.downloadComing(c, f)
+			return
+		}
+		if f.State != models.MinionFileComplete {
+			c.JSON(http.StatusConflict, responses.NewErrorResponse("the file is %s", f.State))
+			return
+		}
+		etag := fileETagFor(hex.EncodeToString(f.SHA256))
+		if match := c.GetHeader("If-None-Match"); match != "" && match == etag &&
+			(c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) {
+			c.Header("ETag", etag)
+			c.Header("Cache-Control", "private, max-age=31536000, immutable")
+			c.Status(http.StatusNotModified)
+			return
+		}
 	}
 	body, f, err := mc.files.Open(c.Request.Context(), id)
 	if f == nil {
@@ -228,15 +264,9 @@ func (mc *MinionTaskController) downloadComing(c *gin.Context, f *models.MinionF
 	start, end := int64(0), size
 	ranged := false
 	if r := c.GetHeader("Range"); r != "" {
-		m := byteRange.FindStringSubmatch(r)
-		if m != nil {
-			start, _ = strconv.ParseInt(m[1], 10, 64)
-			if m[2] != "" {
-				last, _ := strconv.ParseInt(m[2], 10, 64)
-				end = min(last+1, size)
-			}
-		}
-		if m == nil || start >= size || start >= end {
+		var ok bool
+		start, end, ok = parseByteRange(r, size)
+		if !ok {
 			c.Header("Content-Range", "bytes */"+strconv.FormatInt(size, 10))
 			c.Status(http.StatusRequestedRangeNotSatisfiable)
 			return

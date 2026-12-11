@@ -270,8 +270,9 @@ type IMinionTaskRepository interface {
 	StreamDetach(ctx context.Context, taskID uuid.UUID, gen int64, at time.Time) error
 	// StreamTook moves want past a chunk kept for generation gen, when want
 	// is its offset; false when it was not (a chunk from elsewhere, or
-	// another downloader's). sha256, when given, is the whole's.
-	StreamTook(ctx context.Context, taskID uuid.UUID, gen, off, n int64, sha256 []byte) (bool, error)
+	// another downloader's). sha256, when given, is the whole's; chunkCtx,
+	// when not empty, updates the stream's latest ctx.
+	StreamTook(ctx context.Context, taskID uuid.UUID, gen, off, n int64, sha256, chunkCtx []byte) (bool, error)
 	// StreamPace records when a capped stream's bucket is full again and
 	// when core owes its bind-call page the next ack (nil to clear).
 	StreamPace(ctx context.Context, taskID uuid.UUID, fullAt, dueAt *time.Time) error
@@ -1340,10 +1341,17 @@ func (r *minionTaskRepository) StreamDetach(ctx context.Context, taskID uuid.UUI
 	return err
 }
 
-func (r *minionTaskRepository) StreamTook(ctx context.Context, taskID uuid.UUID, gen, off, n int64, sha256 []byte) (bool, error) {
+func (r *minionTaskRepository) StreamTook(ctx context.Context, taskID uuid.UUID, gen, off, n int64, sha256, chunkCtx []byte) (bool, error) {
 	update := bson.M{"$inc": bson.M{"stream.want": n, "rev": 1}}
+	set := bson.M{}
 	if sha256 != nil {
-		update["$set"] = bson.M{"stream.sha256": sha256}
+		set["stream.sha256"] = sha256
+	}
+	if len(chunkCtx) > 0 {
+		set["stream.ctx"] = chunkCtx
+	}
+	if len(set) > 0 {
+		update["$set"] = set
 	}
 	err := r.tasks.UpdateOne(ctx, bson.M{"task_id": taskID, "stream.gen": gen, "stream.want": off}, update)
 	if IsNotFound(err) {

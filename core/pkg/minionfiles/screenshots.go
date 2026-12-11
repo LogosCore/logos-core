@@ -67,13 +67,15 @@ func kindOf(result string) string {
 
 // keptScreenshot follows a screenshot's picture once kept: one that is not
 // a PNG or a JPEG, or does not decode, is a problem of its task's data; the
-// rest get their thumbnail. It returns the file after, nil when unchanged.
-func (s *Service) keptScreenshot(ctx context.Context, f models.MinionFile) *models.MinionFile {
+// rest get their thumbnail. src, when not nil, is the picture's bytes in
+// memory (a one-chunk transfer's) so the store is not read back. It returns
+// the file after, nil when unchanged.
+func (s *Service) keptScreenshot(ctx context.Context, f models.MinionFile, src []byte) *models.MinionFile {
 	if !screenshotTypes[f.ContentType] {
 		s.screenshotProblem(ctx, f, fmt.Sprintf("the picture is %s, not a PNG or a JPEG", f.ContentType))
 		return nil
 	}
-	thumb, err := s.thumbnail(ctx, f)
+	thumb, err := s.thumbnail(ctx, f, src)
 	switch {
 	case errors.Is(err, errUnreadable):
 		s.screenshotProblem(ctx, f, err.Error())
@@ -106,20 +108,22 @@ func (s *Service) screenshotProblem(ctx context.Context, f models.MinionFile, pr
 }
 
 // thumbnail makes a kept picture's thumbnail: nil for one too big to.
-func (s *Service) thumbnail(ctx context.Context, f models.MinionFile) ([]byte, error) {
+func (s *Service) thumbnail(ctx context.Context, f models.MinionFile, src []byte) ([]byte, error) {
 	if f.Total > thumbMaxBytes {
 		return nil, nil
 	}
 	s.thumbs <- struct{}{}
 	defer func() { <-s.thumbs }()
-	body, _, err := s.store.Get(ctx, objectKey(f.FileID))
-	if err != nil {
-		return nil, fmt.Errorf("read the picture: %w", err)
-	}
-	defer body.Close()
-	src, err := io.ReadAll(io.LimitReader(body, thumbMaxBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("read the picture: %w", err)
+	if src == nil {
+		body, _, err := s.store.Get(ctx, objectKey(f.FileID))
+		if err != nil {
+			return nil, fmt.Errorf("read the picture: %w", err)
+		}
+		defer body.Close()
+		src, err = io.ReadAll(io.LimitReader(body, thumbMaxBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("read the picture: %w", err)
+		}
 	}
 	return makeThumb(src)
 }
@@ -178,6 +182,10 @@ func (s *Service) TakeScreenshot(ctx context.Context, taskID uuid.UUID, shot pro
 	switch {
 	case !bytes.Equal(f.Xfer, shot.Xfer):
 		return "the data names another transfer", nil
+	case f.State == models.MinionFileFailed:
+		return f.Err, nil
+	case f.State == models.MinionFileCancelled || f.Received != f.Total:
+		return "the picture did not finish coming", nil
 	case shot.Size != uint64(f.Total):
 		return fmt.Sprintf("the data says %d bytes, the picture is %d", shot.Size, f.Total), nil
 	case f.SHA256 != nil && !bytes.Equal(f.SHA256, shot.SHA256):
@@ -192,6 +200,31 @@ func (s *Service) TakeScreenshot(ctx context.Context, taskID uuid.UUID, shot pro
 		return "", fmt.Errorf("record the screenshot: %w", err)
 	}
 	s.publish(after)
+	return "", nil
+}
+
+// CheckDownload checks a file_download task's result data against the file
+// core received for it, returning why it does not match ("" when it does).
+func (s *Service) CheckDownload(ctx context.Context, taskID uuid.UUID, dl protocol.FileDownload) (string, error) {
+	f, err := s.files.FindByTask(ctx, taskID)
+	if repository.IsNotFound(err) {
+		return "no file came for it", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case !bytes.Equal(f.Xfer, dl.Xfer):
+		return "the data names another transfer", nil
+	case f.State == models.MinionFileFailed:
+		return f.Err, nil
+	case f.State == models.MinionFileCancelled || f.Received != f.Total:
+		return "the file did not finish coming", nil
+	case dl.Size != uint64(f.Total):
+		return fmt.Sprintf("the data says %d bytes, the file is %d", dl.Size, f.Total), nil
+	case f.SHA256 != nil && !bytes.Equal(f.SHA256, dl.SHA256):
+		return "the data's SHA-256 is not the file's", nil
+	}
 	return "", nil
 }
 
