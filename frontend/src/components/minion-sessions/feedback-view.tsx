@@ -23,8 +23,8 @@ import { toggled } from "./feedback-values"
 
 // A session's feedback (its Feedback tab): the warnings, errors and
 // information its minion sent, newest first, paged and searched by core;
-// unread errors and warnings marked until someone marks them read, for
-// everyone in the operation (information is never unread). A kind of it
+// unread entries marked until someone marks them read, for everyone in the
+// operation, whatever their level; core's own (a restart) among them. A kind of it
 // (a code, or an exact message) can be ignored in this session, for
 // everyone: it flags nothing, whatever its level, and shows dimmed. A long
 // one shows its first line until opened.
@@ -38,7 +38,7 @@ export function FeedbackView({ s }: { s: MinionSessionFieldsFragment }) {
   const markRead = useMarkMinionFeedbackRead()
   const setIgnored = useSetMinionFeedbackIgnored()
   const access = useCanBuild(s.operationId)
-  const unread = s.feedbackErrors + s.feedbackWarnings
+  const unread = s.feedbackErrors + s.feedbackWarnings + s.feedbackInfos
   const id = s.id
   const onIgnore = access.canWrite
     ? (entryId: string) => (ignored: boolean) =>
@@ -70,7 +70,7 @@ export function FeedbackView({ s }: { s: MinionSessionFieldsFragment }) {
         />
         <span className="ml-auto flex items-center gap-3 text-sm text-muted-foreground">
           <IgnoreRules s={s} canWrite={access.canWrite} />
-          {unread > 0 ? <FeedbackCounts errors={s.feedbackErrors} warnings={s.feedbackWarnings} /> : "All read"}
+          {unread > 0 ? <FeedbackCounts errors={s.feedbackErrors} warnings={s.feedbackWarnings} infos={s.feedbackInfos} /> : "All read"}
           <Button
             variant="outline"
             size="sm"

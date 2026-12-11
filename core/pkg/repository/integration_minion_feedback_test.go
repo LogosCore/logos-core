@@ -92,27 +92,27 @@ func TestIntegrationMinionFeedback(t *testing.T) {
 	if err := sessions.Insert(ctx, &models.MinionSession{SessionID: sid, OperationID: op, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
-	if err := sessions.AddFeedback(ctx, sid, 1, 2, t0); err != nil {
+	if err := sessions.AddFeedback(ctx, sid, 1, 2, 3, t0); err != nil {
 		t.Fatal(err)
 	}
-	// Information or ignored entries alone: no count, the time moves.
-	if err := sessions.AddFeedback(ctx, sid, 0, 0, t0.Add(time.Minute)); err != nil {
+	// Ignored entries alone: no count, the time moves.
+	if err := sessions.AddFeedback(ctx, sid, 0, 0, 0, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	s, err := sessions.FindBySessionID(ctx, sid)
-	if err != nil || s.FeedbackErrors != 1 || s.FeedbackWarnings != 2 || !s.FeedbackAt.Equal(t0.Add(time.Minute)) {
+	if err != nil || s.FeedbackErrors != 1 || s.FeedbackWarnings != 2 || s.FeedbackInfos != 3 || !s.FeedbackAt.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("counts: %+v %v", s, err)
 	}
 	if err := sessions.MarkFeedbackRead(ctx, sid, t0.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ = sessions.FindBySessionID(ctx, sid); s.FeedbackErrors != 0 || s.FeedbackWarnings != 0 || s.FeedbackReadAt == nil {
+	if s, _ = sessions.FindBySessionID(ctx, sid); s.FeedbackErrors != 0 || s.FeedbackWarnings != 0 || s.FeedbackInfos != 0 || s.FeedbackReadAt == nil {
 		t.Fatalf("after read: %+v", s)
 	}
-	if err := sessions.SetFeedbackUnread(ctx, sid, 3, 4); err != nil {
+	if err := sessions.SetFeedbackUnread(ctx, sid, 3, 4, 5); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ = sessions.FindBySessionID(ctx, sid); s.FeedbackErrors != 3 || s.FeedbackWarnings != 4 {
+	if s, _ = sessions.FindBySessionID(ctx, sid); s.FeedbackErrors != 3 || s.FeedbackWarnings != 4 || s.FeedbackInfos != 5 {
 		t.Fatalf("counted again: %+v", s)
 	}
 }
@@ -159,12 +159,12 @@ func TestIntegrationMinionFeedbackIgnore(t *testing.T) {
 	if _, err := repo.Get(ctx, uuid.New()); !IsNotFound(err) {
 		t.Fatalf("get a stranger: %v", err)
 	}
-	if e, w, err := repo.Unread(ctx, sid, nil); err != nil || e != 2 || w != 1 {
-		t.Fatalf("unread: %d %d %v", e, w, err)
+	if e, w, i, err := repo.Unread(ctx, sid, nil); err != nil || e != 2 || w != 1 || i != 1 {
+		t.Fatalf("unread: %d %d %d %v", e, w, i, err)
 	}
 	readAt := t0.Add(time.Second)
-	if e, w, _ := repo.Unread(ctx, sid, &readAt); e != 2 || w != 0 {
-		t.Fatalf("unread since %v: %d %d", readAt, e, w)
+	if e, w, i, _ := repo.Unread(ctx, sid, &readAt); e != 2 || w != 0 || i != 1 {
+		t.Fatalf("unread since %v: %d %d %d", readAt, e, w, i)
 	}
 
 	// By code: this session's two, not the other's.
@@ -175,8 +175,8 @@ func TestIntegrationMinionFeedbackIgnore(t *testing.T) {
 	if again, _ := repo.SetIgnored(ctx, sid, "checkin_failed", "", true); len(again) != 0 {
 		t.Fatalf("ignored again: %d", len(again))
 	}
-	if e, w, _ := repo.Unread(ctx, sid, nil); e != 1 || w != 0 {
-		t.Fatalf("unread, ignored left out: %d %d", e, w)
+	if e, w, i, _ := repo.Unread(ctx, sid, nil); e != 1 || w != 0 || i != 1 {
+		t.Fatalf("unread, ignored left out: %d %d %d", e, w, i)
 	}
 	if theirs, _, _ := repo.List(ctx, other, FeedbackQuery{}); len(theirs) != 1 || theirs[0].Ignored {
 		t.Fatalf("the other session's: %+v", theirs)
@@ -185,14 +185,14 @@ func TestIntegrationMinionFeedbackIgnore(t *testing.T) {
 	if changed, _ := repo.SetIgnored(ctx, sid, "", "disk is full", true); len(changed) != 1 || changed[0].Level != models.FeedbackError {
 		t.Fatalf("by message: %+v", changed)
 	}
-	if e, w, _ := repo.Unread(ctx, sid, nil); e != 0 || w != 0 {
-		t.Fatalf("all ignored: %d %d", e, w)
+	if e, w, i, _ := repo.Unread(ctx, sid, nil); e != 0 || w != 0 || i != 1 {
+		t.Fatalf("all but the information ignored: %d %d %d", e, w, i)
 	}
 	if back, _ := repo.SetIgnored(ctx, sid, "checkin_failed", "", false); len(back) != 2 {
 		t.Fatalf("back: %d", len(back))
 	}
-	if e, w, _ := repo.Unread(ctx, sid, nil); e != 1 || w != 1 {
-		t.Fatalf("unread again: %d %d", e, w)
+	if e, w, i, _ := repo.Unread(ctx, sid, nil); e != 1 || w != 1 || i != 1 {
+		t.Fatalf("unread again: %d %d %d", e, w, i)
 	}
 
 	// The rules.

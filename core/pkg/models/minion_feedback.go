@@ -8,7 +8,9 @@ import (
 
 // MinionFeedback is a warning, an error or information a session's minion
 // sent its operators (docs: contracts/minion-messages/sessions, Feedback;
-// protocol.FeedbackItem): what it would otherwise only log on the host.
+// protocol.FeedbackItem): what it would otherwise only log on the host; or
+// that core says of the session itself (Source FeedbackFromCore: a
+// restart).
 // Kept per session, the newest MaxSessionFeedback; read for everyone of the
 // operation alike (MinionSession.FeedbackReadAt), and ignored by the
 // session's ignore rules (MinionSession.FeedbackIgnores).
@@ -18,8 +20,12 @@ type MinionFeedback struct {
 	OperationID uuid.UUID `bson:"operation_id" json:"operation_id"`
 	SessionID   uuid.UUID `bson:"session_id" json:"session_id"`
 	// MinionID is the minion's own id for it: one entry per id in a
-	// session, so a message sent again adds nothing.
+	// session, so a message sent again adds nothing. Core's own entries
+	// take an id of what they say ("core:restart:3"), longer than any
+	// minion's, so one event says it once.
 	MinionID []byte `bson:"minion_id" json:"-"`
+	// Source is FeedbackFromCore for core's own; "" for the minion's.
+	Source string `bson:"source,omitempty" json:"source,omitempty"`
 	// Level is FeedbackWarning, FeedbackError or FeedbackInfo.
 	Level string     `bson:"level" json:"level"`
 	Msg   string     `bson:"msg" json:"msg"`
@@ -37,11 +43,12 @@ type MinionFeedback struct {
 	Ignored bool `bson:"ignored,omitempty" json:"ignored,omitempty"`
 }
 
-// Feedback levels, as core keeps them (protocol.FeedbackLevelName). Errors
-// and warnings are unread (MinionSession.FeedbackErrors, FeedbackWarnings),
-// information never; a task counts all three (MinionTask.FeedbackErrors),
-// and a task list marks it by errors and warnings. An ignored entry
-// (Ignored) is none of these, whatever its level.
+// Feedback levels, as core keeps them (protocol.FeedbackLevelName). All
+// three are unread until marked read (MinionSession.FeedbackErrors,
+// FeedbackWarnings, FeedbackInfos); a task counts all three
+// (MinionTask.FeedbackErrors), and a task list marks it by errors and
+// warnings. An ignored entry (Ignored) is none of these, whatever its
+// level.
 const (
 	FeedbackWarning = "warning"
 	FeedbackError   = "error"
@@ -51,6 +58,17 @@ const (
 // MaxSessionFeedback is how many feedback entries a session keeps: older
 // ones go as new ones come.
 const MaxSessionFeedback = 1000
+
+// FeedbackFromCore is MinionFeedback.Source for what core says of a session
+// itself. Its codes start "core." (FeedbackCodeRestart).
+const FeedbackFromCore = "core"
+
+// Core's feedback codes.
+const (
+	// FeedbackCodeRestart: a new process claimed the persisted session
+	// (MinionSession.Restarts), information.
+	FeedbackCodeRestart = "core.restart"
+)
 
 // FeedbackIgnore is one of a session's ignore rules: the entries of a kind
 // that count nowhere as unread and mark no task, for everyone of the

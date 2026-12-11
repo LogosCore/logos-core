@@ -1225,7 +1225,7 @@ function SessionMenu({
           </ContextMenuItem>
           {/* The session's details on their tabs, in the tabs' order:
               Connections (how many after), then Feedback (its unread
-              errors and warnings after). */}
+              feedback after). */}
           <ContextMenuItem onClick={() => modals.open({ kind: "session", id: s.id, tab: "connections" })}>
             <CableIcon />
             Connections
@@ -1234,7 +1234,7 @@ function SessionMenu({
           <ContextMenuItem onClick={() => modals.open({ kind: "session", id: s.id, tab: "feedback" })}>
             <MessageSquareWarningIcon />
             Feedback
-            <FeedbackCounts errors={s.feedbackErrors} warnings={s.feedbackWarnings} className="ml-auto pl-4 text-xs" />
+            <FeedbackCounts errors={s.feedbackErrors} warnings={s.feedbackWarnings} infos={s.feedbackInfos} className="ml-auto pl-4 text-xs" />
           </ContextMenuItem>
           <ContextMenuItem onClick={() => modals.open({ kind: "build", id: s.buildId })}>
             <HammerIcon />

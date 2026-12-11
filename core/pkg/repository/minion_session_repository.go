@@ -102,18 +102,18 @@ type IMinionSessionRepository interface {
 	BackfillDescriptions(ctx context.Context) (int64, error)
 	// SetPersisted marks a session persisted: a build names it.
 	SetPersisted(ctx context.Context, sessionID uuid.UUID) error
-	// AddFeedback counts feedback its minion sent at at: its errors and
-	// warnings unread (models.MinionSession.FeedbackErrors,
-	// FeedbackWarnings; those its rules ignore are not counted), and when
-	// the latest came, of any level (information or ignored entries alone:
-	// 0 and 0, the time moves).
-	AddFeedback(ctx context.Context, sessionID uuid.UUID, errors, warnings int, at time.Time) error
+	// AddFeedback counts feedback that came at at: its errors, warnings
+	// and information unread (models.MinionSession.FeedbackErrors,
+	// FeedbackWarnings, FeedbackInfos; those its rules ignore are not
+	// counted), and when the latest came, of any level (ignored entries
+	// alone: no count, the time moves).
+	AddFeedback(ctx context.Context, sessionID uuid.UUID, errors, warnings, infos int, at time.Time) error
 	// MarkFeedbackRead marks the session's feedback read at at, for
 	// everyone: its unread counts go back to 0.
 	MarkFeedbackRead(ctx context.Context, sessionID uuid.UUID, at time.Time) error
 	// SetFeedbackUnread sets the session's unread counts, as its entries
 	// count them again (an ignore rule added or removed).
-	SetFeedbackUnread(ctx context.Context, sessionID uuid.UUID, errors, warnings int) error
+	SetFeedbackUnread(ctx context.Context, sessionID uuid.UUID, errors, warnings, infos int) error
 	// FeedbackIgnores reads the session's ignore rules alone
 	// (FindForMessage leaves them out).
 	FeedbackIgnores(ctx context.Context, sessionID uuid.UUID) ([]models.FeedbackIgnore, error)
@@ -718,9 +718,9 @@ func (r *minionSessionRepository) SetPersisted(ctx context.Context, sessionID uu
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, withRev(bson.M{"$set": bson.M{"persisted": true}}))
 }
 
-func (r *minionSessionRepository) AddFeedback(ctx context.Context, sessionID uuid.UUID, errors, warnings int, at time.Time) error {
+func (r *minionSessionRepository) AddFeedback(ctx context.Context, sessionID uuid.UUID, errors, warnings, infos int, at time.Time) error {
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, withRev(bson.M{
-		"$inc": bson.M{"feedback_errors": errors, "feedback_unread_warnings": warnings},
+		"$inc": bson.M{"feedback_errors": errors, "feedback_unread_warnings": warnings, "feedback_unread_infos": infos},
 		"$max": bson.M{"feedback_at": at},
 	}))
 }
@@ -731,13 +731,14 @@ func (r *minionSessionRepository) MarkFeedbackRead(ctx context.Context, sessionI
 		// feedback_warnings and feedback_unread: what sessions counted
 		// before (models.MinionSession.FeedbackWarnings), gone with the
 		// first read.
-		"$unset": bson.M{"feedback_errors": "", "feedback_unread_warnings": "", "feedback_warnings": "", "feedback_unread": ""},
+		"$unset": bson.M{"feedback_errors": "", "feedback_unread_warnings": "", "feedback_unread_infos": "", "feedback_warnings": "",
+			"feedback_unread": ""},
 	}))
 }
 
-func (r *minionSessionRepository) SetFeedbackUnread(ctx context.Context, sessionID uuid.UUID, errors, warnings int) error {
+func (r *minionSessionRepository) SetFeedbackUnread(ctx context.Context, sessionID uuid.UUID, errors, warnings, infos int) error {
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, withRev(bson.M{
-		"$set":   bson.M{"feedback_errors": errors, "feedback_unread_warnings": warnings},
+		"$set":   bson.M{"feedback_errors": errors, "feedback_unread_warnings": warnings, "feedback_unread_infos": infos},
 		"$unset": bson.M{"feedback_warnings": "", "feedback_unread": ""},
 	}))
 }

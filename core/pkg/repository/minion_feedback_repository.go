@@ -39,9 +39,9 @@ type IMinionFeedbackRepository interface {
 	// code, else msg) ignored or not: those it changed, as they were
 	// before, with their task, level and when they came.
 	SetIgnored(ctx context.Context, sessionID uuid.UUID, code, msg string, ignored bool) ([]models.MinionFeedback, error)
-	// Unread counts the session's errors and warnings that came after
-	// readAt (nil: all of them), but those ignored.
-	Unread(ctx context.Context, sessionID uuid.UUID, readAt *time.Time) (errors, warnings int, err error)
+	// Unread counts the session's errors, warnings and information that
+	// came after readAt (nil: all of them), but those ignored.
+	Unread(ctx context.Context, sessionID uuid.UUID, readAt *time.Time) (errors, warnings, infos int, err error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
 
@@ -231,9 +231,8 @@ func (r *minionFeedbackRepository) SetIgnored(ctx context.Context, sessionID uui
 	return changed, nil
 }
 
-func (r *minionFeedbackRepository) Unread(ctx context.Context, sessionID uuid.UUID, readAt *time.Time) (int, int, error) {
-	match := bson.M{"session_id": sessionID, "level": bson.M{"$in": bson.A{models.FeedbackError, models.FeedbackWarning}},
-		"ignored": bson.M{"$ne": true}}
+func (r *minionFeedbackRepository) Unread(ctx context.Context, sessionID uuid.UUID, readAt *time.Time) (int, int, int, error) {
+	match := bson.M{"session_id": sessionID, "ignored": bson.M{"$ne": true}}
 	if readAt != nil {
 		match["received_at"] = bson.M{"$gt": *readAt}
 	}
@@ -245,15 +244,18 @@ func (r *minionFeedbackRepository) Unread(ctx context.Context, sessionID uuid.UU
 		{{Key: "$match", Value: match}},
 		{{Key: "$group", Value: bson.M{"_id": "$level", "n": bson.M{"$sum": 1}}}},
 	}).All(&rows); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	errs, warns := 0, 0
+	errs, warns, infos := 0, 0, 0
 	for _, row := range rows {
-		if row.Level == models.FeedbackError {
-			errs = row.N
-		} else {
-			warns = row.N
+		switch row.Level {
+		case models.FeedbackError:
+			errs += row.N
+		case models.FeedbackInfo:
+			infos += row.N
+		default:
+			warns += row.N
 		}
 	}
-	return errs, warns, nil
+	return errs, warns, infos, nil
 }

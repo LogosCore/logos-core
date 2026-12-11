@@ -125,19 +125,20 @@ type MinionSession struct {
 	// the session with the build's own included; nil until one is set.
 	// MaxTasksSends counts the messages that carried it unanswered: at
 	// MaxTasksTries core stops, the minion not taking it.
-	// FeedbackErrors and FeedbackWarnings count the errors and warnings
-	// its minion sent since an operator last marked them read
-	// (FeedbackReadAt), for everyone of the operation alike, but those its
-	// ignore rules match (FeedbackIgnores: a warning that comes back every
-	// few minutes for a problem no one can fix is ignored, rather than
-	// flagging the session again after every read). Information is never
-	// unread. FeedbackAt is when the latest came, of any level
-	// (MinionFeedback). FeedbackWarnings is stored under a name of its own:
-	// feedback_warnings is what sessions counted before warnings stopped
-	// being unread, stale since, and dropped by the next read.
+	// FeedbackErrors, FeedbackWarnings and FeedbackInfos count the errors,
+	// warnings and information its minion (or core: MinionFeedback.Source)
+	// sent since an operator last marked them read (FeedbackReadAt), for
+	// everyone of the operation alike, but those its ignore rules match
+	// (FeedbackIgnores: a warning that comes back every few minutes for a
+	// problem no one can fix is ignored, rather than flagging the session
+	// again after every read). FeedbackAt is when the latest came, of any
+	// level (MinionFeedback). FeedbackWarnings is stored under a name of
+	// its own: feedback_warnings is what sessions counted before warnings
+	// stopped being unread, stale since, and dropped by the next read.
 	// FeedbackIgnoresAt is when a rule was last added or removed.
 	FeedbackErrors    int              `bson:"feedback_errors,omitempty" json:"feedback_errors,omitempty"`
 	FeedbackWarnings  int              `bson:"feedback_unread_warnings,omitempty" json:"feedback_unread_warnings,omitempty"`
+	FeedbackInfos     int              `bson:"feedback_unread_infos,omitempty" json:"feedback_unread_infos,omitempty"`
 	FeedbackAt        *time.Time       `bson:"feedback_at,omitempty" json:"feedback_at,omitempty"`
 	FeedbackReadAt    *time.Time       `bson:"feedback_read_at,omitempty" json:"feedback_read_at,omitempty"`
 	FeedbackIgnores   []FeedbackIgnore `bson:"feedback_ignores,omitempty" json:"feedback_ignores,omitempty"`

@@ -1,8 +1,9 @@
 // A minion's feedback (docs: contracts/minion-messages/sessions, Feedback):
 // the warnings, errors and information it sends its operators, as the
-// session's views say them. Information marks nothing: core counts it
-// nowhere as unread, and no session or task is flagged by it; nor does an
-// entry the session ignores, whatever its level.
+// session's views say them, and what core says of the session itself (a
+// restart). Every level is unread until marked read, and flags its session;
+// errors and warnings flag their task too. An entry the session ignores
+// flags nothing, whatever its level.
 
 export type FeedbackLevel = "warning" | "error" | "info"
 

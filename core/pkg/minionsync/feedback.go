@@ -16,12 +16,13 @@ import (
 
 // Feedback (docs: contracts/minion-messages/sessions, Feedback): a minion's
 // warnings, errors and information, kept with its session
-// (models.MinionFeedback), its errors and warnings counted unread on the
-// session but those the session's ignore rules match (marked ignored as
-// they come); information and ignored entries are counted on their task
-// alone, and move the session's FeedbackAt as the rest do, so the views
-// read them. Nothing answers it: the message that carried it went, and one
-// sent again adds nothing (one entry per the minion's id).
+// (models.MinionFeedback), counted unread on the session but those the
+// session's ignore rules match (marked ignored as they come), which are
+// counted on their task alone, and move the session's FeedbackAt as the
+// rest do, so the views read them. Nothing answers it: the message that
+// carried it went, and one sent again adds nothing (one entry per the
+// minion's id). Core says things of a session itself the same way
+// (coreFeedback: a restart).
 
 // WithFeedback keeps minions' feedback; without it a feedback item is
 // taken and dropped.
@@ -39,10 +40,23 @@ func readFeedback(raw cbor.RawMessage) (protocol.FeedbackItem, error) {
 	return f, f.Validate()
 }
 
-// takeFeedback keeps a message's feedback under its session: the entries
+// coreFeedback keeps what core says of a session itself
+// (models.FeedbackFromCore) as a minion's feedback is kept: counted unread,
+// ignored by the session's rules. key names the event ("restart:3"): said
+// again, it adds nothing. A failure is logged: what it is about goes on.
+func (s *Service) coreFeedback(ctx context.Context, session *models.MinionSession, level int, code, msg, key string) {
+	item := protocol.FeedbackItem{T: protocol.ItemFeedback, ID: []byte("core:" + key), Level: level, Code: code, Msg: msg}
+	if _, err := s.takeFeedback(ctx, session, []protocol.FeedbackItem{item}, models.FeedbackFromCore); err != nil {
+		s.logger.Warn("core's feedback on a session", zap.String("session_id", session.SessionID.String()), zap.String("code", code),
+			zap.Error(err))
+	}
+}
+
+// takeFeedback keeps a message's feedback under its session (source: ""
+// for the minion's, models.FeedbackFromCore for core's own): the entries
 // new to it counted unread, the session's oldest beyond MaxSessionFeedback
 // let go. It reports whether any was new.
-func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSession, items []protocol.FeedbackItem) (bool, error) {
+func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSession, items []protocol.FeedbackItem, source string) (bool, error) {
 	if s.feedback == nil || len(items) == 0 {
 		return false, nil
 	}
@@ -59,7 +73,8 @@ func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSessio
 	byTask := map[uuid.UUID]tally{}
 	for _, f := range items {
 		e := &models.MinionFeedback{FeedbackID: uuid.New(), OperationID: session.OperationID, SessionID: session.SessionID,
-			MinionID: f.ID, Level: protocol.FeedbackLevelName(f.Level), Msg: f.Msg, Code: f.Code, Count: max(int(min(f.Count, 1<<31)), 1),
+			MinionID: f.ID, Source: source, Level: protocol.FeedbackLevelName(f.Level), Msg: f.Msg, Code: f.Code,
+			Count:      max(int(min(f.Count, 1<<31)), 1),
 			ReceivedAt: now, Ignored: models.FeedbackIgnored(rules, f.Code, f.Msg)}
 		if len(f.Task) == 16 {
 			id, _ := uuid.FromBytes(f.Task)
@@ -96,17 +111,18 @@ func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSessio
 			byTask[*e.Task] = tally{n.errs + about.errs, n.warns + about.warns, n.infos + about.infos, n.ignored + about.ignored}
 		}
 		s.logger.Info("minion feedback", zap.String("session_id", session.SessionID.String()), zap.String("level", e.Level),
-			zap.String("code", e.Code), zap.String("msg", e.Msg), zap.Bool("ignored", e.Ignored))
+			zap.String("code", e.Code), zap.String("msg", e.Msg), zap.Bool("ignored", e.Ignored), zap.String("source", e.Source))
 	}
 	if errs+warns+infos+ignored == 0 {
 		return false, nil
 	}
-	// Information or ignored entries alone: no count moves, FeedbackAt does.
-	if err := s.sessions.AddFeedback(ctx, session.SessionID, errs, warns, now); err != nil {
+	// Ignored entries alone: no count moves, FeedbackAt does.
+	if err := s.sessions.AddFeedback(ctx, session.SessionID, errs, warns, infos, now); err != nil {
 		return false, fmt.Errorf("count feedback: %w", err)
 	}
 	session.FeedbackErrors += errs
 	session.FeedbackWarnings += warns
+	session.FeedbackInfos += infos
 	session.FeedbackAt = &now
 	if err := s.feedback.Trim(ctx, session.SessionID, models.MaxSessionFeedback); err != nil {
 		s.logger.Warn("trim feedback", zap.String("session_id", session.SessionID.String()), zap.Error(err))
@@ -129,4 +145,16 @@ func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSessio
 		s.publishTask(task)
 	}
 	return true, nil
+}
+
+// restartMsg says a restart: the process that claimed the session, and the
+// one it took over from.
+func restartMsg(was models.MinionHello, now protocol.HelloItem) string {
+	process := func(pid uint64, host string) string {
+		if host == "" {
+			return fmt.Sprintf("process %d", pid)
+		}
+		return fmt.Sprintf("process %d on %s", pid, host)
+	}
+	return fmt.Sprintf("The minion restarted: %s took over the session from %s.", process(now.PID, now.Host), process(was.PID, was.Host))
 }

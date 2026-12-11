@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import {
   CableIcon,
   CircleAlertIcon,
+  InfoIcon,
   PhoneIncomingIcon,
   PinIcon,
   PlugIcon,
@@ -179,7 +180,7 @@ export function SessionCell({ id, session: s, ctx }: { id: SessionColumnId; sess
               some, else the caller's mark, in its color's tone (the row
               sets it). */}
           {s.awaitingApproval > 0 && <ApprovalFlag s={s} open={ctx.openConsole} />}
-          {s.feedbackErrors + s.feedbackWarnings > 0 ? (
+          {s.feedbackErrors + s.feedbackWarnings + s.feedbackInfos > 0 ? (
             <FeedbackFlag s={s} />
           ) : (
             (s.mark?.icon || s.mark?.emoji) && (
@@ -329,19 +330,19 @@ function ApprovalFlag({ s, open }: { s: MinionSessionFieldsFragment; open?: (s: 
 }
 
 /**
- * A session's unread errors and warnings beside its number, only when there
- * are some, in the place of the caller's mark: an error's icon while any
- * error is unread, else a warning's (how many in its title), which opens
- * the session's Feedback. Information, and what the session ignores, flag
- * nothing.
+ * A session's unread feedback beside its number, only when there is some,
+ * in the place of the caller's mark: the icon of the gravest level unread
+ * (an error's, else a warning's, else information's; how many of each in
+ * its title), which opens the session's Feedback. What the session ignores
+ * flags nothing.
  */
 function FeedbackFlag({ s }: { s: MinionSessionFieldsFragment }) {
   const { open } = useRecordModals()
-  if (s.feedbackErrors + s.feedbackWarnings === 0) return null
+  if (s.feedbackErrors + s.feedbackWarnings + s.feedbackInfos === 0) return null
   const id = s.id
-  const summary = feedbackSummary(s.feedbackErrors, s.feedbackWarnings)
-  const level = s.feedbackErrors > 0 ? "error" : "warning"
-  const Icon = level === "error" ? CircleAlertIcon : TriangleAlertIcon
+  const summary = feedbackSummary(s.feedbackErrors, s.feedbackWarnings, s.feedbackInfos)
+  const level = s.feedbackErrors > 0 ? "error" : s.feedbackWarnings > 0 ? "warning" : "info"
+  const Icon = { error: CircleAlertIcon, warning: TriangleAlertIcon, info: InfoIcon }[level]
   return (
     <span className="inline-flex shrink-0 items-center self-center">
       <button

@@ -979,6 +979,7 @@ type ComplexityRoot struct {
 		At         func(childComplexity int) int
 		Code       func(childComplexity int) int
 		Count      func(childComplexity int) int
+		FromCore   func(childComplexity int) int
 		ID         func(childComplexity int) int
 		Ignored    func(childComplexity int) int
 		Level      func(childComplexity int) int
@@ -1193,6 +1194,7 @@ type ComplexityRoot struct {
 		FeedbackErrors       func(childComplexity int) int
 		FeedbackIgnores      func(childComplexity int) int
 		FeedbackIgnoresAt    func(childComplexity int) int
+		FeedbackInfos        func(childComplexity int) int
 		FeedbackReadAt       func(childComplexity int) int
 		FeedbackWarnings     func(childComplexity int) int
 		FolderID             func(childComplexity int) int
@@ -7277,6 +7279,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionFeedback.Count(childComplexity), true
+	case "MinionFeedback.fromCore":
+		if e.ComplexityRoot.MinionFeedback.FromCore == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionFeedback.FromCore(childComplexity), true
 	case "MinionFeedback.id":
 		if e.ComplexityRoot.MinionFeedback.ID == nil {
 			break
@@ -8238,6 +8246,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionSession.FeedbackIgnoresAt(childComplexity), true
+	case "MinionSession.feedbackInfos":
+		if e.ComplexityRoot.MinionSession.FeedbackInfos == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSession.FeedbackInfos(childComplexity), true
 	case "MinionSession.feedbackReadAt":
 		if e.ComplexityRoot.MinionSession.FeedbackReadAt == nil {
 			break
@@ -21070,12 +21084,13 @@ type MinionSession {
   # those.
   runningTasks: Int!
   runningTunnels: Int!
-  # Its minion's errors and warnings since its feedback was last marked
-  # read (for everyone of the operation), but those its ignore rules match;
-  # information is never unread. When the latest feedback came, of any
-  # level, and when it was marked read. Entries: minionFeedback.
+  # Its feedback's errors, warnings and information since it was last
+  # marked read (for everyone of the operation), but those its ignore rules
+  # match. When the latest feedback came, of any level, and when it was
+  # marked read. Entries: minionFeedback.
   feedbackErrors: Int!
   feedbackWarnings: Int!
+  feedbackInfos: Int!
   # How many of its tasks an agent gave await an operator's approval.
   awaitingApproval: Int!
   feedbackAt: DateTime
@@ -21102,7 +21117,8 @@ type MinionFeedbackIgnore {
 
 # A warning, an error or information a session's minion sent its operators
 # (docs: contracts/minion-messages/sessions, Feedback): what it would
-# otherwise only log on the host.
+# otherwise only log on the host; or that core says of the session itself
+# (fromCore: a restart, code core.restart).
 type MinionFeedback {
   id: ID!
   # warning, error or info.
@@ -21117,12 +21133,14 @@ type MinionFeedback {
   # How many times it happened (the minion folds repeats).
   count: Int!
   receivedAt: DateTime!
-  # An error or a warning that came after the session's feedback was last
-  # marked read, and not ignored; information is never unread.
+  # It came after the session's feedback was last marked read, and is not
+  # ignored, whatever its level.
   unread: Boolean!
   # One of its session's ignore rules matches it (MinionFeedbackIgnore):
   # it is never unread and marks no task, whatever its level.
   ignored: Boolean!
+  # Core said it of the session, not its minion.
+  fromCore: Boolean!
 }
 
 # Who a session's tasks run as, or a task ran as, when its minion said
@@ -21569,8 +21587,8 @@ extend type Mutation {
     @hasPermission(permission: "operation:member")
 
   # Marks the session's feedback read, for everyone in the operation: its
-  # unread errors and warnings go back to 0. Needs at least operator; agent
-  # API keys are rejected.
+  # unread errors, warnings and information go back to 0. Needs at least
+  # operator; agent API keys are rejected.
   markMinionFeedbackRead(id: ID!): MinionSession!
     @hasPermission(permission: "operation:member")
 
@@ -51197,6 +51215,8 @@ func (ec *executionContext) fieldContext_MinionDelegateConnection_session(_ cont
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -51510,6 +51530,35 @@ func (ec *executionContext) fieldContext_MinionFeedback_ignored(_ context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionFeedback_fromCore(ctx context.Context, field graphql.CollectedField, obj *model.MinionFeedback) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionFeedback_fromCore,
+		func(ctx context.Context) (any, error) {
+			return obj.FromCore, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionFeedback_fromCore(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionFeedback",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionFeedbackIgnore_id(ctx context.Context, field graphql.CollectedField, obj *model.MinionFeedbackIgnore) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -51728,6 +51777,8 @@ func (ec *executionContext) fieldContext_MinionFeedbackPage_nodes(_ context.Cont
 				return ec.fieldContext_MinionFeedback_unread(ctx, field)
 			case "ignored":
 				return ec.fieldContext_MinionFeedback_ignored(ctx, field)
+			case "fromCore":
+				return ec.fieldContext_MinionFeedback_fromCore(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type MinionFeedback", field.Name)
 		},
@@ -57306,6 +57357,35 @@ func (ec *executionContext) fieldContext_MinionSession_feedbackWarnings(_ contex
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionSession_feedbackInfos(ctx context.Context, field graphql.CollectedField, obj *model.MinionSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSession_feedbackInfos,
+		func(ctx context.Context) (any, error) {
+			return obj.FeedbackInfos, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSession_feedbackInfos(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionSession_awaitingApproval(ctx context.Context, field graphql.CollectedField, obj *model.MinionSession) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -57857,6 +57937,8 @@ func (ec *executionContext) fieldContext_MinionSessionConnection_nodes(_ context
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -58090,6 +58172,8 @@ func (ec *executionContext) fieldContext_MinionSessionEdge_node(_ context.Contex
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -58371,6 +58455,8 @@ func (ec *executionContext) fieldContext_MinionSessionEvent_session(_ context.Co
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -59551,6 +59637,8 @@ func (ec *executionContext) fieldContext_MinionSessionVia_session(_ context.Cont
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -60868,6 +60956,8 @@ func (ec *executionContext) fieldContext_MinionTarget_session(_ context.Context,
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -61062,6 +61152,8 @@ func (ec *executionContext) fieldContext_MinionTarget_delegate(_ context.Context
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -61913,6 +62005,8 @@ func (ec *executionContext) fieldContext_MinionTask_feedback(_ context.Context, 
 				return ec.fieldContext_MinionFeedback_unread(ctx, field)
 			case "ignored":
 				return ec.fieldContext_MinionFeedback_ignored(ctx, field)
+			case "fromCore":
+				return ec.fieldContext_MinionFeedback_fromCore(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type MinionFeedback", field.Name)
 		},
@@ -78750,6 +78844,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionArchived(ctx c
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -79004,6 +79100,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionDescription(ct
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -79199,6 +79297,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionMark(ctx conte
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -79453,6 +79553,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionAddress(ctx co
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -79648,6 +79750,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionOutputEncoding
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -79843,6 +79947,8 @@ func (ec *executionContext) fieldContext_Mutation_markMinionFeedbackRead(ctx con
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -80038,6 +80144,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionFeedbackIgnored(ctx c
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -80233,6 +80341,8 @@ func (ec *executionContext) fieldContext_Mutation_removeMinionFeedbackIgnore(ctx
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -80428,6 +80538,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionMaxTasks(ctx c
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -95438,6 +95550,8 @@ func (ec *executionContext) fieldContext_Query_minionSession(ctx context.Context
 				return ec.fieldContext_MinionSession_feedbackErrors(ctx, field)
 			case "feedbackWarnings":
 				return ec.fieldContext_MinionSession_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionSession_feedbackInfos(ctx, field)
 			case "awaitingApproval":
 				return ec.fieldContext_MinionSession_awaitingApproval(ctx, field)
 			case "feedbackAt":
@@ -130137,6 +130251,11 @@ func (ec *executionContext) _MinionFeedback(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "fromCore":
+			out.Values[i] = ec._MinionFeedback_fromCore(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -131664,6 +131783,11 @@ func (ec *executionContext) _MinionSession(ctx context.Context, sel ast.Selectio
 			}
 		case "feedbackWarnings":
 			out.Values[i] = ec._MinionSession_feedbackWarnings(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "feedbackInfos":
+			out.Values[i] = ec._MinionSession_feedbackInfos(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

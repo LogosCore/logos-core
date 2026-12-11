@@ -31,7 +31,7 @@ func (f *fakeFeedback) Add(_ context.Context, e *models.MinionFeedback) (bool, e
 
 func (f *fakeFeedback) Trim(context.Context, uuid.UUID, int) error { f.trimmed++; return nil }
 
-func (f *fakeSessions) AddFeedback(_ context.Context, id uuid.UUID, errs, warns int, at time.Time) error {
+func (f *fakeSessions) AddFeedback(_ context.Context, id uuid.UUID, errs, warns, infos int, at time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i := range f.rows {
@@ -39,6 +39,7 @@ func (f *fakeSessions) AddFeedback(_ context.Context, id uuid.UUID, errs, warns 
 			r := &f.rows[i]
 			r.FeedbackErrors += errs
 			r.FeedbackWarnings += warns
+			r.FeedbackInfos += infos
 			r.FeedbackAt = &at
 		}
 	}
@@ -56,8 +57,7 @@ func (f *fakeSessions) FeedbackIgnores(_ context.Context, id uuid.UUID) ([]model
 	return nil, nil
 }
 
-// A minion's feedback is kept with its session, its errors and warnings
-// counted unread; the message sent again adds nothing; one that does not
+// A minion's feedback is kept with its session, counted unread; the message sent again adds nothing; one that does not
 // read is refused; the task it names is kept, and counted on that task
 // when it is the session's.
 func TestFeedback(t *testing.T) {
@@ -123,9 +123,8 @@ func TestFeedback(t *testing.T) {
 	}
 }
 
-// Information is kept as the others are and counted nowhere as unread: the
-// session's FeedbackAt moves (its views read it again), its counts do not;
-// the task it is about counts it apart.
+// Information is kept and counted unread as the others are; the task it is
+// about counts it apart (it marks no task in a list).
 func TestFeedbackInfo(t *testing.T) {
 	r := newRig(t)
 	feedback := &fakeFeedback{}
@@ -142,8 +141,8 @@ func TestFeedbackInfo(t *testing.T) {
 	if len(feedback.rows) != 1 || feedback.rows[0].Level != models.FeedbackInfo {
 		t.Fatalf("kept %+v", feedback.rows)
 	}
-	if row.FeedbackErrors+row.FeedbackWarnings != 0 || row.FeedbackAt == nil {
-		t.Fatalf("session: %d errors, %d warnings, at %v", row.FeedbackErrors, row.FeedbackWarnings, row.FeedbackAt)
+	if row.FeedbackInfos != 1 || row.FeedbackErrors+row.FeedbackWarnings != 0 || row.FeedbackAt == nil {
+		t.Fatalf("session: %d infos, %d errors, %d warnings, at %v", row.FeedbackInfos, row.FeedbackErrors, row.FeedbackWarnings, row.FeedbackAt)
 	}
 	if tt := tasks.find(task); tt.FeedbackInfos != 1 || tt.FeedbackErrors+tt.FeedbackWarnings != 0 {
 		t.Fatalf("the task counts %d infos, %d errors, %d warnings", tt.FeedbackInfos, tt.FeedbackErrors, tt.FeedbackWarnings)
@@ -186,8 +185,8 @@ func TestFeedbackIgnored(t *testing.T) {
 	if len(feedback.rows) != 5 || len(ignored) != 3 {
 		t.Fatalf("kept %d, ignored %q", len(feedback.rows), ignored)
 	}
-	if row.FeedbackErrors != 1 || row.FeedbackWarnings != 1 || row.FeedbackAt == nil {
-		t.Fatalf("session: %d errors, %d warnings", row.FeedbackErrors, row.FeedbackWarnings)
+	if row.FeedbackErrors != 1 || row.FeedbackWarnings != 1 || row.FeedbackInfos != 0 || row.FeedbackAt == nil {
+		t.Fatalf("session: %d errors, %d warnings, %d infos", row.FeedbackErrors, row.FeedbackWarnings, row.FeedbackInfos)
 	}
 	if tt := tasks.find(task); tt.FeedbackErrors != 1 || tt.FeedbackWarnings != 1 || tt.FeedbackInfos != 0 || tt.FeedbackIgnored != 3 {
 		t.Fatalf("the task: %d errors, %d warnings, %d infos, %d ignored", tt.FeedbackErrors, tt.FeedbackWarnings, tt.FeedbackInfos, tt.FeedbackIgnored)
@@ -201,5 +200,53 @@ func TestFeedbackIgnored(t *testing.T) {
 	}
 	if row.FeedbackErrors != 1 || row.FeedbackWarnings != 1 || !row.FeedbackAt.After(before) {
 		t.Fatalf("ignored alone: %d errors, %d warnings, at %v (was %v)", row.FeedbackErrors, row.FeedbackWarnings, row.FeedbackAt, before)
+	}
+}
+
+// A restart (a new process claims the persisted session) is told the
+// operators: core's own information on the session, unread, once for each
+// restart, saying which process took over from which; ignored as a
+// minion's is, by its code.
+func TestRestartFeedback(t *testing.T) {
+	r := newRig(t)
+	feedback := &fakeFeedback{}
+	r.svc.WithFeedback(feedback)
+	sid, _ := openSession(t, r)
+	b2, keys2 := r.persistedBuild(t, sid)
+	if _, err := r.sendUnder(t, b2.BuildID, keys2, protocol.NewMessageID(), claimHello("web01-new", sid)); err != nil {
+		t.Fatal(err)
+	}
+	if len(feedback.rows) != 1 {
+		t.Fatalf("kept %d", len(feedback.rows))
+	}
+	e := feedback.rows[0]
+	if e.Source != models.FeedbackFromCore || e.Code != models.FeedbackCodeRestart || e.Level != models.FeedbackInfo ||
+		string(e.MinionID) != "core:restart:1" || e.Ignored {
+		t.Fatalf("the restart: %+v", e)
+	}
+	if want := "The minion restarted: process 777 on web01-new took over the session from process 4242 on web01."; e.Msg != want {
+		t.Fatalf("said %q", e.Msg)
+	}
+	row, _ := r.sessions.FindBySessionID(context.Background(), sid)
+	if row.FeedbackInfos != 1 || row.FeedbackAt == nil {
+		t.Fatalf("session: %d infos", row.FeedbackInfos)
+	}
+	// The next restart is another; ignored, it counts nowhere.
+	r.sessions.mu.Lock()
+	for i := range r.sessions.rows {
+		if r.sessions.rows[i].SessionID == sid {
+			r.sessions.rows[i].FeedbackIgnores = []models.FeedbackIgnore{{ID: uuid.New(), Code: models.FeedbackCodeRestart}}
+		}
+	}
+	r.sessions.mu.Unlock()
+	b3, keys3 := r.persistedBuild(t, sid)
+	if _, err := r.sendUnder(t, b3.BuildID, keys3, protocol.NewMessageID(), claimHello("web01-3", sid)); err != nil {
+		t.Fatal(err)
+	}
+	if len(feedback.rows) != 2 || string(feedback.rows[1].MinionID) != "core:restart:2" || !feedback.rows[1].Ignored {
+		t.Fatalf("the second restart: %+v", feedback.rows)
+	}
+	if row, _ = r.sessions.FindBySessionID(context.Background(), sid); row.FeedbackInfos != 1 {
+		t.Fatalf("ignored, counted: %d infos", row.FeedbackInfos)
 	}
 }

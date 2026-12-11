@@ -93,6 +93,7 @@ export const MinionSessionFields = graphql(`
     maxTasksNotTaken
     feedbackErrors
     feedbackWarnings
+    feedbackInfos
     awaitingApproval
     feedbackAt
     feedbackReadAt
@@ -112,6 +113,7 @@ export const MinionFeedbackFields = graphql(`
     receivedAt
     unread
     ignored
+    fromCore
   }
 `)
 

@@ -1000,6 +1000,7 @@ type MinionFeedback struct {
 	ReceivedAt string  `json:"receivedAt"`
 	Unread     bool    `json:"unread"`
 	Ignored    bool    `json:"ignored"`
+	FromCore   bool    `json:"fromCore"`
 }
 
 type MinionFeedbackIgnore struct {
@@ -1241,6 +1242,7 @@ type MinionSession struct {
 	RunningTunnels       int                     `json:"runningTunnels"`
 	FeedbackErrors       int                     `json:"feedbackErrors"`
 	FeedbackWarnings     int                     `json:"feedbackWarnings"`
+	FeedbackInfos        int                     `json:"feedbackInfos"`
 	AwaitingApproval     int                     `json:"awaitingApproval"`
 	FeedbackAt           *string                 `json:"feedbackAt,omitempty"`
 	FeedbackReadAt       *string                 `json:"feedbackReadAt,omitempty"`

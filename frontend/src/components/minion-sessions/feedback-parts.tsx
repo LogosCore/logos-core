@@ -17,8 +17,8 @@ export function FeedbackLevelIcon({ level, className }: { level: FeedbackLevel; 
 }
 
 /**
- * A session's unread errors and warnings, or a task's errors, warnings and
- * information (titled so), each with its icon; nothing when there are none.
+ * A session's unread errors, warnings and information, or a task's (titled
+ * so), each with its icon; nothing when there are none.
  */
 export function FeedbackCounts({
   errors,
@@ -29,7 +29,6 @@ export function FeedbackCounts({
 }: {
   errors: number
   warnings?: number
-  /** A task's: information is never unread. */
   infos?: number
   className?: string
   title?: string
@@ -110,6 +109,11 @@ export function FeedbackEntry({
       <span className="shrink-0 text-muted-foreground tabular-nums" title={e.at ? `Received ${formatDateTime(e.receivedAt)}` : undefined}>
         {formatDateTime(when)}
       </span>
+      {e.fromCore && (
+        <span className="shrink-0 rounded border px-1 text-[10px] leading-4 text-muted-foreground uppercase" title="Core said it of the session, not its minion">
+          core
+        </span>
+      )}
       {e.code && <span className="shrink-0 font-mono text-xs text-muted-foreground">{e.code}</span>}
       <span className={cn("min-w-0 flex-1", shut ? "truncate" : "break-words whitespace-pre-wrap", e.unread && "font-medium")}>
         {shut ? line : e.msg}

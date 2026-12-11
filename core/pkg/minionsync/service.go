@@ -903,6 +903,10 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	}
 	s.logger.Info("minion claimed its persisted session", zap.Int64("number", sess.Number), zap.String("session_id", sid.String()),
 		zap.String("build_id", b.BuildID.String()), zap.String("host", hello.Host), zap.Uint64("pid", hello.PID))
+	// The restart, told the operators: information on the session, once
+	// for each (its number), before the update below carries its count.
+	s.coreFeedback(ctx, sess, protocol.FeedbackInfo, models.FeedbackCodeRestart, restartMsg(sess.Hello, hello),
+		fmt.Sprintf("restart:%d", sess.RestartCount+1))
 	s.bus.Publish(eventbus.NewMinionSessionUpdatedEvent(sessionPayload(sess)))
 	// A new process: the tasks the one before ran may be gone with it. Not
 	// a bind-call minion's: core holds where its tasks stand, and its calls
@@ -1196,7 +1200,7 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 	}
 	// The message's feedback: kept, its counts on the session, which the
 	// update published below carries to the Sessions table.
-	if _, err := s.takeFeedback(ctx, session, feedback); err != nil {
+	if _, err := s.takeFeedback(ctx, session, feedback, ""); err != nil {
 		return nil, err
 	}
 	// A reverse-call message that brings ends of composite tasks' subtasks

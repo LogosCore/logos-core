@@ -12,9 +12,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// An entry is unread when it is an error or a warning, not ignored, that
-// came after the session's feedback was last marked read; information
-// never is: it is counted nowhere, so it would never be marked read.
+// An entry is unread when it is not ignored and came after the session's
+// feedback was last marked read, whatever its level.
 func TestFeedbackUnread(t *testing.T) {
 	readAt := time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
 	before, after := readAt.Add(-time.Minute), readAt.Add(time.Minute)
@@ -31,8 +30,10 @@ func TestFeedbackUnread(t *testing.T) {
 		{models.FeedbackWarning, before, &readAt, false, false},
 		{models.FeedbackError, before, &readAt, false, false},
 		{models.FeedbackError, after, nil, false, true},
-		{models.FeedbackInfo, after, &readAt, false, false},
-		{models.FeedbackInfo, after, nil, false, false},
+		{models.FeedbackInfo, after, &readAt, false, true},
+		{models.FeedbackInfo, after, nil, false, true},
+		{models.FeedbackInfo, before, &readAt, false, false},
+		{models.FeedbackInfo, after, nil, true, false},
 		{models.FeedbackError, after, &readAt, true, false},
 		{models.FeedbackWarning, after, nil, true, false},
 	} {
@@ -69,7 +70,7 @@ func TestFeedbackIgnoreMatches(t *testing.T) {
 type ignoreSessions struct {
 	repository.IMinionSessionRepository
 	s      *models.MinionSession
-	unread [2]int
+	unread [3]int
 }
 
 func (f *ignoreSessions) FindBySessionID(context.Context, uuid.UUID) (*models.MinionSession, error) {
@@ -77,9 +78,9 @@ func (f *ignoreSessions) FindBySessionID(context.Context, uuid.UUID) (*models.Mi
 	return &c, nil
 }
 
-func (f *ignoreSessions) SetFeedbackUnread(_ context.Context, _ uuid.UUID, errs, warns int) error {
-	f.unread = [2]int{errs, warns}
-	f.s.FeedbackErrors, f.s.FeedbackWarnings = errs, warns
+func (f *ignoreSessions) SetFeedbackUnread(_ context.Context, _ uuid.UUID, errs, warns, infos int) error {
+	f.unread = [3]int{errs, warns, infos}
+	f.s.FeedbackErrors, f.s.FeedbackWarnings, f.s.FeedbackInfos = errs, warns, infos
 	return nil
 }
 
@@ -95,9 +96,9 @@ func (f *ignoreFeedback) SetIgnored(_ context.Context, _ uuid.UUID, _, _ string,
 	return f.changed, nil
 }
 
-func (f *ignoreFeedback) Unread(_ context.Context, _ uuid.UUID, readAt *time.Time) (int, int, error) {
+func (f *ignoreFeedback) Unread(_ context.Context, _ uuid.UUID, readAt *time.Time) (int, int, int, error) {
 	f.readAt = readAt
-	return 2, 1, nil
+	return 2, 1, 3, nil
 }
 
 type ignoreTasks struct {
@@ -157,11 +158,11 @@ func TestApplyIgnore(t *testing.T) {
 		if len(tasks.got) != 2 {
 			t.Errorf("ignored %v: %d tasks counted", ignored, len(tasks.got))
 		}
-		if feedback.readAt == nil || !feedback.readAt.Equal(readAt) || sessions.unread != [2]int{2, 1} {
+		if feedback.readAt == nil || !feedback.readAt.Equal(readAt) || sessions.unread != [3]int{2, 1, 3} {
 			t.Errorf("ignored %v: counted from %v: %v", ignored, feedback.readAt, sessions.unread)
 		}
-		if out.FeedbackErrors != 2 || out.FeedbackWarnings != 1 {
-			t.Errorf("ignored %v: answered %d errors, %d warnings", ignored, out.FeedbackErrors, out.FeedbackWarnings)
+		if out.FeedbackErrors != 2 || out.FeedbackWarnings != 1 || out.FeedbackInfos != 3 {
+			t.Errorf("ignored %v: answered %d errors, %d warnings, %d infos", ignored, out.FeedbackErrors, out.FeedbackWarnings, out.FeedbackInfos)
 		}
 	}
 }

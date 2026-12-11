@@ -69,7 +69,7 @@ func (r *minionSessionResolver) MarkMinionFeedbackRead(ctx context.Context, id s
 	if err := r.sessions.MarkFeedbackRead(ctx, s.SessionID, now); err != nil {
 		return nil, err
 	}
-	s.FeedbackErrors, s.FeedbackWarnings, s.FeedbackReadAt = 0, 0, &now
+	s.FeedbackErrors, s.FeedbackWarnings, s.FeedbackInfos, s.FeedbackReadAt = 0, 0, 0, &now
 	r.bus.Publish(eventbus.NewMinionSessionUpdatedEvent(eventbus.MinionSessionEventPayload{
 		SessionID: s.SessionID.String(), OperationID: s.OperationID.String(),
 	}))
@@ -207,11 +207,11 @@ func (r *minionSessionResolver) applyIgnore(ctx context.Context, s *models.Minio
 	if err != nil {
 		return nil, err
 	}
-	errs, warns, err := r.feedback.Unread(ctx, s.SessionID, fresh.FeedbackReadAt)
+	errs, warns, infos, err := r.feedback.Unread(ctx, s.SessionID, fresh.FeedbackReadAt)
 	if err != nil {
 		return nil, err
 	}
-	if err := r.sessions.SetFeedbackUnread(ctx, s.SessionID, errs, warns); err != nil {
+	if err := r.sessions.SetFeedbackUnread(ctx, s.SessionID, errs, warns, infos); err != nil {
 		return nil, err
 	}
 	return r.reread(ctx, s)
@@ -273,13 +273,14 @@ func (r *minionTaskResolver) Feedback(ctx context.Context, t *model.MinionTask) 
 	return out, nil
 }
 
-// toFeedbackModel is an entry as GraphQL has it: unread when it is an error
-// or a warning, not ignored, that came after the session's feedback was
-// last marked read (information is never unread: it is counted nowhere).
+// toFeedbackModel is an entry as GraphQL has it: unread when it is not
+// ignored and came after the session's feedback was last marked read,
+// whatever its level.
 func toFeedbackModel(e models.MinionFeedback, readAt *time.Time) *model.MinionFeedback {
-	unread := e.Level != models.FeedbackInfo && !e.Ignored && (readAt == nil || e.ReceivedAt.After(*readAt))
+	unread := !e.Ignored && (readAt == nil || e.ReceivedAt.After(*readAt))
 	m := &model.MinionFeedback{ID: e.FeedbackID.String(), Level: e.Level, Msg: e.Msg, Code: strPtr(e.Code), Count: max(e.Count, 1),
-		ReceivedAt: e.ReceivedAt.UTC().Format(time.RFC3339Nano), Unread: unread, Ignored: e.Ignored}
+		ReceivedAt: e.ReceivedAt.UTC().Format(time.RFC3339Nano), Unread: unread, Ignored: e.Ignored,
+		FromCore: e.Source == models.FeedbackFromCore}
 	if e.Task != nil {
 		id := e.Task.String()
 		m.TaskID = &id

@@ -935,7 +935,7 @@ func toMinionSessionModel(s *models.MinionSession) *model.MinionSession {
 		out.Conn = &conn
 	}
 	out.MaxTasks, out.MaxTasksSettable = s.MaxTasks, s.MaxTasksSettable
-	out.FeedbackErrors, out.FeedbackWarnings = s.FeedbackErrors, s.FeedbackWarnings
+	out.FeedbackErrors, out.FeedbackWarnings, out.FeedbackInfos = s.FeedbackErrors, s.FeedbackWarnings, s.FeedbackInfos
 	out.FeedbackAt, out.FeedbackReadAt = timePtr(s.FeedbackAt), timePtr(s.FeedbackReadAt)
 	out.FeedbackIgnoresAt = timePtr(s.FeedbackIgnoresAt)
 	out.MaxTasksPending, out.MaxTasksNotTaken = s.MaxTasksDue(), s.MaxTasksNotTaken()

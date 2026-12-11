@@ -68,7 +68,7 @@ func registerSessionTools(s *Server) {
 	register(s, &mcp.Tool{
 		Name: "find_sessions",
 		Description: "The operation's minion sessions (running minion processes), newest first: where each runs " +
-			"(host, user, integrity, os, address), whether it checks in, unread minion errors and warnings.",
+			"(host, user, integrity, os, address), whether it checks in, unread minion feedback (errors, warnings, info).",
 	}, readTool, handleFindSessions)
 
 	register(s, &mcp.Tool{
@@ -108,6 +108,7 @@ type sessionRowView struct {
 	LastSeen         string `json:"lastSeen,omitempty"`
 	FeedbackErrors   int    `json:"unreadErrors,omitempty"`
 	FeedbackWarnings int    `json:"unreadWarnings,omitempty"`
+	FeedbackInfos    int    `json:"unreadInfos,omitempty"`
 	Folder           string `json:"folder,omitempty"`
 	Archived         bool   `json:"archived,omitempty"`
 }
@@ -231,7 +232,7 @@ func (s *Server) toSessionRowView(n *model.MinionSession, folders map[string]str
 		Integrity: deref(n.Integrity), Acting: actingOf(n.Acting), OS: n.Os, Arch: n.Arch, Address: deref(n.Address),
 		Process: deref(n.Proc), PID: n.Pid, Description: n.Description, Status: sessionStatus(n, now),
 		Connected: s.sessionConnected(n.ID), LastSeen: deref(n.LastSeenAt), FeedbackErrors: n.FeedbackErrors,
-		FeedbackWarnings: n.FeedbackWarnings, Archived: n.Archived,
+		FeedbackWarnings: n.FeedbackWarnings, FeedbackInfos: n.FeedbackInfos, Archived: n.Archived,
 	}
 	if n.State != "OPEN" {
 		v.State = n.State
@@ -384,6 +385,8 @@ type sessionFeedback struct {
 	Unread bool   `json:"unread,omitempty"`
 	// Ignored: one of its session's ignore rules matches it; never unread.
 	Ignored bool `json:"ignored,omitempty"`
+	// FromCore: core said it of the session (a restart), not its minion.
+	FromCore bool `json:"fromCore,omitempty"`
 }
 
 type sessionIdentity struct {
@@ -517,7 +520,7 @@ func toSessionFeedback(f *model.MinionFeedback) sessionFeedback {
 	if at == "" {
 		at = f.ReceivedAt
 	}
-	out := sessionFeedback{Level: f.Level, Msg: f.Msg, Code: deref(f.Code), TaskID: deref(f.TaskID), At: at, Unread: f.Unread, Ignored: f.Ignored}
+	out := sessionFeedback{Level: f.Level, Msg: f.Msg, Code: deref(f.Code), TaskID: deref(f.TaskID), At: at, Unread: f.Unread, Ignored: f.Ignored, FromCore: f.FromCore}
 	if f.Count > 1 {
 		out.Count = f.Count
 	}

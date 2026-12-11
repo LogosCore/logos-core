@@ -238,6 +238,7 @@ describe("live updates", () => {
     maxTasksSettable: false,
     feedbackErrors: 0,
     feedbackWarnings: 0,
+    feedbackInfos: 0,
     awaitingApproval: 0,
     ...patch,
   })
