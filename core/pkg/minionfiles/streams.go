@@ -98,7 +98,7 @@ func (s *Service) StreamChunk(ctx context.Context, session *models.MinionSession
 		s.giveUp(ctx, *f, models.MinionFileFailed, "could not keep a chunk: "+err.Error())
 		return
 	}
-	after, err := s.files.Advance(ctx, f.FileID, off, n, s.now())
+	after, err := s.files.Advance(ctx, f.FileID, off, n, s.now(), nil)
 	if err != nil {
 		// Raced by the same chunk: the copy is where the other left it.
 		return

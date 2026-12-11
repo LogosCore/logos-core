@@ -23,7 +23,7 @@ func TestReadFrom(t *testing.T) {
 	sum := sha256.Sum256(body)
 	xfer := bytes.Repeat([]byte{4}, 16)
 	total := uint64(len(body))
-	if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: body[:7], Total: &total, Task: taskID[:], Name: "/tmp/hello.txt"}); err != nil || r.Next != 7 {
+	if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: body[:7], Total: &total, Task: taskID[:], Name: "/tmp/hello.txt"}, false); err != nil || r.Next != 7 {
 		t.Fatalf("first: %+v %v", r, err)
 	}
 	f, _ := files.FindByXfer(ctx, session.SessionID, xfer)
@@ -48,14 +48,14 @@ func TestReadFrom(t *testing.T) {
 		}
 		following <- got
 	}()
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 7, Data: body[7:30]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 7, Data: body[7:30]}, false); err != nil {
 		t.Fatal(err)
 	}
 	// From the middle of the second chunk, as far as has come.
 	if got, err := read(10, false); err != nil || got != string(body[10:30]) {
 		t.Fatalf("from the middle: %q %v", got, err)
 	}
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 30, Data: body[30:], SHA256: sum[:]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 30, Data: body[30:], SHA256: sum[:]}, false); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -80,7 +80,7 @@ func TestReadFromEnds(t *testing.T) {
 	ctx := context.Background()
 	total := uint64(10)
 	xfer := bytes.Repeat([]byte{5}, 16)
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: []byte("abcd"), Total: &total, Task: taskID[:]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: []byte("abcd"), Total: &total, Task: taskID[:]}, false); err != nil {
 		t.Fatal(err)
 	}
 	f, _ := files.FindByXfer(ctx, session.SessionID, xfer)
@@ -104,7 +104,7 @@ func TestReadFromEnds(t *testing.T) {
 
 	gone, cancel := context.WithCancel(ctx)
 	xfer2 := bytes.Repeat([]byte{6}, 16)
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer2, Data: []byte("ab"), Total: &total, Task: taskID[:]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer2, Data: []byte("ab"), Total: &total, Task: taskID[:]}, false); err != nil {
 		t.Fatal(err)
 	}
 	g, _ := files.FindByXfer(ctx, session.SessionID, xfer2)
@@ -131,7 +131,7 @@ func TestStringsWhileComing(t *testing.T) {
 	body := []byte("\x00\x00first string\x00\x00second string\x00\x00tail")
 	total := uint64(len(body))
 	xfer := bytes.Repeat([]byte{7}, 16)
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: body[:22], Total: &total, Task: taskID[:]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: body[:22], Total: &total, Task: taskID[:]}, false); err != nil {
 		t.Fatal(err)
 	}
 	f, _ := files.FindByXfer(ctx, session.SessionID, xfer)
@@ -140,7 +140,7 @@ func TestStringsWhileComing(t *testing.T) {
 	if err != nil || p.Done || len(p.Strings) != 1 || p.Strings[0].Text != "first string" || p.Next != 16 || p.ReadTo != 22 {
 		t.Fatalf("what has come: %+v %v", p, err)
 	}
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 22, Data: body[22:28]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 22, Data: body[22:28]}, false); err != nil {
 		t.Fatal(err)
 	}
 	f, _ = files.FindByXfer(ctx, session.SessionID, xfer)
@@ -149,7 +149,7 @@ func TestStringsWhileComing(t *testing.T) {
 		t.Fatalf("still cut: %+v %v", p, err)
 	}
 	sum := sha256.Sum256(body)
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 28, Data: body[28:], SHA256: sum[:]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 28, Data: body[28:], SHA256: sum[:]}, false); err != nil {
 		t.Fatal(err)
 	}
 	f = waitState(t, files, f.FileID, "COMPLETE")

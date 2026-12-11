@@ -226,8 +226,14 @@ type IMinionTaskRepository interface {
 	// UploadAcked records how far the minion has its task's file.
 	UploadAcked(ctx context.Context, taskID uuid.UUID, next int64, at time.Time) (*models.MinionTask, error)
 	// UploadCtx records the ctx of the minion's latest ask for a stream's
-	// chunk: the acks core sends it unasked carry it.
+	// chunk or a capped upload's: the acks core sends it unasked carry it.
 	UploadCtx(ctx context.Context, taskID uuid.UUID, c []byte) error
+	// UploadPace records when the bucket of a capped upload is full again
+	// (models.Pace); nil, that it has none to keep (its last chunk went).
+	UploadPace(ctx context.Context, taskID uuid.UUID, fullAt *time.Time) error
+	// PacedUploads are a session's uploads with a max_rate whose tasks have
+	// not ended, but streams': the ones a call may tell to ask again.
+	PacedUploads(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error)
 	// UploadFileUse says whether a task file is named by a task that has not
 	// ended (open), and by any task at all (named): as its upload, or as one
 	// a factory command's args name (Factory.Files).
@@ -1199,6 +1205,18 @@ func (r *minionTaskRepository) UploadAcked(ctx context.Context, taskID uuid.UUID
 func (r *minionTaskRepository) UploadCtx(ctx context.Context, taskID uuid.UUID, c []byte) error {
 	return r.tasks.UpdateOne(ctx, bson.M{"task_id": taskID, "upload": bson.M{"$exists": true}},
 		bson.M{"$set": bson.M{"upload.ctx": c}})
+}
+
+func (r *minionTaskRepository) UploadPace(ctx context.Context, taskID uuid.UUID, fullAt *time.Time) error {
+	return r.tasks.UpdateOne(ctx, bson.M{"task_id": taskID, "upload": bson.M{"$exists": true}},
+		bson.M{"$set": bson.M{"upload.pace_full_at": fullAt}})
+}
+
+func (r *minionTaskRepository) PacedUploads(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error) {
+	var out []models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "state": bson.M{"$in": openStates}, "max_rate": bson.M{"$gt": 0},
+		"upload": bson.M{"$exists": true}, "upload.stream": bson.M{"$ne": true}}).All(&out)
+	return out, err
 }
 
 func (r *minionTaskRepository) UploadFileUse(ctx context.Context, fileID uuid.UUID) (bool, bool, error) {

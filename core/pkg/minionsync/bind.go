@@ -236,6 +236,9 @@ const (
 	// made room, an uploader's bytes came): the call goes only when one of
 	// its acks says go.
 	bindWake
+	// bindPace: a capped transfer of the session may go on, where core keeps
+	// its cap (pace.go): the call goes only when something of it is due.
+	bindPace
 	// bindConnect: an operator's Connect (a bind-persistent target's).
 	bindConnect
 )
@@ -374,6 +377,9 @@ type waitKey struct {
 // not stop it, so an answer that comes is always taken.
 func (s *Service) callTarget(ctx context.Context, targetID uuid.UUID, why bindTrigger) {
 	ctx = context.WithoutCancel(ctx)
+	// What the call hears of the session's capped transfers (pace.go): the
+	// first call's answer too, not only the calls under its session.
+	ctx, _ = withPaceNote(ctx)
 	defer s.binds.lock(targetID)()
 	t, err := s.targets.FindByTargetID(ctx, targetID)
 	if err != nil {
@@ -435,7 +441,7 @@ func (s *Service) callOf(ctx context.Context, t *models.MinionTarget, why bindTr
 		}
 	}
 	if session == nil {
-		if why == bindNews || why == bindWake {
+		if why == bindNews || why == bindWake || why == bindPace {
 			return nil
 		}
 		return s.firstCall(ctx, t)
@@ -603,8 +609,11 @@ func (s *Service) firstCall(ctx context.Context, t *models.MinionTarget) error {
 }
 
 // sessionCalls calls the minion under its session: what core has for it,
-// and again at once with what core has to say back, while there is any.
+// and again at once with what core has to say back, while there is any. A
+// call that finds nothing new (news), or nothing to go on with (a stream's,
+// a capped transfer's) is not made; a capped transfer due later calls then.
 func (s *Service) sessionCalls(ctx context.Context, t *models.MinionTarget, session *models.MinionSession, why bindTrigger) error {
+	ctx, note := withPaceNote(ctx)
 	conn, from, done, err := s.sessionSender(ctx, t, session)
 	if err != nil || done {
 		return err
@@ -614,7 +623,14 @@ func (s *Service) sessionCalls(ctx context.Context, t *models.MinionTarget, sess
 	if err != nil {
 		return err
 	}
-	if (why == bindNews && !fresh) || (why == bindWake && !going) {
+	if (why == bindNews && !fresh) || ((why == bindWake || why == bindPace) && !going) {
+		if note.hasCarried() && why == bindNews {
+			// Nothing new, but a capped transfer is due: the call is made
+			// for it alone, in a moment.
+			s.callSoon(t.TargetID, bindPace, bindPaceDelay)
+		} else {
+			s.paceLater(ctx, t)
+		}
 		return nil
 	}
 	return s.callWhileWorkRemains(ctx, t, session, conn, from, items, commits)
@@ -646,6 +662,7 @@ func (s *Service) sessionSender(ctx context.Context, t *models.MinionTarget, ses
 // page answered carried them; nil, they did it as they were made.
 func (s *Service) callWhileWorkRemains(ctx context.Context, t *models.MinionTarget, session *models.MinionSession,
 	conn *protocol.BuildConnection, from *sender, items []cbor.RawMessage, commits *commits) error {
+	ctx, _ = withPaceNote(ctx)
 	var last []cbor.RawMessage
 	for {
 		answer, done, err := s.exchange(ctx, t, conn, from, session.SessionID, items)
@@ -673,10 +690,12 @@ func (s *Service) callWhileWorkRemains(ctx context.Context, t *models.MinionTarg
 			break
 		}
 	}
-	// The session as the answers left it: its schedule.
+	// The session as the answers left it: its schedule. And a capped
+	// transfer due later: a call then.
 	if fresh, err := s.sessions.FindBySessionID(ctx, session.SessionID); err == nil {
 		session = fresh
 	}
+	s.paceLater(ctx, t)
 	return s.saveCall(ctx, s.reached(t, session))
 }
 
@@ -696,14 +715,15 @@ func sameItems(a, b []cbor.RawMessage) bool {
 
 // bindItems are what a call core starts carries: the outbox's, with the
 // session's tasks within the target's allowance, the resumes of tasks under
-// way and its streams' acks. fresh says whether any of it is news (a cancel,
-// a task never sent, a resume); going, whether a stream's ack lets it go on.
+// way, its streams' acks and its capped transfers' (pace.go). fresh says
+// whether any of it is news (a cancel, a task never sent, a resume); going,
+// whether a stream's ack lets it go on, or a capped transfer's does.
 func (s *Service) bindItems(ctx context.Context, t *models.MinionTarget, session *models.MinionSession) ([]cbor.RawMessage, bool, bool, error) {
 	limit := bindDefaultAllowance
 	if t.Allowance != nil {
 		limit = int(min(*t.Allowance, uint64(models.MaxMinionTasksPerReply)))
 	}
-	o, err := s.outbox(ctx, session, delivery{tasks: limit, resumes: true, streams: true, room: roomFor(planLimit(session), nil)})
+	o, err := s.outbox(ctx, session, delivery{tasks: limit, resumes: true, streams: true, paced: true, room: roomFor(planLimit(session), nil)})
 	if err != nil {
 		return nil, false, false, err
 	}

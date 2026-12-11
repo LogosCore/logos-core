@@ -49,6 +49,13 @@ type MinionTask struct {
 	// (protocol.BuildCommand.Action): what the file browser reads a task
 	// without a result by (a delete_path's rm).
 	Action string `bson:"action,omitempty" json:"action,omitempty"`
+	// MaxRate is the task's max_rate as queued, the command's default where
+	// the operator gave none: the most its file moves, bytes a second, for a
+	// download_file or upload_file task (docs: contracts/task-results-and-
+	// actions, Max speed); 0 for none, and for any other task. Core sizes the
+	// chunks it sends an upload by it, and keeps it for a bind-call page
+	// (models.Pace).
+	MaxRate int64 `bson:"max_rate,omitempty" json:"-"`
 	// WireArgs are the args as the task carries them (protocol.Args, by
 	// their params' numbers), CBOR-encoded: checked against the command's params when queued, so
 	// delivery needs no schema; kept as bytes, so a duration's milliseconds
@@ -478,8 +485,12 @@ type MinionTaskUpload struct {
 	From       int64      `bson:"from,omitempty" json:"from,omitempty"`
 	AttachedAt *time.Time `bson:"attached_at,omitempty" json:"attached_at,omitempty"`
 	IdleSince  *time.Time `bson:"idle_since,omitempty" json:"idle_since,omitempty"`
-	// Ctx is a stream's ctx, as the minion's latest ask set it: the acks
-	// core sends unasked (its uploader's bytes came) carry it.
+	// PaceFullAt is when a capped upload's bucket is full again (models.Pace;
+	// the cap is its task's MaxRate).
+	PaceFullAt *time.Time `bson:"pace_full_at,omitempty" json:"-"`
+	// Ctx is the ctx of the minion's latest ask, as a stream's and a capped
+	// upload's keep it: the acks core sends it unasked carry it (a stream's,
+	// its uploader's bytes came; a capped upload's, the cap allows a chunk).
 	Ctx []byte `bson:"ctx,omitempty" json:"-"`
 }
 

@@ -550,7 +550,7 @@ type chunkFiles struct {
 	stuck bool
 }
 
-func (f *chunkFiles) TakeChunk(_ context.Context, _ *models.MinionSession, c protocol.ChunkItem) (minionfiles.Reply, error) {
+func (f *chunkFiles) TakeChunk(_ context.Context, _ *models.MinionSession, c protocol.ChunkItem, _ bool) (minionfiles.Reply, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.stuck && c.Off == f.next {

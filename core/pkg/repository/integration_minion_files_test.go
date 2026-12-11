@@ -36,11 +36,11 @@ func TestIntegrationMinionFiles(t *testing.T) {
 		t.Fatalf("by xfer: %v %v", got, err)
 	}
 
-	after, err := repo.Advance(ctx, f.FileID, 0, 4, t0)
+	after, err := repo.Advance(ctx, f.FileID, 0, 4, t0, nil)
 	if err != nil || after.Received != 4 {
 		t.Fatalf("advance: %+v %v", after, err)
 	}
-	if _, err := repo.Advance(ctx, f.FileID, 0, 4, t0); !IsNotFound(err) {
+	if _, err := repo.Advance(ctx, f.FileID, 0, 4, t0, nil); !IsNotFound(err) {
 		t.Fatalf("the same chunk again: %v", err)
 	}
 
@@ -56,7 +56,7 @@ func TestIntegrationMinionFiles(t *testing.T) {
 	if err != nil || moved.State != models.MinionFileJoining || len(moved.SHA256) != 32 {
 		t.Fatalf("move: %+v %v", moved, err)
 	}
-	if _, err := repo.Advance(ctx, f.FileID, 4, 6, t0); !IsNotFound(err) {
+	if _, err := repo.Advance(ctx, f.FileID, 4, 6, t0, nil); !IsNotFound(err) {
 		t.Fatalf("a chunk once joining: %v", err)
 	}
 	if _, err := repo.Move(ctx, f.FileID, []string{models.MinionFileReceiving}, models.MinionFileFailed, nil); !IsNotFound(err) {
@@ -70,6 +70,48 @@ func TestIntegrationMinionFiles(t *testing.T) {
 	}
 	if _, err := repo.FindByID(ctx, f.FileID); !IsNotFound(err) {
 		t.Fatalf("after delete: %v", err)
+	}
+}
+
+// A capped file's chunk sets its bucket and the ack core owes with it; the
+// session's capped files still coming are found; an ack that went is owed
+// no more.
+func TestIntegrationMinionFilePace(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewMinionFileRepository(db)
+	if err := db.IndexSetupErr(); err != nil {
+		t.Fatalf("file indexes: %v", err)
+	}
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	op, session := uuid.New(), uuid.New()
+	f := &models.MinionFile{FileID: uuid.New(), OperationID: op, SessionID: session, TaskID: uuid.New(), Xfer: []byte("a-capped-xfer-01"),
+		Name: "/a", Total: 10, State: models.MinionFileReceiving, LastChunkAt: t0, MaxRate: 1024}
+	if err := repo.Insert(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	full, due := t0.Add(4*time.Second), t0.Add(time.Second)
+	after, err := repo.Advance(ctx, f.FileID, 0, 4, t0, bson.M{"pace_full_at": full, "pace_due_at": due, "ctx": []byte("where it is")})
+	if err != nil || after.Received != 4 || after.PaceFullAt == nil || !after.PaceFullAt.Equal(full) ||
+		after.PaceDueAt == nil || !after.PaceDueAt.Equal(due) || string(after.Ctx) != "where it is" {
+		t.Fatalf("advance: %+v %v", after, err)
+	}
+	// A chunk that sets nothing of it leaves what is there.
+	if after, err = repo.Advance(ctx, f.FileID, 4, 2, t0, nil); err != nil || after.PaceDueAt == nil || !after.PaceDueAt.Equal(due) {
+		t.Fatalf("a plain advance: %+v %v", after, err)
+	}
+	capped, err := repo.CappedReceiving(ctx, session)
+	if err != nil || len(capped) != 1 || capped[0].FileID != f.FileID {
+		t.Fatalf("the session's capped: %v %v", capped, err)
+	}
+	if err := repo.AckWent(ctx, f.FileID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.FindByID(ctx, f.FileID); err != nil || got.PaceDueAt != nil || got.Ctx != nil || got.PaceFullAt == nil {
+		t.Fatalf("after the ack went: %+v %v", got, err)
+	}
+	if err := repo.DeleteByOperationID(ctx, op); err != nil {
+		t.Fatal(err)
 	}
 }
 

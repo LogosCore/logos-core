@@ -766,8 +766,11 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 			return nil, fmt.Errorf("encode the args: %w", err)
 		}
 	}
+	// The most its file moves, as TaskArgs resolved it: the operator's value,
+	// else the command's default.
+	maxRate, _ := wire[protocol.ParamMaxRate].(int64)
 	t := &models.MinionTask{TaskID: taskID, OperationID: s.OperationID, SessionID: s.SessionID, Command: cmd.ID,
-		Op: cmd.Op, Args: values, CredentialIDs: credentialIDs, WireArgs: wireBytes, Result: cmd.Result, Action: cmd.Action,
+		Op: cmd.Op, Args: values, CredentialIDs: credentialIDs, WireArgs: wireBytes, Result: cmd.Result, Action: cmd.Action, MaxRate: maxRate,
 		IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskQueued, QueuedAt: time.Now().UTC(), Upload: upload, LineRest: lineRest(cmd.Params)}
 	switch {
 	case q.sub != nil:

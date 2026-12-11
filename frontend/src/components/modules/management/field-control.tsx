@@ -552,7 +552,12 @@ function OptionsControl({
   )
 }
 
-function BytesControl({
+/**
+ * bytes: a number and a unit (B to TiB), with what it comes to. It reads
+ * nothing of the form around it, so a dialog can use it on its own
+ * (minion-sessions' Upload here).
+ */
+export function BytesControl({
   id,
   draft,
   onChange,

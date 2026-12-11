@@ -3,6 +3,7 @@ package minionsync
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
@@ -18,7 +19,15 @@ import (
 
 // Files takes the chunks of the files minions send.
 type Files interface {
-	TakeChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem) (minionfiles.Reply, error)
+	// TakeChunk takes one chunk. With hold, the ack of a capped file may
+	// wait for its cap (Reply.Wait): core owes it then, as PacedAcks says.
+	// Hold is for a call core makes to a bind-call page (takeChunk).
+	TakeChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem, hold bool) (minionfiles.Reply, error)
+	// PacedAcks are the acks core owes the capped files of the session still
+	// coming, due at now, and how long until the next is (minionfiles).
+	PacedAcks(ctx context.Context, session *models.MinionSession, now time.Time) ([]minionfiles.Owed, time.Duration, error)
+	// AckWent says the ack core owed a file went.
+	AckWent(ctx context.Context, fileID uuid.UUID) error
 	// AbortTask ends a task's file still coming, for a task that ended.
 	AbortTask(ctx context.Context, taskID uuid.UUID, reason string) error
 	// ReadChunk is n bytes of a kept file from off, for a minion pulling a
@@ -45,7 +54,13 @@ func (s *Service) WithFiles(files Files) *Service {
 // the streams service has a stream's announcement, the chunks of a stream
 // it knows, and those the files service passes on (a stream's it did not
 // know: core restarted).
-func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, raw cbor.RawMessage, i int, answered map[string]bool) ([]cbor.RawMessage, error) {
+//
+// hold is for a call core makes to a bind-call page, which can wait in no
+// call: there core keeps a capped file's cap (models.Pace), and the ack of a
+// chunk that came too soon waits (Reply.Wait): nothing answers it now, the
+// outbox owes it (pace.go). A minion that waits in its exchange keeps the
+// cap itself, and every chunk is answered at once.
+func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, raw cbor.RawMessage, i int, answered map[string]bool, hold bool) ([]cbor.RawMessage, error) {
 	var c protocol.ChunkItem
 	if protocol.UnmarshalCBOR(raw, &c) != nil {
 		return errItem(protocol.ErrItemBadMessage, "the chunk does not read", i)
@@ -65,7 +80,7 @@ func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, 
 		}
 		return errItem(protocol.ErrItemUnknownItem, "no files are taken", i)
 	}
-	reply, err := s.files.TakeChunk(ctx, session, c)
+	reply, err := s.files.TakeChunk(ctx, session, c, hold)
 	if err != nil {
 		return nil, fmt.Errorf("take a chunk: %w", err)
 	}
@@ -76,6 +91,11 @@ func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, 
 	}
 	if reply.Code != 0 {
 		return errItem(reply.Code, reply.Msg, i)
+	}
+	if reply.Wait > 0 {
+		// Kept, its ack owed: the page is called again when it is due.
+		paceNoteOf(ctx).soon(reply.Wait, s.now())
+		return nil, nil
 	}
 	next := uint64(reply.Next)
 	data, err := protocol.MarshalCBOR(protocol.AckItem{T: protocol.ItemAck, Xfer: c.Xfer, Next: &next, Ctx: c.Ctx})

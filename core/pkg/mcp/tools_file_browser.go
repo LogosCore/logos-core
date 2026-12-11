@@ -61,6 +61,7 @@ type runFileActionArgs struct {
 	Path        string `json:"path,omitempty"         jsonschema:"The folder or the file; upload: where the file goes."`
 	FileID      string `json:"file_id,omitempty"      jsonschema:"upload: the task file (create_task_file)."`
 	Overwrite   bool   `json:"overwrite,omitempty"    jsonschema:"upload: replace a file already there."`
+	MaxRate     *int64 `json:"max_rate,omitempty"     jsonschema:"download, upload: the most the file moves, bytes a second (1048576: 1 MiB a second); 0 for none. Omitted: the command's default."`
 	Command     string `json:"command,omitempty"      jsonschema:"The session's command to run it with; omitted: the first with the action (list_session_commands)."`
 	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"Wait up to this long (max 60) for it to end; a download then answers with its file id."`
 }
@@ -334,6 +335,18 @@ func handleRunFileAction(ctx context.Context, s *Server, args runFileActionArgs)
 		}
 		values["file"], values["overwrite"] = strings.TrimSpace(args.FileID), args.Overwrite
 	}
+	if args.MaxRate != nil {
+		// Given, it goes as any param, 0 for none; omitted, the command's
+		// default applies. A cap asked of a command that declares none is
+		// said here, in words, rather than as a field the command lacks.
+		if *args.MaxRate < 0 {
+			return toolResult{}, refuse("max_rate is bytes a second, 0 for none: not %d", *args.MaxRate)
+		}
+		if !declares(cmd, protocol.ParamMaxRate) {
+			return toolResult{}, refuse("%s takes no max_rate: its file moves as fast as the connection carries", cmd.ID)
+		}
+		values[protocol.ParamMaxRate] = *args.MaxRate
+	}
 	queued, err := handleQueueMinionTask(ctx, s, queueMinionTaskArgs{SessionID: sess.ID, Command: cmd.ID, Args: values,
 		WaitSeconds: args.WaitSeconds})
 	if err != nil {
@@ -375,6 +388,16 @@ func pickActionCommand(agent *gqlctx.AgentInfo, commands []*model.BuildCommand, 
 	}
 	// None the key may give: the first, whose refusal names the key's list.
 	return first
+}
+
+// declares reports whether the command declares a param of that key.
+func declares(cmd *model.BuildCommand, key string) bool {
+	for _, p := range cmd.Params {
+		if p != nil && p.Key == key {
+			return true
+		}
+	}
+	return false
 }
 
 // parseOp is an operation id for attribution; nil when it does not parse.

@@ -10,6 +10,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/pagination"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
 // browserWorld adds the file browser to taskWorld's tasks.
@@ -43,12 +44,16 @@ func (b *browserWorld) FileBrowserSearch(_ context.Context, _, query string, _ *
 func newBrowserWorld(t *testing.T, commands bool) (*Server, *browserWorld, *sessWorld, context.Context, *memCache) {
 	t.Helper()
 	s, tw, sw, ctx, c := newTaskWorld(t, models.OperationRoleOperator, func(a *gqlctx.AgentInfo) { a.AllowCommands = commands })
+	// The file actions' commands declare max_rate, as the protocol has them;
+	// bare is one stored without it (a build of before).
+	capped := []*model.ModuleField{{Key: "path", Type: "string"}, {Key: protocol.ParamMaxRate, Type: "bytes"}}
 	tw.commands = append(tw.commands,
 		&model.BuildCommand{ID: "ls_old", Action: strPtr("list_dir"), Legacy: true},
 		&model.BuildCommand{ID: "ls", Action: strPtr("list_dir")},
-		&model.BuildCommand{ID: "get", Action: strPtr("download_file")},
-		&model.BuildCommand{ID: "put", Action: strPtr("upload_file")},
-		&model.BuildCommand{ID: "rm", Action: strPtr("delete_path")})
+		&model.BuildCommand{ID: "get", Action: strPtr("download_file"), Params: capped},
+		&model.BuildCommand{ID: "put", Action: strPtr("upload_file"), Params: capped},
+		&model.BuildCommand{ID: "rm", Action: strPtr("delete_path")},
+		&model.BuildCommand{ID: "bare", Action: strPtr("download_file")})
 	bw := &browserWorld{taskWorld: tw}
 	s.deps.MinionTasks = bw
 	return s, bw, sw, ctx, c
@@ -123,6 +128,48 @@ func TestRunFileAction(t *testing.T) {
 	} {
 		if _, err := handleRunFileAction(ctx, s, bad); err == nil || !isRefusal(err) {
 			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+}
+
+// run_file_action takes max_rate for a download or an upload (docs:
+// contracts/task-results-and-actions, Max speed): given, it is passed, 0 for
+// none; omitted, the command's default applies. A cap asked of a command
+// that declares none is refused in words, as any other of the action's
+// commands declares it now.
+func TestRunFileActionMaxRate(t *testing.T) {
+	s, bw, sw, ctx, _ := newBrowserWorld(t, true)
+	rate := func(n int64) *int64 { return &n }
+	for name, tc := range map[string]struct {
+		action string
+		rate   *int64
+		want   any
+	}{
+		"given":     {"download", rate(1 << 16), int64(1 << 16)},
+		"none said": {"download", rate(0), int64(0)},
+		"omitted":   {"download", nil, nil},
+		"an upload": {"upload", rate(2048), int64(2048)},
+	} {
+		args := runFileActionArgs{SessionID: sw.session.ID, Action: tc.action, Path: "/etc/hosts", MaxRate: tc.rate}
+		if tc.action == "upload" {
+			args.FileID = "tf-1"
+		}
+		if _, err := handleRunFileAction(ctx, s, args); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := bw.gotArgs.(map[string]any)[protocol.ParamMaxRate]; got != tc.want {
+			t.Errorf("%s: max_rate %v (%T), want %v", name, got, got, tc.want)
+		}
+	}
+	for name, bad := range map[string]runFileActionArgs{
+		"a listing":        {SessionID: sw.session.ID, Action: "list", Path: "/etc", MaxRate: rate(1)},
+		"a bare download":  {SessionID: sw.session.ID, Action: "download", Path: "/etc/hosts", MaxRate: rate(1), Command: "bare"},
+		"a negative cap":   {SessionID: sw.session.ID, Action: "download", Path: "/etc/hosts", MaxRate: rate(-1)},
+		"no command named": {SessionID: sw.session.ID, Action: "download", Path: "/etc/hosts", MaxRate: rate(1), Command: "nope"},
+	} {
+		_, err := handleRunFileAction(ctx, s, bad)
+		if err == nil || !isRefusal(err) || !strings.Contains(err.Error(), "max_rate") && name != "no command named" {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

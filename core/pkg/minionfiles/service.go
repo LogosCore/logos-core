@@ -116,20 +116,38 @@ const joinsAtOnce = 4
 // Reply is core's answer to a chunk: how far it has the file, or a problem
 // (an err item's code and message). Pass: the chunk is not a download's
 // (a stream's, minionstreams): Code and Msg are the answer when no other
-// service takes it either.
+// service takes it either. Wait: the chunk is kept and its ack waits that
+// long, for a capped file taken with hold (TakeChunk); nothing answers it
+// now.
 type Reply struct {
 	Next int64
 	Code int
 	Msg  string
 	Pass bool
+	Wait time.Duration
 }
 
 func refuse(code int, msg string) Reply { return Reply{Code: code, Msg: msg} }
 
+// Owed is an ack core owes a page for a chunk it took: of which file and
+// transfer, and what it says.
+type Owed struct {
+	FileID uuid.UUID
+	Xfer   []byte
+	Ack    protocol.AckItem
+}
+
 // TakeChunk takes one chunk of a transfer under session. A chunk past where
 // the file is (one sent again, or out of order) is not kept: the answer says
 // where to go on from. A chunk of no download (a stream's) passes.
-func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem) (Reply, error) {
+//
+// A capped file's (models.Pace) chunk is answered at once, as any other,
+// unless hold is set: then the ack waits until the bucket holds such a chunk
+// again (Reply.Wait), and core owes it from then (PacedAcks). Hold is for a
+// minion that can wait in no call (a bind-call page), where core keeps the
+// cap; one that waits in its exchange keeps the cap itself, and needs no
+// hold. The last chunk's ack never waits.
+func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, c protocol.ChunkItem, hold bool) (Reply, error) {
 	defer s.xfers.lock(session.SessionID.String() + string(c.Xfer))()
 	f, err := s.files.FindByXfer(ctx, session.SessionID, c.Xfer)
 	if repository.IsNotFound(err) {
@@ -173,7 +191,11 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 		}
 	}
 	before := f.LastChunkAt
-	after, err := s.files.Advance(ctx, f.FileID, off, n, s.now())
+	// A capped transfer's bucket goes with the chunk, in one write: a core
+	// that stopped between the two would owe an ack it forgot.
+	at := s.now()
+	set, wait := paceSet(f, c, n, last, hold, at)
+	after, err := s.files.Advance(ctx, f.FileID, off, n, at, set)
 	if repository.IsNotFound(err) {
 		// Raced by the same chunk sent again: where it is now.
 		now, err := s.files.FindByID(ctx, f.FileID)
@@ -208,7 +230,61 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 	if off == 0 || progressDue(before, after.LastChunkAt) {
 		s.publish(after)
 	}
-	return Reply{Next: after.Received}, nil
+	return Reply{Next: after.Received, Wait: wait}, nil
+}
+
+// paceSet is what the chunk of a capped file sets on it: its bucket after
+// the chunk, and, with hold, when core owes the chunk's ack: when the bucket
+// holds such a chunk again, the size the page sends next, as best core
+// knows. None, and no wait, for a file without a cap and for the last chunk.
+func paceSet(f *models.MinionFile, c protocol.ChunkItem, n int64, last, hold bool, now time.Time) (bson.M, time.Duration) {
+	if f.MaxRate <= 0 || last {
+		return nil, 0
+	}
+	b := f.Pace().Took(n, now)
+	set := bson.M{"pace_full_at": b.FullAt}
+	if !hold {
+		return set, 0
+	}
+	wait := b.Wait(n, now)
+	if wait > 0 {
+		set["pace_due_at"], set["ctx"] = now.Add(wait), c.Ctx
+	} else {
+		set["pace_due_at"] = nil
+	}
+	return set, wait
+}
+
+// PacedAcks are the acks core owes the capped files of a session still
+// coming, those due at now; and how long until the next of them is. A page
+// core calls is told to go on with them (minionsync).
+func (s *Service) PacedAcks(ctx context.Context, session *models.MinionSession, now time.Time) ([]Owed, time.Duration, error) {
+	files, err := s.files.CappedReceiving(ctx, session.SessionID)
+	if err != nil {
+		return nil, 0, err
+	}
+	var out []Owed
+	var wait time.Duration
+	for _, f := range files {
+		if f.PaceDueAt == nil {
+			continue
+		}
+		if f.PaceDueAt.After(now) {
+			if w := f.PaceDueAt.Sub(now); wait == 0 || w < wait {
+				wait = w
+			}
+			continue
+		}
+		next := uint64(f.Received)
+		out = append(out, Owed{FileID: f.FileID, Xfer: f.Xfer, Ack: protocol.AckItem{T: protocol.ItemAck, Xfer: f.Xfer, Next: &next, Ctx: f.Ctx}})
+	}
+	return out, wait, nil
+}
+
+// AckWent says the ack core owed a file went (PacedAcks): it owes none until
+// a chunk of it waits again.
+func (s *Service) AckWent(ctx context.Context, fileID uuid.UUID) error {
+	return s.files.AckWent(ctx, fileID)
 }
 
 // progressDue says whether a transfer's progress, last told at the chunk of
@@ -261,7 +337,8 @@ func (s *Service) begin(ctx context.Context, session *models.MinionSession, c pr
 		return nil, nil, fmt.Errorf("end the task's earlier transfer: %w", err)
 	}
 	f := &models.MinionFile{FileID: uuid.New(), Kind: kindOf(t.Result), OperationID: t.OperationID, SessionID: session.SessionID,
-		TaskID: taskID, Xfer: c.Xfer, Name: c.Name, Total: int64(*c.Total), State: models.MinionFileReceiving, LastChunkAt: s.now()}
+		TaskID: taskID, Xfer: c.Xfer, Name: c.Name, Total: int64(*c.Total), State: models.MinionFileReceiving, LastChunkAt: s.now(),
+		MaxRate: t.MaxRate}
 	if err := s.files.Insert(ctx, f); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
 			f, err = s.files.FindByXfer(ctx, session.SessionID, c.Xfer)

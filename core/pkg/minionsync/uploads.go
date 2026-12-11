@@ -20,6 +20,13 @@ import (
 // chunk from there; the reply brings it, in what room the reply has left
 // once its other items are in. An ack the reply has no room for is answered
 // by none: the minion asks again.
+//
+// A capped upload (the task's max_rate: docs, A capped transfer) goes in
+// chunks of a second's worth of the cap (models.PaceChunk), on every kind of
+// connection: the minion keeps the cap where it waits in its exchange, and
+// core keeps it on a call it makes to a bind-call page, which can wait in no
+// call: a pull that comes too soon is told to hold, and called again when
+// the cap allows (pace.go).
 
 // pull is an ack asking for a chunk: item i of the message. Its ctx goes
 // back on what answers it (the chunk, or a stream's hold), so a minion that
@@ -37,17 +44,19 @@ const chunkOverhead = 512
 
 // minChunk is the least worth sending: less room than that, and the ack
 // is answered in the next reply. A connection whose messages have less
-// room than that for a chunk sends what they have (least).
-const minChunk = 4 << 10
+// room than that for a chunk sends what they have (least). It is the least
+// one chunk of a capped transfer takes too (models.PaceChunk).
+const minChunk = models.MinChunk
 
 // serveUploads answers the pulls with chunks, in room bytes: what the
-// reply's other items leave of its connection's messages.
-func (s *Service) serveUploads(ctx context.Context, session *models.MinionSession, pulls []pull, room int) ([]cbor.RawMessage, error) {
+// reply's other items leave of its connection's messages. call: the reply
+// goes in a call core makes to a bind-call page.
+func (s *Service) serveUploads(ctx context.Context, session *models.MinionSession, pulls []pull, room int, call bool) ([]cbor.RawMessage, error) {
 	var out []cbor.RawMessage
 	for _, p := range pulls {
 		// The chunk carries the pull's ctx back: its room too.
 		least := max(min(minChunk, roomFor(planLimit(session), nil)-chunkOverhead-len(p.ctx)), 1)
-		item, err := s.serveUpload(ctx, session, p, room-chunkOverhead-len(p.ctx), least)
+		item, err := s.serveUpload(ctx, session, p, room-chunkOverhead-len(p.ctx), least, call)
 		if err != nil {
 			return nil, err
 		}
@@ -61,8 +70,8 @@ func (s *Service) serveUploads(ctx context.Context, session *models.MinionSessio
 
 // serveUpload answers one pull: a chunk of at most room bytes (least at
 // least, or the rest of what there is), an err, or nothing when there is no
-// room.
-func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession, p pull, room, least int) ([]cbor.RawMessage, error) {
+// room. On a call, a capped upload whose bucket is empty answers a hold.
+func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession, p pull, room, least int, call bool) ([]cbor.RawMessage, error) {
 	t, err := s.tasks.FindByUploadXfer(ctx, session.SessionID, p.xfer)
 	if repository.IsNotFound(err) {
 		return errItem(protocol.ErrItemUnknownTask, "no task of this session sends a file in that transfer", p.i)
@@ -89,10 +98,10 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 		return errItem(protocol.ErrItemUnknownItem, "no files are sent", p.i)
 	}
 	next := int64(p.next)
+	now := s.now()
 	// How far the minion has the file: never back (a minion that asks from
 	// before is served, if core still has the bytes, or refused).
 	if next > up.Acked || up.FirstAckAt == nil {
-		now := s.now()
 		after, err := s.tasks.UploadAcked(ctx, t.TaskID, next, now)
 		if err != nil {
 			return nil, fmt.Errorf("record the upload's progress: %w", err)
@@ -102,10 +111,14 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 			s.publishProgress(after)
 		}
 	}
-	if up.Stream && p.ctx != nil && !bytes.Equal(p.ctx, up.Ctx) {
-		// Kept for the acks core sends it unasked: its uploader's bytes came.
+	// Capped: the task's max_rate, for a file of its own (not a stream's).
+	capped := !up.Stream && t.MaxRate > 0
+	if (up.Stream || capped) && p.ctx != nil && !bytes.Equal(p.ctx, up.Ctx) {
+		// Kept for the acks core sends it unasked, which carry it: a
+		// stream's, its uploader's bytes came; a capped upload's, the cap
+		// allows a chunk.
 		if err := s.tasks.UploadCtx(ctx, t.TaskID, p.ctx); err != nil {
-			return nil, fmt.Errorf("record the stream's ctx: %w", err)
+			return nil, fmt.Errorf("record the pull's ctx: %w", err)
 		}
 		up.Ctx = p.ctx
 	}
@@ -139,7 +152,27 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 		}
 		return []cbor.RawMessage{item}, nil
 	}
-	n := min(protocol.MaxChunkData, room, int(up.Size-next))
+	// A capped upload's chunk is a second's worth of the cap at most. On a
+	// call one goes when its bucket holds it (models.Pace): before that the
+	// page is told to hold, as a stream's is, and the call ends; core calls
+	// again when the cap allows (pace.go).
+	most, bucket := protocol.MaxChunkData, models.Pace{}
+	if capped {
+		most = models.PaceChunk(t.MaxRate)
+		bucket = models.PaceOf(t.MaxRate, up.PaceFullAt)
+		if call {
+			if wait := bucket.Wait(min(int64(most), up.Size-next), now); wait > 0 {
+				paceNoteOf(ctx).soon(wait, now)
+				asked := p.next
+				item, err := protocol.MarshalCBOR(protocol.AckItem{T: protocol.ItemAck, Xfer: p.xfer, Next: &asked, Hold: true, Ctx: p.ctx})
+				if err != nil {
+					return nil, err
+				}
+				return []cbor.RawMessage{item}, nil
+			}
+		}
+	}
+	n := min(most, room, int(up.Size-next))
 	if next == up.Size || n < min(least, int(up.Size-next)) {
 		// All there (the minion checks it and ends the task), or no room.
 		return nil, nil
@@ -149,6 +182,23 @@ func (s *Service) serveUpload(ctx context.Context, session *models.MinionSession
 		s.logger.Warn("minion upload: the task file does not read", zap.String("task_id", t.TaskID.String()),
 			zap.String("file_id", up.FileID.String()), zap.Error(err))
 		return errItem(protocol.ErrItemBadMessage, "the file is gone from core", p.i)
+	}
+	if capped {
+		// Its bucket after the chunk; none kept once the file is whole. On a
+		// call, when the next may go is noted: a page that waits to be told
+		// is called again then.
+		after, left := bucket.Took(int64(len(data)), now), up.Size-next-int64(len(data))
+		if left > 0 {
+			wait := after.Wait(min(int64(most), left), now)
+			if err := s.tasks.UploadPace(ctx, t.TaskID, &after.FullAt); err != nil {
+				return nil, fmt.Errorf("record the upload's pace: %w", err)
+			}
+			if call {
+				paceNoteOf(ctx).soon(wait, now)
+			}
+		} else if err := s.tasks.UploadPace(ctx, t.TaskID, nil); err != nil {
+			return nil, fmt.Errorf("record the upload's pace: %w", err)
+		}
 	}
 	c := protocol.ChunkItem{T: protocol.ItemChunk, Xfer: p.xfer, Off: p.next, Data: data, Ctx: p.ctx}
 	if next == 0 {

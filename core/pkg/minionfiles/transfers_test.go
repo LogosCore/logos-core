@@ -45,7 +45,7 @@ func TestTransferForEndedTaskRefused(t *testing.T) {
 	sum := sha256.Sum256(body)
 	total := uint64(len(body))
 	r, err := s.TakeChunk(context.Background(), session, protocol.ChunkItem{Xfer: newXfer(), Data: body, Total: &total,
-		Task: taskID[:], Name: "/late", SHA256: sum[:]})
+		Task: taskID[:], Name: "/late", SHA256: sum[:]}, false)
 	if err != nil || r.Code != protocol.ErrItemUnknownTask || r.Pass {
 		t.Fatalf("a chunk for an ended task: %+v %v", r, err)
 	}
@@ -62,7 +62,7 @@ func TestTransfersOfOneTask(t *testing.T) {
 	total := uint64(100)
 	for i := range 5 {
 		if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: newXfer(), Data: make([]byte, 60), Total: &total,
-			Task: taskID[:], Name: "/x"}); err != nil || r.Code != 0 {
+			Task: taskID[:], Name: "/x"}, false); err != nil || r.Code != 0 {
 			t.Fatalf("transfer %d: %+v %v", i, r, err)
 		}
 		time.Sleep(time.Millisecond)
@@ -119,19 +119,19 @@ func TestChunkSentTwiceAtOnce(t *testing.T) {
 	first := protocol.ChunkItem{Xfer: xfer, Data: body[:10], Total: &total, Task: taskID[:], Name: "/x"}
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); _, _ = s.TakeChunk(ctx, session, first) }()
+	go func() { defer wg.Done(); _, _ = s.TakeChunk(ctx, session, first, false) }()
 	<-g.entered
 	go func() {
 		defer wg.Done()
 		smaller := first
 		smaller.Data = body[:5]
-		_, _ = s.TakeChunk(ctx, session, smaller)
+		_, _ = s.TakeChunk(ctx, session, smaller, false)
 	}()
 	time.Sleep(50 * time.Millisecond)
 	close(g.release)
 	wg.Wait()
 	f, _ := files.FindByXfer(ctx, session.SessionID, xfer)
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: uint64(f.Received), Data: body[f.Received:], SHA256: sum[:]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: uint64(f.Received), Data: body[f.Received:], SHA256: sum[:]}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := waitAny(files, f.FileID); got.State != models.MinionFileComplete {
@@ -201,7 +201,7 @@ func TestJoinPutsWithSize(t *testing.T) {
 		sum := sha256.Sum256(body)
 		total := uint64(len(body))
 		if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: newXfer(), Data: body, Total: &total, Task: id[:], Name: "/f",
-			SHA256: sum[:]}); err != nil || r.Code != 0 {
+			SHA256: sum[:]}, false); err != nil || r.Code != 0 {
 			t.Fatalf("%+v %v", r, err)
 		}
 		ids = append(ids, id)
@@ -267,7 +267,7 @@ func TestProgressThrottled(t *testing.T) {
 		if off == 0 {
 			c.Total, c.Task, c.Name = &total, taskID[:], "/x"
 		}
-		if r, err := s.TakeChunk(ctx, session, c); err != nil || r.Code != 0 {
+		if r, err := s.TakeChunk(ctx, session, c, false); err != nil || r.Code != 0 {
 			t.Fatalf("%+v %v", r, err)
 		}
 	}
@@ -275,7 +275,7 @@ func TestProgressThrottled(t *testing.T) {
 		t.Fatalf("10 chunks in one second: %d events", n)
 	}
 	clock = clock.Add(time.Second)
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 50, Data: make([]byte, 5)}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 50, Data: make([]byte, 5)}, false); err != nil {
 		t.Fatal(err)
 	}
 	if n := bus.n.Load(); n != 2 {
@@ -321,7 +321,7 @@ func TestReadFromJoinedMeanwhile(t *testing.T) {
 	ctx := context.Background()
 	total := uint64(12)
 	xfer := newXfer()
-	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: []byte("hello, "), Total: &total, Task: taskID[:]}); err != nil {
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: []byte("hello, "), Total: &total, Task: taskID[:]}, false); err != nil {
 		t.Fatal(err)
 	}
 	f, _ := files.FindByXfer(ctx, session.SessionID, xfer)

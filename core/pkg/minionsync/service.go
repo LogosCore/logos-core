@@ -1145,7 +1145,7 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 				answered[string(pl.xfer)] = true
 			}
 		case protocol.ItemChunk:
-			out, err = s.takeChunk(ctx, session, raw, i, answered)
+			out, err = s.takeChunk(ctx, session, raw, i, answered, p == pathCall)
 		case protocol.ItemResult:
 			if s.tasks == nil {
 				out, err = errItem(protocol.ErrItemUnknownItem, "no tasks are taken", i)
@@ -1243,8 +1243,8 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 			}
 		}
 		// A call carries the resumes of every task under way: the page
-		// keeps nothing.
-		d.resumes = p == pathCall
+		// keeps nothing, and core keeps its capped transfers' cap.
+		d.resumes, d.paced = p == pathCall, p == pathCall
 		o, err := s.outbox(ctx, session, d)
 		if err != nil {
 			return nil, err
@@ -1265,7 +1265,7 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 		}
 		// Chunks last: in the room the rest leaves.
 		if len(pulls) > 0 {
-			chunks, err := s.serveUploads(ctx, session, pulls, left)
+			chunks, err := s.serveUploads(ctx, session, pulls, left, p == pathCall)
 			if err != nil {
 				return nil, err
 			}

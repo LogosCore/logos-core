@@ -63,6 +63,10 @@ type delivery struct {
 	// ack cannot cross a chunk of its.
 	streams  bool
 	answered map[string]bool
+	// paced: a call core makes to a bind-call page, where core keeps the
+	// cap of its capped transfers: the acks it owes, and those that have a
+	// page ask again for an upload (pace.go).
+	paced bool
 	// room is how many bytes the outbox's items may take.
 	room int
 	// tunnelRoom, when not 0, is the most the tunnels' items take of it.
@@ -292,6 +296,11 @@ func (s *Service) outbox(ctx context.Context, session *models.MinionSession, d d
 				}
 				o.going = o.going || !a.Hold
 			}
+		}
+	}
+	if d.paced {
+		if err := s.pacedAcks(ctx, session, d.answered, add, &o); err != nil {
+			return o, err
 		}
 	}
 	// What the session's delegate tasks carry for the minions they serve,

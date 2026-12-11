@@ -38,6 +38,37 @@ func (f *fakeTasks) UploadAcked(_ context.Context, id uuid.UUID, next int64, at 
 	return t, nil
 }
 
+func (f *fakeTasks) UploadCtx(_ context.Context, id uuid.UUID, c []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if t := f.find(id); t != nil && t.Upload != nil {
+		t.Upload.Ctx = c
+	}
+	return nil
+}
+
+func (f *fakeTasks) UploadPace(_ context.Context, id uuid.UUID, fullAt *time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if t := f.find(id); t != nil && t.Upload != nil {
+		t.Upload.PaceFullAt = fullAt
+	}
+	return nil
+}
+
+func (f *fakeTasks) PacedUploads(_ context.Context, sid uuid.UUID) ([]models.MinionTask, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []models.MinionTask
+	for i := range f.rows {
+		if t := &f.rows[i]; t.SessionID == sid && (t.State == models.MinionTaskSent || t.State == models.MinionTaskRunning) &&
+			t.MaxRate > 0 && t.Upload != nil && !t.Upload.Stream {
+			out = append(out, *t)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeTasks) SetDataProblem(_ context.Context, id uuid.UUID, problem string) (*models.MinionTask, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -76,9 +107,16 @@ func (f *fakeFiles) TakeScreenshot(_ context.Context, _ uuid.UUID, shot protocol
 	return f.shotProblem, nil
 }
 
-func (f *fakeFiles) TakeChunk(context.Context, *models.MinionSession, protocol.ChunkItem) (minionfiles.Reply, error) {
+func (f *fakeFiles) TakeChunk(context.Context, *models.MinionSession, protocol.ChunkItem, bool) (minionfiles.Reply, error) {
 	return minionfiles.Reply{}, nil
 }
+
+// No capped file: nothing owed.
+func (f *fakeFiles) PacedAcks(context.Context, *models.MinionSession, time.Time) ([]minionfiles.Owed, time.Duration, error) {
+	return nil, 0, nil
+}
+
+func (f *fakeFiles) AckWent(context.Context, uuid.UUID) error { return nil }
 
 func (f *fakeFiles) AbortTask(context.Context, uuid.UUID, string) error { return nil }
 

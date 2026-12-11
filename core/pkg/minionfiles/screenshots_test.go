@@ -42,7 +42,7 @@ func sendWhole(t *testing.T, s *Service, session *models.MinionSession, task uui
 	t.Helper()
 	sum := sha256.Sum256(body)
 	total := uint64(len(body))
-	r, err := s.TakeChunk(context.Background(), session, protocol.ChunkItem{Xfer: xfer, Data: body, Total: &total, Task: task[:], Name: name, SHA256: sum[:]})
+	r, err := s.TakeChunk(context.Background(), session, protocol.ChunkItem{Xfer: xfer, Data: body, Total: &total, Task: task[:], Name: name, SHA256: sum[:]}, false)
 	if err != nil || r.Code != 0 || r.Next != int64(total) {
 		t.Fatalf("chunk: %+v %v", r, err)
 	}
@@ -167,7 +167,7 @@ func TestScreenshotNotAPicture(t *testing.T) {
 	}
 
 	total := uint64(1)
-	r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: bytes.Repeat([]byte{8}, 16), Data: []byte("x"), Total: &total, Task: ids[2][:]})
+	r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: bytes.Repeat([]byte{8}, 16), Data: []byte("x"), Total: &total, Task: ids[2][:]}, false)
 	if r.Code != protocol.ErrItemBadMessage || !strings.Contains(r.Msg, "file_download or screenshot") {
 		t.Fatalf("another result: %+v", r)
 	}

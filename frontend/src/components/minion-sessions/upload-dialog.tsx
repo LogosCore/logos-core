@@ -3,6 +3,7 @@ import { Loader2Icon, UploadIcon } from "lucide-react"
 import { BuildFileControl } from "@/components/builds/build-file-control"
 import { BuildFilesContext } from "@/components/builds/build-files-context"
 import { errorMessage } from "@/components/modules/management/api-errors"
+import { BytesControl } from "@/components/modules/management/field-control"
 import type { Draft } from "@/components/modules/management/field-values"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -14,14 +15,16 @@ import type { ConsoleCommand } from "./command-bar"
 import { StreamFieldControl } from "./stream-field-control"
 import { TaskFilesProvider } from "./task-files"
 import { joinPath, samePathOn, type UploadTarget } from "./upload-target"
+import { initialSpeed, speedField, speedOf, type Speed } from "./upload-speed"
 
 // A listing's Upload here (docs: contracts/task-results-and-actions.md,
 // dir_listing View): the upload_file action's params as a form. The file is
 // picked and uploaded to core at once; its destination starts as the
 // folder, and becomes the folder and the file's name once one is picked,
 // until the operator edits it; Overwrite is off, and the form says when the
-// listing already has an entry of the name. Upload runs the command with
-// the three.
+// listing already has an entry of the name. Max speed starts from the
+// command's default, where the command declares one (upload-speed). Upload
+// runs the command with them.
 
 export function UploadDialog({
   target,
@@ -77,7 +80,12 @@ function UploadForm({
   // the folder, nor one ending in a separator.
   const curl = streams && !stream.file
   const named = !curl || (path.trim() !== target.folder && !/[/\\]$/.test(path.trim()))
-  const ready = (streams || chosenName !== "") && named
+  // Max speed: the command's max_rate param, where it declares one.
+  const speed = speedField(command)
+  const [speedDraft, setSpeedDraft] = useState<Speed>(() => (speed ? initialSpeed(speed) : { kind: "bytes", text: "", unit: "B" }))
+  const speedValue = speed ? speedOf(speedDraft) : undefined
+  const speedProblem = speedValue && "problem" in speedValue ? speedValue.problem : null
+  const ready = (streams || chosenName !== "") && named && (speedValue === undefined || "value" in speedValue)
   const [overwrite, setOverwrite] = useState(false)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -90,9 +98,12 @@ function UploadForm({
     setFailure(null)
     try {
       await onSubmit(
-        streams
-          ? { ...(stream.file ? { [field.key]: stream.file.name } : {}), path: path.trim(), overwrite }
-          : { [field.key]: file.id, path: path.trim(), overwrite },
+        {
+          ...(streams ? (stream.file ? { [field.key]: stream.file.name } : {}) : { [field.key]: file.id }),
+          path: path.trim(),
+          overwrite,
+          ...(speedValue && "value" in speedValue ? { max_rate: speedValue.value } : {}),
+        },
         stream.file ?? undefined,
       )
       onClose()
@@ -148,6 +159,21 @@ function UploadForm({
           {curl ? "No file picked: it goes with curl, so the path names the file. Add its name." : "A folder takes the file under its own name."}
         </span>
       </div>
+      {speed && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="upload-speed">Max speed</Label>
+          <BytesControl
+            id="upload-speed"
+            draft={speedDraft}
+            disabled={pending}
+            invalid={speedProblem !== null}
+            onChange={(d) => d.kind === "bytes" && setSpeedDraft(d)}
+          />
+          <span className={cn("text-xs", speedProblem ? "text-destructive" : "text-muted-foreground")}>
+            {speedProblem ?? "The most the file moves, bytes a second; 0 for none."}
+          </span>
+        </div>
+      )}
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={overwrite} disabled={pending} onCheckedChange={(on) => setOverwrite(on === true)} />
         Overwrite a file already there

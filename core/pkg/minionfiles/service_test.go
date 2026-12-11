@@ -179,7 +179,7 @@ func (m *memFiles) ListByTask(_ context.Context, t uuid.UUID, limit int64) ([]mo
 	return out[:min(int64(len(out)), limit)], nil
 }
 
-func (m *memFiles) Advance(_ context.Context, id uuid.UUID, off, n int64, at time.Time) (*models.MinionFile, error) {
+func (m *memFiles) Advance(_ context.Context, id uuid.UUID, off, n int64, at time.Time, set bson.M) (*models.MinionFile, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	f := m.files[id]
@@ -188,8 +188,42 @@ func (m *memFiles) Advance(_ context.Context, id uuid.UUID, off, n int64, at tim
 	}
 	f.Received += n
 	f.LastChunkAt = at
+	if v, ok := set["pace_full_at"].(time.Time); ok {
+		f.PaceFullAt = &v
+	}
+	if v, ok := set["pace_due_at"]; ok {
+		// A time: owed from then; nil: not.
+		f.PaceDueAt = nil
+		if due, ok := v.(time.Time); ok {
+			f.PaceDueAt = &due
+		}
+	}
+	if v, ok := set["ctx"]; ok {
+		f.Ctx, _ = v.([]byte)
+	}
 	c := *f
 	return &c, nil
+}
+
+func (m *memFiles) CappedReceiving(_ context.Context, s uuid.UUID) ([]models.MinionFile, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []models.MinionFile
+	for _, f := range m.files {
+		if f.SessionID == s && f.State == models.MinionFileReceiving && f.MaxRate > 0 {
+			out = append(out, *f)
+		}
+	}
+	return out, nil
+}
+
+func (m *memFiles) AckWent(_ context.Context, id uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if f := m.files[id]; f != nil {
+		f.PaceDueAt, f.Ctx = nil, nil
+	}
+	return nil
 }
 
 func (m *memFiles) Move(_ context.Context, id uuid.UUID, from []string, state string, set bson.M) (*models.MinionFile, error) {
@@ -388,25 +422,25 @@ func TestTransfer(t *testing.T) {
 	total := uint64(len(body))
 
 	first := protocol.ChunkItem{Xfer: xfer, Off: 0, Data: body[:10], Total: &total, Task: taskID[:], Name: "/etc/hello"}
-	if r, err := s.TakeChunk(ctx, session, first); err != nil || r.Code != 0 || r.Next != 10 {
+	if r, err := s.TakeChunk(ctx, session, first, false); err != nil || r.Code != 0 || r.Next != 10 {
 		t.Fatalf("first: %+v %v", r, err)
 	}
 	// Sent again: not kept twice; where to go on from.
-	if r, _ := s.TakeChunk(ctx, session, first); r.Next != 10 {
+	if r, _ := s.TakeChunk(ctx, session, first, false); r.Next != 10 {
 		t.Fatalf("again: %+v", r)
 	}
 	// Out of order: not kept.
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 20, Data: body[20:]}); r.Next != 10 {
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 20, Data: body[20:]}, false); r.Next != 10 {
 		t.Fatalf("ahead: %+v", r)
 	}
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 10, Data: body[10:20]}); r.Next != 20 {
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 10, Data: body[10:20]}, false); r.Next != 20 {
 		t.Fatalf("second: %+v", r)
 	}
 	// The last says the SHA-256.
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 20, Data: body[20:]}); r.Code != protocol.ErrItemBadMessage {
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 20, Data: body[20:]}, false); r.Code != protocol.ErrItemBadMessage {
 		t.Fatalf("last without sha256: %+v", r)
 	}
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 20, Data: body[20:], SHA256: sum[:]}); r.Next != int64(total) {
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 20, Data: body[20:], SHA256: sum[:]}, false); r.Next != int64(total) {
 		t.Fatalf("last: %+v", r)
 	}
 	f, _ := files.FindByXfer(ctx, session.SessionID, xfer)
@@ -428,24 +462,24 @@ func TestTransferRefused(t *testing.T) {
 	s, store, files, session, taskID := setup(t)
 	ctx := context.Background()
 	big, small := uint64(101), uint64(4)
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Total: &big, Task: taskID[:]}); r.Code != protocol.ErrItemTooLarge {
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Total: &big, Task: taskID[:]}, false); r.Code != protocol.ErrItemTooLarge {
 		t.Fatalf("over the max: %+v", r)
 	}
 	other := uuid.New()
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Total: &small, Task: other[:]}); r.Code != protocol.ErrItemUnknownTask {
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Total: &small, Task: other[:]}, false); r.Code != protocol.ErrItemUnknownTask {
 		t.Fatalf("another task: %+v", r)
 	}
 	// A chunk from past 0 of no transfer: passed on (a stream's, maybe), and
 	// unknown_task when no one takes it, as the wire format says of an item
 	// about a transfer the receiver does not have.
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Off: 4, Data: []byte("x")}); r.Code != protocol.ErrItemUnknownTask || !r.Pass {
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: make([]byte, 16), Off: 4, Data: []byte("x")}, false); r.Code != protocol.ErrItemUnknownTask || !r.Pass {
 		t.Fatalf("no transfer: %+v", r)
 	}
 
 	// A file that does not check out is failed, its chunks dropped.
 	xfer := bytes.Repeat([]byte{9}, 16)
 	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: []byte("abcd"), Total: &small, Task: taskID[:],
-		SHA256: make([]byte, 32)}); r.Next != 4 {
+		SHA256: make([]byte, 32)}, false); r.Next != 4 {
 		t.Fatalf("one chunk: %+v", r)
 	}
 	f, _ := files.FindByXfer(ctx, session.SessionID, xfer)
@@ -454,7 +488,7 @@ func TestTransferRefused(t *testing.T) {
 		t.Fatalf("failed: %q, %d objects left", f.Err, store.keys(""))
 	}
 	// A transfer that ended takes no more.
-	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 4}); r.Code != protocol.ErrItemBadMessage {
+	if r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Off: 4}, false); r.Code != protocol.ErrItemBadMessage {
 		t.Fatalf("after its end: %+v", r)
 	}
 }
@@ -464,7 +498,7 @@ func TestAbortAndSweep(t *testing.T) {
 	ctx := context.Background()
 	total := uint64(8)
 	xfer := bytes.Repeat([]byte{3}, 16)
-	_, _ = s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: []byte("abcd"), Total: &total, Task: taskID[:]})
+	_, _ = s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer, Data: []byte("abcd"), Total: &total, Task: taskID[:]}, false)
 	if err := s.AbortTask(ctx, taskID, "stopped"); err != nil {
 		t.Fatal(err)
 	}
@@ -475,7 +509,7 @@ func TestAbortAndSweep(t *testing.T) {
 
 	// Idle for longer than IdleAfter: given up.
 	xfer2 := bytes.Repeat([]byte{4}, 16)
-	_, _ = s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer2, Data: []byte("abcd"), Total: &total, Task: taskID[:]})
+	_, _ = s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: xfer2, Data: []byte("abcd"), Total: &total, Task: taskID[:]}, false)
 	s.now = func() time.Time { return time.Now().UTC().Add(2 * time.Hour) }
 	s.Sweep(ctx)
 	f2, _ := files.FindByXfer(ctx, session.SessionID, xfer2)

@@ -45,7 +45,7 @@ func (f *countStreams) Pull(_ context.Context, _ *models.MinionTask, next int64,
 // if no one takes it.
 type passFiles struct{ fakeFiles }
 
-func (f *passFiles) TakeChunk(context.Context, *models.MinionSession, protocol.ChunkItem) (minionfiles.Reply, error) {
+func (f *passFiles) TakeChunk(context.Context, *models.MinionSession, protocol.ChunkItem, bool) (minionfiles.Reply, error) {
 	return minionfiles.Reply{Pass: true, Code: protocol.ErrItemUnknownTask, Msg: "no such transfer: send it from 0"}, nil
 }
 

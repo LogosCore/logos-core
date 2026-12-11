@@ -54,6 +54,17 @@ type MinionFile struct {
 	LastChunkAt time.Time  `bson:"last_chunk_at" json:"last_chunk_at"`
 	DoneAt      *time.Time `bson:"done_at,omitempty" json:"done_at,omitempty"`
 
+	// A capped transfer (models.Pace). MaxRate is its task's max_rate, bytes
+	// a second, as the transfer began; 0 for none. PaceFullAt is when its
+	// bucket is full again. PaceDueAt: where core keeps the cap for a minion
+	// that can wait in no call (a bind-call page), the ack of its last chunk
+	// waits for the bucket, and is owed from then; nil when none is. Ctx is
+	// its last chunk's, which the owed ack carries back.
+	MaxRate    int64      `bson:"max_rate,omitempty" json:"-"`
+	PaceFullAt *time.Time `bson:"pace_full_at,omitempty" json:"-"`
+	PaceDueAt  *time.Time `bson:"pace_due_at,omitempty" json:"-"`
+	Ctx        []byte     `bson:"ctx,omitempty" json:"-"`
+
 	// A screenshot's picture: its size in pixels and its screen, as its
 	// task's data said them (Display empty for every screen in one
 	// picture), copied when the task's last part came; Thumb, a thumbnail

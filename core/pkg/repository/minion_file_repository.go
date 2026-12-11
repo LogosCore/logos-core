@@ -40,11 +40,17 @@ type IMinionFileRepository interface {
 	AdoptForTask(ctx context.Context, fileIDs []uuid.UUID, task, session uuid.UUID) (int64, error)
 	// Advance takes n bytes from off for a file receiving them, when off is
 	// how far it got: IsNotFound when it is not (a chunk sent again, or one
-	// raced). It returns the file after.
-	Advance(ctx context.Context, fileID uuid.UUID, off, n int64, at time.Time) (*models.MinionFile, error)
+	// raced). set are fields set with it, whatever their number (a capped
+	// transfer's bucket: minionfiles). It returns the file after.
+	Advance(ctx context.Context, fileID uuid.UUID, off, n int64, at time.Time, set bson.M) (*models.MinionFile, error)
 	// Move takes the file from one of from to state, with set's fields:
 	// IsNotFound when it is in none of from. It returns the file after.
 	Move(ctx context.Context, fileID uuid.UUID, from []string, state string, set bson.M) (*models.MinionFile, error)
+	// CappedReceiving are a session's files still coming whose task has a
+	// max_rate: the ones core may owe an ack.
+	CappedReceiving(ctx context.Context, sessionID uuid.UUID) ([]models.MinionFile, error)
+	// AckWent says the ack core owed a file went: it owes none.
+	AckWent(ctx context.Context, fileID uuid.UUID) error
 	// Idle are files receiving with no chunk since before, and files joining
 	// since before (a core that stopped on the way).
 	Idle(ctx context.Context, before time.Time) ([]models.MinionFile, error)
@@ -147,9 +153,28 @@ func (r *minionFileRepository) apply(ctx context.Context, filter, update bson.M)
 	return &after, nil
 }
 
-func (r *minionFileRepository) Advance(ctx context.Context, fileID uuid.UUID, off, n int64, at time.Time) (*models.MinionFile, error) {
+func (r *minionFileRepository) Advance(ctx context.Context, fileID uuid.UUID, off, n int64, at time.Time, set bson.M) (*models.MinionFile, error) {
+	s := bson.M{"last_chunk_at": at, "updateAt": at}
+	for k, v := range set {
+		s[k] = v
+	}
 	return r.apply(ctx, bson.M{"file_id": fileID, "state": models.MinionFileReceiving, "received": off},
-		bson.M{"$inc": bson.M{"received": n}, "$set": bson.M{"last_chunk_at": at, "updateAt": at}})
+		bson.M{"$inc": bson.M{"received": n}, "$set": s})
+}
+
+func (r *minionFileRepository) CappedReceiving(ctx context.Context, sessionID uuid.UUID) ([]models.MinionFile, error) {
+	var out []models.MinionFile
+	err := r.coll.Find(ctx, bson.M{"session_id": sessionID, "state": models.MinionFileReceiving, "max_rate": bson.M{"$gt": 0}}).All(&out)
+	return out, err
+}
+
+func (r *minionFileRepository) AckWent(ctx context.Context, fileID uuid.UUID) error {
+	err := r.coll.UpdateOne(ctx, bson.M{"file_id": fileID, "state": models.MinionFileReceiving},
+		bson.M{"$unset": bson.M{"pace_due_at": "", "ctx": ""}})
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 func (r *minionFileRepository) Move(ctx context.Context, fileID uuid.UUID, from []string, state string, set bson.M) (*models.MinionFile, error) {
