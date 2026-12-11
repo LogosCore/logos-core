@@ -92,9 +92,11 @@ export const MinionSessionFields = graphql(`
     maxTasksPending
     maxTasksNotTaken
     feedbackErrors
+    feedbackWarnings
     awaitingApproval
     feedbackAt
     feedbackReadAt
+    feedbackIgnoresAt
   }
 `)
 
@@ -109,6 +111,7 @@ export const MinionFeedbackFields = graphql(`
     count
     receivedAt
     unread
+    ignored
   }
 `)
 
@@ -150,6 +153,40 @@ export const MinionIdentitiesQuery = graphql(`
 export const MarkMinionFeedbackReadMutation = graphql(`
   mutation MarkMinionFeedbackRead($id: ID!) {
     markMinionFeedbackRead(id: $id) {
+      ...MinionSessionFields
+    }
+  }
+`)
+
+// A session's feedback ignore rules, read apart from the session (its
+// feedbackIgnoresAt says when they changed).
+export const MinionFeedbackIgnoresQuery = graphql(`
+  query MinionFeedbackIgnores($id: ID!) {
+    minionSession(id: $id) {
+      id
+      feedbackIgnores {
+        id
+        code
+        msg
+        by
+        byName
+        at
+      }
+    }
+  }
+`)
+
+export const SetMinionFeedbackIgnoredMutation = graphql(`
+  mutation SetMinionFeedbackIgnored($id: ID!, $ignored: Boolean!) {
+    setMinionFeedbackIgnored(id: $id, ignored: $ignored) {
+      ...MinionSessionFields
+    }
+  }
+`)
+
+export const RemoveMinionFeedbackIgnoreMutation = graphql(`
+  mutation RemoveMinionFeedbackIgnore($sessionId: ID!, $ruleId: ID!) {
+    removeMinionFeedbackIgnore(sessionId: $sessionId, ruleId: $ruleId) {
       ...MinionSessionFields
     }
   }

@@ -1,7 +1,8 @@
 // A minion's feedback (docs: contracts/minion-messages/sessions, Feedback):
 // the warnings, errors and information it sends its operators, as the
 // session's views say them. Information marks nothing: core counts it
-// nowhere as unread, and no session or task is flagged by it.
+// nowhere as unread, and no session or task is flagged by it; nor does an
+// entry the session ignores, whatever its level.
 
 export type FeedbackLevel = "warning" | "error" | "info"
 
@@ -38,4 +39,9 @@ export function toggled(open: ReadonlySet<string>, id: string): ReadonlySet<stri
 export function firstLine(msg: string): { line: string; more: number } {
   const lines = msg.trimEnd().split("\n")
   return { line: lines[0], more: lines.length - 1 }
+}
+
+/** What an ignore rule matches an entry by, for people: its code, else its exact message. */
+export function feedbackKind(code: string | null | undefined): string {
+  return code ? `code ${code}` : "this exact message"
 }

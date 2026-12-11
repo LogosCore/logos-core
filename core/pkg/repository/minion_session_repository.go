@@ -102,13 +102,26 @@ type IMinionSessionRepository interface {
 	BackfillDescriptions(ctx context.Context) (int64, error)
 	// SetPersisted marks a session persisted: a build names it.
 	SetPersisted(ctx context.Context, sessionID uuid.UUID) error
-	// AddFeedback counts feedback its minion sent at at: its errors unread
-	// (models.MinionSession.FeedbackErrors), and when the latest came, of
-	// any level (warnings and information alone: 0 errors, the time moves).
-	AddFeedback(ctx context.Context, sessionID uuid.UUID, errors int, at time.Time) error
+	// AddFeedback counts feedback its minion sent at at: its errors and
+	// warnings unread (models.MinionSession.FeedbackErrors,
+	// FeedbackWarnings; those its rules ignore are not counted), and when
+	// the latest came, of any level (information or ignored entries alone:
+	// 0 and 0, the time moves).
+	AddFeedback(ctx context.Context, sessionID uuid.UUID, errors, warnings int, at time.Time) error
 	// MarkFeedbackRead marks the session's feedback read at at, for
 	// everyone: its unread counts go back to 0.
 	MarkFeedbackRead(ctx context.Context, sessionID uuid.UUID, at time.Time) error
+	// SetFeedbackUnread sets the session's unread counts, as its entries
+	// count them again (an ignore rule added or removed).
+	SetFeedbackUnread(ctx context.Context, sessionID uuid.UUID, errors, warnings int) error
+	// FeedbackIgnores reads the session's ignore rules alone
+	// (FindForMessage leaves them out).
+	FeedbackIgnores(ctx context.Context, sessionID uuid.UUID) ([]models.FeedbackIgnore, error)
+	// AddFeedbackIgnore adds an ignore rule, at rule.At, unless the session
+	// has one of its kind or MaxFeedbackIgnores: false then. RemoveFeedbackIgnore
+	// takes the rule of id away, at at: false when it has none.
+	AddFeedbackIgnore(ctx context.Context, sessionID uuid.UUID, rule models.FeedbackIgnore) (bool, error)
+	RemoveFeedbackIgnore(ctx context.Context, sessionID, id uuid.UUID, at time.Time) (bool, error)
 	// SetMaxTasks records how many tasks the minion runs at once, as it
 	// said (models.MinionSession.MaxTasks); nil: it says none. The count
 	// of the operator's limit sent unanswered starts again.
@@ -225,10 +238,12 @@ func (r *minionSessionRepository) FindBySessionID(ctx context.Context, sessionID
 
 // FindForMessage is FindBySessionID without what handling a minion's
 // message never reads (the addresses it came from, its moves between
-// connections, its restarts): read once a message, it stays small.
+// connections, its restarts, its feedback's ignore rules, which a message
+// with feedback reads apart: FeedbackIgnores): read once a message, it
+// stays small.
 func (r *minionSessionRepository) FindForMessage(ctx context.Context, sessionID uuid.UUID) (*models.MinionSession, error) {
 	var s models.MinionSession
-	if err := r.coll.Find(ctx, bson.M{"session_id": sessionID}).Select(bson.M{"peers": 0, "conn_changes": 0, "restarts": 0}).One(&s); err != nil {
+	if err := r.coll.Find(ctx, bson.M{"session_id": sessionID}).Select(bson.M{"peers": 0, "conn_changes": 0, "restarts": 0, "feedback_ignores": 0}).One(&s); err != nil {
 		return nil, err
 	}
 	return &s, nil
@@ -703,9 +718,9 @@ func (r *minionSessionRepository) SetPersisted(ctx context.Context, sessionID uu
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, withRev(bson.M{"$set": bson.M{"persisted": true}}))
 }
 
-func (r *minionSessionRepository) AddFeedback(ctx context.Context, sessionID uuid.UUID, errors int, at time.Time) error {
+func (r *minionSessionRepository) AddFeedback(ctx context.Context, sessionID uuid.UUID, errors, warnings int, at time.Time) error {
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, withRev(bson.M{
-		"$inc": bson.M{"feedback_errors": errors},
+		"$inc": bson.M{"feedback_errors": errors, "feedback_unread_warnings": warnings},
 		"$max": bson.M{"feedback_at": at},
 	}))
 }
@@ -713,10 +728,54 @@ func (r *minionSessionRepository) AddFeedback(ctx context.Context, sessionID uui
 func (r *minionSessionRepository) MarkFeedbackRead(ctx context.Context, sessionID uuid.UUID, at time.Time) error {
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, withRev(bson.M{
 		"$set": bson.M{"feedback_read_at": at},
-		// feedback_warnings and feedback_unread: what sessions counted when
-		// warnings were unread too, gone with the first read.
-		"$unset": bson.M{"feedback_errors": "", "feedback_warnings": "", "feedback_unread": ""},
+		// feedback_warnings and feedback_unread: what sessions counted
+		// before (models.MinionSession.FeedbackWarnings), gone with the
+		// first read.
+		"$unset": bson.M{"feedback_errors": "", "feedback_unread_warnings": "", "feedback_warnings": "", "feedback_unread": ""},
 	}))
+}
+
+func (r *minionSessionRepository) SetFeedbackUnread(ctx context.Context, sessionID uuid.UUID, errors, warnings int) error {
+	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID}, withRev(bson.M{
+		"$set":   bson.M{"feedback_errors": errors, "feedback_unread_warnings": warnings},
+		"$unset": bson.M{"feedback_warnings": "", "feedback_unread": ""},
+	}))
+}
+
+func (r *minionSessionRepository) FeedbackIgnores(ctx context.Context, sessionID uuid.UUID) ([]models.FeedbackIgnore, error) {
+	var s models.MinionSession
+	if err := r.coll.Find(ctx, bson.M{"session_id": sessionID}).Select(bson.M{"feedback_ignores": 1}).One(&s); err != nil {
+		return nil, err
+	}
+	return s.FeedbackIgnores, nil
+}
+
+func (r *minionSessionRepository) AddFeedbackIgnore(ctx context.Context, sessionID uuid.UUID, rule models.FeedbackIgnore) (bool, error) {
+	// Neither one of its kind nor a full list: both in the filter, so two
+	// operators adding the same rule add it once.
+	res, err := r.coll.UpdateAll(ctx, bson.M{
+		"session_id":       sessionID,
+		"feedback_ignores": bson.M{"$not": bson.M{"$elemMatch": bson.M{"code": rule.Code, "msg": rule.Msg}}},
+		fmt.Sprintf("feedback_ignores.%d", models.MaxFeedbackIgnores-1): bson.M{"$exists": false},
+	}, withRev(bson.M{
+		"$push": bson.M{"feedback_ignores": rule},
+		"$set":  bson.M{"feedback_ignores_at": rule.At},
+	}))
+	if err != nil {
+		return false, err
+	}
+	return res.ModifiedCount > 0, nil
+}
+
+func (r *minionSessionRepository) RemoveFeedbackIgnore(ctx context.Context, sessionID, id uuid.UUID, at time.Time) (bool, error) {
+	res, err := r.coll.UpdateAll(ctx, bson.M{"session_id": sessionID, "feedback_ignores.id": id}, withRev(bson.M{
+		"$pull": bson.M{"feedback_ignores": bson.M{"id": id}},
+		"$set":  bson.M{"feedback_ignores_at": at},
+	}))
+	if err != nil {
+		return false, err
+	}
+	return res.ModifiedCount > 0, nil
 }
 
 func (r *minionSessionRepository) SetMaxTasks(ctx context.Context, sessionID uuid.UUID, max *int) error {

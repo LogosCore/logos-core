@@ -34,6 +34,9 @@ import {
   MinionFeedbackDocument,
   MinionIdentitiesDocument,
   MarkMinionFeedbackReadDocument,
+  MinionFeedbackIgnoresDocument,
+  SetMinionFeedbackIgnoredDocument,
+  RemoveMinionFeedbackIgnoreDocument,
   MinionSessionRunningTasksDocument,
   SetMinionSessionArchivedDocument,
   SetMinionSessionsArchivedDocument,
@@ -84,6 +87,7 @@ export const minionSessionKeys = {
   connections: (id: string) => [...minionSessionKeys.all, "connections", id] as const,
   runningTasks: (id: string, rev: number) => [...minionSessionKeys.all, "running-tasks", id, rev] as const,
   feedback: (id: string) => [...minionSessionKeys.all, "feedback", id] as const,
+  feedbackIgnores: (id: string) => [...minionSessionKeys.all, "feedback-ignores", id] as const,
   identities: (id: string) => [...minionSessionKeys.all, "identities", id] as const,
 }
 
@@ -305,13 +309,20 @@ export interface FeedbackFilter {
   search: string
 }
 
+/** When a session's feedback changed: more came, it was marked read, or a kind of it was ignored or no longer. */
+export interface FeedbackVersion {
+  feedbackAt?: string | null
+  feedbackReadAt?: string | null
+  feedbackIgnoresAt?: string | null
+}
+
 /**
- * A session's feedback, newest first, a page at a time: read again when
- * more came (the session's feedbackAt) or it was marked read.
+ * A session's feedback, newest first, a page at a time: read again when it
+ * changed (FeedbackVersion).
  */
-export function useMinionFeedback(sessionId: string, filter: FeedbackFilter, feedbackAt: string | null | undefined, readAt: string | null | undefined) {
+export function useMinionFeedback(sessionId: string, filter: FeedbackFilter, v: FeedbackVersion) {
   return useInfiniteQuery({
-    queryKey: [...minionSessionKeys.feedback(sessionId), filter, feedbackAt ?? "", readAt ?? ""],
+    queryKey: [...minionSessionKeys.feedback(sessionId), filter, v.feedbackAt ?? "", v.feedbackReadAt ?? "", v.feedbackIgnoresAt ?? ""],
     queryFn: ({ pageParam }) =>
       graphqlClient(MinionFeedbackDocument, {
         sessionId,
@@ -348,6 +359,37 @@ export function useMarkMinionFeedbackRead() {
   return useMutation({
     mutationFn: (id: string) => graphqlClient(MarkMinionFeedbackReadDocument, { id }),
     onSuccess: (data) => applyMinionSessionEvent(queryClient, "UPDATED", data.markMinionFeedbackRead),
+  })
+}
+
+/** A session's feedback ignore rules, read again when they changed (its feedbackIgnoresAt). */
+export function useMinionFeedbackIgnores(sessionId: string, ignoresAt: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...minionSessionKeys.feedbackIgnores(sessionId), ignoresAt ?? ""],
+    queryFn: () => graphqlClient(MinionFeedbackIgnoresDocument, { id: sessionId }),
+    enabled: enabled && sessionId !== "",
+    placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * Ignores the kind of a feedback entry (its code, else its message) in its
+ * session, for everyone in the operation, or stops ignoring it.
+ */
+export function useSetMinionFeedbackIgnored() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { id: string; ignored: boolean }) => graphqlClient(SetMinionFeedbackIgnoredDocument, vars),
+    onSuccess: (data) => applyMinionSessionEvent(queryClient, "UPDATED", data.setMinionFeedbackIgnored),
+  })
+}
+
+/** Takes one of a session's feedback ignore rules away. */
+export function useRemoveMinionFeedbackIgnore() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { sessionId: string; ruleId: string }) => graphqlClient(RemoveMinionFeedbackIgnoreDocument, vars),
+    onSuccess: (data) => applyMinionSessionEvent(queryClient, "UPDATED", data.removeMinionFeedbackIgnore),
   })
 }
 

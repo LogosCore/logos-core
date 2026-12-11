@@ -9,11 +9,14 @@ type MinionTask {
   # Feedback its minion sent about it (MinionFeedback), newest first, the
   # latest 20.
   feedback: [MinionFeedback!]!
-  # How many errors and warnings its minion sent about it, all of them,
-  # and how much information (which marks nothing, but is there to read).
+  # How many errors and warnings its minion sent about it, all of them but
+  # those its session ignores, and how much information (which marks
+  # nothing, but is there to read); feedbackIgnored: the entries of any
+  # level its session ignores (marking nothing either).
   feedbackErrors: Int!
   feedbackWarnings: Int!
   feedbackInfos: Int!
+  feedbackIgnored: Int!
   # A desktop or terminal task's recordings kept: one for each desktop
   # opened in the web app, or each terminal session (recordings lists
   # them); 0 for any other task.

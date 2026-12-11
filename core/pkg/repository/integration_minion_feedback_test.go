@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -91,21 +92,149 @@ func TestIntegrationMinionFeedback(t *testing.T) {
 	if err := sessions.Insert(ctx, &models.MinionSession{SessionID: sid, OperationID: op, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
-	if err := sessions.AddFeedback(ctx, sid, 1, t0); err != nil {
+	if err := sessions.AddFeedback(ctx, sid, 1, 2, t0); err != nil {
 		t.Fatal(err)
 	}
-	// Warnings or information alone: no count, the time moves.
-	if err := sessions.AddFeedback(ctx, sid, 0, t0.Add(time.Minute)); err != nil {
+	// Information or ignored entries alone: no count, the time moves.
+	if err := sessions.AddFeedback(ctx, sid, 0, 0, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	s, err := sessions.FindBySessionID(ctx, sid)
-	if err != nil || s.FeedbackErrors != 1 || !s.FeedbackAt.Equal(t0.Add(time.Minute)) {
+	if err != nil || s.FeedbackErrors != 1 || s.FeedbackWarnings != 2 || !s.FeedbackAt.Equal(t0.Add(time.Minute)) {
 		t.Fatalf("counts: %+v %v", s, err)
 	}
 	if err := sessions.MarkFeedbackRead(ctx, sid, t0.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ = sessions.FindBySessionID(ctx, sid); s.FeedbackErrors != 0 || s.FeedbackReadAt == nil {
+	if s, _ = sessions.FindBySessionID(ctx, sid); s.FeedbackErrors != 0 || s.FeedbackWarnings != 0 || s.FeedbackReadAt == nil {
 		t.Fatalf("after read: %+v", s)
+	}
+	if err := sessions.SetFeedbackUnread(ctx, sid, 3, 4); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ = sessions.FindBySessionID(ctx, sid); s.FeedbackErrors != 3 || s.FeedbackWarnings != 4 {
+		t.Fatalf("counted again: %+v", s)
+	}
+}
+
+// A session's ignore rules: one of a kind, MaxFeedbackIgnores at most,
+// taken away by id; read apart, and not with a message's session. Its
+// entries of a kind marked ignored and back, each change answered once;
+// the unread counted from the entries, ignored ones not.
+func TestIntegrationMinionFeedbackIgnore(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewMinionFeedbackRepository(db)
+	sessions := NewMinionSessionRepository(db)
+	if err := db.IndexSetupErr(); err != nil {
+		t.Fatalf("indexes: %v", err)
+	}
+	op, sid, other, task := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	for i, id := range []uuid.UUID{sid, other} {
+		if err := sessions.Insert(ctx, &models.MinionSession{SessionID: id, OperationID: op, Number: int64(i + 1), CreatedAt: t0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := 0
+	add := func(session uuid.UUID, level, code, msg string, at time.Time) *models.MinionFeedback {
+		t.Helper()
+		n++
+		e := &models.MinionFeedback{FeedbackID: uuid.New(), OperationID: op, SessionID: session, MinionID: []byte{byte(n), 0, 0, 0, 0, 0, 0, 2},
+			Level: level, Code: code, Msg: msg, Count: 1, ReceivedAt: at, Task: &task}
+		if _, err := repo.Add(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	first := add(sid, models.FeedbackWarning, "checkin_failed", "3 failed", t0)
+	add(sid, models.FeedbackError, "checkin_failed", "10 failed", t0.Add(2*time.Second))
+	add(sid, models.FeedbackError, "", "disk is full", t0.Add(3*time.Second))
+	add(sid, models.FeedbackInfo, "", "a fallback", t0.Add(4*time.Second))
+	add(other, models.FeedbackWarning, "checkin_failed", "3 failed", t0)
+
+	if got, err := repo.Get(ctx, first.FeedbackID); err != nil || got.Msg != "3 failed" {
+		t.Fatalf("get: %+v %v", got, err)
+	}
+	if _, err := repo.Get(ctx, uuid.New()); !IsNotFound(err) {
+		t.Fatalf("get a stranger: %v", err)
+	}
+	if e, w, err := repo.Unread(ctx, sid, nil); err != nil || e != 2 || w != 1 {
+		t.Fatalf("unread: %d %d %v", e, w, err)
+	}
+	readAt := t0.Add(time.Second)
+	if e, w, _ := repo.Unread(ctx, sid, &readAt); e != 2 || w != 0 {
+		t.Fatalf("unread since %v: %d %d", readAt, e, w)
+	}
+
+	// By code: this session's two, not the other's.
+	changed, err := repo.SetIgnored(ctx, sid, "checkin_failed", "", true)
+	if err != nil || len(changed) != 2 || changed[0].Task == nil || *changed[0].Task != task {
+		t.Fatalf("ignored: %+v %v", changed, err)
+	}
+	if again, _ := repo.SetIgnored(ctx, sid, "checkin_failed", "", true); len(again) != 0 {
+		t.Fatalf("ignored again: %d", len(again))
+	}
+	if e, w, _ := repo.Unread(ctx, sid, nil); e != 1 || w != 0 {
+		t.Fatalf("unread, ignored left out: %d %d", e, w)
+	}
+	if theirs, _, _ := repo.List(ctx, other, FeedbackQuery{}); len(theirs) != 1 || theirs[0].Ignored {
+		t.Fatalf("the other session's: %+v", theirs)
+	}
+	// By message, for one with no code.
+	if changed, _ := repo.SetIgnored(ctx, sid, "", "disk is full", true); len(changed) != 1 || changed[0].Level != models.FeedbackError {
+		t.Fatalf("by message: %+v", changed)
+	}
+	if e, w, _ := repo.Unread(ctx, sid, nil); e != 0 || w != 0 {
+		t.Fatalf("all ignored: %d %d", e, w)
+	}
+	if back, _ := repo.SetIgnored(ctx, sid, "checkin_failed", "", false); len(back) != 2 {
+		t.Fatalf("back: %d", len(back))
+	}
+	if e, w, _ := repo.Unread(ctx, sid, nil); e != 1 || w != 1 {
+		t.Fatalf("unread again: %d %d", e, w)
+	}
+
+	// The rules.
+	rule := models.FeedbackIgnore{ID: uuid.New(), Code: "checkin_failed", By: uuid.New(), ByName: "op", At: t0}
+	if added, err := sessions.AddFeedbackIgnore(ctx, sid, rule); err != nil || !added {
+		t.Fatalf("add: %v %v", added, err)
+	}
+	same := rule
+	same.ID = uuid.New()
+	if added, _ := sessions.AddFeedbackIgnore(ctx, sid, same); added {
+		t.Fatal("one of its kind twice")
+	}
+	byMsg := models.FeedbackIgnore{ID: uuid.New(), Msg: "disk is full", At: t0}
+	if added, _ := sessions.AddFeedbackIgnore(ctx, sid, byMsg); !added {
+		t.Fatal("a message's")
+	}
+	rules, err := sessions.FeedbackIgnores(ctx, sid)
+	if err != nil || len(rules) != 2 || rules[0].ID != rule.ID || rules[0].ByName != "op" || rules[1].Msg != "disk is full" {
+		t.Fatalf("rules: %+v %v", rules, err)
+	}
+	if s, _ := sessions.(*minionSessionRepository).FindForMessage(ctx, sid); len(s.FeedbackIgnores) != 0 || s.FeedbackIgnoresAt == nil {
+		t.Fatalf("a message's session: %+v", s.FeedbackIgnores)
+	}
+	if gone, _ := sessions.RemoveFeedbackIgnore(ctx, sid, rule.ID, t0.Add(time.Minute)); !gone {
+		t.Fatal("not removed")
+	}
+	if gone, _ := sessions.RemoveFeedbackIgnore(ctx, sid, rule.ID, t0.Add(time.Minute)); gone {
+		t.Fatal("removed twice")
+	}
+	if s, _ := sessions.FindBySessionID(ctx, sid); len(s.FeedbackIgnores) != 1 || !s.FeedbackIgnoresAt.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("after removal: %+v at %v", s.FeedbackIgnores, s.FeedbackIgnoresAt)
+	}
+	// Full: no more.
+	for i := 1; i < models.MaxFeedbackIgnores; i++ {
+		if added, err := sessions.AddFeedbackIgnore(ctx, other, models.FeedbackIgnore{ID: uuid.New(), Code: "c" + strconv.Itoa(i), At: t0}); err != nil || !added {
+			t.Fatalf("rule %d: %v %v", i, added, err)
+		}
+	}
+	if added, _ := sessions.AddFeedbackIgnore(ctx, other, models.FeedbackIgnore{ID: uuid.New(), Code: "last", At: t0}); !added {
+		t.Fatal("the last that fits")
+	}
+	if added, _ := sessions.AddFeedbackIgnore(ctx, other, models.FeedbackIgnore{ID: uuid.New(), Code: "past", At: t0}); added {
+		t.Fatal("past the most a session holds")
 	}
 }

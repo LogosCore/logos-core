@@ -237,6 +237,7 @@ describe("live updates", () => {
     connChanges: [],
     maxTasksSettable: false,
     feedbackErrors: 0,
+    feedbackWarnings: 0,
     awaitingApproval: 0,
     ...patch,
   })

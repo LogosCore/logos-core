@@ -6,6 +6,7 @@ import {
   PinIcon,
   PlugIcon,
   RefreshCwIcon,
+  TriangleAlertIcon,
   UnplugIcon,
   VenetianMaskIcon,
   type LucideIcon,
@@ -174,11 +175,11 @@ export function SessionCell({ id, session: s, ctx }: { id: SessionColumnId; sess
       return (
         <div className="flex min-w-0 items-baseline gap-1.5" title={`Session ${s.number}, ${s.id}`}>
           <span className="truncate font-mono font-medium">{s.number}</span>
-          {/* One icon after the number: unread errors' while there are
+          {/* One icon after the number: unread feedback's while there is
               some, else the caller's mark, in its color's tone (the row
               sets it). */}
           {s.awaitingApproval > 0 && <ApprovalFlag s={s} open={ctx.openConsole} />}
-          {s.feedbackErrors > 0 ? (
+          {s.feedbackErrors + s.feedbackWarnings > 0 ? (
             <FeedbackFlag s={s} />
           ) : (
             (s.mark?.icon || s.mark?.emoji) && (
@@ -328,21 +329,24 @@ function ApprovalFlag({ s, open }: { s: MinionSessionFieldsFragment; open?: (s: 
 }
 
 /**
- * A session's unread errors beside its number, only when there are some,
- * in the place of the caller's mark: an error's icon (how many in its
- * title), which opens the session's Feedback. Only errors are unread:
- * warnings and information flag nothing.
+ * A session's unread errors and warnings beside its number, only when there
+ * are some, in the place of the caller's mark: an error's icon while any
+ * error is unread, else a warning's (how many in its title), which opens
+ * the session's Feedback. Information, and what the session ignores, flag
+ * nothing.
  */
 function FeedbackFlag({ s }: { s: MinionSessionFieldsFragment }) {
   const { open } = useRecordModals()
-  if (s.feedbackErrors === 0) return null
+  if (s.feedbackErrors + s.feedbackWarnings === 0) return null
   const id = s.id
-  const summary = feedbackSummary(s.feedbackErrors, 0)
+  const summary = feedbackSummary(s.feedbackErrors, s.feedbackWarnings)
+  const level = s.feedbackErrors > 0 ? "error" : "warning"
+  const Icon = level === "error" ? CircleAlertIcon : TriangleAlertIcon
   return (
     <span className="inline-flex shrink-0 items-center self-center">
       <button
         type="button"
-        className={cn("inline-flex cursor-pointer items-center rounded p-0.5 hover:bg-muted", FEEDBACK_TONE.error)}
+        className={cn("inline-flex cursor-pointer items-center rounded p-0.5 hover:bg-muted", FEEDBACK_TONE[level])}
         title={`Unread feedback: ${summary}. Open it`}
         aria-label={`Unread feedback: ${summary}`}
         onClick={(e) => {
@@ -350,7 +354,7 @@ function FeedbackFlag({ s }: { s: MinionSessionFieldsFragment }) {
           open({ kind: "session", id, tab: "feedback" })
         }}
       >
-        <CircleAlertIcon className="size-3.5" aria-hidden />
+        <Icon className="size-3.5" aria-hidden />
       </button>
     </span>
   )

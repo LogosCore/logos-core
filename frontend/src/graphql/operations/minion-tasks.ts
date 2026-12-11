@@ -69,6 +69,7 @@ export const MinionTaskFields = graphql(`
     feedbackErrors
     feedbackWarnings
     feedbackInfos
+    feedbackIgnored
     recordings
     as {
       user

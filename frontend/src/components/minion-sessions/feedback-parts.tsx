@@ -1,9 +1,9 @@
-import { ChevronRightIcon, CircleAlertIcon, InfoIcon, TriangleAlertIcon } from "lucide-react"
+import { ChevronRightIcon, CircleAlertIcon, EyeIcon, EyeOffIcon, InfoIcon, TriangleAlertIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { MinionFeedbackFieldsFragment } from "@/graphql/gql/graphql"
 import { formatDateTime } from "@/lib/date-format"
 import { cn } from "@/lib/utils"
-import { FEEDBACK_TONE, feedbackLevel, feedbackSummary, firstLine, type FeedbackLevel } from "./feedback-values"
+import { FEEDBACK_TONE, feedbackKind, feedbackLevel, feedbackSummary, firstLine, type FeedbackLevel } from "./feedback-values"
 
 // A minion's feedback as the session's views show it: a level's icon, the
 // counts, and an entry.
@@ -17,8 +17,8 @@ export function FeedbackLevelIcon({ level, className }: { level: FeedbackLevel; 
 }
 
 /**
- * A session's unread errors, or a task's errors, warnings and information
- * (titled so), each with its icon; nothing when there are none.
+ * A session's unread errors and warnings, or a task's errors, warnings and
+ * information (titled so), each with its icon; nothing when there are none.
  */
 export function FeedbackCounts({
   errors,
@@ -28,7 +28,6 @@ export function FeedbackCounts({
   title = `Unread feedback: ${feedbackSummary(errors, warnings, infos)}`,
 }: {
   errors: number
-  /** A task's: warnings are never unread. */
   warnings?: number
   /** A task's: information is never unread. */
   infos?: number
@@ -67,7 +66,8 @@ const LONG = 100
  * One entry, a line: its level, when, its code, the message, how many
  * times, the task it is about (showTask). A long message shows its first
  * line until opened, in place, by a click on the line or its chevron.
- * compact: the console's size.
+ * compact: the console's size. An ignored one is dimmed; onIgnore (an
+ * operator's) offers to ignore its kind in the session, or stop.
  */
 export function FeedbackEntry({
   entry: e,
@@ -75,25 +75,33 @@ export function FeedbackEntry({
   onToggle,
   compact = false,
   showTask = false,
+  onIgnore,
+  ignoring = false,
 }: {
   entry: MinionFeedbackFieldsFragment
   open: boolean
   onToggle: () => void
   compact?: boolean
   showTask?: boolean
+  /** Ignore the entry's kind in its session (true), or stop ignoring it (false). */
+  onIgnore?: (ignored: boolean) => void
+  /** A change of it is on its way. */
+  ignoring?: boolean
 }) {
   const level = feedbackLevel(e.level)
   const when = e.at ?? e.receivedAt
   const { line, more } = firstLine(e.msg)
   const long = more > 0 || line.length > LONG
   const shut = long && !open
+  const kind = feedbackKind(e.code)
   return (
     <div
       className={cn(
-        "flex items-baseline gap-2 border-b",
+        "group flex items-baseline gap-2 border-b",
         compact ? "px-3 py-1 text-xs" : "px-4 py-1.5 text-sm",
         long && "cursor-pointer hover:bg-muted/60",
         e.unread && "bg-muted/40",
+        e.ignored && "text-muted-foreground [&>svg:first-child]:opacity-50",
       )}
       // Not when text was selected in it: that was to copy it.
       onClick={long ? () => window.getSelection()?.isCollapsed !== false && onToggle() : undefined}
@@ -120,6 +128,32 @@ export function FeedbackEntry({
         <span className="shrink-0 font-mono text-xs text-muted-foreground" title={`About task ${e.taskId}`}>
           task {e.taskId.slice(0, 8)}
         </span>
+      )}
+      {e.ignored && !onIgnore && (
+        <span className="self-center" title={`Ignored in this session: ${kind} flags nothing`}>
+          <EyeOffIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Ignored" />
+        </span>
+      )}
+      {onIgnore && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={cn("self-center", !e.ignored && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")}
+          disabled={ignoring}
+          title={
+            e.ignored
+              ? `Ignored in this session: ${kind} flags nothing. Stop ignoring it, for everyone in the operation`
+              : `Ignore ${kind} in this session, for everyone in the operation: it flags nothing, whatever its level`
+          }
+          aria-label={e.ignored ? `Stop ignoring ${kind}` : `Ignore ${kind}`}
+          aria-pressed={e.ignored}
+          onClick={(ev) => {
+            ev.stopPropagation()
+            onIgnore(!e.ignored)
+          }}
+        >
+          {e.ignored ? <EyeOffIcon /> : <EyeIcon />}
+        </Button>
       )}
       {long && (
         <Button

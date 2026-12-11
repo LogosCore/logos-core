@@ -37,6 +37,11 @@ func (r *minionSessionResolver) RunningTunnels(ctx context.Context, obj *model.M
 	return r.MinionSessionResolver.RunningTunnels(ctx, obj)
 }
 
+// FeedbackIgnores is the resolver for the feedbackIgnores field.
+func (r *minionSessionResolver) FeedbackIgnores(ctx context.Context, obj *model.MinionSession) ([]*model.MinionFeedbackIgnore, error) {
+	return r.MinionSessionResolver.FeedbackIgnores(ctx, obj)
+}
+
 // Nodes is the resolver for the nodes field.
 func (r *minionSessionConnectionResolver) Nodes(ctx context.Context, obj *model.MinionSessionConnection) ([]*model.MinionSession, error) {
 	out := make([]*model.MinionSession, len(obj.Edges))
@@ -109,6 +114,16 @@ func (r *mutationResolver) SetMinionSessionOutputEncoding(ctx context.Context, i
 // MarkMinionFeedbackRead is the resolver for the markMinionFeedbackRead field.
 func (r *mutationResolver) MarkMinionFeedbackRead(ctx context.Context, id string) (*model.MinionSession, error) {
 	return r.MinionSessionResolver.MarkMinionFeedbackRead(ctx, id)
+}
+
+// SetMinionFeedbackIgnored is the resolver for the setMinionFeedbackIgnored field.
+func (r *mutationResolver) SetMinionFeedbackIgnored(ctx context.Context, id string, ignored bool) (*model.MinionSession, error) {
+	return r.MinionSessionResolver.SetMinionFeedbackIgnored(ctx, id, ignored)
+}
+
+// RemoveMinionFeedbackIgnore is the resolver for the removeMinionFeedbackIgnore field.
+func (r *mutationResolver) RemoveMinionFeedbackIgnore(ctx context.Context, sessionID string, ruleID string) (*model.MinionSession, error) {
+	return r.MinionSessionResolver.RemoveMinionFeedbackIgnore(ctx, sessionID, ruleID)
 }
 
 // SetMinionSessionMaxTasks is the resolver for the setMinionSessionMaxTasks field.

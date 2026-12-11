@@ -68,7 +68,7 @@ func registerSessionTools(s *Server) {
 	register(s, &mcp.Tool{
 		Name: "find_sessions",
 		Description: "The operation's minion sessions (running minion processes), newest first: where each runs " +
-			"(host, user, integrity, os, address), whether it checks in, unread minion errors.",
+			"(host, user, integrity, os, address), whether it checks in, unread minion errors and warnings.",
 	}, readTool, handleFindSessions)
 
 	register(s, &mcp.Tool{
@@ -103,12 +103,13 @@ type sessionRowView struct {
 	Description string `json:"description,omitempty"`
 	// Status is live, late or lost by its check-in schedule; left out when
 	// the minion never said one.
-	Status         string `json:"status,omitempty"`
-	Connected      bool   `json:"connected,omitempty"`
-	LastSeen       string `json:"lastSeen,omitempty"`
-	FeedbackErrors int    `json:"unreadErrors,omitempty"`
-	Folder         string `json:"folder,omitempty"`
-	Archived       bool   `json:"archived,omitempty"`
+	Status           string `json:"status,omitempty"`
+	Connected        bool   `json:"connected,omitempty"`
+	LastSeen         string `json:"lastSeen,omitempty"`
+	FeedbackErrors   int    `json:"unreadErrors,omitempty"`
+	FeedbackWarnings int    `json:"unreadWarnings,omitempty"`
+	Folder           string `json:"folder,omitempty"`
+	Archived         bool   `json:"archived,omitempty"`
 }
 
 func handleFindSessions(ctx context.Context, s *Server, args findSessionsArgs) (toolResult, error) {
@@ -230,7 +231,7 @@ func (s *Server) toSessionRowView(n *model.MinionSession, folders map[string]str
 		Integrity: deref(n.Integrity), Acting: actingOf(n.Acting), OS: n.Os, Arch: n.Arch, Address: deref(n.Address),
 		Process: deref(n.Proc), PID: n.Pid, Description: n.Description, Status: sessionStatus(n, now),
 		Connected: s.sessionConnected(n.ID), LastSeen: deref(n.LastSeenAt), FeedbackErrors: n.FeedbackErrors,
-		Archived: n.Archived,
+		FeedbackWarnings: n.FeedbackWarnings, Archived: n.Archived,
 	}
 	if n.State != "OPEN" {
 		v.State = n.State
@@ -381,6 +382,8 @@ type sessionFeedback struct {
 	Count  int    `json:"count,omitempty"`
 	At     string `json:"at"`
 	Unread bool   `json:"unread,omitempty"`
+	// Ignored: one of its session's ignore rules matches it; never unread.
+	Ignored bool `json:"ignored,omitempty"`
 }
 
 type sessionIdentity struct {
@@ -514,7 +517,7 @@ func toSessionFeedback(f *model.MinionFeedback) sessionFeedback {
 	if at == "" {
 		at = f.ReceivedAt
 	}
-	out := sessionFeedback{Level: f.Level, Msg: f.Msg, Code: deref(f.Code), TaskID: deref(f.TaskID), At: at, Unread: f.Unread}
+	out := sessionFeedback{Level: f.Level, Msg: f.Msg, Code: deref(f.Code), TaskID: deref(f.TaskID), At: at, Unread: f.Unread, Ignored: f.Ignored}
 	if f.Count > 1 {
 		out.Count = f.Count
 	}

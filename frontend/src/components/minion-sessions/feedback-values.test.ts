@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { feedbackLevel, feedbackSummary, firstLine, toggled } from "./feedback-values"
+import { feedbackKind, feedbackLevel, feedbackSummary, firstLine, toggled } from "./feedback-values"
 
 describe("feedback", () => {
   it("reads a level, a later one as a warning", () => {
@@ -29,5 +29,15 @@ describe("a task's feedback", () => {
     const one = toggled(new Set(), "a")
     expect([...one]).toEqual(["a"])
     expect([...toggled(one, "a")]).toEqual([])
+  })
+})
+
+describe("an ignore rule's kind", () => {
+  it("is the entry's code when it has one", () => {
+    expect(feedbackKind("checkin_failed")).toBe("code checkin_failed")
+  })
+  it("is its exact message when it has none", () => {
+    expect(feedbackKind(null)).toBe("this exact message")
+    expect(feedbackKind("")).toBe("this exact message")
   })
 })

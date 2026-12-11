@@ -350,7 +350,7 @@ func (s *Server) taskFull(ctx context.Context, t *model.MinionTask, args getMini
 		SentAt: deref(t.SentAt), StartedAt: deref(t.StartedAt), ScheduleAt: deref(t.ScheduledAt),
 		CancelAt: deref(t.CancelRequestedAt), Cancel: deref(t.CancelReason)}
 
-	if t.FeedbackErrors+t.FeedbackWarnings+t.FeedbackInfos > 0 {
+	if t.FeedbackErrors+t.FeedbackWarnings+t.FeedbackInfos+t.FeedbackIgnored > 0 {
 		if fb, err := s.deps.MinionTasks.Feedback(ctx, t); err == nil {
 			for i, f := range fb {
 				if i == sessionDetailItems {

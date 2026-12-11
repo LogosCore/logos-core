@@ -49,6 +49,12 @@ type IMinionSessionResolver interface {
 	MinionFeedback(ctx context.Context, sessionID string, level, search, after *string, first *int) (*model.MinionFeedbackPage, error)
 	MinionIdentities(ctx context.Context, sessionID string, after *string, first *int) (*model.MinionIdentityPage, error)
 	MarkMinionFeedbackRead(ctx context.Context, id string) (*model.MinionSession, error)
+	// SetMinionFeedbackIgnored ignores the kind of a feedback entry in its
+	// session, for everyone, or stops; RemoveMinionFeedbackIgnore takes a
+	// rule away by its id; FeedbackIgnores is MinionSession.feedbackIgnores.
+	SetMinionFeedbackIgnored(ctx context.Context, id string, ignored bool) (*model.MinionSession, error)
+	RemoveMinionFeedbackIgnore(ctx context.Context, sessionID, ruleID string) (*model.MinionSession, error)
+	FeedbackIgnores(ctx context.Context, s *model.MinionSession) ([]*model.MinionFeedbackIgnore, error)
 	// RunningTasks is MinionSession.runningTasks: its tasks the minion has
 	// and has not ended.
 	RunningTasks(ctx context.Context, s *model.MinionSession) (int, error)
@@ -110,8 +116,10 @@ type SessionSchemas interface {
 }
 
 // SessionTasks counts a session's tasks under way (the minion task
-// repository).
+// repository), and moves their feedback's counts as an ignore rule changes
+// (repository.IMinionTaskRepository.AddFeedback).
 type SessionTasks interface {
+	AddFeedback(ctx context.Context, sessionID, taskID uuid.UUID, errors, warnings, infos, ignored int) (*models.MinionTask, error)
 	CountSlots(ctx context.Context, sessionID uuid.UUID) (int, error)
 	CountTunnels(ctx context.Context, sessionID uuid.UUID) (int, error)
 	// CountAwaitingApproval counts the sessions' tasks awaiting an
@@ -927,8 +935,9 @@ func toMinionSessionModel(s *models.MinionSession) *model.MinionSession {
 		out.Conn = &conn
 	}
 	out.MaxTasks, out.MaxTasksSettable = s.MaxTasks, s.MaxTasksSettable
-	out.FeedbackErrors = s.FeedbackErrors
+	out.FeedbackErrors, out.FeedbackWarnings = s.FeedbackErrors, s.FeedbackWarnings
 	out.FeedbackAt, out.FeedbackReadAt = timePtr(s.FeedbackAt), timePtr(s.FeedbackReadAt)
+	out.FeedbackIgnoresAt = timePtr(s.FeedbackIgnoresAt)
 	out.MaxTasksPending, out.MaxTasksNotTaken = s.MaxTasksDue(), s.MaxTasksNotTaken()
 	out.ConnKind, out.ConnCount = strPtr(s.ConnKind), s.ConnCount
 	out.ConnectionsChangedAt = timePtr(s.ConnectionsAt)

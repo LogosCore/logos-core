@@ -33,6 +33,15 @@ type IMinionFeedbackRepository interface {
 	List(ctx context.Context, sessionID uuid.UUID, q FeedbackQuery) ([]models.MinionFeedback, string, error)
 	// ForTask is the entries about a task, newest first, at most limit.
 	ForTask(ctx context.Context, taskID uuid.UUID, limit int64) ([]models.MinionFeedback, error)
+	// Get is an entry by core's id.
+	Get(ctx context.Context, feedbackID uuid.UUID) (*models.MinionFeedback, error)
+	// SetIgnored marks the session's entries of a kind (models.FeedbackKey:
+	// code, else msg) ignored or not: those it changed, as they were
+	// before, with their task, level and when they came.
+	SetIgnored(ctx context.Context, sessionID uuid.UUID, code, msg string, ignored bool) ([]models.MinionFeedback, error)
+	// Unread counts the session's errors and warnings that came after
+	// readAt (nil: all of them), but those ignored.
+	Unread(ctx context.Context, sessionID uuid.UUID, readAt *time.Time) (errors, warnings int, err error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
 
@@ -57,6 +66,8 @@ func NewMinionFeedbackRepository(db database.Database) IMinionFeedbackRepository
 		{Key: []string{"session_id", "-received_at", "-feedback_id"}},
 		{Key: []string{"task_id", "-received_at"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 		{Key: []string{"operation_id"}},
+		// An entry by core's id (Get: an operator ignores its kind).
+		{Key: []string{"feedback_id"}},
 	})
 	return &minionFeedbackRepository{coll: db.Collection(minionFeedbackCollection)}
 }
@@ -157,4 +168,92 @@ func (r *minionFeedbackRepository) ForTask(ctx context.Context, taskID uuid.UUID
 func (r *minionFeedbackRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {
 	_, err := r.coll.RemoveAll(ctx, bson.M{"operation_id": operationID})
 	return err
+}
+
+func (r *minionFeedbackRepository) Get(ctx context.Context, feedbackID uuid.UUID) (*models.MinionFeedback, error) {
+	var f models.MinionFeedback
+	if err := r.coll.Find(ctx, bson.M{"feedback_id": feedbackID}).One(&f); err != nil {
+		return nil, err
+	}
+	return &f, nil
+}
+
+// kindFilter is the session's entries of a kind (models.FeedbackKey): of a
+// code, or with none and of a message.
+func kindFilter(sessionID uuid.UUID, code, msg string) bson.M {
+	code, msg = models.FeedbackKey(code, msg)
+	if code != "" {
+		return bson.M{"session_id": sessionID, "code": code}
+	}
+	return bson.M{"session_id": sessionID, "code": bson.M{"$in": bson.A{nil, ""}}, "msg": msg}
+}
+
+func (r *minionFeedbackRepository) SetIgnored(ctx context.Context, sessionID uuid.UUID, code, msg string, ignored bool) ([]models.MinionFeedback, error) {
+	filter := kindFilter(sessionID, code, msg)
+	// Those not so yet ("ignored" is left out when false).
+	filter["ignored"] = bson.M{"$ne": true}
+	set := bson.M{"$set": bson.M{"ignored": true}}
+	if !ignored {
+		filter["ignored"] = true
+		set = bson.M{"$unset": bson.M{"ignored": ""}}
+	}
+	var changed []models.MinionFeedback
+	if err := r.coll.Find(ctx, filter).Select(bson.M{"feedback_id": 1, "task_id": 1, "level": 1, "received_at": 1}).All(&changed); err != nil {
+		return nil, err
+	}
+	if len(changed) == 0 {
+		return nil, nil
+	}
+	ids := make(bson.A, len(changed))
+	for i, f := range changed {
+		ids[i] = f.FeedbackID
+	}
+	// The ones read, still as they were: the caller counts what changed
+	// from them, so an entry another write changed meanwhile is not
+	// counted twice.
+	filter["feedback_id"] = bson.M{"$in": ids}
+	res, err := r.coll.UpdateAll(ctx, filter, set)
+	if err != nil {
+		return nil, err
+	}
+	if res.ModifiedCount != int64(len(changed)) {
+		// Some changed under it: those that did here are those still so.
+		var still []models.MinionFeedback
+		after := bson.M{"feedback_id": bson.M{"$in": ids}, "ignored": bson.M{"$ne": true}}
+		if ignored {
+			after["ignored"] = true
+		}
+		if err := r.coll.Find(ctx, after).Select(bson.M{"feedback_id": 1, "task_id": 1, "level": 1, "received_at": 1}).All(&still); err != nil {
+			return nil, err
+		}
+		changed = still
+	}
+	return changed, nil
+}
+
+func (r *minionFeedbackRepository) Unread(ctx context.Context, sessionID uuid.UUID, readAt *time.Time) (int, int, error) {
+	match := bson.M{"session_id": sessionID, "level": bson.M{"$in": bson.A{models.FeedbackError, models.FeedbackWarning}},
+		"ignored": bson.M{"$ne": true}}
+	if readAt != nil {
+		match["received_at"] = bson.M{"$gt": *readAt}
+	}
+	var rows []struct {
+		Level string `bson:"_id"`
+		N     int    `bson:"n"`
+	}
+	if err := r.coll.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: match}},
+		{{Key: "$group", Value: bson.M{"_id": "$level", "n": bson.M{"$sum": 1}}}},
+	}).All(&rows); err != nil {
+		return 0, 0, err
+	}
+	errs, warns := 0, 0
+	for _, row := range rows {
+		if row.Level == models.FeedbackError {
+			errs = row.N
+		} else {
+			warns = row.N
+		}
+	}
+	return errs, warns, nil
 }

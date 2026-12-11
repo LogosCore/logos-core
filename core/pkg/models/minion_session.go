@@ -125,20 +125,27 @@ type MinionSession struct {
 	// the session with the build's own included; nil until one is set.
 	// MaxTasksSends counts the messages that carried it unanswered: at
 	// MaxTasksTries core stops, the minion not taking it.
-	// FeedbackErrors counts the errors its minion sent since an operator
-	// last marked them read (FeedbackReadAt), for everyone of the operation
-	// alike: what the Sessions table sorts and filters by. Only errors are
-	// unread: warnings and information are kept and shown, and counted
-	// nowhere (a warning that comes back every few minutes for a problem
-	// no one can fix flagged the session again after every read).
-	// FeedbackAt is when the latest came, of any level (MinionFeedback).
-	FeedbackErrors   int        `bson:"feedback_errors,omitempty" json:"feedback_errors,omitempty"`
-	FeedbackAt       *time.Time `bson:"feedback_at,omitempty" json:"feedback_at,omitempty"`
-	FeedbackReadAt   *time.Time `bson:"feedback_read_at,omitempty" json:"feedback_read_at,omitempty"`
-	MaxTasks         *int       `bson:"max_tasks,omitempty" json:"max_tasks,omitempty"`
-	MaxTasksSettable bool       `bson:"max_tasks_settable,omitempty" json:"max_tasks_settable,omitempty"`
-	MaxTasksSet      *int       `bson:"max_tasks_set,omitempty" json:"max_tasks_set,omitempty"`
-	MaxTasksSends    int        `bson:"max_tasks_sends,omitempty" json:"max_tasks_sends,omitempty"`
+	// FeedbackErrors and FeedbackWarnings count the errors and warnings
+	// its minion sent since an operator last marked them read
+	// (FeedbackReadAt), for everyone of the operation alike, but those its
+	// ignore rules match (FeedbackIgnores: a warning that comes back every
+	// few minutes for a problem no one can fix is ignored, rather than
+	// flagging the session again after every read). Information is never
+	// unread. FeedbackAt is when the latest came, of any level
+	// (MinionFeedback). FeedbackWarnings is stored under a name of its own:
+	// feedback_warnings is what sessions counted before warnings stopped
+	// being unread, stale since, and dropped by the next read.
+	// FeedbackIgnoresAt is when a rule was last added or removed.
+	FeedbackErrors    int              `bson:"feedback_errors,omitempty" json:"feedback_errors,omitempty"`
+	FeedbackWarnings  int              `bson:"feedback_unread_warnings,omitempty" json:"feedback_unread_warnings,omitempty"`
+	FeedbackAt        *time.Time       `bson:"feedback_at,omitempty" json:"feedback_at,omitempty"`
+	FeedbackReadAt    *time.Time       `bson:"feedback_read_at,omitempty" json:"feedback_read_at,omitempty"`
+	FeedbackIgnores   []FeedbackIgnore `bson:"feedback_ignores,omitempty" json:"feedback_ignores,omitempty"`
+	FeedbackIgnoresAt *time.Time       `bson:"feedback_ignores_at,omitempty" json:"feedback_ignores_at,omitempty"`
+	MaxTasks          *int             `bson:"max_tasks,omitempty" json:"max_tasks,omitempty"`
+	MaxTasksSettable  bool             `bson:"max_tasks_settable,omitempty" json:"max_tasks_settable,omitempty"`
+	MaxTasksSet       *int             `bson:"max_tasks_set,omitempty" json:"max_tasks_set,omitempty"`
+	MaxTasksSends     int              `bson:"max_tasks_sends,omitempty" json:"max_tasks_sends,omitempty"`
 	// RehelloAt is when an operator asked the minion for its hello again
 	// (CommandRehello), until a hello comes: core sends it a rehello item
 	// with each message, RehelloSends counting them, RehelloTries at most.

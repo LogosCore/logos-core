@@ -1,33 +1,53 @@
 import { useState } from "react"
-import { CheckCheckIcon, LoaderIcon, MessageSquareWarningIcon } from "lucide-react"
+import { CheckCheckIcon, EyeOffIcon, LoaderIcon, MessageSquareWarningIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Virtuoso } from "react-virtuoso"
 import { Button } from "@/components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { SearchInput } from "@/components/ui/search-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { useCanBuild } from "@/components/builds/build-access"
 import type { MinionSessionFieldsFragment } from "@/graphql/gql/graphql"
-import { useMarkMinionFeedbackRead, useMinionFeedback, type FeedbackFilter } from "@/graphql/hooks/minion-sessions"
+import {
+  useMarkMinionFeedbackRead,
+  useMinionFeedback,
+  useMinionFeedbackIgnores,
+  useRemoveMinionFeedbackIgnore,
+  useSetMinionFeedbackIgnored,
+  type FeedbackFilter,
+} from "@/graphql/hooks/minion-sessions"
+import { formatDateTime } from "@/lib/date-format"
 import { FeedbackCounts, FeedbackEntry } from "./feedback-parts"
 import { toggled } from "./feedback-values"
 
 // A session's feedback (its Feedback tab): the warnings, errors and
 // information its minion sent, newest first, paged and searched by core;
-// unread errors marked until someone marks them read, for everyone in the
-// operation (warnings and information are never unread). A long one shows
-// its first line until opened.
+// unread errors and warnings marked until someone marks them read, for
+// everyone in the operation (information is never unread). A kind of it
+// (a code, or an exact message) can be ignored in this session, for
+// everyone: it flags nothing, whatever its level, and shows dimmed. A long
+// one shows its first line until opened.
 
 export function FeedbackView({ s }: { s: MinionSessionFieldsFragment }) {
   const [filter, setFilter] = useState<FeedbackFilter>({ level: "", search: "" })
   // The entries shown whole: kept here, the list's rows come and go.
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
-  const q = useMinionFeedback(s.id, filter, s.feedbackAt, s.feedbackReadAt)
+  const q = useMinionFeedback(s.id, filter, s)
   const entries = (q.data?.pages ?? []).flatMap((p) => p.minionFeedback.entries)
   const markRead = useMarkMinionFeedbackRead()
+  const setIgnored = useSetMinionFeedbackIgnored()
   const access = useCanBuild(s.operationId)
-  const unread = s.feedbackErrors
+  const unread = s.feedbackErrors + s.feedbackWarnings
   const id = s.id
+  const onIgnore = access.canWrite
+    ? (entryId: string) => (ignored: boolean) =>
+        setIgnored.mutate(
+          { id: entryId, ignored },
+          { onError: (err) => toast.error(errorMessage(err, ignored ? "Could not ignore it" : "Could not stop ignoring it")) },
+        )
+    : undefined
+  const pendingId = setIgnored.isPending ? setIgnored.variables?.id : undefined
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
@@ -49,7 +69,8 @@ export function FeedbackView({ s }: { s: MinionSessionFieldsFragment }) {
           className="relative w-64"
         />
         <span className="ml-auto flex items-center gap-3 text-sm text-muted-foreground">
-          {unread > 0 ? <FeedbackCounts errors={s.feedbackErrors} /> : "All read"}
+          <IgnoreRules s={s} canWrite={access.canWrite} />
+          {unread > 0 ? <FeedbackCounts errors={s.feedbackErrors} warnings={s.feedbackWarnings} /> : "All read"}
           <Button
             variant="outline"
             size="sm"
@@ -86,7 +107,14 @@ export function FeedbackView({ s }: { s: MinionSessionFieldsFragment }) {
           endReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
           context={open}
           itemContent={(_, e, shown) => (
-            <FeedbackEntry entry={e} showTask open={shown.has(e.id)} onToggle={() => setOpen((o) => toggled(o, e.id))} />
+            <FeedbackEntry
+              entry={e}
+              showTask
+              open={shown.has(e.id)}
+              onToggle={() => setOpen((o) => toggled(o, e.id))}
+              onIgnore={onIgnore?.(e.id)}
+              ignoring={pendingId === e.id}
+            />
           )}
           components={{
             Footer: () =>
@@ -99,5 +127,70 @@ export function FeedbackView({ s }: { s: MinionSessionFieldsFragment }) {
         />
       )}
     </div>
+  )
+}
+
+/**
+ * The session's ignore rules, behind a button that counts them (none, no
+ * button): each kind, who ignored it and when; an operator takes one away
+ * here, a rule whose entries are no longer kept too.
+ */
+function IgnoreRules({ s, canWrite }: { s: MinionSessionFieldsFragment; canWrite: boolean }) {
+  const q = useMinionFeedbackIgnores(s.id, s.feedbackIgnoresAt, s.feedbackIgnoresAt != null)
+  const remove = useRemoveMinionFeedbackIgnore()
+  const rules = q.data?.minionSession?.feedbackIgnores ?? []
+  if (rules.length === 0) return null
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button variant="ghost" size="sm" title="The kinds of feedback this session ignores">
+            <EyeOffIcon />
+            {rules.length} ignored
+          </Button>
+        }
+      />
+      <PopoverContent align="end" className="w-96">
+        <p className="mb-2 text-xs text-muted-foreground">
+          Ignored in this session, for everyone in the operation: entries of these kinds flag neither the session nor their task, whatever
+          their level. Other sessions still flag them.
+        </p>
+        <ul className="flex max-h-72 flex-col gap-1 overflow-auto">
+          {rules.map((r) => (
+            <li key={r.id} className="flex items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted/60">
+              <div className="min-w-0 flex-1">
+                {r.code ? (
+                  <span className="font-mono text-xs">{r.code}</span>
+                ) : (
+                  <span className="line-clamp-2 break-words" title={r.msg ?? undefined}>
+                    {r.msg}
+                  </span>
+                )}
+                <div className="text-xs text-muted-foreground">
+                  {r.byName ?? "Someone"}, {formatDateTime(r.at)}
+                </div>
+              </div>
+              {canWrite && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  title="Stop ignoring it"
+                  aria-label={`Stop ignoring ${r.code ?? "this message"}`}
+                  disabled={remove.isPending}
+                  onClick={() =>
+                    remove.mutate(
+                      { sessionId: s.id, ruleId: r.id },
+                      { onError: (err) => toast.error(errorMessage(err, "Could not stop ignoring it")) },
+                    )
+                  }
+                >
+                  <XIcon />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </PopoverContent>
+    </Popover>
   )
 }

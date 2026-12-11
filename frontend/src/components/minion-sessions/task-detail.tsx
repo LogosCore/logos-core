@@ -213,14 +213,19 @@ export function TaskDetail({
   const data = (detail?.data as Record<string, unknown> | null | undefined) ?? null
   // A factory command's task's files, those its result named: read with it.
   const files = detail?.files ?? []
-  // Its feedback, read when it has some, again as more comes or the
-  // session's is marked read (unread ones are marked).
-  // Information too, which marks the task in no list.
-  const counts = { errors: t.feedbackErrors, warnings: t.feedbackWarnings, infos: t.feedbackInfos }
-  const hasFeedback = counts.errors + counts.warnings + counts.infos > 0
-  const feedbackQ = useMinionTaskFeedback(t.id, `${counts.errors}:${counts.warnings}:${counts.infos}:${session?.feedbackReadAt ?? ""}`, hasFeedback)
+  // Its feedback, read when it has some, again as more comes, the
+  // session's is marked read (unread ones are marked) or a kind of it is
+  // ignored or no longer. Information and ignored entries too, which mark
+  // the task in no list.
+  const counts = { errors: t.feedbackErrors, warnings: t.feedbackWarnings, infos: t.feedbackInfos, ignored: t.feedbackIgnored }
+  const hasFeedback = counts.errors + counts.warnings + counts.infos + counts.ignored > 0
+  const feedbackQ = useMinionTaskFeedback(
+    t.id,
+    `${counts.errors}:${counts.warnings}:${counts.infos}:${counts.ignored}:${session?.feedbackReadAt ?? ""}:${session?.feedbackIgnoresAt ?? ""}`,
+    hasFeedback,
+  )
   const feedback = feedbackQ.data?.minionTask?.feedback ?? []
-  const feedbackTitle = `What the minion said of it: ${feedbackSummary(counts.errors, counts.warnings, counts.infos)}`
+  const feedbackTitle = `What the minion said of it: ${[feedbackSummary(counts.errors, counts.warnings, counts.infos), counts.ignored > 0 ? `${counts.ignored} ignored` : ""].filter(Boolean).join(", ")}`
   const { open: openRecord } = useRecordModals()
   const sessionId = t.sessionId
   // Whether it gave data, known from its size until it is read (and
@@ -539,6 +544,9 @@ export function TaskDetail({
           entries={feedback}
           errors={counts.errors}
           warnings={counts.warnings}
+          infos={counts.infos}
+          ignored={counts.ignored}
+          canIgnore={canWrite}
           loading={feedbackQ.isLoading}
           onOpenSession={() => openRecord({ kind: "session", id: sessionId, tab: "feedback" })}
         />

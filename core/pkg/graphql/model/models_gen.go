@@ -999,6 +999,16 @@ type MinionFeedback struct {
 	Count      int     `json:"count"`
 	ReceivedAt string  `json:"receivedAt"`
 	Unread     bool    `json:"unread"`
+	Ignored    bool    `json:"ignored"`
+}
+
+type MinionFeedbackIgnore struct {
+	ID     string  `json:"id"`
+	Code   *string `json:"code,omitempty"`
+	Msg    *string `json:"msg,omitempty"`
+	By     string  `json:"by"`
+	ByName *string `json:"byName,omitempty"`
+	At     string  `json:"at"`
 }
 
 type MinionFeedbackPage struct {
@@ -1230,9 +1240,12 @@ type MinionSession struct {
 	RunningTasks         int                     `json:"runningTasks"`
 	RunningTunnels       int                     `json:"runningTunnels"`
 	FeedbackErrors       int                     `json:"feedbackErrors"`
+	FeedbackWarnings     int                     `json:"feedbackWarnings"`
 	AwaitingApproval     int                     `json:"awaitingApproval"`
 	FeedbackAt           *string                 `json:"feedbackAt,omitempty"`
 	FeedbackReadAt       *string                 `json:"feedbackReadAt,omitempty"`
+	FeedbackIgnores      []*MinionFeedbackIgnore `json:"feedbackIgnores"`
+	FeedbackIgnoresAt    *string                 `json:"feedbackIgnoresAt,omitempty"`
 	Via                  []*MinionSessionVia     `json:"via"`
 	ViaSince             *string                 `json:"viaSince,omitempty"`
 	BindTarget           *MinionTarget           `json:"bindTarget,omitempty"`
@@ -1483,6 +1496,7 @@ type MinionTask struct {
 	FeedbackErrors    int                     `json:"feedbackErrors"`
 	FeedbackWarnings  int                     `json:"feedbackWarnings"`
 	FeedbackInfos     int                     `json:"feedbackInfos"`
+	FeedbackIgnored   int                     `json:"feedbackIgnored"`
 	Recordings        int                     `json:"recordings"`
 	Rev               int                     `json:"rev"`
 	SessionID         string                  `json:"sessionId"`

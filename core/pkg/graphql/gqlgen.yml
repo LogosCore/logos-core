@@ -252,6 +252,9 @@ models:
   # A session's connected is the sync service's: its open connections.
   MinionSession:
     fields:
+      # Read apart: a minion's message reads its session without them.
+      feedbackIgnores:
+        resolver: true
       connected:
         resolver: true
       connections:

@@ -16,11 +16,12 @@ import (
 
 // Feedback (docs: contracts/minion-messages/sessions, Feedback): a minion's
 // warnings, errors and information, kept with its session
-// (models.MinionFeedback), its errors counted unread on the session;
-// warnings and information are counted on their task alone, and move the
-// session's FeedbackAt as errors do, so the views read them. Nothing
-// answers it: the message that carried it went, and one sent again adds
-// nothing (one entry per the minion's id).
+// (models.MinionFeedback), its errors and warnings counted unread on the
+// session but those the session's ignore rules match (marked ignored as
+// they come); information and ignored entries are counted on their task
+// alone, and move the session's FeedbackAt as the rest do, so the views
+// read them. Nothing answers it: the message that carried it went, and one
+// sent again adds nothing (one entry per the minion's id).
 
 // WithFeedback keeps minions' feedback; without it a feedback item is
 // taken and dropped.
@@ -46,14 +47,20 @@ func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSessio
 		return false, nil
 	}
 	now := s.now()
-	errs, warns, infos := 0, 0, 0
+	// The session's ignore rules: the message's session was read without
+	// them (FindForMessage).
+	rules, err := s.sessions.FeedbackIgnores(ctx, session.SessionID)
+	if err != nil {
+		return false, fmt.Errorf("read the feedback's ignore rules: %w", err)
+	}
+	errs, warns, infos, ignored := 0, 0, 0, 0
 	// The new ones about each task: counted on it too.
-	type tally struct{ errs, warns, infos int }
+	type tally struct{ errs, warns, infos, ignored int }
 	byTask := map[uuid.UUID]tally{}
 	for _, f := range items {
 		e := &models.MinionFeedback{FeedbackID: uuid.New(), OperationID: session.OperationID, SessionID: session.SessionID,
 			MinionID: f.ID, Level: protocol.FeedbackLevelName(f.Level), Msg: f.Msg, Code: f.Code, Count: max(int(min(f.Count, 1<<31)), 1),
-			ReceivedAt: now}
+			ReceivedAt: now, Ignored: models.FeedbackIgnored(rules, f.Code, f.Msg)}
 		if len(f.Task) == 16 {
 			id, _ := uuid.FromBytes(f.Task)
 			e.Task = &id
@@ -70,11 +77,14 @@ func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSessio
 			continue
 		}
 		var about tally
-		switch e.Level {
-		case models.FeedbackError:
+		switch {
+		case e.Ignored:
+			ignored++
+			about.ignored++
+		case e.Level == models.FeedbackError:
 			errs++
 			about.errs++
-		case models.FeedbackInfo:
+		case e.Level == models.FeedbackInfo:
 			infos++
 			about.infos++
 		default:
@@ -83,19 +93,20 @@ func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSessio
 		}
 		if e.Task != nil {
 			n := byTask[*e.Task]
-			byTask[*e.Task] = tally{n.errs + about.errs, n.warns + about.warns, n.infos + about.infos}
+			byTask[*e.Task] = tally{n.errs + about.errs, n.warns + about.warns, n.infos + about.infos, n.ignored + about.ignored}
 		}
 		s.logger.Info("minion feedback", zap.String("session_id", session.SessionID.String()), zap.String("level", e.Level),
-			zap.String("code", e.Code), zap.String("msg", e.Msg))
+			zap.String("code", e.Code), zap.String("msg", e.Msg), zap.Bool("ignored", e.Ignored))
 	}
-	if errs+warns+infos == 0 {
+	if errs+warns+infos+ignored == 0 {
 		return false, nil
 	}
-	// Warnings and information alone: no count moves, FeedbackAt does.
-	if err := s.sessions.AddFeedback(ctx, session.SessionID, errs, now); err != nil {
+	// Information or ignored entries alone: no count moves, FeedbackAt does.
+	if err := s.sessions.AddFeedback(ctx, session.SessionID, errs, warns, now); err != nil {
 		return false, fmt.Errorf("count feedback: %w", err)
 	}
 	session.FeedbackErrors += errs
+	session.FeedbackWarnings += warns
 	session.FeedbackAt = &now
 	if err := s.feedback.Trim(ctx, session.SessionID, models.MaxSessionFeedback); err != nil {
 		s.logger.Warn("trim feedback", zap.String("session_id", session.SessionID.String()), zap.Error(err))
@@ -107,7 +118,7 @@ func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSessio
 		if s.tasks == nil {
 			break
 		}
-		task, err := s.tasks.AddFeedback(ctx, session.SessionID, id, n.errs, n.warns, n.infos)
+		task, err := s.tasks.AddFeedback(ctx, session.SessionID, id, n.errs, n.warns, n.infos, n.ignored)
 		if repository.IsNotFound(err) {
 			continue
 		}
