@@ -123,3 +123,43 @@ export function logText(log: BuildLogState, sections: readonly LogSection[]): st
 export function openByDefault(s: LogSection, sections: readonly LogSection[]): boolean {
   return sections.length === 1 || s.state === "RUNNING" || s.state === "FAILED"
 }
+
+/** One virtualized row in the build log: a trimmed notice, a step header, or a line. */
+export type BuildLogRow =
+  | { kind: "trimmed"; key: string; trimmed: number }
+  | { kind: "header"; key: string; section: LogSection; open: boolean }
+  | { kind: "line"; key: string; line: LogLine; indented: boolean; lastInSection: boolean }
+
+/**
+ * Flattens the log's trimmed notice, step headers (for live logs), and open
+ * section lines into one list for virtualized rendering.
+ */
+export function buildLogRows(
+  log: Pick<BuildLogState, "live" | "trimmed">,
+  sections: readonly LogSection[],
+  isOpen: (s: LogSection) => boolean,
+): BuildLogRow[] {
+  const rows: BuildLogRow[] = []
+  if (log.trimmed > 0) {
+    rows.push({ kind: "trimmed", key: "trimmed", trimmed: log.trimmed })
+  }
+  for (const s of sections) {
+    const open = isOpen(s)
+    if (log.live) {
+      rows.push({ kind: "header", key: `header:${s.id}`, section: s, open })
+    }
+    if (open || !log.live) {
+      const last = s.lines.length - 1
+      for (let i = 0; i < s.lines.length; i++) {
+        rows.push({
+          kind: "line",
+          key: `line:${s.id}:${i}`,
+          line: s.lines[i],
+          indented: log.live,
+          lastInSection: i === last,
+        })
+      }
+    }
+  }
+  return rows
+}

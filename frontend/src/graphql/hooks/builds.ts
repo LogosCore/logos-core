@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
+import { scheduleRefresh } from "@/lib/live-lists"
 import { useSubscription } from "@/hooks/use-subscription"
 import {
   FactoryKindsDocument,
@@ -110,8 +111,10 @@ export function useBuild(id: string) {
 
 /**
  * Keeps an operation's builds live where they show: each change core
- * streams (made, a step, its end, deleted) refetches the lists and that
- * build, never cancelling a refetch under way.
+ * streams (made, a step, its end, deleted) schedules a coalesced refresh of
+ * the lists and that build, following up after an in-flight refetch so
+ * rapid back-to-back events (like result recorded -> artifact verified)
+ * never drop the final state.
  */
 export function useBuildChangedSubscription(operationId: string) {
   const queryClient = useQueryClient()
@@ -122,8 +125,8 @@ export function useBuildChangedSubscription(operationId: string) {
       enabled: operationId !== "",
       onData: (data) => {
         const id = data.buildChanged.buildId
-        void queryClient.invalidateQueries({ queryKey: buildKeys.list(operationId) }, { cancelRefetch: false })
-        if (id) void queryClient.invalidateQueries({ queryKey: buildKeys.detail(id) }, { cancelRefetch: false })
+        scheduleRefresh(queryClient, buildKeys.list(operationId))
+        if (id) scheduleRefresh(queryClient, buildKeys.detail(id))
       },
     },
   )

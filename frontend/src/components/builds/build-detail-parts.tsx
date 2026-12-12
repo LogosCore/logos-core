@@ -22,7 +22,7 @@ export function Section({
   children: ReactNode
 }) {
   return (
-    <section>
+    <section className="shrink-0">
       <div className="mb-1 flex min-h-5 items-center gap-2">
         <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h2>
         {aside}
@@ -40,7 +40,7 @@ export function Section({
 export function BuildNotices({ build: b, onAllowNewSessions }: { build: BuildRecord; onAllowNewSessions?: () => void }) {
   if (!b.error && b.warnings.length === 0 && b.allowNewSessions) return null
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex shrink-0 flex-col gap-3">
       {!b.allowNewSessions && (
         <div className="flex items-center justify-between gap-3 rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
           <div className="flex items-start gap-2">

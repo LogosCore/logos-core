@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { EMPTY_LOG, logSections, logText, mergeLogPage, openByDefault, type LogStage } from "./build-log"
+import { buildLogRows, EMPTY_LOG, logSections, logText, mergeLogPage, openByDefault, type LogStage } from "./build-log"
 
 const stages: LogStage[] = [
   { id: "core.queue", label: "Queue", core: true, state: "SUCCEEDED" },
@@ -83,5 +83,39 @@ describe("openByDefault", () => {
     const sections = logSections([{ step: "badge", text: "b" }, { step: "compile", text: "c" }], stages)
     expect(sections.map((s) => openByDefault(s, sections))).toEqual([false, true])
     expect(openByDefault(sections[0], [sections[0]])).toBe(true)
+  })
+})
+
+describe("buildLogRows", () => {
+  it("flattens trimmed notice, live headers, and open section lines", () => {
+    const sections = logSections(
+      [
+        { step: "badge", text: "b1" },
+        { step: "compile", text: "c1" },
+        { step: "compile", text: "c2" },
+      ],
+      stages,
+    )
+    const rows = buildLogRows({ live: true, trimmed: 5 }, sections, (s) => s.id === "compile")
+    expect(rows.map((r) => [r.kind, r.key])).toEqual([
+      ["trimmed", "trimmed"],
+      ["header", "header:badge"],
+      ["header", "header:compile"],
+      ["line", "line:compile:0"],
+      ["line", "line:compile:1"],
+    ])
+    expect(rows[3]).toMatchObject({ kind: "line", indented: true, lastInSection: false })
+    expect(rows[4]).toMatchObject({ kind: "line", indented: true, lastInSection: true })
+  })
+
+  it("omits headers and indentation for non-live result logs", () => {
+    const sections = logSections([{ text: "a" }, { text: "b" }], stages)
+    const rows = buildLogRows({ live: false, trimmed: 0 }, sections, () => false)
+    expect(rows.map((r) => [r.kind, r.key])).toEqual([
+      ["line", "line::0"],
+      ["line", "line::1"],
+    ])
+    expect(rows[0]).toMatchObject({ indented: false, lastInSection: false })
+    expect(rows[1]).toMatchObject({ indented: false, lastInSection: true })
   })
 })
