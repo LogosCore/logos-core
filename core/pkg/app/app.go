@@ -28,6 +28,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/factorycommands"
 	"github.com/logoscore/logos-core/core/pkg/factorylink"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/filebrowser"
 	"github.com/logoscore/logos-core/core/pkg/lifecycle"
 	"github.com/logoscore/logos-core/core/pkg/logger"
@@ -227,6 +228,8 @@ type App struct {
 	// taskProcessing runs factory.preprocess and factory.postprocess hooks
 	// on regular minion commands (docs: contracts/task-processing).
 	taskProcessing *taskprocessing.Service
+	// factoryTokens mints and verifies per-task lgf_ bearer tokens.
+	factoryTokens *factorytokens.Service
 	// factoryCommands runs factory commands' tasks: their factories run
 	// them, offered over the control plane, reporting on logos.core.rpc.
 	factoryCommands *factorycommands.Service
@@ -385,13 +388,14 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the composite tasks' links: %w", err)
 	}
+	factoryTokens := factorytokens.New([]byte(e.JWTSecretKey), repos.Operation, repos.AgentKey)
 	compositeSvc := composites.New(composites.Config{MaxFileSize: e.MinionFileMaxSize}, repos.MinionTask, repos.MinionSession, repos.Build,
 		repos.ModuleRegistry, repos.ModuleRegistry, repos.User, rpcClient, compositeLinks, minionFiles, bus, l.Named("composites")).
-		WithNudger(minionSync)
+		WithNudger(minionSync).WithTokens(factoryTokens)
 	minionSync.WithComposites(compositeSvc)
 	processingSvc := taskprocessing.New(taskprocessing.Config{}, repos.MinionTask, repos.MinionSession, repos.Build,
 		repos.ModuleRegistry, repos.ModuleRegistry, repos.User, credentialRefs, rpcClient, compositeLinks, minionFiles, bus, l.Named("taskprocessing")).
-		WithNudger(minionSync).WithFileBrowser(fileBrowser)
+		WithNudger(minionSync).WithFileBrowser(fileBrowser).WithTokens(factoryTokens)
 	minionSync.WithProcessing(processingSvc)
 	// File distribution: the channel instances operation files' strategies
 	// name are told about them over the same RPC client, and ask for their
@@ -408,7 +412,7 @@ func NewApp() (*App, error) {
 	// composite tasks' key and prefix.
 	factoryCommandSvc := factorycommands.New(factorycommands.Config{MaxFileSize: e.MinionFileMaxSize}, repos.MinionTask,
 		repos.MinionSession, repos.Build, buildSvc, repos.ModuleRegistry, repos.User, credentialRefs, rpcClient, compositeLinks,
-		minionFiles, bus, l.Named("factorycommands"))
+		minionFiles, bus, l.Named("factorycommands")).WithTokens(factoryTokens)
 	// Tasks queued with a time, taken on once it comes by the task resolver
 	// (WithStarter, in buildRouter).
 	scheduledTaskSvc := scheduledtasks.New(repos.MinionTask, l.Named("scheduledtasks"))
@@ -500,6 +504,7 @@ func NewApp() (*App, error) {
 		minionSync:      minionSync,
 		composites:      compositeSvc,
 		taskProcessing:  processingSvc,
+		factoryTokens:   factoryTokens,
 		factoryCommands: factoryCommandSvc,
 		scheduledTasks:  scheduledTaskSvc,
 		links:           links,

@@ -89,15 +89,20 @@ func (a *App) NewRouter() *gin.Engine {
 	// for the factory that runs it (docs: Factory Commands, factory.command).
 	factory.GET("/tasks/:task/artifact", c.factoryCommand.Artifact)
 	factory.GET("/tasks/:task/build-files/:file", c.factoryCommand.BuildFile)
+	factoryTokenAuth := middleware.FactoryTaskAuthN(a.factoryTokens, a.repos.User, a.repos.AgentKey)
+	factory.GET("/tasks/:task/session", factoryTokenAuth, c.factoryCommand.Session)
+	factory.GET("/tasks/:task/build", factoryTokenAuth, c.factoryCommand.Build)
 
 	v1 := r.Group("/api/v1")
 
 	a.mountPublicRoutes(v1, c)
 
-	// Authentication runs first: Authorization: Bearer lgs_... resolves to an
-	// API key, lga_... to a delegated agent key, or the access_token cookie is
-	// validated as a JWT. CSRF then runs against the resolved identity —
-	// programmatic callers skip it because they have no cookie surface.
+	// Authentication runs first: Authorization: Bearer lgf_... resolves to a
+	// factory task token, lgs_... to an API key, lga_... to a delegated agent
+	// key, or the access_token cookie is validated as a JWT. CSRF then runs
+	// against the resolved identity — programmatic callers skip it because
+	// they have no cookie surface.
+	v1.Use(factoryTokenAuth)
 	v1.Use(middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache, a.env.APIKeyRequestsPerMinute))
 	v1.Use(middleware.CSRF(a.authCfg.csrfEnabled))
 
@@ -105,8 +110,10 @@ func (a *App) NewRouter() *gin.Engine {
 
 	// Everything below is closed to agent keys. This single line — rather than
 	// a check inside every resolver — is what confines an agent to the MCP
-	// surface registered above.
+	// surface registered above. Factory task tokens (lgf_) are further gated
+	// to GraphQL and permitted file/wiki/export routes matching their scopes.
 	v1.Use(middleware.RequireHuman())
+	v1.Use(middleware.FactoryTaskRESTGate())
 
 	a.mountHumanRoutes(v1, c, res)
 

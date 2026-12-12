@@ -166,6 +166,10 @@ type BuildCommand {
   preprocess: Boolean!
   postprocess: Boolean!
   wireParams: [ModuleField!]!
+  # Permission tags (docs: contracts/factory-api) granting the factory's task
+  # calls a short-lived task token (lgf_...) for core's API in the task's
+  # operation.
+  apiScopes: [String!]!
 }
 
 # A channel kind a delegate command's minions serve: its connection schema

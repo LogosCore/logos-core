@@ -257,6 +257,7 @@ type ComplexityRoot struct {
 	}
 
 	BuildCommand struct {
+		APIScopes   func(childComplexity int) int
 		Action      func(childComplexity int) int
 		Composite   func(childComplexity int) int
 		Default     func(childComplexity int) int
@@ -4347,6 +4348,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BuildChannelVersions.Versions(childComplexity), true
 
+	case "BuildCommand.apiScopes":
+		if e.ComplexityRoot.BuildCommand.APIScopes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildCommand.APIScopes(childComplexity), true
 	case "BuildCommand.action":
 		if e.ComplexityRoot.BuildCommand.Action == nil {
 			break
@@ -18427,6 +18434,10 @@ type BuildCommand {
   preprocess: Boolean!
   postprocess: Boolean!
   wireParams: [ModuleField!]!
+  # Permission tags (docs: contracts/factory-api) granting the factory's task
+  # calls a short-lived task token (lgf_...) for core's API in the task's
+  # operation.
+  apiScopes: [String!]!
 }
 
 # A channel kind a delegate command's minions serve: its connection schema
@@ -35719,6 +35730,35 @@ func (ec *executionContext) fieldContext_BuildCommand_wireParams(_ context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildCommand_apiScopes(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildCommand_apiScopes,
+		func(ctx context.Context) (any, error) {
+			return obj.APIScopes, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildCommand_apiScopes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.BuildConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -37438,6 +37478,8 @@ func (ec *executionContext) fieldContext_BuildSchema_commands(_ context.Context,
 				return ec.fieldContext_BuildCommand_postprocess(ctx, field)
 			case "wireParams":
 				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
+			case "apiScopes":
+				return ec.fieldContext_BuildCommand_apiScopes(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -37511,6 +37553,8 @@ func (ec *executionContext) fieldContext_BuildSchema_factoryCommands(_ context.C
 				return ec.fieldContext_BuildCommand_postprocess(ctx, field)
 			case "wireParams":
 				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
+			case "apiScopes":
+				return ec.fieldContext_BuildCommand_apiScopes(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -96838,6 +96882,8 @@ func (ec *executionContext) fieldContext_Query_minionSessionCommands(ctx context
 				return ec.fieldContext_BuildCommand_postprocess(ctx, field)
 			case "wireParams":
 				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
+			case "apiScopes":
+				return ec.fieldContext_BuildCommand_apiScopes(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -124559,6 +124605,11 @@ func (ec *executionContext) _BuildCommand(ctx context.Context, sel ast.Selection
 			}
 		case "wireParams":
 			out.Values[i] = ec._BuildCommand_wireParams(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "apiScopes":
+			out.Values[i] = ec._BuildCommand_apiScopes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

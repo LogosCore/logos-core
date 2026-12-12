@@ -26,6 +26,9 @@ func AuthorizeOperationRole(ctx context.Context, op *models.Operation, minRole m
 	if auth.Agent != nil {
 		return authorizeAgent(auth, op, minRole)
 	}
+	if auth.FactoryTask != nil {
+		return authorizeFactoryTask(auth, op, minRole)
+	}
 
 	// App-level admins always have full access
 	for _, role := range auth.Roles {
@@ -121,11 +124,37 @@ func authorizeAgent(auth gqlctx.AuthInfo, op *models.Operation, minRole models.O
 	return apierr.Forbidden("agent owner is not a member of this operation")
 }
 
+func authorizeFactoryTask(auth gqlctx.AuthInfo, op *models.Operation, minRole models.OperationRole) error {
+	ft := auth.FactoryTask
+	if op.OperationID != ft.OperationID {
+		return apierr.Forbidden("factory task token is scoped to another operation")
+	}
+	if minRole == models.OperationRoleAdmin {
+		return apierr.Forbidden("factory task token is capped at 'operator' role")
+	}
+	if models.IsPublicOperation(op.OperationID) {
+		return nil
+	}
+	callerUID, err := uuid.Parse(auth.UserID)
+	if err != nil {
+		return apierr.Forbidden("invalid caller ID")
+	}
+	for _, m := range op.Members {
+		if m.UserID == callerUID {
+			if models.CapRole(m.Role, models.OperationRoleOperator).HasAtLeast(minRole) {
+				return nil
+			}
+			return apierr.Forbidden("requires at least '%s' role in this operation", minRole)
+		}
+	}
+	return apierr.Forbidden("not a member of this operation")
+}
+
 // IsAppAdmin returns true if the caller has the app-level "admin" role.
-// Agent callers are never app admins regardless of who owns the key — see
-// authorizeAgent for why.
+// Agent and factory task callers are never app admins regardless of who owns
+// the key or queued the task.
 func IsAppAdmin(auth gqlctx.AuthInfo) bool {
-	if auth.Agent != nil {
+	if auth.Agent != nil || auth.FactoryTask != nil {
 		return false
 	}
 	for _, role := range auth.Roles {

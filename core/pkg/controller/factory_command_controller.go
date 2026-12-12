@@ -10,8 +10,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/factorycommands"
+	"github.com/logoscore/logos-core/core/pkg/middleware"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/responses"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
 
@@ -23,6 +25,8 @@ type FactoryCommandTransfers interface {
 	CheckLink(path, expires, sig string) error
 	Artifact(ctx context.Context, task uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error)
 	BuildFile(ctx context.Context, task, file uuid.UUID) (io.ReadCloser, *models.BuildFile, error)
+	Session(ctx context.Context, task uuid.UUID) (protocol.SessionRecord, error)
+	Build(ctx context.Context, task uuid.UUID) (protocol.BuildRecord, error)
 }
 
 // FactoryCommandController serves the links of a factory command's call
@@ -99,6 +103,52 @@ func (fc *FactoryCommandController) BuildFile(c *gin.Context) {
 		return
 	}
 	fc.stream(c, task, r, "application/octet-stream", f.Size)
+}
+
+// Session handles GET /api/factory/tasks/{task}/session for an lgf_ token
+// with session:read.
+func (fc *FactoryCommandController) Session(c *gin.Context) {
+	task, ok := fc.taskToken(c, protocol.ScopeSessionRead)
+	if !ok {
+		return
+	}
+	rec, err := fc.transfers.Session(c.Request.Context(), task)
+	if !fc.transferOK(c, task, err) {
+		return
+	}
+	c.JSON(http.StatusOK, rec)
+}
+
+// Build handles GET /api/factory/tasks/{task}/build for an lgf_ token with
+// build:read.
+func (fc *FactoryCommandController) Build(c *gin.Context) {
+	task, ok := fc.taskToken(c, protocol.ScopeBuildRead)
+	if !ok {
+		return
+	}
+	rec, err := fc.transfers.Build(c.Request.Context(), task)
+	if !fc.transferOK(c, task, err) {
+		return
+	}
+	c.JSON(http.StatusOK, rec)
+}
+
+func (fc *FactoryCommandController) taskToken(c *gin.Context, scope string) (uuid.UUID, bool) {
+	ft := middleware.FactoryTaskInfoFromContext(c)
+	if ft == nil {
+		c.JSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+		return uuid.Nil, false
+	}
+	task, err := uuid.Parse(c.Param("task"))
+	if err != nil || fc.transfers == nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("%s", factorycommands.ErrNotFound.Error()))
+		return uuid.Nil, false
+	}
+	if ft.TaskID != task || !ft.HasScope(scope) {
+		c.JSON(http.StatusForbidden, responses.ErrForbidden)
+		return uuid.Nil, false
+	}
+	return task, true
 }
 
 // stream writes r whole, of size bytes, and closes it.

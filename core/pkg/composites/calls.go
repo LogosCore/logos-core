@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
@@ -190,10 +191,17 @@ func (s *Service) request(ctx context.Context, lk *look, event protocol.ComposeE
 		return protocol.ComposeRequest{}, err
 	}
 	under := open + len(c.Waiting)
-	req := protocol.ComposeRequest{TaskID: t.TaskID.String(), SessionID: t.SessionID.String(), BuildID: lk.build.BuildID.String(),
-		Seq: seq, Event: event, Deadline: deadline, Command: t.Command, Args: s.args(lk, t.Command, t.Args), Actor: s.actor(ctx, t),
-		Platform: lk.build.Platform, OS: lk.session.Hello.OS, Commands: slices.Clone(lk.build.Commands), Ctx: c.Ctx,
-		SubtasksUnderWay: under, SubtasksEnded: max(c.Subtasks-under, 0), UploadURL: s.links.Sign(UploadPath(t.TaskID), expires)}
+	actor := s.actor(ctx, t)
+	actorName := ""
+	if actor != nil {
+		actorName = actor.Name
+	}
+	tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, lk.session, lk.build.ModuleName, lk.cmd.APIScopes, actorName, time.Until(expires))
+	req := protocol.ComposeRequest{TaskID: t.TaskID.String(), OperationID: t.OperationID.String(), SessionID: t.SessionID.String(),
+		BuildID: lk.build.BuildID.String(), Seq: seq, Event: event, Deadline: deadline, Command: t.Command, Args: s.args(lk, t.Command, t.Args),
+		Actor: actor, Target: lk.build.Target, Platform: lk.build.Platform, OS: lk.session.Hello.OS, Arch: lk.session.Hello.Arch,
+		Commands: slices.Clone(lk.build.Commands), Ctx: c.Ctx, SubtasksUnderWay: under, SubtasksEnded: max(c.Subtasks-under, 0),
+		UploadURL: s.links.Sign(UploadPath(t.TaskID), expires), APIToken: tok, APIScopes: scopes}
 	if req.Commands == nil {
 		req.Commands = []string{}
 	}
@@ -244,13 +252,13 @@ func (s *Service) actor(ctx context.Context, t *models.MinionTask) *protocol.Act
 	if t.IssuedBy == uuid.Nil {
 		return nil
 	}
-	a := &protocol.Actor{Type: "user", ID: t.IssuedBy.String()}
+	name := ""
 	if s.users != nil {
 		if users, err := s.users.FindByIDs(ctx, []uuid.UUID{t.IssuedBy}); err == nil && len(users) > 0 {
-			a.Name = users[0].Username
+			name = users[0].Username
 		}
 	}
-	return a
+	return factorytokens.Actor(t, name)
 }
 
 // apply takes the answer to the call req: kept with the call before

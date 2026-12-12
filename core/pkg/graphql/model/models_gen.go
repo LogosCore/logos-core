@@ -160,6 +160,7 @@ type BuildCommand struct {
 	Preprocess  bool           `json:"preprocess"`
 	Postprocess bool           `json:"postprocess"`
 	WireParams  []*ModuleField `json:"wireParams"`
+	APIScopes   []string       `json:"apiScopes"`
 }
 
 type BuildConnection struct {

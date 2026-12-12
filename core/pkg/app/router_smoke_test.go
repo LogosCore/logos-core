@@ -53,10 +53,12 @@ func TestRouteTable(t *testing.T) {
 		"GET /api/factory/builds/:build/files/:file",
 		"GET /api/factory/link",
 		"GET /api/factory/tasks/:task/artifact",
+		"GET /api/factory/tasks/:task/build",
 		"GET /api/factory/tasks/:task/build-files/:file",
 		"GET /api/factory/tasks/:task/data",
 		"GET /api/factory/tasks/:task/files/:file",
 		"GET /api/factory/tasks/:task/out",
+		"GET /api/factory/tasks/:task/session",
 		"GET /api/v1/",
 		"GET /api/v1/builds/:id/artifact",
 		"GET /api/v1/exports/credentials.csv",
@@ -236,7 +238,9 @@ func TestRouteAuthTiers(t *testing.T) {
 		// A factory command's task's, the same (its files' are the ones
 		// above).
 		"GET /api/factory/tasks/:task/artifact":          404,
+		"GET /api/factory/tasks/:task/build":             401,
 		"GET /api/factory/tasks/:task/build-files/:file": 404,
+		"GET /api/factory/tasks/:task/session":           401,
 	}
 
 	r := testRouter(t).NewRouter()

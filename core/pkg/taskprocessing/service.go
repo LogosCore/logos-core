@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -130,6 +131,7 @@ type Service struct {
 	fileBrowser FileBrowser
 	queuer      Queuer
 	nudger      Nudger
+	tokens      *factorytokens.Service
 	bus         eventbus.IEventBus
 	logger      *zap.Logger
 	id          string
@@ -195,6 +197,12 @@ func (s *Service) WithNudger(n Nudger) *Service {
 // WithFileBrowser attaches the file browser notified when postprocessing ends.
 func (s *Service) WithFileBrowser(fb FileBrowser) *Service {
 	s.fileBrowser = fb
+	return s
+}
+
+// WithTokens attaches the factory task token service for commands declaring api_scopes.
+func (s *Service) WithTokens(tok *factorytokens.Service) *Service {
+	s.tokens = tok
 	return s
 }
 

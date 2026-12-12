@@ -14,6 +14,7 @@ import (
 	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/composites"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
@@ -298,19 +299,28 @@ func (s *Service) buildPreprocessRequest(ctx context.Context, lk *look, deadline
 	if len(args) == 0 {
 		args = nil
 	}
+	actor := s.actor(ctx, t)
+	actorName := ""
+	if actor != nil {
+		actorName = actor.Name
+	}
+	tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, lk.session, lk.build.ModuleName, lk.cmd.APIScopes, actorName, time.Until(expires))
 	req := protocol.PreprocessRequest{
-		TaskID:    t.TaskID.String(),
-		SessionID: t.SessionID.String(),
-		BuildID:   lk.build.BuildID.String(),
-		Deadline:  deadline,
-		Command:   t.Command,
-		Args:      args,
-		Actor:     s.actor(ctx, t),
-		Target:    lk.build.Target,
-		Platform:  lk.build.Platform,
-		OS:        lk.session.Hello.OS,
-		Arch:      lk.session.Hello.Arch,
-		UploadURL: s.links.Sign(composites.UploadPath(t.TaskID), expires),
+		TaskID:      t.TaskID.String(),
+		OperationID: t.OperationID.String(),
+		SessionID:   t.SessionID.String(),
+		BuildID:     lk.build.BuildID.String(),
+		Deadline:    deadline,
+		Command:     t.Command,
+		Args:        args,
+		Actor:       actor,
+		Target:      lk.build.Target,
+		Platform:    lk.build.Platform,
+		OS:          lk.session.Hello.OS,
+		Arch:        lk.session.Hello.Arch,
+		UploadURL:   s.links.Sign(composites.UploadPath(t.TaskID), expires),
+		APIToken:    tok,
+		APIScopes:   scopes,
 	}
 	if s.files != nil && t.Processing != nil && len(t.Processing.Files) > 0 {
 		req.Files = make(map[string]protocol.BuildFile, len(t.Processing.Files))
@@ -342,21 +352,30 @@ func (s *Service) buildPostprocessRequest(ctx context.Context, lk *look, deadlin
 	if len(args) == 0 {
 		args = nil
 	}
+	actor := s.actor(ctx, t)
+	actorName := ""
+	if actor != nil {
+		actorName = actor.Name
+	}
+	tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, lk.session, lk.build.ModuleName, lk.cmd.APIScopes, actorName, time.Until(expires))
 	req := protocol.PostprocessRequest{
-		TaskID:    t.TaskID.String(),
-		SessionID: t.SessionID.String(),
-		BuildID:   lk.build.BuildID.String(),
-		Deadline:  deadline,
-		Command:   t.Command,
-		Args:      args,
-		WireArgs:  map[string]any(p.WireArgs),
-		Actor:     s.actor(ctx, t),
-		Target:    lk.build.Target,
-		Platform:  lk.build.Platform,
-		OS:        lk.session.Hello.OS,
-		Arch:      lk.session.Hello.Arch,
-		Ctx:       p.Ctx,
-		UploadURL: s.links.Sign(composites.UploadPath(t.TaskID), expires),
+		TaskID:      t.TaskID.String(),
+		OperationID: t.OperationID.String(),
+		SessionID:   t.SessionID.String(),
+		BuildID:     lk.build.BuildID.String(),
+		Deadline:    deadline,
+		Command:     t.Command,
+		Args:        args,
+		WireArgs:    map[string]any(p.WireArgs),
+		Actor:       actor,
+		Target:      lk.build.Target,
+		Platform:    lk.build.Platform,
+		OS:          lk.session.Hello.OS,
+		Arch:        lk.session.Hello.Arch,
+		Ctx:         p.Ctx,
+		UploadURL:   s.links.Sign(composites.UploadPath(t.TaskID), expires),
+		APIToken:    tok,
+		APIScopes:   scopes,
 		Result: protocol.PostprocessInput{
 			OK:         p.MinionOK != nil && *p.MinionOK,
 			Err:        p.MinionErr,
@@ -565,13 +584,13 @@ func (s *Service) actor(ctx context.Context, t *models.MinionTask) *protocol.Act
 	if t.IssuedBy == uuid.Nil {
 		return nil
 	}
-	a := &protocol.Actor{Type: "user", ID: t.IssuedBy.String()}
+	name := ""
 	if s.users != nil {
 		if users, err := s.users.FindByIDs(ctx, []uuid.UUID{t.IssuedBy}); err == nil && len(users) > 0 {
-			a.Name = users[0].Username
+			name = users[0].Username
 		}
 	}
-	return a
+	return factorytokens.Actor(t, name)
 }
 
 func (s *Service) buildFile(taskID uuid.UUID, f *models.MinionFile, expires time.Time) protocol.BuildFile {

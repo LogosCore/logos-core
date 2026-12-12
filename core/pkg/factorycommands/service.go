@@ -25,6 +25,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -142,6 +143,7 @@ type Service struct {
 	rpc        Caller
 	links      Links
 	files      Files
+	tokens     *factorytokens.Service
 	bus        eventbus.IEventBus
 	logger     *zap.Logger
 	// id names this core process in a task's claim.
@@ -182,6 +184,14 @@ func New(cfg Config, tasks Tasks, sessions Sessions, builds Builds, buildFiles B
 	return &Service{cfg: cfg, tasks: tasks, sessions: sessions, builds: builds, buildFiles: buildFiles, modules: modules, users: users,
 		creds: creds, rpc: rpc, links: links, files: files, bus: bus, logger: logger, id: uuid.NewString(),
 		now: func() time.Time { return time.Now().UTC() }, kick: make(chan struct{}, 1), stopped: make(chan struct{})}
+}
+
+// WithTokens attaches the factory task token service; when set, factory.command
+// sends the slim unified header with api_token/api_scopes instead of inline
+// session and build records.
+func (s *Service) WithTokens(tok *factorytokens.Service) *Service {
+	s.tokens = tok
+	return s
 }
 
 // Start runs the loop: a tick every Tick, and one as soon as a task is

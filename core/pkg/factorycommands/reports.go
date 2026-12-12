@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
@@ -40,7 +41,41 @@ func (s *Service) HandleOutput(ctx context.Context, req messaging.Envelope) (any
 	if kept && len(o.Out) > 0 {
 		s.publish(after)
 	}
-	return protocol.FactoryCommandOutputReply{TaskID: o.TaskID, Seq: o.Seq, Ack: true}, nil
+	reply := protocol.FactoryCommandOutputReply{TaskID: o.TaskID, Seq: o.Seq, Ack: true}
+	if s.tokens != nil {
+		reply.APIToken = s.refreshToken(ctx, after, req.Source.Instance)
+	}
+	return reply, nil
+}
+
+func (s *Service) refreshToken(ctx context.Context, t *models.MinionTask, instance string) string {
+	mods, err := s.modules.ListActive(ctx)
+	if err != nil {
+		return ""
+	}
+	var declared []string
+	for _, m := range mods {
+		if m.Instance == instance && m.Build.Current() {
+			if fc, ok := m.Build.FactoryCommand(t.Command); ok {
+				declared = fc.APIScopes
+			}
+			break
+		}
+	}
+	if len(declared) == 0 {
+		return ""
+	}
+	sess, err := s.sessions.FindBySessionID(ctx, t.SessionID)
+	if err != nil {
+		return ""
+	}
+	actor := s.actor(ctx, t)
+	actorName := ""
+	if actor != nil {
+		actorName = actor.Name
+	}
+	tok, _ := factorytokens.MintForTask(ctx, s.tokens, t, sess, t.Factory.Module, declared, actorName, commandTokenTTL)
+	return tok
 }
 
 // HandleResult serves factory.command.result: how a task ended, with its

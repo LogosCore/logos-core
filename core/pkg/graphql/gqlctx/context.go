@@ -45,6 +45,28 @@ type AuthInfo struct {
 	// APIKey is non-nil only when the request authenticated with a personal
 	// API key: what @sessionOnly refuses, and a read-only key's limits.
 	APIKey *APIKeyInfo
+
+	// FactoryTask is non-nil only when the request authenticated with a
+	// per-task factory token (lgf_...).
+	FactoryTask *FactoryTaskInfo
+}
+
+// FactoryTaskInfo holds the verified claims of a per-task factory token.
+type FactoryTaskInfo struct {
+	TaskID      uuid.UUID
+	OperationID uuid.UUID
+	SessionID   uuid.UUID
+	BuildID     uuid.UUID
+	Module      string
+	Command     string
+	Scopes      []string
+	AgentKeyID  string
+	AgentName   string
+}
+
+// HasScope reports whether the factory task token grants scope.
+func (f *FactoryTaskInfo) HasScope(scope string) bool {
+	return f != nil && slices.Contains(f.Scopes, scope)
 }
 
 // APIKeyInfo is the request's personal API key.

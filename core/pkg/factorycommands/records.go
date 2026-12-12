@@ -11,7 +11,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/credentialrefs"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
@@ -19,21 +21,46 @@ import (
 // keeps: the task can never run.
 var errTaskFileGone = errors.New("a task file its args name is gone")
 
-// request is a task's factory.command payload (docs: factory.command): the
-// task, its files and credentials, the session as core keeps it and its
-// build, with links signed for LinkTTL (and good while the task runs).
-func (s *Service) request(ctx context.Context, t *models.MinionTask, sess *models.MinionSession, b *models.Build) (protocol.FactoryCommandRequest, error) {
+const commandTokenTTL = 5 * time.Minute
+
+// request is a task's factory.command payload: when s.tokens is configured,
+// sends the slim unified header (with api_token/api_scopes for declared
+// api_scopes); otherwise sends the legacy inline session and build records.
+func (s *Service) request(ctx context.Context, t *models.MinionTask, sess *models.MinionSession, b *models.Build, declared []string) (protocol.FactoryCommandRequest, error) {
 	expires := s.now().Add(s.cfg.LinkTTL)
-	req := protocol.FactoryCommandRequest{TaskID: t.TaskID.String(), Command: t.Command, Actor: s.actor(ctx, t),
-		Session: sessionRecord(sess), UploadURL: s.links.Sign(UploadPath(t.TaskID), expires)}
+	actor := s.actor(ctx, t)
+	req := protocol.FactoryCommandRequest{
+		TaskID:    t.TaskID.String(),
+		Command:   t.Command,
+		Actor:     actor,
+		UploadURL: s.links.Sign(UploadPath(t.TaskID), expires),
+	}
 	if len(t.Factory.Args) > 0 {
 		req.Args = map[string]any(t.Factory.Args)
 	}
-	build, err := s.buildRecord(ctx, t, b, expires)
-	if err != nil {
-		return req, err
+	if s.tokens != nil {
+		actorName := ""
+		if actor != nil {
+			actorName = actor.Name
+		}
+		tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, sess, b.ModuleName, declared, actorName, commandTokenTTL)
+		req.OperationID = t.OperationID.String()
+		req.SessionID = t.SessionID.String()
+		req.BuildID = b.BuildID.String()
+		req.Target = b.Target
+		req.Platform = b.Platform
+		req.OS = sess.Hello.OS
+		req.Arch = sess.Hello.Arch
+		req.APIToken = tok
+		req.APIScopes = scopes
+	} else {
+		req.Session = sessionRecord(sess)
+		build, err := s.buildRecord(ctx, t, b, expires)
+		if err != nil {
+			return req, err
+		}
+		req.Build = build
 	}
-	req.Build = build
 	for _, id := range t.Factory.Files {
 		f, err := s.files.FileByID(ctx, id)
 		if err != nil {
@@ -51,6 +78,7 @@ func (s *Service) request(ctx context.Context, t *models.MinionTask, sess *model
 		if s.creds == nil {
 			return req, &credentialrefs.Unusable{Why: "core resolves no credentials here"}
 		}
+		var err error
 		if req.Credentials, _, err = s.creds.Resolve(ctx, t.OperationID, t.CredentialIDs); err != nil {
 			return req, err
 		}
@@ -58,18 +86,82 @@ func (s *Service) request(ctx context.Context, t *models.MinionTask, sess *model
 	return req, nil
 }
 
+// Session returns the task's session record for GET /api/factory/tasks/:task/session.
+func (s *Service) Session(ctx context.Context, taskID uuid.UUID) (protocol.SessionRecord, error) {
+	t, err := s.tasks.FindByTaskID(ctx, taskID)
+	if repository.IsNotFound(err) {
+		return protocol.SessionRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.SessionRecord{}, err
+	}
+	if t.Finished() {
+		return protocol.SessionRecord{}, ErrTaskEnded
+	}
+	sess, err := s.sessions.FindBySessionID(ctx, t.SessionID)
+	if repository.IsNotFound(err) {
+		return protocol.SessionRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.SessionRecord{}, err
+	}
+	return sessionRecord(sess), nil
+}
+
+// Build returns the task's session's build record (or deleted-build snapshot)
+// for GET /api/factory/tasks/:task/build.
+func (s *Service) Build(ctx context.Context, taskID uuid.UUID) (protocol.BuildRecord, error) {
+	t, err := s.tasks.FindByTaskID(ctx, taskID)
+	if repository.IsNotFound(err) {
+		return protocol.BuildRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.BuildRecord{}, err
+	}
+	if t.Finished() {
+		return protocol.BuildRecord{}, ErrTaskEnded
+	}
+	sess, err := s.sessions.FindBySessionID(ctx, t.SessionID)
+	if repository.IsNotFound(err) {
+		return protocol.BuildRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.BuildRecord{}, err
+	}
+	b, err := s.builds.FindByBuildID(ctx, sess.BuildID)
+	if err == nil {
+		return s.buildRecord(ctx, t, b, s.now().Add(s.cfg.LinkTTL))
+	}
+	if !repository.IsNotFound(err) {
+		return protocol.BuildRecord{}, err
+	}
+	if snap := sess.AsBuild(); snap != nil {
+		return protocol.BuildRecord{
+			BuildID:       snap.BuildID.String(),
+			Target:        snap.Target,
+			Platform:      snap.Platform,
+			SchemaVersion: snap.SchemaVersion,
+			BuildDeleted:  true,
+			Commands:      append([]string(nil), snap.Commands...),
+			Compression:   snap.Compression,
+			Envelope:      snap.Envelope,
+		}, nil
+	}
+	return protocol.BuildRecord{}, ErrNotFound
+}
+
 // actor is who queued the task, by name.
 func (s *Service) actor(ctx context.Context, t *models.MinionTask) *protocol.Actor {
 	if t.IssuedBy == uuid.Nil {
 		return nil
 	}
-	a := &protocol.Actor{Type: "user", ID: t.IssuedBy.String()}
+	name := ""
 	if s.users != nil {
 		if users, err := s.users.FindByIDs(ctx, []uuid.UUID{t.IssuedBy}); err == nil && len(users) > 0 {
-			a.Name = users[0].Username
+			name = users[0].Username
 		}
 	}
-	return a
+	return factorytokens.Actor(t, name)
 }
 
 // taskFile is a kept file as a call names it, with its link.

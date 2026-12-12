@@ -40,7 +40,7 @@ func WithTaskFactoryCommands(r IMinionTaskResolver, f TaskFactoryCommands) IMini
 // factoryBuildCommand is a factory command as a session lists its commands:
 // no op, no targets, nothing for a minion.
 func factoryBuildCommand(fc protocol.FactoryCommand) protocol.BuildCommand {
-	return protocol.BuildCommand{ID: fc.ID, Label: fc.Label, Description: fc.Description, Params: fc.Params, Result: fc.Result}
+	return protocol.BuildCommand{ID: fc.ID, Label: fc.Label, Description: fc.Description, Params: fc.Params, Result: fc.Result, APIScopes: fc.APIScopes}
 }
 
 // factoryCommandOf is a factory command of sc by id: none for a command's id

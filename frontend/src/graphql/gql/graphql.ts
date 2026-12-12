@@ -194,6 +194,7 @@ export type BuildChannelVersions = {
 
 export type BuildCommand = {
   action?: Maybe<Scalars['String']['output']>;
+  apiScopes: Array<Scalars['String']['output']>;
   composite: Scalars['Boolean']['output'];
   default: Scalars['Boolean']['output'];
   description?: Maybe<Scalars['String']['output']>;

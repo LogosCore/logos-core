@@ -112,7 +112,11 @@ func (s *Service) offer(ctx context.Context, t *models.MinionTask, load map[stri
 		s.wait(ctx, t, fmt.Sprintf("no registered %q factory instance runs %s", t.Factory.Module, t.Command))
 		return
 	}
-	req, err := s.request(ctx, t, sess, b)
+	var declared []string
+	if fc, ok := insts[0].Build.FactoryCommand(t.Command); ok {
+		declared = fc.APIScopes
+	}
+	req, err := s.request(ctx, t, sess, b, declared)
 	var unusable *credentialrefs.Unusable
 	switch {
 	case errors.As(err, &unusable):

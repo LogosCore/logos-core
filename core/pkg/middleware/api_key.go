@@ -19,6 +19,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/ratelimit"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/responses"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
 
@@ -86,9 +87,17 @@ func AuthN(
 	keyWindow := ratelimit.Window{Cache: c, Prefix: "apikey", Length: time.Minute}
 
 	return func(ctx *gin.Context) {
+		if HasFactoryTaskAuth(ctx) {
+			ctx.Next()
+			return
+		}
 		header := ctx.GetHeader("Authorization")
 		if strings.HasPrefix(header, "Bearer ") {
 			raw := strings.TrimPrefix(header, "Bearer ")
+			if strings.HasPrefix(raw, protocol.FactoryTaskTokenPrefix) {
+				ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+				return
+			}
 			if strings.HasPrefix(raw, auth.APIKeyPrefix) {
 				authenticateAPIKey(ctx, raw, apiKeys, users, c, keyWindow, apiKeyPerMinute)
 				return
@@ -366,7 +375,7 @@ func HasAgentAuth(ctx *gin.Context) bool {
 // HasProgrammaticAuth returns true for any non-browser credential. Used by
 // CSRF, which defends a cookie surface that neither key kind has.
 func HasProgrammaticAuth(ctx *gin.Context) bool {
-	return HasAPIKeyAuth(ctx) || HasAgentAuth(ctx)
+	return HasAPIKeyAuth(ctx) || HasAgentAuth(ctx) || HasFactoryTaskAuth(ctx)
 }
 
 // AgentKeyFromContext returns the agent key a request authenticated with, or

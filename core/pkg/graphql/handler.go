@@ -269,6 +269,9 @@ func NewHandler(
 			return graphql.OneShot(refusal)
 		}
 		if oc := graphql.GetOperationContext(ctx); oc.Operation != nil && oc.Operation.Operation == ast.Subscription {
+			if gqlctx.AuthFromContext(ctx).FactoryTask != nil {
+				return graphql.OneShot(graphql.ErrorResponse(ctx, "factory task tokens may not open GraphQL subscriptions"))
+			}
 			return next(ctx)
 		}
 		ctx = gqlctx.WithOperationMemo(ctx)
@@ -277,6 +280,13 @@ func NewHandler(
 		ctx = resolver.WithBacklinkCounter(ctx, resolver.NewBacklinkCounter())
 		ctx = resolver.WithUsageBatch(ctx, resolver.NewUsageBatch())
 		ctx = resolver.WithOpMemo(ctx)
+		return next(ctx)
+	})
+
+	srv.AroundFields(func(ctx context.Context, next graphql.Resolver) (any, error) {
+		if err := checkFactoryTaskField(ctx); err != nil {
+			return nil, err
+		}
 		return next(ctx)
 	})
 
@@ -299,6 +309,7 @@ func NewHandler(
 			Roles:            rolesSlice,
 			CurrentSessionID: c.GetString("sessionID"),
 			APIKey:           apiKeyInfo(c),
+			FactoryTask:      middleware.FactoryTaskInfoFromContext(c),
 		})
 
 		// Per-operation scratch space (wiki tree loader, operation memo) is

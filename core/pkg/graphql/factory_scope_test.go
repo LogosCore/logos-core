@@ -1,0 +1,77 @@
+package graphql
+
+import (
+	"context"
+	"testing"
+
+	"github.com/99designs/gqlgen/graphql"
+	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
+	"github.com/logoscore/logos-golang-protocol/protocol"
+	"github.com/stretchr/testify/require"
+	"github.com/vektah/gqlparser/v2/ast"
+)
+
+func factoryFieldCtx(ft *gqlctx.FactoryTaskInfo, parent, field string, args map[string]any) context.Context {
+	ctx := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{
+		UserID:      uuid.NewString(),
+		FactoryTask: ft,
+	})
+	fc := &graphql.FieldContext{
+		Object: parent,
+		Args:   args,
+		Field: graphql.CollectedField{
+			Field: &ast.Field{
+				Name: field,
+				ObjectDefinition: &ast.Definition{
+					Name: parent,
+				},
+			},
+		},
+	}
+	return graphql.WithFieldContext(ctx, fc)
+}
+
+func TestCheckFactoryTaskField(t *testing.T) {
+	sessID := uuid.New()
+	buildID := uuid.New()
+	ft := &gqlctx.FactoryTaskInfo{
+		TaskID:      uuid.New(),
+		OperationID: uuid.New(),
+		SessionID:   sessID,
+		BuildID:     buildID,
+		Scopes:      []string{protocol.ScopeHostsRead, protocol.ScopeSessionRead, protocol.ScopeBuildRead},
+	}
+
+	// Allowed query with matching scope.
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ft, "Query", "hosts", nil)))
+
+	// Unlisted query / mutation denied.
+	err := checkFactoryTaskField(factoryFieldCtx(ft, "Query", "users", nil))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "may not access Query.users")
+
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "queueMinionTask", nil))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "may not access Mutation.queueMinionTask")
+
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "deleteHost", nil))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "may not access Mutation.deleteHost")
+
+	// Listed mutation missing required scope.
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "createHost", nil))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "lacks hosts:write")
+
+	// session:read and build:read confined to token's own IDs.
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ft, "Query", "minionSession", map[string]any{"id": sessID.String()})))
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Query", "minionSession", map[string]any{"id": uuid.New().String()}))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "confined to the task's own session")
+
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ft, "Query", "build", map[string]any{"id": buildID.String()})))
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Query", "build", map[string]any{"id": uuid.New().String()}))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "confined to the session's own build")
+}

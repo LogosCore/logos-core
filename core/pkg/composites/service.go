@@ -26,6 +26,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -158,6 +159,7 @@ type Service struct {
 	files    Files
 	queuer   Queuer
 	nudger   Nudger
+	tokens   *factorytokens.Service
 	bus      eventbus.IEventBus
 	logger   *zap.Logger
 	// id names this core process in a task's claim.
@@ -229,6 +231,12 @@ func (s *Service) WithQueuer(q Queuer) *Service {
 // WithNudger gives it what tells a minion of a task queued.
 func (s *Service) WithNudger(n Nudger) *Service {
 	s.nudger = n
+	return s
+}
+
+// WithTokens attaches the factory task token service for commands declaring api_scopes.
+func (s *Service) WithTokens(tok *factorytokens.Service) *Service {
+	s.tokens = tok
 	return s
 }
 
