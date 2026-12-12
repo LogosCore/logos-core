@@ -443,7 +443,7 @@ func (s *Service) endClient(c *VPNClient, why string) (after func()) {
 		why = "it disconnected"
 	}
 	c.endWhy = why
-	for _, g := range c.sortedLegs() {
+	for _, g := range slices.Clone(c.sortedLegs()) {
 		if g.st != nil && !g.st.gone {
 			s.abort(g.st, models.TunnelEndClientReset)
 		}
@@ -553,10 +553,12 @@ type VPNClient struct {
 	roleAt    time.Time
 	ended     bool
 	endWhy    string
-	// legs are its streams by its numbers; last the highest it opened.
-	// answers are the replies of those that did not open, said again
-	// should it ask again (answered, in order, to drop the oldest).
+	// legs are its streams by its numbers (legList in order, as tunnel.list
+	// is); last the highest it opened. answers are the replies of those that
+	// did not open, said again should it ask again (answered, in order, to
+	// drop the oldest).
 	legs     map[uint64]*vpnLeg
+	legList  []*vpnLeg
 	last     uint64
 	answers  map[uint64]protocol.TunnelReplyItem
 	answered []uint64
@@ -581,12 +583,24 @@ func (c *VPNClient) kick() {
 }
 
 func (c *VPNClient) sortedLegs() []*vpnLeg {
-	out := make([]*vpnLeg, 0, len(c.legs))
-	for _, g := range c.legs {
-		out = append(out, g)
+	if len(c.legList) != len(c.legs) {
+		c.legList = c.legList[:0]
+		for _, g := range c.legs {
+			c.legList = append(c.legList, g)
+		}
+		slices.SortFunc(c.legList, func(a, b *vpnLeg) int { return compareUint(a.id, b.id) })
 	}
-	slices.SortFunc(out, func(a, b *vpnLeg) int { return compareUint(a.id, b.id) })
-	return out
+	return c.legList
+}
+
+func (c *VPNClient) addLeg(g *vpnLeg) {
+	c.legs[g.id] = g
+	if len(c.legList) != len(c.legs)-1 {
+		c.sortedLegs()
+		return
+	}
+	i, _ := slices.BinarySearchFunc(c.legList, g.id, func(a *vpnLeg, id uint64) int { return compareUint(a.id, id) })
+	c.legList = slices.Insert(c.legList, i, g)
 }
 
 // ours: an item of the client's names its tunnel's task.
@@ -598,10 +612,12 @@ func (c *VPNClient) answer(stream uint64, result int, msg string) {
 	r := protocol.TunnelReplyItem{T: protocol.ItemTunnelReply, Task: c.t.task[:], Stream: stream, Result: result,
 		Msg: clipText(msg, protocol.MaxTunnelMsg)}
 	if _, ok := c.answers[stream]; !ok {
-		c.answered = append(c.answered, stream)
-		if len(c.answered) > vpnAnswers {
+		if len(c.answered) >= vpnAnswers {
 			delete(c.answers, c.answered[0])
-			c.answered = c.answered[1:]
+			copy(c.answered, c.answered[1:])
+			c.answered[len(c.answered)-1] = stream
+		} else {
+			c.answered = append(c.answered, stream)
 		}
 	}
 	c.answers[stream] = r
@@ -682,6 +698,9 @@ func (c *VPNClient) removeLeg(g *vpnLeg) {
 	close(g.done)
 	if c.legs[g.id] == g {
 		delete(c.legs, g.id)
+		if i, ok := slices.BinarySearchFunc(c.legList, g.id, func(a *vpnLeg, id uint64) int { return compareUint(a.id, id) }); ok && c.legList[i] == g {
+			c.legList = slices.Delete(c.legList, i, i+1)
+		}
 	}
 	if g.far != nil {
 		_ = g.far.Close()
@@ -735,7 +754,7 @@ func (s *Service) takeLegOpen(c *VPNClient, it protocol.TunnelItem) {
 		}
 		g.host, g.port = addr.Unmap().String(), int(it.Port)
 	}
-	c.legs[it.Stream] = g
+	c.addLeg(g)
 	c.opened++
 	c.t.changed = true
 	s.done.Add(1)
@@ -865,10 +884,7 @@ func (s *Service) legIn(g *vpnLeg) {
 			s.mu.Unlock()
 			return
 		}
-		g.inBuf = g.inBuf[len(piece):]
-		if len(g.inBuf) == 0 {
-			g.inBuf = nil
-		}
+		g.inBuf = consumeBytes(g.inBuf, len(piece), protocol.MaxTunnelData)
 		g.c.up += int64(len(piece))
 		if g.roomGrew() {
 			g.c.kick()
@@ -1036,7 +1052,7 @@ func (s *Service) takeLegAck(g *vpnLeg, a protocol.TunnelAckItem) {
 	if a.Next == end+1 {
 		g.outBuf, g.outBase, g.outDone = nil, end, true
 	} else {
-		g.outBuf = g.outBuf[a.Next-g.outBase:]
+		g.outBuf = consumeBytes(g.outBuf, int(a.Next-g.outBase), protocol.MaxTunnelData)
 		g.outBase = a.Next
 	}
 	g.outSent = max(g.outSent, a.Next)
@@ -1126,7 +1142,7 @@ func (s *Service) vpnDatagram(st *stream, d protocol.TunnelDatagramItem) {
 // are told.
 func (s *Service) endIdleVPN(t *tunnel, now time.Time) {
 	for _, c := range t.vpn.clients {
-		for _, g := range c.sortedLegs() {
+		for _, g := range slices.Clone(c.sortedLegs()) {
 			if !(g.udp || g.icmp) || !g.open || now.Sub(g.lastActive) < s.cfg.UDPIdle {
 				continue
 			}

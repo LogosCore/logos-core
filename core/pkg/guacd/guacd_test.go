@@ -315,3 +315,26 @@ func TestWriteToStuckGuacd(t *testing.T) {
 		t.Fatal("Close waited for guacd")
 	}
 }
+
+func BenchmarkInstructionParseEncode(b *testing.B) {
+	msg := "5.mouse,3.412,3.289,1.0;3.key,5.65293,1.1;0.,4.ping,5.12345;"
+	frame := []byte("4.blob,1.1,6048." + strings.Repeat("A", 6048) + ";4.sync,5.12345;")
+	b.ReportAllocs()
+	for b.Loop() {
+		ins, err := Parse(msg)
+		if err != nil {
+			b.Fatal(err)
+		}
+		out := make([]byte, 0, len(msg))
+		for _, i := range ins {
+			out = i.AppendEncode(out)
+		}
+		if len(out) == 0 {
+			b.Fatal("empty")
+		}
+		whole, _, err := CutInstructions(frame)
+		if err != nil || len(whole) != len(frame) {
+			b.Fatal(err)
+		}
+	}
+}

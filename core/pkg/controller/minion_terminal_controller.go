@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -273,10 +274,14 @@ func queryInt(c *gin.Context, key string, def int) int {
 	return def
 }
 
-// closeReason fits a close's reason in its 123 bytes.
+// closeReason fits a close's reason in its 123 bytes, on a UTF-8 rune's edge.
 func closeReason(s string) string {
-	if len(s) > 120 {
-		return s[:120]
+	if len(s) <= 120 {
+		return s
+	}
+	s = s[:120]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
 	}
 	return s
 }

@@ -62,14 +62,16 @@ func (s *Service) tunnelsUnsent(session *models.MinionSession, items []cbor.RawM
 	env := unpackEnvelope(session)
 	var back []cbor.RawMessage
 	for _, it := range items {
-		if protocol.ItemType(it) == protocol.ItemPacked {
+		t := protocol.ItemType(it)
+		if t == protocol.ItemPacked {
 			inner, err := protocol.UnpackIn(env, it, protocol.MaxMinionMessageSize)
 			if err != nil {
 				continue
 			}
 			it = inner
+			t = protocol.ItemType(it)
 		}
-		if protocol.ItemType(it) >= protocol.ItemTunnel && protocol.ItemType(it) <= protocol.ItemTunnelCtl {
+		if t >= protocol.ItemTunnel && t <= protocol.ItemTunnelCtl {
 			back = append(back, it)
 		}
 	}

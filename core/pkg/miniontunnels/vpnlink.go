@@ -75,7 +75,7 @@ func (c *VPNClient) Serve(l VPNLink) {
 	for _, g := range c.legs {
 		g.outSent = g.outBase
 		if g.open && !g.udp && !g.icmp {
-			g.ackDue = true
+			g.ackDue, g.roomSaidOK = true, false
 		}
 	}
 	c.t.changed = true
@@ -218,16 +218,22 @@ func (c *VPNClient) write(ls *vpnLinkState) {
 				s.mu.Unlock()
 				return
 			}
-			control, frame := c.nextFrame()
+			control, frame, unsent := c.nextFrame()
 			s.mu.Unlock()
 			if control == nil && frame == nil {
 				break
 			}
 			if control != nil && ls.l.Write(true, control) != nil {
+				s.mu.Lock()
+				c.restoreUnsent(unsent, true)
+				s.mu.Unlock()
 				ls.close(1011, "the link failed")
 				return
 			}
 			if frame != nil && ls.l.Write(false, frame) != nil {
+				s.mu.Lock()
+				c.restoreUnsent(unsent, false)
+				s.mu.Unlock()
 				ls.close(1011, "the link failed")
 				return
 			}
@@ -235,21 +241,46 @@ func (c *VPNClient) write(ls *vpnLinkState) {
 	}
 }
 
+// vpnFrameUnsent holds the one-shot control items popped for a frame so a
+// broken link puts them back for the reconnect.
+type vpnFrameUnsent struct {
+	routes  bool
+	replies []protocol.TunnelReplyItem
+	closes  []protocol.TunnelCloseItem
+}
+
+func (c *VPNClient) restoreUnsent(u vpnFrameUnsent, withRoutes bool) {
+	if c.ended {
+		return
+	}
+	if withRoutes && u.routes {
+		c.routesDue = true
+	}
+	if len(u.replies) > 0 {
+		c.replies = append(u.replies, c.replies...)
+	}
+	if len(u.closes) > 0 {
+		c.closes = append(u.closes, c.closes...)
+	}
+}
+
 // nextFrame is what goes to the client next (s.mu held): the routes, when
 // they changed, and a frame of items: replies, closes, acks, datagrams,
 // then each stream's bytes in turn while the frame has room. Nil for
 // nothing.
-func (c *VPNClient) nextFrame() (control, frame []byte) {
+func (c *VPNClient) nextFrame() (control, frame []byte, unsent vpnFrameUnsent) {
 	if c.routesDue {
-		c.routesDue = false
+		c.routesDue, unsent.routes = false, true
 		control, _ = json.Marshal(protocol.VPNControl{Routes: c.t.vpn.text})
 	}
 	f := &frameFill{room: vpnFrameData}
 	for len(c.replies) > 0 && f.put(c.replies[0]) {
-		c.replies = c.replies[1:]
+		unsent.replies = append(unsent.replies, c.replies[0])
+		c.replies = shiftQueue(c.replies, 64)
 	}
 	for len(c.closes) > 0 && f.put(c.closes[0]) {
-		c.closes = c.closes[1:]
+		unsent.closes = append(unsent.closes, c.closes[0])
+		c.closes = shiftQueue(c.closes, 64)
 	}
 	legs := c.sortedLegs()
 	for _, g := range legs {
@@ -273,7 +304,7 @@ func (c *VPNClient) nextFrame() (control, frame []byte) {
 	}
 	for len(c.dgrams) > 0 && f.put(c.dgrams[0]) {
 		c.dgramBytes -= len(c.dgrams[0].Data)
-		c.dgrams = c.dgrams[1:]
+		c.dgrams = shiftQueue(c.dgrams, 64)
 	}
 	if n := len(legs); n > 0 {
 		start := c.rotation % n
@@ -301,6 +332,11 @@ func (c *VPNClient) nextFrame() (control, frame []byte) {
 			frame = nil
 		}
 	}
+	if frame == nil {
+		// Nothing went: keep popped replies and closes queued.
+		c.restoreUnsent(unsent, false)
+		unsent.replies, unsent.closes = nil, nil
+	}
 	more := len(c.replies)+len(c.closes)+len(c.dgrams) > 0 || f.full
 	for _, g := range legs {
 		more = more || (g.ackDue && g.open) || g.dataItem(protocol.MaxTunnelData) != nil
@@ -309,7 +345,7 @@ func (c *VPNClient) nextFrame() (control, frame []byte) {
 		// More than one frame holds: the writer comes back.
 		c.kick()
 	}
-	return control, frame
+	return control, frame, unsent
 }
 
 // dataItem is the stream's next tunnel_data in room bytes: what was not

@@ -42,17 +42,43 @@ var ErrIncomplete = errors.New("an incomplete instruction")
 // characters (Unicode code points), a dot and itself, the elements comma
 // separated, a semicolon last: "4.size,4.1024,3.768;".
 func (i Instruction) Encode() string {
-	var b strings.Builder
-	for n, e := range append([]string{i.Opcode}, i.Args...) {
-		if n > 0 {
-			b.WriteByte(',')
-		}
-		b.WriteString(strconv.Itoa(utf8.RuneCountInString(e)))
-		b.WriteByte('.')
-		b.WriteString(e)
+	return string(i.AppendEncode(make([]byte, 0, i.encodedSizeEstimate())))
+}
+
+// AppendEncode appends the instruction on the wire to dst.
+func (i Instruction) AppendEncode(dst []byte) []byte {
+	if dst == nil {
+		dst = make([]byte, 0, i.encodedSizeEstimate())
 	}
-	b.WriteByte(';')
-	return b.String()
+	dst = appendElement(dst, i.Opcode)
+	for _, e := range i.Args {
+		dst = append(dst, ',')
+		dst = appendElement(dst, e)
+	}
+	return append(dst, ';')
+}
+
+func (i Instruction) encodedSizeEstimate() int {
+	n := len(i.Opcode) + 8
+	for _, e := range i.Args {
+		n += len(e) + 8
+	}
+	return n
+}
+
+func appendElement(dst []byte, e string) []byte {
+	dst = strconv.AppendInt(dst, int64(runeCount(e)), 10)
+	dst = append(dst, '.')
+	return append(dst, e...)
+}
+
+func runeCount(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return i + utf8.RuneCountInString(s[i:])
+		}
+	}
+	return len(s)
 }
 
 // String is the instruction for a log: its opcode and args.
@@ -64,7 +90,10 @@ func (i Instruction) String() string {
 // ErrIncomplete when it ends inside one, another error when it is not
 // Guacamole's.
 func Parse(text string) ([]Instruction, error) {
-	var out []Instruction
+	if text == "" {
+		return nil, nil
+	}
+	out := make([]Instruction, 0, max(strings.Count(text, ";"), 1))
 	for text != "" {
 		ins, rest, err := parseOne(text)
 		if err != nil {
@@ -77,7 +106,8 @@ func Parse(text string) ([]Instruction, error) {
 }
 
 func parseOne(text string) (Instruction, string, error) {
-	var elems []string
+	var small [8]string
+	elems := small[:0]
 	for {
 		dot := strings.IndexByte(text, '.')
 		if dot < 0 {
@@ -107,7 +137,16 @@ func parseOne(text string) (Instruction, string, error) {
 		text = text[end+1:]
 		switch sep {
 		case ';':
-			return Instruction{Opcode: elems[0], Args: elems[1:]}, text, nil
+			var args []string
+			if len(elems) > 1 {
+				if &elems[0] == &small[0] {
+					args = make([]string, len(elems)-1)
+					copy(args, elems[1:])
+				} else {
+					args = elems[1:]
+				}
+			}
+			return Instruction{Opcode: elems[0], Args: args}, text, nil
 		case ',':
 		default:
 			return Instruction{}, "", fmt.Errorf("%q after an element", sep)
@@ -118,6 +157,24 @@ func parseOne(text string) (Instruction, string, error) {
 // length is an element's length prefix: digits, at most MaxElement.
 func length(digits string) (int, error) {
 	if digits == "" || len(digits) > maxDigits {
+		return 0, fmt.Errorf("an element's length %q", digits)
+	}
+	n := 0
+	for i := 0; i < len(digits); i++ {
+		c := digits[i]
+		if c < '0' || c > '9' {
+			return 0, fmt.Errorf("an element's length %q", digits)
+		}
+		n = n*10 + int(c-'0')
+	}
+	if n > MaxElement {
+		return 0, fmt.Errorf("an element of %d characters, past %d", n, MaxElement)
+	}
+	return n, nil
+}
+
+func lengthBytes(digits []byte) (int, error) {
+	if len(digits) == 0 || len(digits) > maxDigits {
 		return 0, fmt.Errorf("an element's length %q", digits)
 	}
 	n := 0
@@ -136,10 +193,17 @@ func length(digits string) (int, error) {
 // runeOffset is the byte offset past the first n characters of s; false
 // when s holds fewer.
 func runeOffset(s string, n int) (int, bool) {
+	if len(s) < n {
+		return 0, false
+	}
 	off := 0
 	for i := 0; i < n; i++ {
 		if off >= len(s) {
 			return 0, false
+		}
+		if s[off] < utf8.RuneSelf {
+			off++
+			continue
 		}
 		_, size := utf8.DecodeRuneInString(s[off:])
 		off += size
@@ -224,7 +288,7 @@ func instructionLen(b []byte) (int, error) {
 			}
 			return 0, ErrIncomplete
 		}
-		n, err := length(string(b[off : off+dot]))
+		n, err := lengthBytes(b[off : off+dot])
 		if err != nil {
 			return 0, err
 		}

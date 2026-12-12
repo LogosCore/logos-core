@@ -56,6 +56,10 @@ type request struct {
 	args       []string
 	rows, cols int
 	client     string
+	// initial are bytes read with the client's request (an HTTP proxy's
+	// rewritten head and body start, or a pipelined TLS hello), queued on
+	// the stream before its session is woken.
+	initial []byte
 }
 
 // errRefused: the client asked for something core does not do, and was

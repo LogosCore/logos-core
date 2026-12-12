@@ -276,8 +276,10 @@ type stream struct {
 	// udp: a UDP association's (udp.go); nil for a TCP stream.
 	udp *assoc
 	// recorder records a terminal's stream (terminal_recording.go): nil
-	// for any other, and one not recorded.
+	// for any other, and one not recorded; failNote is why a process did
+	// not start, kept for the recording's end.
 	recorder TerminalRecorder
+	failNote string
 	// recording counts the reads, writes and resizes under way whose bytes
 	// go to recorder: its end waits for them (endRecording), so none is
 	// recorded after it. Added to with mu held while recorder is set.
@@ -632,6 +634,11 @@ func (s *Service) newStream(t *tunnel, c net.Conn, req request, early bool) (*st
 	if early {
 		st.upLimit = protocol.DefaultTunnelRoom
 	}
+	if len(req.initial) > 0 {
+		st.up = req.initial
+		st.upBytes = int64(len(req.initial))
+		t.up += st.upBytes
+	}
 	st.rec.SearchText = models.TunnelStreamSearchText(&st.rec)
 	st.heardAt = st.rec.OpenedAt
 	t.addStream(st)
@@ -698,6 +705,36 @@ func (s *Service) readClient(st *stream) {
 	}
 }
 
+// consumeBytes drops the first consumed bytes of buf, compacting any rest to
+// the front of its backing array so steady-state streaming does not reallocate,
+// while releasing oversized buffers once drained.
+func consumeBytes(buf []byte, consumed, maxKeep int) []byte {
+	rest := len(buf) - consumed
+	if rest <= 0 {
+		if cap(buf) > maxKeep {
+			return nil
+		}
+		return buf[:0]
+	}
+	copy(buf, buf[consumed:])
+	return buf[:rest]
+}
+
+// shiftQueue drops the first element of s, zeroing it for GC and reusing its
+// backing array while small.
+func shiftQueue[T any](s []T, maxKeep int) []T {
+	var zero T
+	s[0] = zero
+	s = s[1:]
+	if len(s) == 0 {
+		if cap(s) <= maxKeep {
+			return s[:0]
+		}
+		return nil
+	}
+	return s
+}
+
 // upFree is how much more of the client core may read now.
 func (st *stream) upFree() int {
 	if st.upEOF {
@@ -760,10 +797,7 @@ func (s *Service) writeClient(st *stream) {
 			s.mu.Unlock()
 			return
 		}
-		st.down = st.down[len(piece):]
-		if len(st.down) == 0 {
-			st.down = nil
-		}
+		st.down = consumeBytes(st.down, len(piece), protocol.MaxTunnelData)
 		st.downBytes += int64(len(piece))
 		st.t.down += int64(len(piece))
 		st.t.changed = true
@@ -917,11 +951,11 @@ func (s *Service) fill(session uuid.UUID, room, most int) (items []cbor.RawMessa
 	for _, t := range tunnels {
 		// A reply before the stream's bytes, and before a close of it.
 		for len(t.replies) > 0 && f.put(t.replies[0]) {
-			t.replies = t.replies[1:]
+			t.replies = shiftQueue(t.replies, 64)
 			work = true
 		}
 		for len(t.closes) > 0 && f.put(t.closes[0]) {
-			t.closes = t.closes[1:]
+			t.closes = shiftQueue(t.closes, 64)
 			work = true
 		}
 	}
@@ -1412,6 +1446,10 @@ func (s *Service) takeReply(session uuid.UUID, r protocol.TunnelReplyItem) ([]cb
 		// An early stream's bytes went within the default room already.
 		st.upLimit = max(st.upLimit, protocol.TunnelRoom(r.Room))
 		st.ackedEnd = uint64(st.window)
+		signal(st.upSignal)
+		if len(st.ctlOut) > 0 || st.upBase+uint64(len(st.up)) > st.upSent {
+			defer s.wake(session)
+		}
 	}
 	st.t.changed = true
 	st.replied <- r
@@ -1533,7 +1571,7 @@ func (s *Service) takeAck(session uuid.UUID, a protocol.TunnelAckItem) ([]cbor.R
 	if a.Next == end+1 {
 		st.up, st.upBase, st.upDone = nil, end, true
 	} else {
-		st.up = st.up[a.Next-st.upBase:]
+		st.up = consumeBytes(st.up, int(a.Next-st.upBase), protocol.MaxTunnelData)
 		st.upBase = a.Next
 	}
 	st.upSent = max(st.upSent, a.Next)

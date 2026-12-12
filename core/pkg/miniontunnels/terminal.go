@@ -69,8 +69,8 @@ func (s *Service) runProcess(st *stream) {
 		if r.Result != protocol.TunnelOpen {
 			note := startNote(st.rec.Program, r)
 			say(st.client, note)
-			s.failRecording(st, note)
 			s.mu.Lock()
+			s.failRecording(st, note)
 			s.drop(st, models.TunnelEndNotOpened, false)
 			s.mu.Unlock()
 			return
@@ -78,8 +78,8 @@ func (s *Service) runProcess(st *stream) {
 	case <-timer.C:
 		note := "[logos: the minion did not answer in time]"
 		say(st.client, note)
-		s.failRecording(st, note)
 		s.mu.Lock()
+		s.failRecording(st, note)
 		s.abort(st, models.TunnelEndNoReply)
 		s.mu.Unlock()
 		return

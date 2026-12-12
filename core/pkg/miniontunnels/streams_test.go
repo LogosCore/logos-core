@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-golang-protocol/protocol"
+	"go.uber.org/zap"
 )
 
 func upStream(bytesRead int, limit uint64) *stream {
@@ -88,5 +89,57 @@ func TestDataEOF(t *testing.T) {
 	huge := upStream(protocol.MaxTunnelData+5, 1<<20)
 	if d := huge.dataItem(now, 1<<20, minPiece, time.Second); d == nil || len(d.Data) != protocol.MaxTunnelData {
 		t.Fatalf("past 64 KiB: %+v", d)
+	}
+}
+
+func BenchmarkStreamBuffers(b *testing.B) {
+	svc := New(DefaultConfig(), nil, nil, nil, zap.NewNop())
+	tid := uuid.New()
+	sid := uuid.New()
+	tun := &tunnel{task: tid, session: sid, maxStreams: 16, streams: map[uint64]*stream{}}
+	st := &stream{t: tun, id: 1, opened: true, window: maxDownWindow, upLimit: 1 << 60, ackedEnd: maxDownWindow,
+		upSignal: make(chan struct{}, 1), downSignal: make(chan struct{}, 1), done: make(chan struct{})}
+	tun.addStream(st)
+	svc.tunnels[tid] = tun
+
+	chunk := bytes.Repeat([]byte{'x'}, readPiece)
+	// Seed one readPiece ahead in both directions to mimic pipelined streaming.
+	st.up = append(st.up, chunk...)
+	st.down = append(st.down, chunk...)
+	st.downNext = uint64(len(chunk))
+
+	b.SetBytes(int64(2 * len(chunk)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		// Upstream: append 32 KiB, ack oldest 32 KiB.
+		st.up = append(st.up, chunk...)
+		room := uint64(maxDownWindow)
+		_, _ = svc.takeAck(sid, protocol.TunnelAckItem{T: protocol.ItemTunnelAck, Task: tid[:], Stream: 1, Next: st.upBase + readPiece, Room: &room})
+		// Downstream: take 32 KiB, consume oldest 32 KiB as writeClient does.
+		st.take(protocol.TunnelDataItem{T: protocol.ItemTunnelData, Task: tid[:], Stream: 1, Off: st.downNext, Data: chunk})
+		st.down = consumeBytes(st.down, readPiece, protocol.MaxTunnelData)
+	}
+}
+
+func BenchmarkVPNNextFrame(b *testing.B) {
+	svc := New(DefaultConfig(), nil, nil, nil, zap.NewNop())
+	tid := uuid.New()
+	tun := &tunnel{task: tid, session: uuid.New(), vpn: &vpnTunnel{text: []string{"10.0.0.0/24"}, clients: map[string]*VPNClient{}}}
+	c := &VPNClient{s: svc, t: tun, legs: map[uint64]*vpnLeg{}, answers: map[uint64]protocol.TunnelReplyItem{}}
+	payload := bytes.Repeat([]byte{'v'}, 4096)
+	for id := uint64(1); id <= 32; id++ {
+		c.addLeg(&vpnLeg{c: c, id: id, open: true, outLimit: 1 << 60, outBuf: payload})
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		for _, g := range c.sortedLegs() {
+			g.outSent = 0
+		}
+		_, frame, _ := c.nextFrame()
+		if len(frame) == 0 {
+			b.Fatal("empty frame")
+		}
 	}
 }

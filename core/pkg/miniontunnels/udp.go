@@ -156,11 +156,15 @@ func (t *tunnel) assocOf(addr *net.UDPAddr) *stream {
 // dropped (its queue full, a destination that does not read).
 func (st *stream) queueDatagram(host string, port int, data []byte, now time.Time) bool {
 	a := st.udp
-	d := protocol.TunnelDatagramItem{T: protocol.ItemTunnelDatagram, Task: st.t.task[:], Stream: st.id, Seq: a.seq, Host: host,
-		Port: uint64(port), Data: bytes.Clone(data)}
-	if d.Validate() != nil || a.outBytes+len(data) > udpQueue {
+	if a.outBytes+len(data) > udpQueue {
 		return false
 	}
+	d := protocol.TunnelDatagramItem{T: protocol.ItemTunnelDatagram, Task: st.t.task[:], Stream: st.id, Seq: a.seq, Host: host,
+		Port: uint64(port), Data: data}
+	if d.Validate() != nil {
+		return false
+	}
+	d.Data = bytes.Clone(data)
 	a.seq++
 	a.out = append(a.out, d)
 	a.outBytes += len(data)
@@ -177,6 +181,13 @@ func (st *stream) sentDatagram() {
 	a.outBytes -= len(a.out[0].Data)
 	a.out[0] = protocol.TunnelDatagramItem{}
 	a.out = a.out[1:]
+	if len(a.out) == 0 {
+		if cap(a.out) <= 64 {
+			a.out = a.out[:0]
+		} else {
+			a.out = nil
+		}
+	}
 }
 
 // takeDatagram sends the tool a datagram the minion's socket got, with the

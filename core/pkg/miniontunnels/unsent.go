@@ -93,7 +93,7 @@ func (s *Service) unsent(session uuid.UUID, raw cbor.RawMessage) bool {
 			st.rttAt = time.Time{}
 		}
 		if st.t.cap > 0 {
-			st.t.out.tokens += float64(len(d.Data))
+			st.t.out.tokens = min(st.t.out.tokens+float64(len(d.Data)), float64(max(st.t.cap, capBurst)))
 		}
 		return true
 	case protocol.ItemTunnelAck:
@@ -101,6 +101,9 @@ func (s *Service) unsent(session uuid.UUID, raw cbor.RawMessage) bool {
 		st := s.streamOf(session, raw, &a, func() ([]byte, uint64) { return a.Task, a.Stream })
 		if st == nil || !st.opened {
 			return false
+		}
+		if a.Room != nil {
+			st.roomSaidOK = false
 		}
 		st.ackDue = true
 		return true

@@ -72,7 +72,7 @@ func (s *Service) packItem(session *models.MinionSession, item cbor.RawMessage) 
 	if s.tunnelPack.skipping(key, len(item), now) {
 		return item
 	}
-	out := pack(session, item)
+	out := packed(session, item)
 	if len(item) >= protocol.PackMinSize {
 		s.tunnelPack.tried(key, protocol.ItemType(out) == protocol.ItemPacked, tunnelPackSkip, now)
 	}
@@ -97,7 +97,7 @@ func (s *Service) packChunk(session *models.MinionSession, item cbor.RawMessage)
 	if s.tunnelPack.skipping(key, len(item), now) {
 		return item
 	}
-	out := pack(session, item)
+	out := packed(session, item)
 	if len(item) >= protocol.PackMinSize {
 		s.tunnelPack.tried(key, protocol.ItemType(out) == protocol.ItemPacked, chunkPackSkip, now)
 	}

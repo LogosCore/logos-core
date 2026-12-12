@@ -686,6 +686,7 @@ func (s *Service) callWhileWorkRemains(ctx context.Context, t *models.MinionTarg
 			break
 		}
 		if sameItems(items, last) {
+			s.tunnelsUnsent(session, items)
 			s.logger.Info("targets: the minion answers the same thing again, the exchange ends", zap.String("target_id", t.TargetID.String()))
 			break
 		}

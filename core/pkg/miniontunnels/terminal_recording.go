@@ -93,8 +93,13 @@ func (s *Service) recordTerminal(st *stream, user TerminalUser) {
 		s.mu.Unlock()
 		return
 	}
+	fail := st.failNote
 	end, msg := recordingEnd(st)
 	s.mu.Unlock()
+	if fail != "" {
+		r.Fail(fail)
+		return
+	}
 	r.EndWith(end, msg)
 }
 
@@ -106,6 +111,7 @@ func (s *Service) endRecording(st *stream) {
 		return
 	}
 	st.recorder = nil
+	fail := st.failNote
 	end, msg := recordingEnd(st)
 	s.done.Add(1)
 	go func() {
@@ -113,6 +119,10 @@ func (s *Service) endRecording(st *stream) {
 		// What was read, written or resized before the end is recorded
 		// first: the client is closed, so each returns.
 		st.recording.Wait()
+		if fail != "" {
+			r.Fail(fail)
+			return
+		}
 		r.EndWith(end, msg)
 	}()
 }
@@ -150,15 +160,10 @@ func recordingEnd(st *stream) (end, msg string) {
 	return models.RecordingEndReset, ""
 }
 
-// failRecording ends the recording of a terminal whose process did not
-// start, saying why as its client was told (note, core's line). Called
-// without mu.
+// failRecording notes why a terminal whose process did not start failed, as
+// its client was told (note, core's line), for endRecording or
+// recordTerminal to seal once any early input under way has finished.
+// Called with mu held.
 func (s *Service) failRecording(st *stream, note string) {
-	s.mu.Lock()
-	r := st.recorder
-	st.recorder = nil
-	s.mu.Unlock()
-	if r != nil {
-		r.Fail(strings.TrimSuffix(strings.TrimPrefix(note, "[logos: "), "]"))
-	}
+	st.failNote = strings.TrimSuffix(strings.TrimPrefix(note, "[logos: "), "]")
 }

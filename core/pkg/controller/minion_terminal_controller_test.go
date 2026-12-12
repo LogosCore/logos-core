@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -98,5 +99,16 @@ func TestTerminalSocket(t *testing.T) {
 	}
 	if len(terms.asked) != 1 || terms.asked[0] != "web: alice 40x120" {
 		t.Errorf("asked %v", terms.asked)
+	}
+}
+
+func TestCloseReasonUTF8Boundary(t *testing.T) {
+	// Place a 3-byte UTF-8 ellipsis ("…") across byte index 120.
+	for pad := 117; pad <= 121; pad++ {
+		in := strings.Repeat("a", pad) + "…tail"
+		got := closeReason(in)
+		if len(got) > 120 || !utf8.ValidString(got) {
+			t.Errorf("pad %d: len=%d valid=%v %q", pad, len(got), utf8.ValidString(got), got)
+		}
 	}
 }

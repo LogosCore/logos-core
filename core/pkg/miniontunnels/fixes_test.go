@@ -3,6 +3,8 @@ package miniontunnels
 import (
 	"bytes"
 	"context"
+	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -365,5 +367,207 @@ func TestAckSaysRoomWhenItChanged(t *testing.T) {
 	st.down = make([]byte, 4096)
 	if a, r := st.ackItem(now.Add(20*time.Millisecond), time.Second); a.Room == nil || *a.Room != r || r == room {
 		t.Fatalf("a changed room not said: %v %d", a.Room, r)
+	}
+}
+
+// An ack carrying a changed room that fails to send clears roomSaidOK on
+// Unsent so the replacement ack advertises the new room instead of nil; and
+// an unsent data item's token refund never pushes the outbound bucket past
+// its burst.
+func TestUnsentAckPreservesRoomAndClampsBucket(t *testing.T) {
+	s, tn := unitRig(t, 1)
+	st := tn.streams[1]
+	// The minion previously heard room = 0 (a capped or full window).
+	st.roomSaid, st.roomSaidAt, st.roomSaidOK = 0, s.now(), true
+	st.ackDue = true
+
+	// The message carrying the reopening ack fails to fit/send.
+	s.Fill(context.Background(), tn.session, 1<<20, protocol.MaxMinionMessageItems, func(cbor.RawMessage) bool {
+		return false
+	})
+	items, _ := fillAll(s, tn.session, 1<<20)
+	var got protocol.TunnelAckItem
+	found := false
+	for _, it := range items {
+		if protocol.ItemType(it) == protocol.ItemTunnelAck && protocol.UnmarshalCBOR(it, &got) == nil {
+			found = true
+			break
+		}
+	}
+	if !found || got.Room == nil || *got.Room != downWindow {
+		t.Fatalf("replacement ack omitted changed room: %+v", got)
+	}
+
+	// Token bucket clamp on late Unsent after refill.
+	tn.cap = 100 << 10
+	tn.out.fill(s.now(), tn.cap) // full at burst (100 KiB)
+	rawData, err := protocol.MarshalCBOR(protocol.TunnelDataItem{
+		T: protocol.ItemTunnelData, Task: tn.task[:], Stream: 1, Data: make([]byte, 32<<10),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Unsent(tn.session, []cbor.RawMessage{rawData})
+	if tn.out.tokens > float64(tn.cap) {
+		t.Fatalf("bucket exceeded burst: %v > %d", tn.out.tokens, tn.cap)
+	}
+}
+
+// A control or pipelined bytes queued before the minion's TunnelOpen reply
+// wakes the session as soon as TunnelOpen arrives.
+func TestTakeReplyWakesQueuedCtlAndData(t *testing.T) {
+	s, tn := unitRig(t, 0)
+	var wakes atomic.Int32
+	s.WithWaker(wakerFunc(func(uuid.UUID) { wakes.Add(1) }))
+	st := &stream{t: tn, id: 1, opened: false, window: downWindow, done: make(chan struct{}),
+		upSignal: make(chan struct{}, 1), downSignal: make(chan struct{}, 1),
+		replied: make(chan protocol.TunnelReplyItem, 1), up: []byte("CLIENT_HELLO")}
+	tn.addStream(st)
+	if err := s.queueCtl(st, protocol.TunnelCtlItem{Rows: 40, Cols: 120}); err != nil {
+		t.Fatal(err)
+	}
+	// Clear the wake from queueCtl before TunnelOpen arrives.
+	time.Sleep(10 * time.Millisecond)
+	wakes.Store(0)
+
+	reply, err := protocol.MarshalCBOR(protocol.TunnelReplyItem{T: protocol.ItemTunnelReply, Task: tn.task[:], Stream: 1, Result: protocol.TunnelOpen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Take(context.Background(), tn.session, reply); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "takeReply wakes session for queued ctl and bytes", func() bool { return wakes.Load() > 0 })
+	items, _ := fillAll(s, tn.session, 1<<20)
+	if !hasType(items, protocol.ItemTunnelCtl) || dataBytes(items) != len("CLIENT_HELLO") {
+		t.Fatalf("expected ctl and pipelined bytes after TunnelOpen, got types %v (%d data bytes)", types(items), dataBytes(items))
+	}
+}
+
+type wakerFunc func(uuid.UUID)
+
+func (f wakerFunc) WakeTunnels(id uuid.UUID) { f(id) }
+
+// Draining an oversized stream buffer releases its backing array instead of
+// pinning megabytes on an idle stream, while steady-state small buffers reuse
+// capacity without reallocating.
+func TestStreamBufferCompactionAndRelease(t *testing.T) {
+	s, tn := unitRig(t, 1)
+	st := tn.streams[1]
+	st.window = maxDownWindow
+	st.upLimit = 4 << 20
+	big := make([]byte, 512<<10)
+	st.up = append(st.up, big...)
+	st.down = append(st.down, big...)
+	st.downNext = uint64(len(big))
+
+	room := uint64(maxDownWindow)
+	ack, _ := protocol.MarshalCBOR(protocol.TunnelAckItem{
+		T: protocol.ItemTunnelAck, Task: tn.task[:], Stream: 1, Next: uint64(len(big)), Room: &room,
+	})
+	if _, err := s.Take(context.Background(), tn.session, ack); err != nil {
+		t.Fatal(err)
+	}
+	st.down = consumeBytes(st.down, len(big), protocol.MaxTunnelData)
+	if cap(st.up) != 0 || cap(st.down) != 0 {
+		t.Fatalf("idle stream kept oversized buffers: up cap %d, down cap %d", cap(st.up), cap(st.down))
+	}
+}
+
+// When a VPN link fails mid-write after popping closes/replies or advertising
+// a reopened window, reconnecting resends the explicit Room and restores the
+// unsent closes and replies.
+func TestVPNReconnectResendsRoomAndRestoresControlItems(t *testing.T) {
+	s := New(DefaultConfig(), nil, nil, nil, zap.NewNop())
+	tid := uuid.New()
+	tn := &tunnel{task: tid, session: uuid.New(), vpn: &vpnTunnel{text: []string{"10.0.0.0/24"}, clients: map[string]*VPNClient{}}}
+	s.tunnels[tid] = tn
+	c := &VPNClient{s: s, t: tn, legs: map[uint64]*vpnLeg{}, answers: map[uint64]protocol.TunnelReplyItem{}}
+	tn.vpn.clients["inst"] = c
+
+	g := &vpnLeg{c: c, id: 1, open: true, outLimit: vpnWindow, roomSaid: 0, roomSaidOK: true, ackDue: true,
+		done: make(chan struct{}), inSignal: make(chan struct{}, 1), outSignal: make(chan struct{}, 1)}
+	c.addLeg(g)
+	c.closeLeg(2, protocol.TunnelCloseDone)
+
+	// Link 1 fails on its first binary frame write.
+	l1 := &failingVPNLink{failWrite: true, unblockRead: make(chan struct{})}
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		c.Serve(l1)
+	}()
+	eventually(t, "link 1 fails write", func() bool { return l1.writes.Load() > 0 })
+	close(l1.unblockRead)
+	wg.Wait()
+
+	// Link 2 reconnects and receives the restored close(2) and ack(1) with Room != nil.
+	l2 := &failingVPNLink{frames: make(chan []byte, 4), unblockRead: make(chan struct{})}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		c.Serve(l2)
+	}()
+	var frame []byte
+	select {
+	case frame = <-l2.frames:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for reconnect frame")
+	}
+	close(l2.unblockRead)
+	wg.Wait()
+
+	items, err := protocol.ReadVPNFrame(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawClose2, sawRoom := false, false
+	for _, raw := range items {
+		switch protocol.ItemType(raw) {
+		case protocol.ItemTunnelClose:
+			var cl protocol.TunnelCloseItem
+			if protocol.UnmarshalCBOR(raw, &cl) == nil && cl.Stream == 2 {
+				sawClose2 = true
+			}
+		case protocol.ItemTunnelAck:
+			var a protocol.TunnelAckItem
+			if protocol.UnmarshalCBOR(raw, &a) == nil && a.Stream == 1 && a.Room != nil && *a.Room == vpnWindow {
+				sawRoom = true
+			}
+		}
+	}
+	if !sawClose2 || !sawRoom {
+		t.Fatalf("reconnect frame missing close2 (%v) or explicit room (%v)", sawClose2, sawRoom)
+	}
+}
+
+type failingVPNLink struct {
+	failWrite   bool
+	writes      atomic.Int32
+	frames      chan []byte
+	unblockRead chan struct{}
+}
+
+func (l *failingVPNLink) Read() (bool, []byte, error) {
+	<-l.unblockRead
+	return false, nil, errors.New("eof")
+}
+
+func (l *failingVPNLink) Write(text bool, b []byte) error {
+	l.writes.Add(1)
+	if l.failWrite {
+		return errors.New("broken pipe")
+	}
+	if !text && l.frames != nil {
+		l.frames <- bytes.Clone(b)
+	}
+	return nil
+}
+
+func (l *failingVPNLink) Close(int, string) {
+	select {
+	case <-l.unblockRead:
+	default:
 	}
 }

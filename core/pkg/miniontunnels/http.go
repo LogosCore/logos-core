@@ -58,8 +58,18 @@ func (s *Service) serveHTTP(t *tunnel, c net.Conn) {
 		_ = c.Close()
 		return
 	}
+	// What came past the head (a request's body, a TLS hello sent early)
+	// goes after it, a plain request's own rewritten head first: queued as
+	// the stream opens so its first message carries both.
+	extra, _ := br.Peek(br.Buffered())
+	var initial []byte
+	if len(head)+len(extra) > 0 {
+		initial = make([]byte, 0, len(head)+len(extra))
+		initial = append(initial, head...)
+		initial = append(initial, extra...)
+	}
 	plain := req.Method != http.MethodConnect
-	st, code := s.newStream(t, c, request{host: host, port: port}, plain)
+	st, code := s.newStream(t, c, request{host: host, port: port, initial: initial}, plain)
 	if st == nil {
 		status := http.StatusBadGateway
 		if code == socks5NotAllowed {
@@ -69,15 +79,6 @@ func (s *Service) serveHTTP(t *tunnel, c net.Conn) {
 		_ = c.Close()
 		return
 	}
-	// What came past the head (a request's body, a TLS hello sent early)
-	// goes after it, a plain request's own rewritten head first.
-	extra, _ := br.Peek(br.Buffered())
-	s.mu.Lock()
-	first := append(head, extra...)
-	st.up = append(st.up, first...)
-	st.upBytes += int64(len(first))
-	t.up += int64(len(first))
-	s.mu.Unlock()
 	if plain {
 		// Its bytes go with the open: read on while the minion connects.
 		s.done.Add(1)

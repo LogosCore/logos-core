@@ -187,7 +187,7 @@ func (dc *MinionDesktopController) Desktop(c *gin.Context) {
 		return conn.WriteMessage(gws.TextMessage, b)
 	}
 	// The tunnel's own first instruction: its id, which opens it.
-	if write([]byte(guacd.Instruction{Args: []string{uuid.NewString()}}.Encode())) != nil {
+	if write(guacd.Instruction{Args: []string{uuid.NewString()}}.AppendEncode(nil)) != nil {
 		return
 	}
 	fail := func(status int, message string) { sayEnd(conn, write, &wmu, status, message) }
@@ -482,12 +482,12 @@ func relayDesktop(conn *gws.Conn, sess *guacd.Session, write func([]byte) error,
 		for _, i := range ins {
 			if i.Opcode == "" {
 				if len(i.Args) > 0 && i.Args[0] == "ping" {
-					_ = write([]byte(i.Encode()))
+					_ = write(i.AppendEncode(nil))
 				}
 				continue
 			}
 			rec.FromWeb(i)
-			toGuacd = append(toGuacd, i.Encode()...)
+			toGuacd = i.AppendEncode(toGuacd)
 		}
 		if len(toGuacd) > 0 {
 			if _, err := sess.Write(toGuacd); err != nil {
@@ -532,7 +532,7 @@ func relayEnd(end string, webErr, guacdErr, lost error) string {
 // Guacamole client shows as it ends the session, then the socket's close,
 // the code its reason (where Guacamole's tunnel reads its status).
 func sayEnd(conn *gws.Conn, write func([]byte) error, wmu *sync.Mutex, status int, message string) {
-	_ = write([]byte(guacd.Instruction{Opcode: "error", Args: []string{message, strconv.Itoa(status)}}.Encode()))
+	_ = write(guacd.Instruction{Opcode: "error", Args: []string{message, strconv.Itoa(status)}}.AppendEncode(nil))
 	wmu.Lock()
 	defer wmu.Unlock()
 	_ = conn.WriteControl(gws.CloseMessage, gws.FormatCloseMessage(gws.CloseNormalClosure, strconv.Itoa(status)),
