@@ -18,6 +18,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/cache"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"go.uber.org/zap"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // countCache is the cache the throttle counts in. It counts every window of
@@ -77,6 +78,7 @@ func login(r *gin.Engine, user, pw, addr string) *httptest.ResponseRecorder {
 // the next is 429 before any password is checked, even a right one; other
 // usernames from another address are not held.
 func TestLoginThrottle(t *testing.T) {
+	auth.SetPasswordCostForTest(t, bcrypt.MinCost)
 	gin.SetMode(gin.TestMode)
 	users := newMemUserRepo()
 	hash, err := auth.HashPassword("the right password")

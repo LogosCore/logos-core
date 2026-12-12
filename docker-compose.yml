@@ -9,6 +9,8 @@ services:
       - development
     volumes:
       - ./core:/app
+      - core_gocache:/root/.cache/go-build
+      - core_gomodcache:/go/pkg/mod
     environment:
       APP_STAGE_STATUS: ${APP_STAGE_STATUS}
       APP_DEBUG: ${APP_DEBUG}
@@ -475,6 +477,8 @@ services:
       - logos
 
 volumes:
+  core_gocache:
+  core_gomodcache:
   keycloak_data:
   rabbitmq_data:
   mongodb_data:

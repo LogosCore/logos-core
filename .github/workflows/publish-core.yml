@@ -89,16 +89,22 @@ jobs:
           go-version-file: core/go.mod
           cache: false
 
-      - name: Go caches
+      - name: Go module cache
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: core-image-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
+          path: ~/go/pkg/mod
+          key: core-gomod-${{ runner.os }}-${{ hashFiles('core/go.sum') }}
           restore-keys: |
-            core-image-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-
-            core-image-${{ runner.os }}-
+            core-gomod-${{ runner.os }}-
+
+      - name: Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: core-image-gobuild-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            core-image-gobuild-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-
+            core-image-gobuild-${{ runner.os }}-
 
       # The flags core/Dockerfile's builder builds with.
       - name: Build the binary
@@ -111,6 +117,10 @@ jobs:
           go build -trimpath
           -ldflags="-s -w -X main.version=${{ github.ref_name }} -X main.commit=${{ github.sha }} -X main.buildDate=${{ github.event.repository.updated_at }}"
           -o ci-bin/logos-core .
+
+      - name: Trim stale Go build cache
+        if: always()
+        run: find ~/.cache/go-build -mindepth 2 -type f -mtime +1 -delete 2>/dev/null || true
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -116,9 +117,26 @@ func (ap *authProvider) AuthTokenTTL() time.Duration {
 // Password rules: at least MinPasswordChars characters, at most
 // MaxPasswordBytes bytes (bcrypt reads no further).
 const (
-	MinPasswordChars = 12
-	MaxPasswordBytes = 72
+	MinPasswordChars    = 12
+	MaxPasswordBytes    = 72
+	DefaultPasswordCost = 14
 )
+
+var passwordCost atomic.Int32
+
+func init() {
+	passwordCost.Store(DefaultPasswordCost)
+}
+
+// SetPasswordCostForTest overrides HashPassword's bcrypt cost for the life of
+// t and restores the previous cost in t.Cleanup.
+func SetPasswordCostForTest(t interface{ Cleanup(func()) }, cost int) {
+	if cost < bcrypt.MinCost || cost > bcrypt.MaxCost {
+		panic("auth: invalid bcrypt cost")
+	}
+	prev := passwordCost.Swap(int32(cost))
+	t.Cleanup(func() { passwordCost.Store(prev) })
+}
 
 // CheckPassword says what is wrong with a new password, nil when nothing.
 func CheckPassword(password string) error {
@@ -136,9 +154,9 @@ func PasswordMatches(hash, password string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }
 
-// HashPassword returns a bcrypt hash of the password (cost 14).
+// HashPassword returns a bcrypt hash of the password (cost DefaultPasswordCost).
 func HashPassword(password string) (string, error) {
-	bytes, err := bcrypt.GenerateFromPassword([]byte(password), 14)
+	bytes, err := bcrypt.GenerateFromPassword([]byte(password), int(passwordCost.Load()))
 	return string(bytes), err
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func strp(s string) *string { return &s }
@@ -19,6 +20,7 @@ func strp(s string) *string { return &s }
 // account has now; a new password follows the rules; roles and active are
 // not theirs to change (the input has neither).
 func TestUpdateOwnProfileNeedsCurrentPassword(t *testing.T) {
+	auth.SetPasswordCostForTest(t, bcrypt.MinCost)
 	uid := uuid.New()
 	hash, err := auth.HashPassword("the old password")
 	if err != nil {

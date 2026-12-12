@@ -46,18 +46,27 @@ jobs:
           # step below saves one every run.
           cache: false
 
-      # Go's build and module caches, saved under each commit and restored
-      # from the newest: only what changed since compiles.
-      - name: Go caches
+      # Go's module cache changes only with go.sum; keeping it separate from
+      # the rolling build cache avoids re-uploading hundreds of MB of modules
+      # on every commit.
+      - name: Go module cache
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: core-test-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
+          path: ~/go/pkg/mod
+          key: core-gomod-${{ runner.os }}-${{ hashFiles('core/go.sum') }}
           restore-keys: |
-            core-test-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-
-            core-test-${{ runner.os }}-
+            core-gomod-${{ runner.os }}-
+
+      # Go's build cache, saved under each commit and restored from the
+      # newest: only what changed since compiles.
+      - name: Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: core-gobuild-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            core-gobuild-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-
+            core-gobuild-${{ runner.os }}-
 
       - name: Verify go.mod is tidy
         working-directory: core
@@ -81,6 +90,12 @@ jobs:
           RABBITMQ_DEFAULT_PASS: test
         run: go test -race -count=1 ./...
 
+      # Keep the rolling build cache lean: entries untouched for over a day
+      # are stale commit objects that tar extraction would otherwise carry on.
+      - name: Trim stale Go build cache
+        if: always()
+        run: find ~/.cache/go-build -mindepth 2 -type f -mtime +1 -delete 2>/dev/null || true
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -96,16 +111,22 @@ jobs:
 
       # The test job's Go caches, read only: the linter type-checks from
       # compiled packages, which its `go build ./...` leaves there.
-      - name: Go caches
+      - name: Go module cache
         uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: core-test-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
+          path: ~/go/pkg/mod
+          key: core-gomod-${{ runner.os }}-${{ hashFiles('core/go.sum') }}
           restore-keys: |
-            core-test-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-
-            core-test-${{ runner.os }}-
+            core-gomod-${{ runner.os }}-
+
+      - name: Go build cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/go-build
+          key: core-gobuild-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            core-gobuild-${{ runner.os }}-${{ hashFiles('core/go.sum') }}-
+            core-gobuild-${{ runner.os }}-
 
       # Config lives at core/.golangci.yml, which documents the enabled set and
       # why the excluded linters are excluded.
