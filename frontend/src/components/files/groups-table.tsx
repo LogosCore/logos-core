@@ -1,10 +1,11 @@
 import type { ReactNode } from "react"
-import { DownloadIcon, ExternalLinkIcon, FilesIcon, PencilIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { DownloadIcon, ExternalLinkIcon, FilesIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
 import { ContextMenuRow } from "@/components/ui/context-menu-row"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import { VirtualizedDataTable } from "@/components/ui/virtualized-data-table"
 import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
+import { GroupRetentionBadge } from "./group-retention-badge"
 import type { OperationFileGroupFieldsFragment } from "@/graphql/gql/graphql"
 import { downloadOperationFile } from "./download"
 import { formatBytes } from "@/lib/format-bytes"
@@ -38,6 +39,7 @@ export function GroupsTable({
   onOpen,
   onUpload,
   onRename,
+  onToggleKeep,
   onDelete,
   emptyState,
 }: {
@@ -50,6 +52,7 @@ export function GroupsTable({
   onOpen: (g: Group) => void
   onUpload: (g: Group) => void
   onRename: (g: Group) => void
+  onToggleKeep: (g: Group) => void
   onDelete: (g: Group) => void
   emptyState: ReactNode
 }) {
@@ -101,6 +104,10 @@ export function GroupsTable({
                       <PencilIcon className="size-4" />
                       Rename…
                     </ContextMenuItem>
+                    <ContextMenuItem onClick={() => onToggleKeep(g)}>
+                      {g.keep ? <PinOffIcon className="size-4" /> : <PinIcon className="size-4" />}
+                      {g.keep ? "Allow auto-delete" : "Keep (exempt from auto-delete)"}
+                    </ContextMenuItem>
                     <ContextMenuSeparator />
                     <ContextMenuItem variant="destructive" onClick={() => onDelete(g)}>
                       <Trash2Icon className="size-4" />
@@ -117,6 +124,7 @@ export function GroupsTable({
                   <GroupIcon group={g} className="size-4 shrink-0 self-center text-muted-foreground" />
                   <span className="truncate font-medium">{g.name}</span>
                   {sole && sole.name !== g.name && <span className="min-w-0 truncate text-sm text-muted-foreground">{sole.name}</span>}
+                  <GroupRetentionBadge group={g} />
                 </div>
                 <div className="text-right text-sm tabular-nums">{g.files.toLocaleString("en-US")}</div>
                 <div className="text-right text-sm tabular-nums" title={`${g.size.toLocaleString("en-US")} bytes`}>

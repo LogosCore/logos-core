@@ -55,6 +55,12 @@ type OperationFileGroup struct {
 	Files     int64       `bson:"files" json:"files"`
 	Size      int64       `bson:"size" json:"size"`
 	CreatedBy ModuleActor `bson:"created_by" json:"created_by"`
+	// Keep exempts the group from automatic idle-strategy cleanup.
+	Keep bool `bson:"keep,omitempty" json:"keep,omitempty"`
+	// IdleSince is when all of the group's distribution strategies became
+	// EXPIRED or INACTIVE (none ACTIVE or USED_UP); nil when active/used up or
+	// when the group has no strategies.
+	IdleSince *time.Time `bson:"idle_since,omitempty" json:"idle_since,omitempty"`
 	// DeletingAt is set when it is deleted: gone from the lists from then
 	// on, its files marked deleted and removed in the background, then its
 	// record.

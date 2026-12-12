@@ -34,6 +34,15 @@ type OperationFileGroup {
   # Its file, when it holds one: the list shows such a group as its file.
   soleFile: OperationFile
   createdBy: ModuleActor!
+  # Exempts the group from automatic idle-strategy cleanup.
+  keep: Boolean!
+  # When all distribution strategies on this group became EXPIRED or INACTIVE
+  # (none ACTIVE or USED_UP); null when active/used up or when it has no
+  # strategies.
+  idleSince: DateTime
+  # When the group will be auto-deleted if it remains idle and not kept; null
+  # when not idle, kept, or retention is disabled.
+  autoDeletesAt: DateTime
   # When the upload that made it began to land (RFC 3339).
   createdAt: DateTime!
   # When a file last came into it, or it was renamed (RFC 3339).
@@ -152,6 +161,11 @@ extend type Mutation {
   # bytes is refused. Its files keep theirs. Needs at least operator; an
   # agent key makes the change through MCP with writes allowed.
   renameOperationFileGroup(id: ID!, name: String!): OperationFileGroup!
+    @hasPermission(permission: "operation:member")
+
+  # Marks or unmarks a group as kept (exempt from automatic idle-strategy
+  # cleanup). Needs at least operator.
+  setOperationFileGroupKeep(id: ID!, keep: Boolean!): OperationFileGroup!
     @hasPermission(permission: "operation:member")
 
   # Deletes a group and every file in it. Needs at least operator; an agent

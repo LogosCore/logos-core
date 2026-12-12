@@ -1985,6 +1985,7 @@ type ComplexityRoot struct {
 		SetMinionTunnelCap              func(childComplexity int, taskID string, cap int) int
 		SetMinionTunnelRoutes           func(childComplexity int, taskID string, routes []string) int
 		SetMyAPIKeyEnabled              func(childComplexity int, enabled bool) int
+		SetOperationFileGroupKeep       func(childComplexity int, id string, keep bool) int
 		SetStorageRetention             func(childComplexity int, enabled bool, olderThanDays int) int
 		SetTaskAssignees                func(childComplexity int, taskID string, assigneeIds []string) int
 		SetTaskCredentialReferences     func(childComplexity int, taskID string, credentialIds []string) int
@@ -2085,15 +2086,18 @@ type ComplexityRoot struct {
 	}
 
 	OperationFileGroup struct {
-		CreatedAt   func(childComplexity int) int
-		CreatedBy   func(childComplexity int) int
-		Files       func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Name        func(childComplexity int) int
-		OperationID func(childComplexity int) int
-		Size        func(childComplexity int) int
-		SoleFile    func(childComplexity int) int
-		UpdatedAt   func(childComplexity int) int
+		AutoDeletesAt func(childComplexity int) int
+		CreatedAt     func(childComplexity int) int
+		CreatedBy     func(childComplexity int) int
+		Files         func(childComplexity int) int
+		ID            func(childComplexity int) int
+		IdleSince     func(childComplexity int) int
+		Keep          func(childComplexity int) int
+		Name          func(childComplexity int) int
+		OperationID   func(childComplexity int) int
+		Size          func(childComplexity int) int
+		SoleFile      func(childComplexity int) int
+		UpdatedAt     func(childComplexity int) int
 	}
 
 	OperationFileGroupConnection struct {
@@ -3252,6 +3256,7 @@ type MutationResolver interface {
 	UnblockModule(ctx context.Context, instance string) (*models.Module, error)
 	DeleteModule(ctx context.Context, instance string) (bool, error)
 	RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error)
+	SetOperationFileGroupKeep(ctx context.Context, id string, keep bool) (*model.OperationFileGroup, error)
 	DeleteOperationFileGroup(ctx context.Context, id string) (bool, error)
 	RenameOperationFile(ctx context.Context, id string, name string) (*model.OperationFile, error)
 	MoveOperationFile(ctx context.Context, id string, groupID string) (*model.OperationFile, error)
@@ -12618,6 +12623,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetMyAPIKeyEnabled(childComplexity, args["enabled"].(bool)), true
+	case "Mutation.setOperationFileGroupKeep":
+		if e.ComplexityRoot.Mutation.SetOperationFileGroupKeep == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setOperationFileGroupKeep_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetOperationFileGroupKeep(childComplexity, args["id"].(string), args["keep"].(bool)), true
 	case "Mutation.setStorageRetention":
 		if e.ComplexityRoot.Mutation.SetStorageRetention == nil {
 			break
@@ -13198,6 +13214,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.OperationFileEvent.OperationID(childComplexity), true
 
+	case "OperationFileGroup.autoDeletesAt":
+		if e.ComplexityRoot.OperationFileGroup.AutoDeletesAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFileGroup.AutoDeletesAt(childComplexity), true
 	case "OperationFileGroup.createdAt":
 		if e.ComplexityRoot.OperationFileGroup.CreatedAt == nil {
 			break
@@ -13222,6 +13244,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OperationFileGroup.ID(childComplexity), true
+	case "OperationFileGroup.idleSince":
+		if e.ComplexityRoot.OperationFileGroup.IdleSince == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFileGroup.IdleSince(childComplexity), true
+	case "OperationFileGroup.keep":
+		if e.ComplexityRoot.OperationFileGroup.Keep == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFileGroup.Keep(childComplexity), true
 	case "OperationFileGroup.name":
 		if e.ComplexityRoot.OperationFileGroup.Name == nil {
 			break
@@ -23517,6 +23551,15 @@ type OperationFileGroup {
   # Its file, when it holds one: the list shows such a group as its file.
   soleFile: OperationFile
   createdBy: ModuleActor!
+  # Exempts the group from automatic idle-strategy cleanup.
+  keep: Boolean!
+  # When all distribution strategies on this group became EXPIRED or INACTIVE
+  # (none ACTIVE or USED_UP); null when active/used up or when it has no
+  # strategies.
+  idleSince: DateTime
+  # When the group will be auto-deleted if it remains idle and not kept; null
+  # when not idle, kept, or retention is disabled.
+  autoDeletesAt: DateTime
   # When the upload that made it began to land (RFC 3339).
   createdAt: DateTime!
   # When a file last came into it, or it was renamed (RFC 3339).
@@ -23635,6 +23678,11 @@ extend type Mutation {
   # bytes is refused. Its files keep theirs. Needs at least operator; an
   # agent key makes the change through MCP with writes allowed.
   renameOperationFileGroup(id: ID!, name: String!): OperationFileGroup!
+    @hasPermission(permission: "operation:member")
+
+  # Marks or unmarks a group as kept (exempt from automatic idle-strategy
+  # cleanup). Needs at least operator.
+  setOperationFileGroupKeep(id: ID!, keep: Boolean!): OperationFileGroup!
     @hasPermission(permission: "operation:member")
 
   # Deletes a group and every file in it. Needs at least operator; an agent
@@ -27870,6 +27918,22 @@ func (ec *executionContext) field_Mutation_setMyAPIKeyEnabled_args(ctx context.C
 		return nil, err
 	}
 	args["enabled"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setOperationFileGroupKeep_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "keep", ec.unmarshalNBoolean2bool)
+	if err != nil {
+		return nil, err
+	}
+	args["keep"] = arg1
 	return args, nil
 }
 
@@ -84374,6 +84438,12 @@ func (ec *executionContext) fieldContext_Mutation_renameOperationFileGroup(ctx c
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "keep":
+				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
+			case "idleSince":
+				return ec.fieldContext_OperationFileGroup_idleSince(ctx, field)
+			case "autoDeletesAt":
+				return ec.fieldContext_OperationFileGroup_autoDeletesAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_OperationFileGroup_createdAt(ctx, field)
 			case "updatedAt":
@@ -84390,6 +84460,91 @@ func (ec *executionContext) fieldContext_Mutation_renameOperationFileGroup(ctx c
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_renameOperationFileGroup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setOperationFileGroupKeep(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_setOperationFileGroupKeep,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetOperationFileGroupKeep(ctx, fc.Args["id"].(string), fc.Args["keep"].(bool))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.OperationFileGroup
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.OperationFileGroup
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNOperationFileGroup2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFileGroup,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_setOperationFileGroupKeep(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_OperationFileGroup_id(ctx, field)
+			case "operationId":
+				return ec.fieldContext_OperationFileGroup_operationId(ctx, field)
+			case "name":
+				return ec.fieldContext_OperationFileGroup_name(ctx, field)
+			case "files":
+				return ec.fieldContext_OperationFileGroup_files(ctx, field)
+			case "size":
+				return ec.fieldContext_OperationFileGroup_size(ctx, field)
+			case "soleFile":
+				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "keep":
+				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
+			case "idleSince":
+				return ec.fieldContext_OperationFileGroup_idleSince(ctx, field)
+			case "autoDeletesAt":
+				return ec.fieldContext_OperationFileGroup_autoDeletesAt(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_OperationFileGroup_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_OperationFileGroup_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFileGroup", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setOperationFileGroupKeep_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -90087,6 +90242,93 @@ func (ec *executionContext) fieldContext_OperationFileGroup_createdBy(_ context.
 	return fc, nil
 }
 
+func (ec *executionContext) _OperationFileGroup_keep(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFileGroup_keep,
+		func(ctx context.Context) (any, error) {
+			return obj.Keep, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFileGroup_keep(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFileGroup",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFileGroup_idleSince(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFileGroup_idleSince,
+		func(ctx context.Context) (any, error) {
+			return obj.IdleSince, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFileGroup_idleSince(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFileGroup",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFileGroup_autoDeletesAt(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFileGroup_autoDeletesAt,
+		func(ctx context.Context) (any, error) {
+			return obj.AutoDeletesAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFileGroup_autoDeletesAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFileGroup",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _OperationFileGroup_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileGroup) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -90218,6 +90460,12 @@ func (ec *executionContext) fieldContext_OperationFileGroupConnection_nodes(_ co
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "keep":
+				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
+			case "idleSince":
+				return ec.fieldContext_OperationFileGroup_idleSince(ctx, field)
+			case "autoDeletesAt":
+				return ec.fieldContext_OperationFileGroup_autoDeletesAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_OperationFileGroup_createdAt(ctx, field)
 			case "updatedAt":
@@ -90364,6 +90612,12 @@ func (ec *executionContext) fieldContext_OperationFileGroupEdge_node(_ context.C
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "keep":
+				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
+			case "idleSince":
+				return ec.fieldContext_OperationFileGroup_idleSince(ctx, field)
+			case "autoDeletesAt":
+				return ec.fieldContext_OperationFileGroup_autoDeletesAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_OperationFileGroup_createdAt(ctx, field)
 			case "updatedAt":
@@ -97956,6 +98210,12 @@ func (ec *executionContext) fieldContext_Query_operationFileGroup(ctx context.Co
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "keep":
+				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
+			case "idleSince":
+				return ec.fieldContext_OperationFileGroup_idleSince(ctx, field)
+			case "autoDeletesAt":
+				return ec.fieldContext_OperationFileGroup_autoDeletesAt(ctx, field)
 			case "createdAt":
 				return ec.fieldContext_OperationFileGroup_createdAt(ctx, field)
 			case "updatedAt":
@@ -137613,6 +137873,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setOperationFileGroupKeep":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setOperationFileGroupKeep(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "deleteOperationFileGroup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteOperationFileGroup(ctx, field)
@@ -138684,6 +138951,15 @@ func (ec *executionContext) _OperationFileGroup(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "keep":
+			out.Values[i] = ec._OperationFileGroup_keep(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "idleSince":
+			out.Values[i] = ec._OperationFileGroup_idleSince(ctx, field, obj)
+		case "autoDeletesAt":
+			out.Values[i] = ec._OperationFileGroup_autoDeletesAt(ctx, field, obj)
 		case "createdAt":
 			out.Values[i] = ec._OperationFileGroup_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

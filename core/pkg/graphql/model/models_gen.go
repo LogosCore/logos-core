@@ -1986,15 +1986,18 @@ type OperationFileEvent struct {
 }
 
 type OperationFileGroup struct {
-	ID          string         `json:"id"`
-	OperationID string         `json:"operationId"`
-	Name        string         `json:"name"`
-	Files       int            `json:"files"`
-	Size        int            `json:"size"`
-	SoleFile    *OperationFile `json:"soleFile,omitempty"`
-	CreatedBy   *ModuleActor   `json:"createdBy"`
-	CreatedAt   string         `json:"createdAt"`
-	UpdatedAt   string         `json:"updatedAt"`
+	ID            string         `json:"id"`
+	OperationID   string         `json:"operationId"`
+	Name          string         `json:"name"`
+	Files         int            `json:"files"`
+	Size          int            `json:"size"`
+	SoleFile      *OperationFile `json:"soleFile,omitempty"`
+	CreatedBy     *ModuleActor   `json:"createdBy"`
+	Keep          bool           `json:"keep"`
+	IdleSince     *string        `json:"idleSince,omitempty"`
+	AutoDeletesAt *string        `json:"autoDeletesAt,omitempty"`
+	CreatedAt     string         `json:"createdAt"`
+	UpdatedAt     string         `json:"updatedAt"`
 }
 
 type OperationFileGroupConnection struct {

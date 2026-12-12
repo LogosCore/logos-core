@@ -24,6 +24,7 @@ import {
   OperationFilesDocument,
   RenameOperationFileDocument,
   RenameOperationFileGroupDocument,
+  SetOperationFileGroupKeepDocument,
 } from "@/graphql/gql/graphql"
 
 // The files operators keep in an operation, in groups (the Files page).
@@ -146,6 +147,14 @@ export function useRenameOperationFileGroup() {
   const invalidate = useInvalidateOperationFiles()
   return useMutation({
     mutationFn: (vars: { id: string; name: string }) => graphqlClient(RenameOperationFileGroupDocument, vars),
+    onSuccess: invalidate,
+  })
+}
+
+export function useSetOperationFileGroupKeep() {
+  const invalidate = useInvalidateOperationFiles()
+  return useMutation({
+    mutationFn: (vars: { id: string; keep: boolean }) => graphqlClient(SetOperationFileGroupKeepDocument, vars),
     onSuccess: invalidate,
   })
 }

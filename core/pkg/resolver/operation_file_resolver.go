@@ -46,6 +46,8 @@ type OperationFiles interface {
 	Count(ctx context.Context, groupID uuid.UUID, f repository.OperationFileFilter) (int64, error)
 	Rename(ctx context.Context, fileID uuid.UUID, name string) (*models.OperationFile, error)
 	RenameGroup(ctx context.Context, groupID uuid.UUID, name string) (*models.OperationFileGroup, error)
+	SetGroupKeep(ctx context.Context, groupID uuid.UUID, keep bool) (*models.OperationFileGroup, error)
+	IdleRetention() time.Duration
 	Move(ctx context.Context, fileID, groupID uuid.UUID) (*models.OperationFile, error)
 	Delete(ctx context.Context, fileID uuid.UUID) error
 	DeleteGroup(ctx context.Context, groupID uuid.UUID) error
@@ -68,6 +70,7 @@ type IOperationFileResolver interface {
 	OperationFileGroup(ctx context.Context, id string) (*model.OperationFileGroup, error)
 	OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error)
 	RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error)
+	SetOperationFileGroupKeep(ctx context.Context, id string, keep bool) (*model.OperationFileGroup, error)
 	DeleteOperationFileGroup(ctx context.Context, id string) (bool, error)
 	RenameOperationFile(ctx context.Context, id string, name string) (*model.OperationFile, error)
 	MoveOperationFile(ctx context.Context, id string, groupID string) (*model.OperationFile, error)
@@ -211,7 +214,7 @@ func (r *operationFileResolver) OperationFileGroups(ctx context.Context, operati
 	}
 	edges, pageInfo := pagination.BuildEdges(groups, args, repository.OperationFileGroupCursor,
 		func(g *models.OperationFileGroup, cursor string) *model.OperationFileGroupEdge {
-			return &model.OperationFileGroupEdge{Node: toOperationFileGroupModel(g, sole[g.GroupID]), Cursor: cursor}
+			return &model.OperationFileGroupEdge{Node: r.toGroupModel(g, sole[g.GroupID]), Cursor: cursor}
 		})
 	return &model.OperationFileGroupConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total), MaxSize: int(r.files.MaxSize())}, nil
 }
@@ -235,7 +238,7 @@ func (r *operationFileResolver) OperationFileGroup(ctx context.Context, id strin
 	if err != nil {
 		return nil, fmt.Errorf("the group's file: %w", err)
 	}
-	return toOperationFileGroupModel(g, sole[g.GroupID]), nil
+	return r.toGroupModel(g, sole[g.GroupID]), nil
 }
 
 func (r *operationFileResolver) OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error) {
@@ -276,7 +279,23 @@ func (r *operationFileResolver) RenameOperationFileGroup(ctx context.Context, id
 	if err != nil {
 		return nil, fmt.Errorf("the group's file: %w", err)
 	}
-	return toOperationFileGroupModel(renamed, sole[renamed.GroupID]), nil
+	return r.toGroupModel(renamed, sole[renamed.GroupID]), nil
+}
+
+func (r *operationFileResolver) SetOperationFileGroupKeep(ctx context.Context, id string, keep bool) (*model.OperationFileGroup, error) {
+	g, err := r.group(ctx, id, models.OperationRoleOperator, true)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := r.files.SetGroupKeep(ctx, g.GroupID, keep)
+	if err != nil {
+		return nil, r.writeErr(ctx, err)
+	}
+	sole, err := r.files.SoleFiles(ctx, []models.OperationFileGroup{*updated})
+	if err != nil {
+		return nil, fmt.Errorf("the group's file: %w", err)
+	}
+	return r.toGroupModel(updated, sole[updated.GroupID]), nil
 }
 
 func (r *operationFileResolver) DeleteOperationFileGroup(ctx context.Context, id string) (bool, error) {
@@ -768,11 +787,23 @@ func toOperationFileModel(f *models.OperationFile) *model.OperationFile {
 	}
 }
 
+func (r *operationFileResolver) toGroupModel(g *models.OperationFileGroup, sole *models.OperationFile) *model.OperationFileGroup {
+	return toOperationFileGroupModel(g, sole, r.files.IdleRetention())
+}
+
 // toOperationFileGroupModel maps a group, with its one file when sole is it.
-func toOperationFileGroupModel(g *models.OperationFileGroup, sole *models.OperationFile) *model.OperationFileGroup {
+func toOperationFileGroupModel(g *models.OperationFileGroup, sole *models.OperationFile, idleRetention time.Duration) *model.OperationFileGroup {
 	m := &model.OperationFileGroup{
 		ID: g.GroupID.String(), OperationID: g.OperationID.String(), Name: g.Name, Files: int(g.Files), Size: int(g.Size),
-		CreatedBy: toActorModel(g.CreatedBy), CreatedAt: g.CreateAt.UTC().Format(time.RFC3339), UpdatedAt: g.UpdateAt.UTC().Format(time.RFC3339),
+		Keep: g.Keep, CreatedBy: toActorModel(g.CreatedBy), CreatedAt: g.CreateAt.UTC().Format(time.RFC3339), UpdatedAt: g.UpdateAt.UTC().Format(time.RFC3339),
+	}
+	if g.IdleSince != nil {
+		idleSince := g.IdleSince.UTC().Format(time.RFC3339)
+		m.IdleSince = &idleSince
+		if !g.Keep && idleRetention > 0 {
+			autoDel := g.IdleSince.Add(idleRetention).UTC().Format(time.RFC3339)
+			m.AutoDeletesAt = &autoDel
+		}
 	}
 	if sole != nil {
 		m.SoleFile = toOperationFileModel(sole)

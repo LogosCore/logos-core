@@ -37,6 +37,9 @@ export const OperationFileGroupFields = graphql(`
       id
       name
     }
+    keep
+    idleSince
+    autoDeletesAt
     createdAt
     updatedAt
   }
@@ -91,6 +94,14 @@ export const OperationFilesQuery = graphql(`
 export const RenameOperationFileGroupMutation = graphql(`
   mutation RenameOperationFileGroup($id: ID!, $name: String!) {
     renameOperationFileGroup(id: $id, name: $name) {
+      ...OperationFileGroupFields
+    }
+  }
+`)
+
+export const SetOperationFileGroupKeepMutation = graphql(`
+  mutation SetOperationFileGroupKeep($id: ID!, $keep: Boolean!) {
+    setOperationFileGroupKeep(id: $id, keep: $keep) {
       ...OperationFileGroupFields
     }
   }

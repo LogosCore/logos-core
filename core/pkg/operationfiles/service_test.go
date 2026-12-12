@@ -387,6 +387,35 @@ func (m *memGroups) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (m *memGroups) SetKeep(_ context.Context, id uuid.UUID, keep bool) (*models.OperationFileGroup, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g, ok := m.groups[id]
+	if !ok || g.DeletingAt != nil {
+		return nil, repository.ErrNotFound
+	}
+	g.Keep = keep
+	m.groups[id] = g
+	return &g, nil
+}
+
+func (m *memGroups) SetIdleSince(_ context.Context, id uuid.UUID, since *time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g, ok := m.groups[id]
+	if !ok || g.DeletingAt != nil {
+		return nil
+	}
+	if since == nil {
+		g.IdleSince = nil
+	} else {
+		t := *since
+		g.IdleSince = &t
+	}
+	m.groups[id] = g
+	return nil
+}
+
 func (m *memGroups) MarkDeleting(_ context.Context, id uuid.UUID, at time.Time) (*models.OperationFileGroup, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

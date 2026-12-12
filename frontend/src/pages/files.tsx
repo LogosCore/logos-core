@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { Link, Outlet, useNavigate, useParams } from "react-router"
 import { toast } from "sonner"
-import { ArrowLeftIcon, PencilIcon, Trash2Icon, TruckIcon, UploadIcon } from "lucide-react"
+import { ArrowLeftIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon, TruckIcon, UploadIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -14,12 +14,18 @@ import { GroupFiles } from "@/components/files/group-files"
 import { DistributionRecords } from "@/components/files/distribution-records"
 import { DeleteGroupDialog, NewGroupDialog, RenameGroupDialog, type NewGroupUpload } from "@/components/files/group-edit-dialogs"
 import { GroupIcon, GroupsTable } from "@/components/files/groups-table"
+import { GroupRetentionBadge } from "@/components/files/group-retention-badge"
 import { UploadPanel } from "@/components/files/upload-panel"
 import type { UploadTarget } from "@/components/files/upload-queue"
 import { useFileDrop } from "@/components/files/use-file-drop"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import type { OperationFileFieldsFragment, OperationFileGroupFieldsFragment } from "@/graphql/gql/graphql"
-import { useInfiniteOperationFileGroups, useInfiniteOperationFiles, useOperationFileGroup } from "@/graphql/hooks/operation-files"
+import {
+  useInfiniteOperationFileGroups,
+  useInfiniteOperationFiles,
+  useOperationFileGroup,
+  useSetOperationFileGroupKeep,
+} from "@/graphql/hooks/operation-files"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
@@ -86,6 +92,7 @@ export function FilesPage() {
   const [naming, setNaming] = useState<NewGroupUpload | null>(null)
   const [renamingGroup, setRenamingGroup] = useState<Group | null>(null)
   const [deletingGroup, setDeletingGroup] = useState<Group | null>(null)
+  const setKeep = useSetOperationFileGroupKeep()
   // Dropped on the list: into a new group, named first.
   const drop = useFileDrop(canWrite, (dropped) => onDropped(dropped, (files) => setNaming({ files, name: dropped.name || files[0].name })))
 
@@ -120,6 +127,15 @@ export function FilesPage() {
           onOpen={(g) => navigate(`/distributions/${g.id}`)}
           onUpload={(g) => pick((files) => uploads.add(files, into(g), maxSize))}
           onRename={setRenamingGroup}
+          onToggleKeep={(g) =>
+            setKeep.mutate(
+              { id: g.id, keep: !g.keep },
+              {
+                onSuccess: () => toast.success(g.keep ? "Auto-delete allowed for group" : "Group pinned (exempt from auto-delete)"),
+                onError: (err) => toast.error(errorMessage(err, "Failed to update group retention")),
+              },
+            )
+          }
           onDelete={setDeletingGroup}
           emptyState={
             trimmed === "" ? (
@@ -186,6 +202,7 @@ function GroupPage({ groupId }: { groupId: string }) {
 
   const [renamingGroup, setRenamingGroup] = useState<Group | null>(null)
   const [deletingGroup, setDeletingGroup] = useState<Group | null>(null)
+  const setKeep = useSetOperationFileGroupKeep()
   const [renamingFile, setRenamingFile] = useState<OperationFileFieldsFragment | null>(null)
   const [movingFile, setMovingFile] = useState<FileInGroup | null>(null)
   const [deletingFile, setDeletingFile] = useState<FileInGroup | null>(null)
@@ -237,6 +254,7 @@ function GroupPage({ groupId }: { groupId: string }) {
           <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
             {group.files.toLocaleString("en-US")} file{group.files === 1 ? "" : "s"} · {formatBytes(group.size)}
           </span>
+          <GroupRetentionBadge group={group} />
         </div>
         {canWrite && (
           <div className="ml-auto flex items-center gap-2">
@@ -246,6 +264,23 @@ function GroupPage({ groupId }: { groupId: string }) {
             >
               <UploadIcon />
               Upload
+            </Button>
+            <Button
+              variant={group.keep ? "secondary" : "outline"}
+              disabled={setKeep.isPending}
+              onClick={() =>
+                setKeep.mutate(
+                  { id: group.id, keep: !group.keep },
+                  {
+                    onSuccess: () => toast.success(group.keep ? "Auto-delete allowed for group" : "Group pinned (exempt from auto-delete)"),
+                    onError: (err) => toast.error(errorMessage(err, "Failed to update group retention")),
+                  },
+                )
+              }
+              title={group.keep ? "Allow idle auto-delete" : "Exempt this group from automatic idle-strategy cleanup"}
+            >
+              {group.keep ? <PinOffIcon /> : <PinIcon />}
+              {group.keep ? "Unkeep" : "Keep"}
             </Button>
             <Button variant="outline" onClick={() => setRenamingGroup(group)}>
               <PencilIcon />

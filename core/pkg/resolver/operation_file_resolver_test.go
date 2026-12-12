@@ -296,6 +296,19 @@ func (f *fakeOperationFiles) Rename(ctx context.Context, id uuid.UUID, name stri
 	return nil, operationfiles.ErrNotFound
 }
 
+func (f *fakeOperationFiles) IdleRetention() time.Duration { return 7 * 24 * time.Hour }
+
+func (f *fakeOperationFiles) SetGroupKeep(ctx context.Context, id uuid.UUID, keep bool) (*models.OperationFileGroup, error) {
+	f.writes++
+	for i := range f.groups {
+		if f.groups[i].GroupID == id {
+			f.groups[i].Keep = keep
+			return f.Group(ctx, id)
+		}
+	}
+	return nil, operationfiles.ErrGroupGone
+}
+
 func (f *fakeOperationFiles) RenameGroup(ctx context.Context, id uuid.UUID, name string) (*models.OperationFileGroup, error) {
 	name, err := operationfiles.CleanGroupName(name)
 	if err != nil {

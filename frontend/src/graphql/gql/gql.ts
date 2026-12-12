@@ -215,11 +215,12 @@ type Documents = {
     "\n  mutation InvokeModuleAction($instance: ID!, $action: String!, $params: JSON) {\n    invokeModuleAction(instance: $instance, action: $action, params: $params) {\n      ...ModuleActionInvocationFields\n    }\n  }\n": typeof types.InvokeModuleActionDocument,
     "\n  subscription ModuleLogs($instance: ID!, $minLevel: ModuleLogLevel) {\n    moduleLogs(instance: $instance, minLevel: $minLevel) {\n      backlog\n      dropped\n      lost\n      state\n      reason\n      records {\n        time\n        level\n        message\n        attrs\n      }\n    }\n  }\n": typeof types.ModuleLogsDocument,
     "\n  fragment OperationFileFields on OperationFile {\n    id\n    operationId\n    groupId\n    name\n    size\n    sha256\n    contentType\n    uploadedBy {\n      type\n      id\n      name\n    }\n    createdAt\n  }\n": typeof types.OperationFileFieldsFragmentDoc,
-    "\n  fragment OperationFileGroupFields on OperationFileGroup {\n    id\n    operationId\n    name\n    files\n    size\n    soleFile {\n      ...OperationFileFields\n    }\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n": typeof types.OperationFileGroupFieldsFragmentDoc,
+    "\n  fragment OperationFileGroupFields on OperationFileGroup {\n    id\n    operationId\n    name\n    files\n    size\n    soleFile {\n      ...OperationFileFields\n    }\n    createdBy {\n      type\n      id\n      name\n    }\n    keep\n    idleSince\n    autoDeletesAt\n    createdAt\n    updatedAt\n  }\n": typeof types.OperationFileGroupFieldsFragmentDoc,
     "\n  query OperationFileGroups($operationId: ID!, $search: String, $first: Int, $after: String) {\n    operationFileGroups(operationId: $operationId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationFileGroupFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n      maxSize\n    }\n  }\n": typeof types.OperationFileGroupsDocument,
     "\n  query OperationFileGroup($id: ID!) {\n    operationFileGroup(id: $id) {\n      ...OperationFileGroupFields\n    }\n  }\n": typeof types.OperationFileGroupDocument,
     "\n  query OperationFiles($groupId: ID!, $search: String, $first: Int, $after: String) {\n    operationFiles(groupId: $groupId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationFileFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n      maxSize\n    }\n  }\n": typeof types.OperationFilesDocument,
     "\n  mutation RenameOperationFileGroup($id: ID!, $name: String!) {\n    renameOperationFileGroup(id: $id, name: $name) {\n      ...OperationFileGroupFields\n    }\n  }\n": typeof types.RenameOperationFileGroupDocument,
+    "\n  mutation SetOperationFileGroupKeep($id: ID!, $keep: Boolean!) {\n    setOperationFileGroupKeep(id: $id, keep: $keep) {\n      ...OperationFileGroupFields\n    }\n  }\n": typeof types.SetOperationFileGroupKeepDocument,
     "\n  mutation DeleteOperationFileGroup($id: ID!) {\n    deleteOperationFileGroup(id: $id)\n  }\n": typeof types.DeleteOperationFileGroupDocument,
     "\n  mutation RenameOperationFile($id: ID!, $name: String!) {\n    renameOperationFile(id: $id, name: $name) {\n      ...OperationFileFields\n    }\n  }\n": typeof types.RenameOperationFileDocument,
     "\n  mutation MoveOperationFile($id: ID!, $groupId: ID!) {\n    moveOperationFile(id: $id, groupId: $groupId) {\n      ...OperationFileFields\n    }\n  }\n": typeof types.MoveOperationFileDocument,
@@ -567,11 +568,12 @@ const documents: Documents = {
     "\n  mutation InvokeModuleAction($instance: ID!, $action: String!, $params: JSON) {\n    invokeModuleAction(instance: $instance, action: $action, params: $params) {\n      ...ModuleActionInvocationFields\n    }\n  }\n": types.InvokeModuleActionDocument,
     "\n  subscription ModuleLogs($instance: ID!, $minLevel: ModuleLogLevel) {\n    moduleLogs(instance: $instance, minLevel: $minLevel) {\n      backlog\n      dropped\n      lost\n      state\n      reason\n      records {\n        time\n        level\n        message\n        attrs\n      }\n    }\n  }\n": types.ModuleLogsDocument,
     "\n  fragment OperationFileFields on OperationFile {\n    id\n    operationId\n    groupId\n    name\n    size\n    sha256\n    contentType\n    uploadedBy {\n      type\n      id\n      name\n    }\n    createdAt\n  }\n": types.OperationFileFieldsFragmentDoc,
-    "\n  fragment OperationFileGroupFields on OperationFileGroup {\n    id\n    operationId\n    name\n    files\n    size\n    soleFile {\n      ...OperationFileFields\n    }\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n": types.OperationFileGroupFieldsFragmentDoc,
+    "\n  fragment OperationFileGroupFields on OperationFileGroup {\n    id\n    operationId\n    name\n    files\n    size\n    soleFile {\n      ...OperationFileFields\n    }\n    createdBy {\n      type\n      id\n      name\n    }\n    keep\n    idleSince\n    autoDeletesAt\n    createdAt\n    updatedAt\n  }\n": types.OperationFileGroupFieldsFragmentDoc,
     "\n  query OperationFileGroups($operationId: ID!, $search: String, $first: Int, $after: String) {\n    operationFileGroups(operationId: $operationId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationFileGroupFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n      maxSize\n    }\n  }\n": types.OperationFileGroupsDocument,
     "\n  query OperationFileGroup($id: ID!) {\n    operationFileGroup(id: $id) {\n      ...OperationFileGroupFields\n    }\n  }\n": types.OperationFileGroupDocument,
     "\n  query OperationFiles($groupId: ID!, $search: String, $first: Int, $after: String) {\n    operationFiles(groupId: $groupId, search: $search, first: $first, after: $after) {\n      edges {\n        node {\n          ...OperationFileFields\n        }\n        cursor\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      totalCount\n      maxSize\n    }\n  }\n": types.OperationFilesDocument,
     "\n  mutation RenameOperationFileGroup($id: ID!, $name: String!) {\n    renameOperationFileGroup(id: $id, name: $name) {\n      ...OperationFileGroupFields\n    }\n  }\n": types.RenameOperationFileGroupDocument,
+    "\n  mutation SetOperationFileGroupKeep($id: ID!, $keep: Boolean!) {\n    setOperationFileGroupKeep(id: $id, keep: $keep) {\n      ...OperationFileGroupFields\n    }\n  }\n": types.SetOperationFileGroupKeepDocument,
     "\n  mutation DeleteOperationFileGroup($id: ID!) {\n    deleteOperationFileGroup(id: $id)\n  }\n": types.DeleteOperationFileGroupDocument,
     "\n  mutation RenameOperationFile($id: ID!, $name: String!) {\n    renameOperationFile(id: $id, name: $name) {\n      ...OperationFileFields\n    }\n  }\n": types.RenameOperationFileDocument,
     "\n  mutation MoveOperationFile($id: ID!, $groupId: ID!) {\n    moveOperationFile(id: $id, groupId: $groupId) {\n      ...OperationFileFields\n    }\n  }\n": types.MoveOperationFileDocument,
@@ -1522,7 +1524,7 @@ export function graphql(source: "\n  fragment OperationFileFields on OperationFi
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment OperationFileGroupFields on OperationFileGroup {\n    id\n    operationId\n    name\n    files\n    size\n    soleFile {\n      ...OperationFileFields\n    }\n    createdBy {\n      type\n      id\n      name\n    }\n    createdAt\n    updatedAt\n  }\n"): typeof import('./graphql').OperationFileGroupFieldsFragmentDoc;
+export function graphql(source: "\n  fragment OperationFileGroupFields on OperationFileGroup {\n    id\n    operationId\n    name\n    files\n    size\n    soleFile {\n      ...OperationFileFields\n    }\n    createdBy {\n      type\n      id\n      name\n    }\n    keep\n    idleSince\n    autoDeletesAt\n    createdAt\n    updatedAt\n  }\n"): typeof import('./graphql').OperationFileGroupFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -1539,6 +1541,10 @@ export function graphql(source: "\n  query OperationFiles($groupId: ID!, $search
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation RenameOperationFileGroup($id: ID!, $name: String!) {\n    renameOperationFileGroup(id: $id, name: $name) {\n      ...OperationFileGroupFields\n    }\n  }\n"): typeof import('./graphql').RenameOperationFileGroupDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetOperationFileGroupKeep($id: ID!, $keep: Boolean!) {\n    setOperationFileGroupKeep(id: $id, keep: $keep) {\n      ...OperationFileGroupFields\n    }\n  }\n"): typeof import('./graphql').SetOperationFileGroupKeepDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

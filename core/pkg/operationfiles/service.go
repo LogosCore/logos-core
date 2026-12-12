@@ -76,6 +76,9 @@ type Config struct {
 	// SweepEvery is how often the sweep finishes the deletes a failure
 	// left; 10 minutes when unset. A group's delete starts one at once.
 	SweepEvery time.Duration
+	// IdleRetention is how long a group whose strategies are all EXPIRED or
+	// INACTIVE (and not Keep) stays before Sweep deletes it; 0 disables it.
+	IdleRetention time.Duration
 }
 
 type Service struct {
@@ -496,6 +499,22 @@ func (s *Service) Delete(ctx context.Context, fileID uuid.UUID) error {
 	return nil
 }
 
+// IdleRetention returns the configured idle retention duration (0 when disabled).
+func (s *Service) IdleRetention() time.Duration { return s.cfg.IdleRetention }
+
+// SetGroupKeep marks or unmarks a group as exempt from automatic idle cleanup.
+func (s *Service) SetGroupKeep(ctx context.Context, groupID uuid.UUID, keep bool) (*models.OperationFileGroup, error) {
+	g, err := s.groups.SetKeep(ctx, groupID, keep)
+	if err != nil {
+		if repository.IsNotFound(err) {
+			return nil, ErrGroupGone
+		}
+		return nil, err
+	}
+	s.changed(g.OperationID, g.GroupID, uuid.Nil, false)
+	return g, nil
+}
+
 // DeleteGroup deletes a group and its files: the group and its files
 // marked, gone from the lists and the downloads at once, their bytes and
 // records removed in the background. ErrGroupGone when it is gone.
@@ -666,6 +685,97 @@ func (s *Service) Sweep(ctx context.Context) {
 	if landingSoon {
 		time.AfterFunc(2*time.Second, s.Kick)
 	}
+	s.sweepIdleGroups(ctx)
+}
+
+func groupIsIdle(strats []models.DistributionStrategy, now time.Time) bool {
+	if len(strats) == 0 {
+		return false
+	}
+	for i := range strats {
+		st := strats[i].StateAt(now)
+		if st != models.DistributionStrategyExpired && st != models.DistributionStrategyInactive {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) reconcileGroupIdle(ctx context.Context, g *models.OperationFileGroup, now time.Time) (*time.Time, bool) {
+	if s.strategies == nil || g == nil || g.DeletingAt != nil {
+		return nil, false
+	}
+	strats, err := s.strategies.ListByGroup(ctx, g.GroupID)
+	if err != nil {
+		s.logger.Warn("operation files: read strategies for idle check", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+		return g.IdleSince, false
+	}
+	if groupIsIdle(strats, now) {
+		if g.IdleSince == nil {
+			t := now
+			if err := s.groups.SetIdleSince(ctx, g.GroupID, &t); err != nil {
+				s.logger.Warn("operation files: set idle_since", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+				return nil, false
+			}
+			g.IdleSince = &t
+			return &t, true
+		}
+		return g.IdleSince, false
+	}
+	if g.IdleSince != nil {
+		if err := s.groups.SetIdleSince(ctx, g.GroupID, nil); err != nil {
+			s.logger.Warn("operation files: clear idle_since", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+			return g.IdleSince, false
+		}
+		g.IdleSince = nil
+		return nil, true
+	}
+	return nil, false
+}
+
+func (s *Service) reconcileGroupIdleByID(ctx context.Context, groupID uuid.UUID, now time.Time) {
+	if s.strategies == nil || groupID == uuid.Nil {
+		return
+	}
+	g, err := s.groups.FindByGroupID(ctx, groupID)
+	if err != nil {
+		return
+	}
+	if _, changed := s.reconcileGroupIdle(ctx, g, now); changed {
+		s.changed(g.OperationID, g.GroupID, uuid.Nil, false)
+	}
+}
+
+func (s *Service) sweepIdleGroups(ctx context.Context) {
+	if s.cfg.IdleRetention <= 0 || s.strategies == nil {
+		return
+	}
+	groups, err := s.groups.All(ctx)
+	if err != nil {
+		s.logger.Error("operation files: sweep: list groups for idle cleanup", zap.Error(err))
+		return
+	}
+	now := s.now()
+	for i := range groups {
+		g := &groups[i]
+		if g.DeletingAt != nil || g.Files <= 0 {
+			continue
+		}
+		idleSince, changed := s.reconcileGroupIdle(ctx, g, now)
+		if idleSince != nil && !g.Keep && !now.Before(idleSince.Add(s.cfg.IdleRetention)) {
+			s.logger.Info("operation files: auto-deleting idle group",
+				zap.String("group_id", g.GroupID.String()),
+				zap.String("operation_id", g.OperationID.String()),
+				zap.Time("idle_since", *idleSince))
+			if err := s.DeleteGroup(ctx, g.GroupID); err != nil && !errors.Is(err, ErrGroupGone) {
+				s.logger.Warn("operation files: auto-delete idle group", zap.String("group_id", g.GroupID.String()), zap.Error(err))
+			}
+			continue
+		}
+		if changed {
+			s.changed(g.OperationID, g.GroupID, uuid.Nil, false)
+		}
+	}
 }
 
 // finishGroup removes a deleted group's record once none of its files is
@@ -833,6 +943,7 @@ func (s *Service) changed(operationID, groupID, fileID uuid.UUID, deleted bool) 
 
 // strategiesChanged tells the group's pages one of its strategies changed.
 func (s *Service) strategiesChanged(operationID, groupID uuid.UUID) {
+	s.reconcileGroupIdleByID(context.Background(), groupID, s.now())
 	s.publish(operationID, groupID, uuid.Nil, false, eventbus.OperationFileChangeStrategies)
 }
 

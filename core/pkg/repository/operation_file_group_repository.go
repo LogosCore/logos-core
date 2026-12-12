@@ -47,6 +47,11 @@ type IOperationFileGroupRepository interface {
 	DeleteIfEmpty(ctx context.Context, groupID uuid.UUID) (bool, error)
 	// Delete removes a group's record, whatever it counts.
 	Delete(ctx context.Context, groupID uuid.UUID) error
+	// SetKeep sets or clears Keep on a group not deleting and returns it;
+	// IsNotFound on a miss.
+	SetKeep(ctx context.Context, groupID uuid.UUID, keep bool) (*models.OperationFileGroup, error)
+	// SetIdleSince records or clears IdleSince on a group not deleting.
+	SetIdleSince(ctx context.Context, groupID uuid.UUID, since *time.Time) error
 	// MarkDeleting marks a group deleted and returns it marked; false when
 	// it is gone, or deleting already.
 	MarkDeleting(ctx context.Context, groupID uuid.UUID, at time.Time) (*models.OperationFileGroup, bool, error)
@@ -77,6 +82,8 @@ func NewOperationFileGroupRepository(db database.Database) IOperationFileGroupRe
 		{Key: []string{"operation_id", "-createAt", "-_id"}},
 		// The deletes to finish.
 		{Key: []string{"deleting_at"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
+		// Idle groups eligible for retention cleanup.
+		{Key: []string{"idle_since"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 	})
 	return &operationFileGroupRepository{coll: db.Collection(operationFileGroupCollection)}
 }
@@ -212,5 +219,29 @@ func (r *operationFileGroupRepository) SetCounts(ctx context.Context, groupID uu
 
 func (r *operationFileGroupRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {
 	_, err := r.coll.RemoveAll(ctx, bson.M{"operation_id": operationID})
+	return err
+}
+
+func (r *operationFileGroupRepository) SetKeep(ctx context.Context, groupID uuid.UUID, keep bool) (*models.OperationFileGroup, error) {
+	var g models.OperationFileGroup
+	err := r.coll.Find(ctx, bson.M{"group_id": groupID, "deleting_at": bson.M{"$exists": false}}).Apply(qmgo.Change{
+		Update:    bson.M{"$set": bson.M{"keep": keep}},
+		ReturnNew: true,
+	}, &g)
+	if err != nil {
+		return nil, err
+	}
+	return &g, nil
+}
+
+func (r *operationFileGroupRepository) SetIdleSince(ctx context.Context, groupID uuid.UUID, since *time.Time) error {
+	update := bson.M{"$unset": bson.M{"idle_since": ""}}
+	if since != nil {
+		update = bson.M{"$set": bson.M{"idle_since": *since}}
+	}
+	err := r.coll.UpdateOne(ctx, bson.M{"group_id": groupID, "deleting_at": bson.M{"$exists": false}}, update)
+	if errors.Is(err, qmgo.ErrNoSuchDocuments) {
+		return nil
+	}
 	return err
 }
