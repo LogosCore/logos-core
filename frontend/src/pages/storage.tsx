@@ -4,7 +4,7 @@ import { HardDriveIcon, LoaderIcon, SparklesIcon } from "lucide-react"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { RetentionDialog } from "@/components/storage/retention-dialog"
 import { StorageActionDialog } from "@/components/storage/storage-action-dialog"
-import { BucketCard, CleanupCard, DiskCard, RetentionCard, SeaweedFSCard, StorageWarnings } from "@/components/storage/storage-cards"
+import { BucketCard, BucketDistributionCard, CleanupCard, DiskCard, RetentionCard, SeaweedFSCard, StorageWarnings } from "@/components/storage/storage-cards"
 import { ActionsTable, CleanupTable, ConsumersEmpty, ConsumersTable, type CleanupOperation } from "@/components/storage/storage-tables"
 import {
   bucketName,
@@ -223,6 +223,7 @@ export function StoragePage() {
                   {status.disks.map((d) => (
                     <DiskCard key={`${d.node}:${d.dir ?? ""}`} disk={d} store={storeBytes(status.buckets)} />
                   ))}
+                  <BucketDistributionCard buckets={status.buckets} />
                 </div>
                 <div className="grid min-w-0 items-start gap-4 2xl:grid-cols-2">
                   {status.buckets.map((b) => (

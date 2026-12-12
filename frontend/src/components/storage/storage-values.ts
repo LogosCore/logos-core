@@ -72,6 +72,36 @@ export function storeBytes(buckets: readonly Pick<StorageBucket, "size">[]): num
   return buckets.reduce((n, b) => n + b.size, 0)
 }
 
+export interface BucketShare {
+  name: string
+  label: string
+  about: string
+  size: number
+  /** Share of total on-disk bytes: 0 to 1. */
+  share: number
+}
+
+/**
+ * Every bucket's share of the store's bytes on disk, largest first (then by
+ * name for deterministic order when sizes tie).
+ */
+export function bucketDistribution(buckets: readonly Pick<StorageBucket, "name" | "purposes" | "size">[]): {
+  total: number
+  items: BucketShare[]
+} {
+  const total = storeBytes(buckets)
+  const items = [...buckets]
+    .sort((a, b) => b.size - a.size || a.name.localeCompare(b.name))
+    .map((b) => ({
+      name: b.name,
+      label: bucketName(b.name),
+      about: bucketAbout(b),
+      size: b.size,
+      share: total > 0 ? b.size / total : 0,
+    }))
+  return { total, items }
+}
+
 /** A bucket's volumes in words: how many, how many take new files, how many are full or read-only. */
 export function volumesText(b: Pick<StorageBucket, "volumes" | "writableVolumes" | "readOnlyVolumes">): string {
   if (b.volumes === 0) return "none yet: SeaweedFS adds one at its first write"

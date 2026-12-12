@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { CircleAlertIcon, EraserIcon, InfoIcon, PencilIcon, PlusIcon, TriangleAlertIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InfoCard, LabelRow, NoteRow } from "@/components/ui/info-card"
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import {
   actionResult,
   bucketAbout,
+  bucketDistribution,
   bucketName,
   daysText,
   deletedShare,
@@ -132,6 +133,130 @@ export function DiskCard({ disk, store }: { disk: StorageDisk; store: number }) 
         </span>
       </LabelRow>
     </InfoCard>
+  )
+}
+
+const BUCKET_COLORS = [
+  "#0ea5e9", // sky-500
+  "#10b981", // emerald-500
+  "#f59e0b", // amber-500
+  "#8b5cf6", // violet-500
+  "#f43f5e", // rose-500
+  "#06b6d4", // cyan-500
+  "#f97316", // orange-500
+  "#6366f1", // indigo-500
+]
+
+function shareLabel(share: number): string {
+  if (share <= 0) return "0%"
+  const pct = Math.round(share * 100)
+  return pct === 0 ? "<1%" : `${pct}%`
+}
+
+/** Circle (donut) distribution of on-disk space across SeaweedFS buckets. */
+export function BucketDistributionCard({ buckets }: { buckets: readonly StorageBucket[] }) {
+  const [hovered, setHovered] = useState<string | null>(null)
+  const { total, items } = bucketDistribution(buckets)
+  const active = hovered !== null ? (items.find((b) => b.name === hovered) ?? null) : null
+
+  const r = 56
+  const strokeWidth = 18
+  const circumference = 2 * Math.PI * r
+
+  const slices = items
+    .filter((item) => item.size > 0)
+    .reduce<Array<(typeof items)[number] & { color: string; dash: number; offset: number }>>((acc, item, idx) => {
+      const prev = acc[acc.length - 1]
+      const offset = prev ? prev.offset + prev.dash : 0
+      const dash = item.share * circumference
+      acc.push({
+        ...item,
+        color: BUCKET_COLORS[idx % BUCKET_COLORS.length],
+        dash,
+        offset,
+      })
+      return acc
+    }, [])
+
+  return (
+    <section className="min-w-0 rounded-xl border bg-card">
+      <div className="flex min-h-10 items-center gap-2 border-b px-4 py-2">
+        <h3 className="flex min-w-0 items-baseline gap-2 text-sm font-semibold">
+          Space by bucket
+          {total > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{formatBytes(total)}</span>}
+        </h3>
+      </div>
+      {total === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted-foreground">No space used on disk yet.</p>
+      ) : (
+        <div className="flex flex-col items-center gap-4 p-4 sm:flex-row sm:items-center">
+          <div className="relative size-36 shrink-0">
+            <svg viewBox="0 0 160 160" className="size-full -rotate-90" role="img" aria-label="Space distribution across buckets">
+              <circle cx={80} cy={80} r={r} fill="none" className="stroke-muted/40" strokeWidth={strokeWidth} />
+              {slices.map((s) => {
+                const isHovered = hovered === s.name
+                const dimmed = hovered !== null && !isHovered
+                return (
+                  <circle
+                    key={s.name}
+                    cx={80}
+                    cy={80}
+                    r={r}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth={isHovered ? strokeWidth + 3 : strokeWidth}
+                    strokeDasharray={`${s.dash} ${circumference}`}
+                    strokeDashoffset={-s.offset}
+                    className={cn("cursor-pointer transition-all duration-150", dimmed && "opacity-35")}
+                    onMouseEnter={() => setHovered(s.name)}
+                    onMouseLeave={() => setHovered(null)}
+                  >
+                    <title>
+                      {s.label}: {formatBytes(s.size)} ({shareLabel(s.share)})
+                    </title>
+                  </circle>
+                )
+              })}
+            </svg>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
+              <span className="text-sm font-semibold tabular-nums">{formatBytes(active ? active.size : total)}</span>
+              <span className="max-w-full truncate text-[11px] text-muted-foreground">
+                {active ? `${shareLabel(active.share)} · ${active.label}` : "on disk"}
+              </span>
+            </div>
+          </div>
+
+          <ul className="w-full min-w-0 flex-1 space-y-1.5">
+            {items.map((item, idx) => {
+              const color = item.size > 0 ? BUCKET_COLORS[idx % BUCKET_COLORS.length] : undefined
+              const isHovered = hovered === item.name
+              const dimmed = hovered !== null && !isHovered
+              return (
+                <li
+                  key={item.name}
+                  className={cn(
+                    "flex cursor-default items-center gap-2 rounded-md px-1.5 py-0.5 text-xs transition-opacity",
+                    isHovered && "bg-muted/60",
+                    dimmed && "opacity-50",
+                  )}
+                  onMouseEnter={() => setHovered(item.name)}
+                  onMouseLeave={() => setHovered(null)}
+                  title={`${item.label} (${item.about}): ${formatBytes(item.size)}`}
+                >
+                  <span
+                    className={cn("size-2.5 shrink-0 rounded-full", !color && "bg-muted-foreground/30")}
+                    style={color ? { backgroundColor: color } : undefined}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-mono">{item.label}</span>
+                  <span className="shrink-0 text-muted-foreground tabular-nums">{shareLabel(item.share)}</span>
+                  <span className="w-16 shrink-0 text-right font-medium tabular-nums">{formatBytes(item.size)}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
   )
 }
 

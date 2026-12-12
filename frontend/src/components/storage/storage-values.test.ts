@@ -3,6 +3,7 @@ import {
   actionResult,
   actionTitle,
   bucketAbout,
+  bucketDistribution,
   bucketName,
   bucketWarnings,
   cancellable,
@@ -56,6 +57,23 @@ describe("buckets", () => {
     expect(deletedShare({ size: 200, deletedBytes: 50 })).toBe(0.25)
     expect(deletedShare({ size: 0, deletedBytes: 0 })).toBe(0)
     expect(storeBytes([{ size: 1 }, { size: 2 }])).toBe(3)
+  })
+  it("orders bucket distribution largest first with shares", () => {
+    const empty = bucketDistribution([{ name: "a", purposes: [], size: 0 }])
+    expect(empty.total).toBe(0)
+    expect(empty.items[0]?.share).toBe(0)
+
+    const dist = bucketDistribution([
+      { name: "small", purposes: ["skills"], size: 100 },
+      { name: "big", purposes: ["recordings"], size: 300 },
+      { name: "", purposes: [], size: 0 },
+    ])
+    expect(dist.total).toBe(400)
+    expect(dist.items.map((i) => [i.name, i.label, i.share])).toEqual([
+      ["big", "big", 0.75],
+      ["small", "small", 0.25],
+      ["", "SeaweedFS's own files", 0],
+    ])
   })
 })
 
