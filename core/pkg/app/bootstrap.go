@@ -611,7 +611,8 @@ func newOperationFileService(ctx context.Context, e *environment.EnvironmentSett
 		return nil, fmt.Errorf("failed to initialize the operation file store: %w", err)
 	}
 	return operationfiles.NewService(repos.OperationFile, repos.OperationFileGroup, repos.DistributionStrategy, store, bus,
-		operationfiles.Config{MaxSize: e.OperationFileMaxSize, IdleRetention: e.OperationFileIdleRetention}, l.Named("operationfiles")), nil
+		operationfiles.Config{MaxSize: e.OperationFileMaxSize, IdleRetention: e.OperationFileIdleRetention}, l.Named("operationfiles")).
+		WithRetention(repos.StorageRetention), nil
 }
 
 // newMinionFileService stands up the files minions send: their bucket and

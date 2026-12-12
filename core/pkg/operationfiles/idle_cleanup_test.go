@@ -147,3 +147,75 @@ func TestEphemeralGroupIdleRetentionMatchesRegular(t *testing.T) {
 		t.Fatalf("ephemeral group with USED_UP strategy should stay: %v", err)
 	}
 }
+
+func TestIdleRetentionPreviewAndManualCleanup(t *testing.T) {
+	r := newRig(1 << 20)
+	r.svc.cfg.IdleRetention = 7 * 24 * time.Hour
+
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	r.svc.now = func() time.Time { return now }
+
+	ctx := context.Background()
+	op1 := uuid.New()
+	op2 := uuid.New()
+
+	f1, err := r.svc.Put(ctx, op1, Target{GroupName: "g1"}, alice, "a.bin", strings.NewReader("aaaa"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f2, err := r.svc.Put(ctx, op2, Target{GroupName: "g2"}, alice, "b.bin", strings.NewReader("bbbbbbbb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.CreateStrategy(ctx, f1.GroupID, alice, via(0, false, f1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.CreateStrategy(ctx, f2.GroupID, alice, via(0, false, f2)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reconcile idle timestamp, then advance 5 days.
+	r.svc.Sweep(ctx)
+	now = now.Add(5 * 24 * time.Hour)
+
+	// At 7 days: nothing eligible yet.
+	p7, err := r.svc.PreviewIdleCleanup(ctx, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p7.Groups != 0 || p7.Bytes != 0 {
+		t.Fatalf("expected 0 eligible at 7 days, got %+v", p7)
+	}
+
+	// At 5 days: both eligible, op2 (8 bytes) sorted before op1 (4 bytes).
+	p5, err := r.svc.PreviewIdleCleanup(ctx, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p5.Groups != 2 || p5.Bytes != 12 || len(p5.Operations) != 2 || p5.Operations[0].OperationID != op2 {
+		t.Fatalf("unexpected 5-day preview: %+v", p5)
+	}
+
+	// Clean up only op1.
+	dg, db, err := r.svc.CleanUpIdle(ctx, 5, &op1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dg != 1 || db != 4 {
+		t.Fatalf("expected 1 group / 4 bytes deleted, got %d / %d", dg, db)
+	}
+	if _, err := r.svc.Group(ctx, f1.GroupID); err == nil {
+		t.Fatal("expected op1 group to be deleted")
+	}
+	if _, err := r.svc.Group(ctx, f2.GroupID); err != nil {
+		t.Fatalf("expected op2 group to remain: %v", err)
+	}
+
+	// Policy can be toggled off via SetRetention.
+	if _, err := r.svc.SetRetention(ctx, alice, false, 14); err != nil {
+		t.Fatal(err)
+	}
+	if d := r.svc.IdleRetention(); d != 0 {
+		t.Fatalf("expected IdleRetention=0 when disabled, got %v", d)
+	}
+}

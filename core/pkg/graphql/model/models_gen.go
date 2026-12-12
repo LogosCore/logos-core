@@ -2014,6 +2014,38 @@ type OperationFileGroupEdge struct {
 	Cursor string              `json:"cursor"`
 }
 
+type OperationFilesCleanupOperation struct {
+	OperationID   string  `json:"operationId"`
+	OperationName *string `json:"operationName,omitempty"`
+	Groups        int     `json:"groups"`
+	Bytes         int     `json:"bytes"`
+}
+
+type OperationFilesCleanupOperationConnection struct {
+	Edges      []*OperationFilesCleanupOperationEdge `json:"edges"`
+	Nodes      []*OperationFilesCleanupOperation     `json:"nodes"`
+	PageInfo   *pagination.PageInfo                  `json:"pageInfo"`
+	TotalCount int                                   `json:"totalCount"`
+}
+
+type OperationFilesCleanupOperationEdge struct {
+	Node   *OperationFilesCleanupOperation `json:"node"`
+	Cursor string                          `json:"cursor"`
+}
+
+type OperationFilesCleanupPreview struct {
+	OlderThanDays int                                       `json:"olderThanDays"`
+	Before        string                                    `json:"before"`
+	Groups        int                                       `json:"groups"`
+	Bytes         int                                       `json:"bytes"`
+	Operations    *OperationFilesCleanupOperationConnection `json:"operations"`
+}
+
+type OperationFilesCleanupResult struct {
+	Groups int `json:"groups"`
+	Bytes  int `json:"bytes"`
+}
+
 type OperationMemberEvent struct {
 	Action      EventAction `json:"action"`
 	OperationID string      `json:"operationId"`

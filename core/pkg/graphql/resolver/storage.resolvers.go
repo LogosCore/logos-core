@@ -37,6 +37,16 @@ func (r *mutationResolver) CleanUpStorage(ctx context.Context, olderThanDays int
 	return r.StorageResolver.CleanUpStorage(ctx, olderThanDays, operationID)
 }
 
+// SetOperationFilesRetention is the resolver for the setOperationFilesRetention field.
+func (r *mutationResolver) SetOperationFilesRetention(ctx context.Context, enabled bool, olderThanDays int) (*model.StorageRetention, error) {
+	return r.StorageResolver.SetOperationFilesRetention(ctx, enabled, olderThanDays)
+}
+
+// CleanUpOperationFiles is the resolver for the cleanUpOperationFiles field.
+func (r *mutationResolver) CleanUpOperationFiles(ctx context.Context, olderThanDays int, operationID *string) (*model.OperationFilesCleanupResult, error) {
+	return r.StorageResolver.CleanUpOperationFiles(ctx, olderThanDays, operationID)
+}
+
 // StorageStatus is the resolver for the storageStatus field.
 func (r *queryResolver) StorageStatus(ctx context.Context) (*model.StorageStatus, error) {
 	return r.StorageResolver.StorageStatus(ctx)
@@ -65,6 +75,16 @@ func (r *queryResolver) StorageRetention(ctx context.Context) (*model.StorageRet
 // StorageCleanupPreview is the resolver for the storageCleanupPreview field.
 func (r *queryResolver) StorageCleanupPreview(ctx context.Context, olderThanDays int, first *int, after *string) (*model.StorageCleanupPreview, error) {
 	return r.StorageResolver.StorageCleanupPreview(ctx, olderThanDays, first, after)
+}
+
+// OperationFilesRetention is the resolver for the operationFilesRetention field.
+func (r *queryResolver) OperationFilesRetention(ctx context.Context) (*model.StorageRetention, error) {
+	return r.StorageResolver.OperationFilesRetention(ctx)
+}
+
+// OperationFilesCleanupPreview is the resolver for the operationFilesCleanupPreview field.
+func (r *queryResolver) OperationFilesCleanupPreview(ctx context.Context, olderThanDays int, first *int, after *string) (*model.OperationFilesCleanupPreview, error) {
+	return r.StorageResolver.OperationFilesCleanupPreview(ctx, olderThanDays, first, after)
 }
 
 // Nodes is the resolver for the nodes field.

@@ -275,7 +275,7 @@ func (a *App) buildResolvers() *resolvers {
 			a.repos.MinionTarget, a.minionSync, a.minionSync, a.repos.MinionFeedback, a.credentialRefs, a.minionTunnels, a.recordings, a.taskComposites()), a.endpoints),
 			a.taskFactoryCommands()), a.repos.MinionProcessMark, a.builtinProcessMarks), a.repos.MinionTaskEvent), a.mediaCutter()), a.taskProcessingService()),
 		minionTargets:  resolver.NewMinionTargetResolver(a.minionTargets, a.repos.Build, a.repos.Operation),
-		storage:        resolver.NewStorageResolver(a.storage),
+		storage:        resolver.WithStorageOperationFiles(resolver.NewStorageResolver(a.storage), a.operationFiles, a.repos.Operation),
 		operationFiles: resolver.NewOperationFileResolver(a.operationFiles, a.repos.Operation, a.repos.ModuleRegistry),
 	}
 }

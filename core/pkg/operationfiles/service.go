@@ -23,6 +23,7 @@ package operationfiles
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -30,6 +31,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -100,6 +102,9 @@ type Service struct {
 	links    Signer
 	// records keeps every fetch decided (WithRecords); nil, none is kept.
 	records repository.IDistributionRecordRepository
+	// retention stores the admin-configured idle retention policy (WithRetention);
+	// nil falls back to cfg.IdleRetention.
+	retention repository.IStorageRetentionRepository
 
 	kick chan struct{}
 	stop chan struct{}
@@ -511,7 +516,175 @@ func (s *Service) Delete(ctx context.Context, fileID uuid.UUID) error {
 }
 
 // IdleRetention returns the configured idle retention duration (0 when disabled).
-func (s *Service) IdleRetention() time.Duration { return s.cfg.IdleRetention }
+func (s *Service) IdleRetention() time.Duration {
+	return s.retentionDuration(context.Background())
+}
+
+// WithRetention attaches the shared storage retention repository so the
+// operation-files idle retention policy can be read and updated live.
+func (s *Service) WithRetention(repo repository.IStorageRetentionRepository) *Service {
+	s.retention = repo
+	return s
+}
+
+func (s *Service) retentionFallback() models.StorageRetention {
+	if s.cfg.IdleRetention <= 0 {
+		return models.StorageRetention{Enabled: false, OlderThanDays: 7}
+	}
+	days := max(1, int(s.cfg.IdleRetention/(24*time.Hour)))
+	return models.StorageRetention{Enabled: true, OlderThanDays: days}
+}
+
+// Retention returns the effective idle-retention policy for operation files.
+func (s *Service) Retention(ctx context.Context) (models.StorageRetention, error) {
+	if s.retention == nil {
+		return s.retentionFallback(), nil
+	}
+	return s.retention.GetFor(ctx, repository.StorageRetentionKeyOperationFiles, s.retentionFallback())
+}
+
+// SetRetention updates the operation-files idle retention policy and wakes the
+// sweep loop when enabled so newly eligible groups are cleaned promptly.
+func (s *Service) SetRetention(ctx context.Context, actor models.ModuleActor, enabled bool, days int) (models.StorageRetention, error) {
+	if days < 1 || days > 3650 {
+		return models.StorageRetention{}, fmt.Errorf("the age is a number of days, 1 to 3650")
+	}
+	at := s.now()
+	p := models.StorageRetention{Enabled: enabled, OlderThanDays: days, UpdatedAt: &at, UpdatedBy: &actor}
+	if s.retention != nil {
+		if err := s.retention.SetFor(ctx, repository.StorageRetentionKeyOperationFiles, p); err != nil {
+			return models.StorageRetention{}, err
+		}
+	} else {
+		if enabled {
+			s.cfg.IdleRetention = time.Duration(days) * 24 * time.Hour
+		} else {
+			s.cfg.IdleRetention = 0
+		}
+	}
+	if enabled {
+		select {
+		case s.kick <- struct{}{}:
+		default:
+		}
+	}
+	return p, nil
+}
+
+func (s *Service) retentionDuration(ctx context.Context) time.Duration {
+	p, err := s.Retention(ctx)
+	if err != nil {
+		return s.cfg.IdleRetention
+	}
+	if !p.Enabled || p.OlderThanDays <= 0 {
+		return 0
+	}
+	return time.Duration(p.OlderThanDays) * 24 * time.Hour
+}
+
+// IdleCleanupOperation summarizes idle operation-file groups eligible for cleanup in one operation.
+type IdleCleanupOperation struct {
+	OperationID uuid.UUID
+	Groups      int64
+	Bytes       int64
+}
+
+// IdleCleanupPreview summarizes all idle operation-file groups eligible for cleanup at olderThanDays.
+type IdleCleanupPreview struct {
+	OlderThanDays int
+	Before        time.Time
+	Groups        int64
+	Bytes         int64
+	Operations    []IdleCleanupOperation
+}
+
+// PreviewIdleCleanup returns the non-Keep groups whose strategies have all
+// finished (EXPIRED/INACTIVE) for at least olderThanDays, grouped by operation
+// (most bytes first).
+func (s *Service) PreviewIdleCleanup(ctx context.Context, olderThanDays int) (IdleCleanupPreview, error) {
+	if olderThanDays < 1 || olderThanDays > 3650 {
+		return IdleCleanupPreview{}, fmt.Errorf("the age is a number of days, 1 to 3650")
+	}
+	now := s.now()
+	age := time.Duration(olderThanDays) * 24 * time.Hour
+	out := IdleCleanupPreview{OlderThanDays: olderThanDays, Before: now.Add(-age)}
+	if s.strategies == nil {
+		return out, nil
+	}
+	groups, err := s.groups.All(ctx)
+	if err != nil {
+		return IdleCleanupPreview{}, err
+	}
+	byOp := map[uuid.UUID]*IdleCleanupOperation{}
+	for i := range groups {
+		g := &groups[i]
+		if g.DeletingAt != nil || g.Files <= 0 || g.Keep {
+			continue
+		}
+		idleSince, _ := s.reconcileGroupIdle(ctx, g, now)
+		if idleSince == nil || now.Before(idleSince.Add(age)) {
+			continue
+		}
+		out.Groups++
+		out.Bytes += g.Size
+		op := byOp[g.OperationID]
+		if op == nil {
+			op = &IdleCleanupOperation{OperationID: g.OperationID}
+			byOp[g.OperationID] = op
+		}
+		op.Groups++
+		op.Bytes += g.Size
+	}
+	ops := make([]IdleCleanupOperation, 0, len(byOp))
+	for _, op := range byOp {
+		ops = append(ops, *op)
+	}
+	slices.SortFunc(ops, func(a, b IdleCleanupOperation) int {
+		if c := cmp.Compare(b.Bytes, a.Bytes); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.OperationID.String(), b.OperationID.String())
+	})
+	out.Operations = ops
+	return out, nil
+}
+
+// CleanUpIdle deletes non-Keep idle groups whose strategies have all finished
+// for at least olderThanDays (for all operations when operationID is nil, or
+// for one operation).
+func (s *Service) CleanUpIdle(ctx context.Context, olderThanDays int, operationID *uuid.UUID) (deletedGroups int64, deletedBytes int64, err error) {
+	if olderThanDays < 1 || olderThanDays > 3650 {
+		return 0, 0, fmt.Errorf("the age is a number of days, 1 to 3650")
+	}
+	if s.strategies == nil {
+		return 0, 0, nil
+	}
+	groups, err := s.groups.All(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	now := s.now()
+	age := time.Duration(olderThanDays) * 24 * time.Hour
+	for i := range groups {
+		g := &groups[i]
+		if g.DeletingAt != nil || g.Files <= 0 || g.Keep {
+			continue
+		}
+		if operationID != nil && g.OperationID != *operationID {
+			continue
+		}
+		idleSince, _ := s.reconcileGroupIdle(ctx, g, now)
+		if idleSince == nil || now.Before(idleSince.Add(age)) {
+			continue
+		}
+		if err := s.DeleteGroup(ctx, g.GroupID); err != nil && !errors.Is(err, ErrGroupGone) {
+			return deletedGroups, deletedBytes, err
+		}
+		deletedGroups++
+		deletedBytes += g.Size
+	}
+	return deletedGroups, deletedBytes, nil
+}
 
 // SetGroupKeep marks or unmarks a group as exempt from automatic idle cleanup.
 func (s *Service) SetGroupKeep(ctx context.Context, groupID uuid.UUID, keep bool) (*models.OperationFileGroup, error) {
@@ -758,7 +931,8 @@ func (s *Service) reconcileGroupIdleByID(ctx context.Context, groupID uuid.UUID,
 }
 
 func (s *Service) sweepIdleGroups(ctx context.Context) {
-	if s.cfg.IdleRetention <= 0 || s.strategies == nil {
+	retention := s.retentionDuration(ctx)
+	if retention <= 0 || s.strategies == nil {
 		return
 	}
 	groups, err := s.groups.All(ctx)
@@ -773,7 +947,7 @@ func (s *Service) sweepIdleGroups(ctx context.Context) {
 			continue
 		}
 		idleSince, changed := s.reconcileGroupIdle(ctx, g, now)
-		if idleSince != nil && !g.Keep && !now.Before(idleSince.Add(s.cfg.IdleRetention)) {
+		if idleSince != nil && !g.Keep && !now.Before(idleSince.Add(retention)) {
 			s.logger.Info("operation files: auto-deleting idle group",
 				zap.String("group_id", g.GroupID.String()),
 				zap.String("operation_id", g.OperationID.String()),

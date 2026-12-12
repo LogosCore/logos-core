@@ -254,3 +254,55 @@ export const CleanUpStorageMutation = graphql(`
     }
   }
 `)
+
+export const OperationFilesRetentionQuery = graphql(`
+  query OperationFilesRetention {
+    operationFilesRetention {
+      ...StorageRetentionFields
+    }
+  }
+`)
+
+export const OperationFilesCleanupPreviewQuery = graphql(`
+  query OperationFilesCleanupPreview($olderThanDays: Int!, $first: Int, $after: String) {
+    operationFilesCleanupPreview(olderThanDays: $olderThanDays, first: $first, after: $after) {
+      olderThanDays
+      before
+      groups
+      bytes
+      operations {
+        edges {
+          cursor
+          node {
+            operationId
+            operationName
+            groups
+            bytes
+          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        totalCount
+      }
+    }
+  }
+`)
+
+export const SetOperationFilesRetentionMutation = graphql(`
+  mutation SetOperationFilesRetention($enabled: Boolean!, $olderThanDays: Int!) {
+    setOperationFilesRetention(enabled: $enabled, olderThanDays: $olderThanDays) {
+      ...StorageRetentionFields
+    }
+  }
+`)
+
+export const CleanUpOperationFilesMutation = graphql(`
+  mutation CleanUpOperationFiles($olderThanDays: Int!, $operationId: ID) {
+    cleanUpOperationFiles(olderThanDays: $olderThanDays, operationId: $operationId) {
+      groups
+      bytes
+    }
+  }
+`)

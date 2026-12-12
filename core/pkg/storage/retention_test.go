@@ -45,6 +45,14 @@ func (f *fakePolicy) Set(_ context.Context, p models.StorageRetention) error {
 	return nil
 }
 
+func (f *fakePolicy) GetFor(ctx context.Context, _ string, _ models.StorageRetention) (models.StorageRetention, error) {
+	return f.Get(ctx)
+}
+
+func (f *fakePolicy) SetFor(ctx context.Context, _ string, p models.StorageRetention) error {
+	return f.Set(ctx, p)
+}
+
 // testClock is the wall clock until the test sets it; safe to move while
 // the service's goroutines read it.
 type testClock struct {

@@ -2382,6 +2382,7 @@ export type Mutation = {
   cancelStorageAction: StorageAction;
   changeTaskStage: Task;
   checkMinionTarget: MinionTarget;
+  cleanUpOperationFiles: OperationFilesCleanupResult;
   cleanUpStorage: StorageAction;
   completeGuide: User;
   connectMinionTarget: MinionTarget;
@@ -2490,6 +2491,7 @@ export type Mutation = {
   setMinionTunnelRoutes: MinionTask;
   setMyAPIKeyEnabled: ApiKey;
   setOperationFileGroupKeep: OperationFileGroup;
+  setOperationFilesRetention: StorageRetention;
   setStorageRetention: StorageRetention;
   setTaskAssignees: Task;
   setTaskCredentialReferences: Task;
@@ -2616,6 +2618,12 @@ export type MutationChangeTaskStageArgs = {
 
 export type MutationCheckMinionTargetArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationCleanUpOperationFilesArgs = {
+  olderThanDays: Scalars['Int']['input'];
+  operationId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 
@@ -3213,6 +3221,12 @@ export type MutationSetOperationFileGroupKeepArgs = {
 };
 
 
+export type MutationSetOperationFilesRetentionArgs = {
+  enabled: Scalars['Boolean']['input'];
+  olderThanDays: Scalars['Int']['input'];
+};
+
+
 export type MutationSetStorageRetentionArgs = {
   enabled: Scalars['Boolean']['input'];
   olderThanDays: Scalars['Int']['input'];
@@ -3499,6 +3513,38 @@ export type OperationFileGroupEdge = {
   node: OperationFileGroup;
 };
 
+export type OperationFilesCleanupOperation = {
+  bytes: Scalars['Int']['output'];
+  groups: Scalars['Int']['output'];
+  operationId: Scalars['ID']['output'];
+  operationName?: Maybe<Scalars['String']['output']>;
+};
+
+export type OperationFilesCleanupOperationConnection = {
+  edges: Array<OperationFilesCleanupOperationEdge>;
+  nodes: Array<OperationFilesCleanupOperation>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type OperationFilesCleanupOperationEdge = {
+  cursor: Scalars['String']['output'];
+  node: OperationFilesCleanupOperation;
+};
+
+export type OperationFilesCleanupPreview = {
+  before: Scalars['DateTime']['output'];
+  bytes: Scalars['Int']['output'];
+  groups: Scalars['Int']['output'];
+  olderThanDays: Scalars['Int']['output'];
+  operations: OperationFilesCleanupOperationConnection;
+};
+
+export type OperationFilesCleanupResult = {
+  bytes: Scalars['Int']['output'];
+  groups: Scalars['Int']['output'];
+};
+
 export type OperationMember = {
   role: OperationRole;
   user: User;
@@ -3683,6 +3729,8 @@ export type Query = {
   operationFileGroup?: Maybe<OperationFileGroup>;
   operationFileGroups: OperationFileGroupConnection;
   operationFiles: OperationFileConnection;
+  operationFilesCleanupPreview: OperationFilesCleanupPreview;
+  operationFilesRetention: StorageRetention;
   operationRecordings: RecordingPage;
   operationalPorts: OperationalPortConnection;
   operations: OperationConnection;
@@ -4214,6 +4262,13 @@ export type QueryOperationFilesArgs = {
   groupId: Scalars['ID']['input'];
   last?: InputMaybe<Scalars['Int']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryOperationFilesCleanupPreviewArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  olderThanDays: Scalars['Int']['input'];
 };
 
 
@@ -7381,6 +7436,36 @@ export type CleanUpStorageMutationVariables = Exact<{
 
 
 export type CleanUpStorageMutation = { cleanUpStorage: { id: string, action: string, bucket?: string | null, status: string, error?: string | null, startedAt: string, finishedAt?: string | null, freed: number, volumes: number, olderThanDays?: number | null, before?: string | null, operationId?: string | null, operationName?: string | null, recordings: number, bytes: number, plannedRecordings: number, plannedBytes: number, step?: string | null, stepAt?: string | null, cancelRequestedAt?: string | null, vacuumPaused: boolean, actor: { type: string, id: string, name?: string | null }, cancelledBy?: { type: string, id: string, name?: string | null } | null, reclaimVolumes: Array<{ state: string }> } };
+
+export type OperationFilesRetentionQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type OperationFilesRetentionQuery = { operationFilesRetention: { enabled: boolean, olderThanDays: number, updatedAt?: string | null, nextRunAt?: string | null, updatedBy?: { type: string, id: string, name?: string | null } | null, lastRun?: { id: string, action: string, bucket?: string | null, status: string, error?: string | null, startedAt: string, finishedAt?: string | null, freed: number, volumes: number, olderThanDays?: number | null, before?: string | null, operationId?: string | null, operationName?: string | null, recordings: number, bytes: number, plannedRecordings: number, plannedBytes: number, step?: string | null, stepAt?: string | null, cancelRequestedAt?: string | null, vacuumPaused: boolean, actor: { type: string, id: string, name?: string | null }, cancelledBy?: { type: string, id: string, name?: string | null } | null, reclaimVolumes: Array<{ state: string }> } | null } };
+
+export type OperationFilesCleanupPreviewQueryVariables = Exact<{
+  olderThanDays: Scalars['Int']['input'];
+  first?: InputMaybe<Scalars['Int']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type OperationFilesCleanupPreviewQuery = { operationFilesCleanupPreview: { olderThanDays: number, before: string, groups: number, bytes: number, operations: { totalCount: number, edges: Array<{ cursor: string, node: { operationId: string, operationName?: string | null, groups: number, bytes: number } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } } };
+
+export type SetOperationFilesRetentionMutationVariables = Exact<{
+  enabled: Scalars['Boolean']['input'];
+  olderThanDays: Scalars['Int']['input'];
+}>;
+
+
+export type SetOperationFilesRetentionMutation = { setOperationFilesRetention: { enabled: boolean, olderThanDays: number, updatedAt?: string | null, nextRunAt?: string | null, updatedBy?: { type: string, id: string, name?: string | null } | null, lastRun?: { id: string, action: string, bucket?: string | null, status: string, error?: string | null, startedAt: string, finishedAt?: string | null, freed: number, volumes: number, olderThanDays?: number | null, before?: string | null, operationId?: string | null, operationName?: string | null, recordings: number, bytes: number, plannedRecordings: number, plannedBytes: number, step?: string | null, stepAt?: string | null, cancelRequestedAt?: string | null, vacuumPaused: boolean, actor: { type: string, id: string, name?: string | null }, cancelledBy?: { type: string, id: string, name?: string | null } | null, reclaimVolumes: Array<{ state: string }> } | null } };
+
+export type CleanUpOperationFilesMutationVariables = Exact<{
+  olderThanDays: Scalars['Int']['input'];
+  operationId?: InputMaybe<Scalars['ID']['input']>;
+}>;
+
+
+export type CleanUpOperationFilesMutation = { cleanUpOperationFiles: { groups: number, bytes: number } };
 
 export type TaskFieldsFragment = { id: string, rev: number, operationId: string, name: string, description: string, riskScore: number, riskDescription: string, profitScore: number, profitDescription: string, stage: TaskStage, status: TaskStatus, summary: string, lastUpdatedAt?: string | null, deletedAt?: string | null, doneAt?: string | null, createdAt: string, updatedAt: string, assignees: Array<{ id: string, username: string }>, wikiReferences: Array<{ id: string, title: string, emoji: string }>, credentialReferences: Array<{ id: string, name: string, type: CredentialType }>, createdBy?: { id: string, username: string } | null, lastUpdatedBy?: { id: string, username: string } | null };
 
@@ -19818,6 +19903,156 @@ export const CleanUpStorageDocument = new TypedDocumentString(`
     state
   }
 }`) as unknown as TypedDocumentString<CleanUpStorageMutation, CleanUpStorageMutationVariables>;
+export const OperationFilesRetentionDocument = new TypedDocumentString(`
+    query OperationFilesRetention {
+  operationFilesRetention {
+    ...StorageRetentionFields
+  }
+}
+    fragment StorageActionFields on StorageAction {
+  id
+  action
+  bucket
+  actor {
+    type
+    id
+    name
+  }
+  status
+  error
+  startedAt
+  finishedAt
+  freed
+  volumes
+  olderThanDays
+  before
+  operationId
+  operationName
+  recordings
+  bytes
+  plannedRecordings
+  plannedBytes
+  step
+  stepAt
+  cancelRequestedAt
+  cancelledBy {
+    type
+    id
+    name
+  }
+  vacuumPaused
+  reclaimVolumes {
+    state
+  }
+}
+fragment StorageRetentionFields on StorageRetention {
+  enabled
+  olderThanDays
+  updatedAt
+  updatedBy {
+    type
+    id
+    name
+  }
+  lastRun {
+    ...StorageActionFields
+  }
+  nextRunAt
+}`) as unknown as TypedDocumentString<OperationFilesRetentionQuery, OperationFilesRetentionQueryVariables>;
+export const OperationFilesCleanupPreviewDocument = new TypedDocumentString(`
+    query OperationFilesCleanupPreview($olderThanDays: Int!, $first: Int, $after: String) {
+  operationFilesCleanupPreview(
+    olderThanDays: $olderThanDays
+    first: $first
+    after: $after
+  ) {
+    olderThanDays
+    before
+    groups
+    bytes
+    operations {
+      edges {
+        cursor
+        node {
+          operationId
+          operationName
+          groups
+          bytes
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      totalCount
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<OperationFilesCleanupPreviewQuery, OperationFilesCleanupPreviewQueryVariables>;
+export const SetOperationFilesRetentionDocument = new TypedDocumentString(`
+    mutation SetOperationFilesRetention($enabled: Boolean!, $olderThanDays: Int!) {
+  setOperationFilesRetention(enabled: $enabled, olderThanDays: $olderThanDays) {
+    ...StorageRetentionFields
+  }
+}
+    fragment StorageActionFields on StorageAction {
+  id
+  action
+  bucket
+  actor {
+    type
+    id
+    name
+  }
+  status
+  error
+  startedAt
+  finishedAt
+  freed
+  volumes
+  olderThanDays
+  before
+  operationId
+  operationName
+  recordings
+  bytes
+  plannedRecordings
+  plannedBytes
+  step
+  stepAt
+  cancelRequestedAt
+  cancelledBy {
+    type
+    id
+    name
+  }
+  vacuumPaused
+  reclaimVolumes {
+    state
+  }
+}
+fragment StorageRetentionFields on StorageRetention {
+  enabled
+  olderThanDays
+  updatedAt
+  updatedBy {
+    type
+    id
+    name
+  }
+  lastRun {
+    ...StorageActionFields
+  }
+  nextRunAt
+}`) as unknown as TypedDocumentString<SetOperationFilesRetentionMutation, SetOperationFilesRetentionMutationVariables>;
+export const CleanUpOperationFilesDocument = new TypedDocumentString(`
+    mutation CleanUpOperationFiles($olderThanDays: Int!, $operationId: ID) {
+  cleanUpOperationFiles(olderThanDays: $olderThanDays, operationId: $operationId) {
+    groups
+    bytes
+  }
+}
+    `) as unknown as TypedDocumentString<CleanUpOperationFilesMutation, CleanUpOperationFilesMutationVariables>;
 export const TaskDocument = new TypedDocumentString(`
     query Task($id: ID!) {
   task(id: $id) {

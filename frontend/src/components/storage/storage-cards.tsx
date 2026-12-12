@@ -16,6 +16,7 @@ import {
   bucketName,
   daysText,
   deletedShare,
+  groupsText,
   MAX_RETENTION_DAYS,
   nextRunText,
   recordingsText,
@@ -319,17 +320,28 @@ export function BucketCard({
   )
 }
 
+export type RetentionTarget = "recordings" | "operation_files"
+
 /**
  * The retention policy, one for every operation: on or off, its age, its
  * last cleanup and when the next runs; Edit, for an admin who may set it.
  */
-export function RetentionCard({ retention: r, onEdit }: { retention: StorageRetentionFieldsFragment; onEdit?: () => void }) {
+export function RetentionCard({
+  retention: r,
+  target = "recordings",
+  onEdit,
+}: {
+  retention: StorageRetentionFieldsFragment
+  target?: RetentionTarget
+  onEdit?: () => void
+}) {
   const now = useNow(30_000)
   const last = r.lastRun
+  const isOpFiles = target === "operation_files"
   return (
     <InfoCard
       title="Retention policy"
-      note="every operation"
+      note={isOpFiles ? "idle distributions" : "every operation"}
       labelWidth={LABELS}
       actions={
         onEdit && (
@@ -342,7 +354,9 @@ export function RetentionCard({ retention: r, onEdit }: { retention: StorageRete
     >
       <LabelRow label="State">
         {r.enabled ? (
-          <span className="text-emerald-700 dark:text-emerald-300">on: core cleans up each day</span>
+          <span className="text-emerald-700 dark:text-emerald-300">
+            {isOpFiles ? "on: core cleans up idle groups" : "on: core cleans up each day"}
+          </span>
         ) : (
           <span>off: core cleans up nothing on its own</span>
         )}
@@ -350,25 +364,31 @@ export function RetentionCard({ retention: r, onEdit }: { retention: StorageRete
       <LabelRow label="Age">
         <span className="tabular-nums">{daysText(r.olderThanDays)}</span>
         <span className="block text-xs text-muted-foreground">
-          Recordings that ended earlier lose their files; those of tasks marked important keep them.
+          {isOpFiles
+            ? "Groups whose distribution strategies have all expired or turned off lose their files after this idle period; groups marked Keep stay."
+            : "Recordings that ended earlier lose their files; those of tasks marked important keep them."}
         </span>
       </LabelRow>
-      <LabelRow label="Last cleanup">
-        {last ? (
-          <>
-            <span className="tabular-nums">{formatDateTime(last.startedAt)}</span>
-            <span className={cn("block text-xs", last.status === "failed" ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>
-              {actionResult(last)}
-            </span>
-          </>
-        ) : (
-          <span className="text-muted-foreground">none yet</span>
-        )}
-      </LabelRow>
-      {r.enabled && (
-        <LabelRow label="Next cleanup">
-          <span className="tabular-nums">{nextRunText(r.nextRunAt, now)}</span>
-        </LabelRow>
+      {!isOpFiles && (
+        <>
+          <LabelRow label="Last cleanup">
+            {last ? (
+              <>
+                <span className="tabular-nums">{formatDateTime(last.startedAt)}</span>
+                <span className={cn("block text-xs", last.status === "failed" ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>
+                  {actionResult(last)}
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">none yet</span>
+            )}
+          </LabelRow>
+          {r.enabled && (
+            <LabelRow label="Next cleanup">
+              <span className="tabular-nums">{nextRunText(r.nextRunAt, now)}</span>
+            </LabelRow>
+          )}
+        </>
       )}
       <LabelRow label="Set by">
         {r.updatedBy ? (
@@ -386,14 +406,14 @@ export function RetentionCard({ retention: r, onEdit }: { retention: StorageRete
 
 /** What a cleanup at an age would take now, in all: null while it is read. */
 export interface CleanupTotals {
-  recordings: number
+  count: number
   bytes: number
   operations: number
 }
 
 /**
  * A cleanup now: its age, what it would take at it, and the cleanup of every
- * operation's recordings (one operation's from the table below it).
+ * operation's items (one operation's from the table below it).
  */
 export function CleanupCard({
   days,
@@ -402,6 +422,7 @@ export function CleanupCard({
   totals,
   onCleanUp,
   busy,
+  target = "recordings",
 }: {
   /** The age as typed, and its error: null for an age that reads. */
   days: string
@@ -412,11 +433,13 @@ export function CleanupCard({
   onCleanUp?: () => void
   /** A cleanup runs: none starts until it ended. */
   busy: boolean
+  target?: RetentionTarget
 }) {
+  const isOpFiles = target === "operation_files"
   return (
     <InfoCard
       title="Clean up now"
-      note="recordings alone"
+      note={isOpFiles ? "idle operation files" : "recordings alone"}
       labelWidth={LABELS}
       actions={
         <Button
@@ -424,14 +447,20 @@ export function CleanupCard({
           size="xs"
           onClick={onCleanUp}
           disabled={!onCleanUp || busy}
-          title={busy ? "A cleanup runs: one at a time" : "Clean up the recordings of every operation that ended this long ago"}
+          title={
+            busy
+              ? "A cleanup runs: one at a time"
+              : isOpFiles
+                ? "Clean up idle operation file groups across every operation"
+                : "Clean up the recordings of every operation that ended this long ago"
+          }
         >
           <EraserIcon />
           Clean up every operation
         </Button>
       }
     >
-      <LabelRow label="Ended at least">
+      <LabelRow label={isOpFiles ? "Idle for at least" : "Ended at least"}>
         <span className="flex items-baseline gap-2">
           <Input
             type="number"
@@ -453,18 +482,19 @@ export function CleanupCard({
           <span className="text-muted-foreground">—</span>
         ) : totals === null ? (
           <Skeleton className="h-4 w-48" />
-        ) : totals.recordings === 0 ? (
+        ) : totals.count === 0 ? (
           <span className="text-muted-foreground">nothing at this age</span>
         ) : (
           <span className="tabular-nums">
-            {recordingsText(totals.recordings)}, {formatBytes(totals.bytes)}, in {totals.operations}{" "}
+            {isOpFiles ? groupsText(totals.count) : recordingsText(totals.count)}, {formatBytes(totals.bytes)}, in {totals.operations}{" "}
             {totals.operations === 1 ? "operation" : "operations"}
           </span>
         )}
       </LabelRow>
       <NoteRow>
-        Each recording taken loses its files, and keeps its record, marked cleaned up: nothing is kept elsewhere. Those of tasks marked
-        important, and those still recording, are kept. Reclaim space then gives the disk the bytes back.
+        {isOpFiles
+          ? "Each group taken and its files are deleted. Groups marked Keep, or with active or used-up strategies, stay. Reclaim space then gives the disk the bytes back."
+          : "Each recording taken loses its files, and keeps its record, marked cleaned up: nothing is kept elsewhere. Those of tasks marked important, and those still recording, are kept. Reclaim space then gives the disk the bytes back."}
       </NoteRow>
     </InfoCard>
   )

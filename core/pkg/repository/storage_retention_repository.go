@@ -12,16 +12,23 @@ import (
 
 const storageRetentionCollection = "storage_retention"
 
-// storageRetentionKey is the one policy's document: every operation's.
-const storageRetentionKey = "recordings"
+// StorageRetentionKeyRecordings and StorageRetentionKeyOperationFiles identify
+// each retention policy document in storage_retention.
+const (
+	StorageRetentionKeyRecordings     = "recordings"
+	StorageRetentionKeyOperationFiles = "operation_files"
+)
 
-// IStorageRetentionRepository keeps the retention policy
-// (models.StorageRetention): one for every operation.
+// IStorageRetentionRepository keeps the retention policies
+// (models.StorageRetention): one per target key (recordings, operation_files).
 type IStorageRetentionRepository interface {
-	// Get is the policy: off, at models.DefaultRetentionDays, before an
-	// admin set it.
+	// Get is the recordings policy: off, at models.DefaultRetentionDays, before
+	// an admin set it.
 	Get(ctx context.Context) (models.StorageRetention, error)
 	Set(ctx context.Context, p models.StorageRetention) error
+	// GetFor reads the policy for key, returning fallback when no document exists yet.
+	GetFor(ctx context.Context, key string, fallback models.StorageRetention) (models.StorageRetention, error)
+	SetFor(ctx context.Context, key string, p models.StorageRetention) error
 }
 
 type storageRetentionRepository struct{ coll database.Collection }
@@ -40,10 +47,18 @@ type storageRetentionDoc struct {
 }
 
 func (r *storageRetentionRepository) Get(ctx context.Context) (models.StorageRetention, error) {
+	return r.GetFor(ctx, StorageRetentionKeyRecordings, models.StorageRetention{OlderThanDays: models.DefaultRetentionDays})
+}
+
+func (r *storageRetentionRepository) Set(ctx context.Context, p models.StorageRetention) error {
+	return r.SetFor(ctx, StorageRetentionKeyRecordings, p)
+}
+
+func (r *storageRetentionRepository) GetFor(ctx context.Context, key string, fallback models.StorageRetention) (models.StorageRetention, error) {
 	var doc storageRetentionDoc
-	err := r.coll.Find(ctx, bson.M{"key": storageRetentionKey}).One(&doc)
+	err := r.coll.Find(ctx, bson.M{"key": key}).One(&doc)
 	if IsNotFound(err) {
-		return models.StorageRetention{OlderThanDays: models.DefaultRetentionDays}, nil
+		return fallback, nil
 	}
 	if err != nil {
 		return models.StorageRetention{}, err
@@ -51,7 +66,7 @@ func (r *storageRetentionRepository) Get(ctx context.Context) (models.StorageRet
 	return doc.StorageRetention, nil
 }
 
-func (r *storageRetentionRepository) Set(ctx context.Context, p models.StorageRetention) error {
-	_, err := r.coll.Upsert(ctx, bson.M{"key": storageRetentionKey}, storageRetentionDoc{Key: storageRetentionKey, StorageRetention: p})
+func (r *storageRetentionRepository) SetFor(ctx context.Context, key string, p models.StorageRetention) error {
+	_, err := r.coll.Upsert(ctx, bson.M{"key": key}, storageRetentionDoc{Key: key, StorageRetention: p})
 	return err
 }

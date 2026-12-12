@@ -3,9 +3,13 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { graphqlClient } from "@/lib/graphql-client"
 import {
   CancelStorageActionDocument,
+  CleanUpOperationFilesDocument,
   CleanUpStorageDocument,
   GrowStorageBucketDocument,
+  OperationFilesCleanupPreviewDocument,
+  OperationFilesRetentionDocument,
   ReclaimStorageDocument,
+  SetOperationFilesRetentionDocument,
   SetStorageRetentionDocument,
   StorageActionDocument,
   StorageActionsDocument,
@@ -29,6 +33,8 @@ export const storageKeys = {
   action: (id: string) => [...storageKeys.all, "action", id] as const,
   retention: () => [...storageKeys.all, "retention"] as const,
   preview: (days: number) => [...storageKeys.all, "preview", days] as const,
+  opFilesRetention: () => [...storageKeys.all, "operationFilesRetention"] as const,
+  opFilesPreview: (days: number) => [...storageKeys.all, "operationFilesPreview", days] as const,
 }
 
 /** The store as core last read it; every 10 seconds while an action runs (busy), else 30. */
@@ -88,7 +94,6 @@ export function useStorageCleanupPreview(days: number | null, busy = false) {
         ? (last.storageCleanupPreview.operations.pageInfo.endCursor ?? undefined)
         : undefined,
     enabled: days !== null,
-    placeholderData: keepPreviousData,
     refetchInterval: busy ? 10_000 : false,
   })
 }
@@ -157,6 +162,42 @@ export function useCleanUpStorage() {
   const refresh = useRefresh()
   return useMutation({
     mutationFn: (v: { olderThanDays: number; operationId: string | null }) => graphqlClient(CleanUpStorageDocument, v),
+    onSettled: refresh,
+  })
+}
+
+export function useOperationFilesRetention() {
+  return useQuery({
+    queryKey: storageKeys.opFilesRetention(),
+    queryFn: () => graphqlClient(OperationFilesRetentionDocument),
+  })
+}
+
+export function useOperationFilesCleanupPreview(days: number | null) {
+  return useInfiniteQuery({
+    queryKey: storageKeys.opFilesPreview(days ?? 0),
+    queryFn: ({ pageParam }) => graphqlClient(OperationFilesCleanupPreviewDocument, { olderThanDays: days ?? 1, first: 50, after: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => {
+      const p = last.operationFilesCleanupPreview.operations.pageInfo
+      return p.hasNextPage ? (p.endCursor ?? undefined) : undefined
+    },
+    enabled: days !== null,
+  })
+}
+
+export function useSetOperationFilesRetention() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (v: { enabled: boolean; olderThanDays: number }) => graphqlClient(SetOperationFilesRetentionDocument, v),
+    onSettled: refresh,
+  })
+}
+
+export function useCleanUpOperationFiles() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: (v: { olderThanDays: number; operationId: string | null }) => graphqlClient(CleanUpOperationFilesDocument, v),
     onSettled: refresh,
   })
 }

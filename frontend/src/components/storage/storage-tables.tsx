@@ -7,6 +7,7 @@ import { formatDateTime } from "@/lib/date-format"
 import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
 import { actionResult, actionTitle, bucketName, cancellable, kindLabel, volumeStateLabel } from "./storage-values"
+import type { RetentionTarget } from "./storage-cards"
 
 // The Storage page's lists: what core keeps in a bucket, by operation and
 // kind, the largest first; what a cleanup would take, by operation, the
@@ -16,7 +17,13 @@ import { actionResult, actionTitle, bucketName, cancellable, kindLabel, volumeSt
 
 export type StorageConsumer = StorageConsumersQuery["storageConsumers"]["edges"][number]["node"]
 export type StorageAction = StorageActionFieldsFragment
-export type CleanupOperation = StorageCleanupPreviewQuery["storageCleanupPreview"]["operations"]["edges"][number]["node"]
+export interface CleanupOperation {
+  operationId: string
+  operationName: string | null | undefined
+  count: number
+  bytes: number
+}
+export type StorageCleanupOperationNode = StorageCleanupPreviewQuery["storageCleanupPreview"]["operations"]["edges"][number]["node"]
 export type ReclaimVolume = NonNullable<StorageActionQuery["storageAction"]>["reclaimVolumes"][number]
 
 interface Paging {
@@ -75,18 +82,21 @@ export function ConsumersEmpty({ searching }: { searching: boolean }) {
 
 const CLEANUP_COLS = "grid-cols-[minmax(0,1.6fr)_minmax(0,0.6fr)_minmax(0,0.7fr)_6.5rem]"
 
-/** What a cleanup would take, by operation: its recordings and their bytes; Clean up, that operation's alone. */
+/** What a cleanup would take, by operation: its items and their bytes; Clean up, that operation's alone. */
 export function CleanupTable({
   operations,
   onCleanUp,
   busy,
+  target = "recordings",
   ...paging
 }: Paging & {
   operations: CleanupOperation[]
   /** Cleans up an operation's; absent for those who may not. */
   onCleanUp?: (o: CleanupOperation) => void
   busy: boolean
+  target?: RetentionTarget
 }) {
+  const isOpFiles = target === "operation_files"
   return (
     <VirtualizedDataTable
       items={operations}
@@ -96,7 +106,7 @@ export function CleanupTable({
       header={
         <>
           <div>Operation</div>
-          <div className="text-right">Recordings</div>
+          <div className="text-right">{isOpFiles ? "Groups" : "Recordings"}</div>
           <div className="text-right">Size</div>
           <div />
         </>
@@ -105,13 +115,17 @@ export function CleanupTable({
         <>
           <EraserIcon className="size-8 opacity-50" />
           <p className="text-sm">Nothing to clean up at this age.</p>
-          <p className="max-w-md text-center text-xs">Recordings of tasks marked important stay, whatever their age.</p>
+          <p className="max-w-md text-center text-xs">
+            {isOpFiles
+              ? "Groups marked Keep or with active or used-up strategies stay, whatever their age."
+              : "Recordings of tasks marked important stay, whatever their age."}
+          </p>
         </>
       }
       renderRow={(o) => (
         <div className={dataTableRowClass(CLEANUP_COLS)}>
           <span className="truncate">{o.operationName ?? <span className="text-muted-foreground">an operation gone</span>}</span>
-          <span className="text-right tabular-nums">{o.recordings.toLocaleString("en-US")}</span>
+          <span className="text-right tabular-nums">{o.count.toLocaleString("en-US")}</span>
           <span className="text-right tabular-nums">{formatBytes(o.bytes)}</span>
           <span className="flex justify-end">
             {onCleanUp && (
@@ -120,7 +134,11 @@ export function CleanupTable({
                 size="xs"
                 onClick={() => onCleanUp(o)}
                 disabled={busy}
-                title={busy ? "A cleanup runs: one at a time" : `Clean up ${o.operationName ?? "this operation"}'s recordings alone`}
+                title={
+                  busy
+                    ? "A cleanup runs: one at a time"
+                    : `Clean up ${o.operationName ?? "this operation"}'s ${isOpFiles ? "idle operation files" : "recordings"} alone`
+                }
               >
                 <EraserIcon />
                 Clean up

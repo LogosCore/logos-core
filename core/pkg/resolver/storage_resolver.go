@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/operationfiles"
 	"github.com/logoscore/logos-core/core/pkg/pagination"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/storage"
@@ -30,6 +31,10 @@ type IStorageResolver interface {
 	CleanUpStorage(ctx context.Context, olderThanDays int, operationID *string) (*model.StorageAction, error)
 	StorageAction(ctx context.Context, id string) (*model.StorageAction, error)
 	CancelStorageAction(ctx context.Context, id string) (*model.StorageAction, error)
+	OperationFilesRetention(ctx context.Context) (*model.StorageRetention, error)
+	SetOperationFilesRetention(ctx context.Context, enabled bool, olderThanDays int) (*model.StorageRetention, error)
+	OperationFilesCleanupPreview(ctx context.Context, olderThanDays int, first *int, after *string) (*model.OperationFilesCleanupPreview, error)
+	CleanUpOperationFiles(ctx context.Context, olderThanDays int, operationID *string) (*model.OperationFilesCleanupResult, error)
 }
 
 // StorageService is pkg/storage's service, as the resolver uses it.
@@ -47,9 +52,30 @@ type StorageService interface {
 	Cancel(ctx context.Context, actor models.ModuleActor, id uuid.UUID) (*models.StorageAction, error)
 }
 
-type storageResolver struct{ svc StorageService }
+// StorageOperationFilesService is pkg/operationfiles's retention & cleanup surface.
+type StorageOperationFilesService interface {
+	Retention(ctx context.Context) (models.StorageRetention, error)
+	SetRetention(ctx context.Context, actor models.ModuleActor, enabled bool, days int) (models.StorageRetention, error)
+	PreviewIdleCleanup(ctx context.Context, olderThanDays int) (operationfiles.IdleCleanupPreview, error)
+	CleanUpIdle(ctx context.Context, olderThanDays int, operationID *uuid.UUID) (int64, int64, error)
+}
+
+type storageResolver struct {
+	svc     StorageService
+	opFiles StorageOperationFilesService
+	ops     repository.IOperationRepository
+}
 
 func NewStorageResolver(svc StorageService) IStorageResolver { return &storageResolver{svc: svc} }
+
+// WithStorageOperationFiles attaches operation-files idle retention and cleanup to the Storage resolver.
+func WithStorageOperationFiles(r IStorageResolver, opFiles StorageOperationFilesService, ops repository.IOperationRepository) IStorageResolver {
+	if sr, ok := r.(*storageResolver); ok {
+		sr.opFiles = opFiles
+		sr.ops = ops
+	}
+	return r
+}
 
 func (r *storageResolver) StorageStatus(ctx context.Context) (*model.StorageStatus, error) {
 	snap := r.svc.Status(ctx)
@@ -265,6 +291,124 @@ func (r *storageResolver) CancelStorageAction(ctx context.Context, id string) (*
 		return nil, storageError(ctx, err)
 	}
 	return storageActionModel(a), nil
+}
+
+func (r *storageResolver) OperationFilesRetention(ctx context.Context) (*model.StorageRetention, error) {
+	if r.opFiles == nil {
+		return nil, storageError(ctx, storage.ErrNoRetention)
+	}
+	p, err := r.opFiles.Retention(ctx)
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+	return storageRetentionModel(storage.Retention{Policy: p}), nil
+}
+
+func (r *storageResolver) SetOperationFilesRetention(ctx context.Context, enabled bool, olderThanDays int) (*model.StorageRetention, error) {
+	auth, err := refuseAgent(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.opFiles == nil {
+		return nil, storageError(ctx, storage.ErrNoRetention)
+	}
+	if olderThanDays < 1 || olderThanDays > storage.MaxRetentionDays {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, storage.ErrBadAge.Error())
+	}
+	p, err := r.opFiles.SetRetention(ctx, managementActor(auth), enabled, olderThanDays)
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+	return storageRetentionModel(storage.Retention{Policy: p}), nil
+}
+
+func (r *storageResolver) OperationFilesCleanupPreview(ctx context.Context, olderThanDays int, first *int, after *string) (*model.OperationFilesCleanupPreview, error) {
+	if r.opFiles == nil {
+		return nil, storageError(ctx, storage.ErrNoRetention)
+	}
+	if olderThanDays < 1 || olderThanDays > storage.MaxRetentionDays {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, storage.ErrBadAge.Error())
+	}
+	p, err := r.opFiles.PreviewIdleCleanup(ctx, olderThanDays)
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+	limit := 50
+	if first != nil && *first > 0 {
+		limit = min(*first, 200)
+	}
+	start := 0
+	if after != nil && *after != "" {
+		for i, o := range p.Operations {
+			if o.OperationID.String() == *after {
+				start = i + 1
+				break
+			}
+		}
+	}
+	end := min(start+limit, len(p.Operations))
+	page := p.Operations[min(start, len(p.Operations)):end]
+	more := end < len(p.Operations)
+	ops := &model.OperationFilesCleanupOperationConnection{
+		Edges:      []*model.OperationFilesCleanupOperationEdge{},
+		Nodes:      []*model.OperationFilesCleanupOperation{},
+		PageInfo:   &pagination.PageInfo{HasNextPage: more, HasPreviousPage: start > 0},
+		TotalCount: len(p.Operations),
+	}
+	for _, o := range page {
+		var name *string
+		if r.ops != nil {
+			if op, err := r.ops.FindByID(ctx, o.OperationID); err == nil && op.Name != "" {
+				n := op.Name
+				name = &n
+			}
+		}
+		node := &model.OperationFilesCleanupOperation{
+			OperationID:   o.OperationID.String(),
+			OperationName: name,
+			Groups:        int(o.Groups),
+			Bytes:         int(o.Bytes),
+		}
+		ops.Edges = append(ops.Edges, &model.OperationFilesCleanupOperationEdge{Node: node, Cursor: o.OperationID.String()})
+		ops.Nodes = append(ops.Nodes, node)
+	}
+	if n := len(ops.Edges); n > 0 {
+		ops.PageInfo.StartCursor, ops.PageInfo.EndCursor = &ops.Edges[0].Cursor, &ops.Edges[n-1].Cursor
+	}
+	return &model.OperationFilesCleanupPreview{
+		OlderThanDays: p.OlderThanDays,
+		Before:        p.Before.UTC().Format(time.RFC3339Nano),
+		Groups:        int(p.Groups),
+		Bytes:         int(p.Bytes),
+		Operations:    ops,
+	}, nil
+}
+
+func (r *storageResolver) CleanUpOperationFiles(ctx context.Context, olderThanDays int, operationID *string) (*model.OperationFilesCleanupResult, error) {
+	auth, err := refuseAgent(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_ = auth
+	if r.opFiles == nil {
+		return nil, storageError(ctx, storage.ErrNoRetention)
+	}
+	if olderThanDays < 1 || olderThanDays > storage.MaxRetentionDays {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, storage.ErrBadAge.Error())
+	}
+	var op *uuid.UUID
+	if operationID != nil {
+		id, err := uuid.Parse(*operationID)
+		if err != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid operation ID")
+		}
+		op = &id
+	}
+	groups, bytes, err := r.opFiles.CleanUpIdle(ctx, olderThanDays, op)
+	if err != nil {
+		return nil, storageError(ctx, err)
+	}
+	return &model.OperationFilesCleanupResult{Groups: int(groups), Bytes: int(bytes)}, nil
 }
 
 // storageError is an action's refusal as GraphQL says it.

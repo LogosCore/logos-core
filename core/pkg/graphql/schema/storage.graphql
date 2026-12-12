@@ -243,6 +243,41 @@ type StorageCleanupOperationConnection {
   totalCount: Int!
 }
 
+# What an operation-files idle cleanup would take now: non-Keep groups whose
+# distribution strategies have all finished (EXPIRED/INACTIVE) for at least
+# olderThanDays.
+type OperationFilesCleanupPreview {
+  olderThanDays: Int!
+  before: DateTime!
+  groups: Int!
+  bytes: Int!
+  operations: OperationFilesCleanupOperationConnection!
+}
+
+type OperationFilesCleanupOperation {
+  operationId: ID!
+  operationName: String
+  groups: Int!
+  bytes: Int!
+}
+
+type OperationFilesCleanupOperationEdge {
+  node: OperationFilesCleanupOperation!
+  cursor: String!
+}
+
+type OperationFilesCleanupOperationConnection {
+  edges: [OperationFilesCleanupOperationEdge!]!
+  nodes: [OperationFilesCleanupOperation!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type OperationFilesCleanupResult {
+  groups: Int!
+  bytes: Int!
+}
+
 extend type Query {
   # The store as core last read it, at most a minute ago. Needs
   # storage:read (admins).
@@ -272,6 +307,15 @@ extend type Query {
   # operations a page at a time. Nothing is deleted. Needs storage:manage
   # (admins).
   storageCleanupPreview(olderThanDays: Int!, first: Int = 50, after: String): StorageCleanupPreview!
+    @hasPermission(permission: "storage:manage")
+
+  # The idle retention policy for operation files (distributions). Needs storage:read.
+  operationFilesRetention: StorageRetention!
+    @hasPermission(permission: "storage:read")
+
+  # What an idle cleanup of operation files at an age in days (1 to 3650)
+  # would take now, its operations a page at a time. Nothing is deleted.
+  operationFilesCleanupPreview(olderThanDays: Int!, first: Int = 50, after: String): OperationFilesCleanupPreview!
     @hasPermission(permission: "storage:manage")
 }
 
@@ -310,5 +354,14 @@ extend type Mutation {
   # the action comes back running. One cleanup runs at a time;
   # cancelStorageAction stops it. Needs storage:manage.
   cleanUpStorage(olderThanDays: Int!, operationId: ID): StorageAction!
+    @hasPermission(permission: "storage:manage")
+
+  # Sets the idle retention policy for operation files (distributions).
+  setOperationFilesRetention(enabled: Boolean!, olderThanDays: Int!): StorageRetention!
+    @hasPermission(permission: "storage:manage")
+
+  # Deletes non-Keep operation file groups whose strategies have all finished
+  # for at least olderThanDays (all operations when operationId is null).
+  cleanUpOperationFiles(olderThanDays: Int!, operationId: ID): OperationFilesCleanupResult!
     @hasPermission(permission: "storage:manage")
 }

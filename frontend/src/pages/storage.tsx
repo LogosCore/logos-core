@@ -1,17 +1,29 @@
 import { useState } from "react"
+import { useSearchParams } from "react-router"
 import { toast } from "sonner"
 import { HardDriveIcon, LoaderIcon, SparklesIcon } from "lucide-react"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { RetentionDialog } from "@/components/storage/retention-dialog"
 import { StorageActionDialog } from "@/components/storage/storage-action-dialog"
-import { BucketCard, BucketDistributionCard, CleanupCard, DiskCard, RetentionCard, SeaweedFSCard, StorageWarnings } from "@/components/storage/storage-cards"
+import {
+  BucketCard,
+  BucketDistributionCard,
+  CleanupCard,
+  DiskCard,
+  RetentionCard,
+  SeaweedFSCard,
+  StorageWarnings,
+  type RetentionTarget,
+} from "@/components/storage/storage-cards"
 import { ActionsTable, CleanupTable, ConsumersEmpty, ConsumersTable, type CleanupOperation } from "@/components/storage/storage-tables"
 import {
   bucketName,
   bucketWarnings,
   daysText,
+  DEFAULT_OPERATION_FILES_RETENTION_DAYS,
   DEFAULT_RETENTION_DAYS,
   defaultBucket,
+  groupsText,
   MAX_RETENTION_DAYS,
   parseDays,
   purposeLabel,
@@ -27,8 +39,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Permissions } from "@/constants/permissions"
 import {
   useCancelStorageAction,
+  useCleanUpOperationFiles,
   useCleanUpStorage,
   useGrowStorageBucket,
+  useOperationFilesCleanupPreview,
+  useOperationFilesRetention,
   useReclaimStorage,
   useRefreshWhenEnded,
   useStorageActions,
@@ -44,13 +59,14 @@ import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
 import { useAuthStore } from "@/stores/auth"
 
-type Tab = "overview" | "consumers" | "retention" | "activity"
+const TABS = ["overview", "consumers", "retention", "activity"] as const
+type Tab = (typeof TABS)[number]
 
 /** What the confirm dialog asks for: a reclaim, a volume for a bucket, or a cleanup (of one operation's, or every one's). */
 type Confirm =
   | { kind: "reclaim" }
   | { kind: "grow"; bucket: string }
-  | { kind: "cleanup"; days: number; operation: CleanupOperation | null; recordings: number; bytes: number }
+  | { kind: "cleanup"; target: RetentionTarget; days: number; operation: CleanupOperation | null; count: number; bytes: number }
 
 /**
  * The admins' Storage page (core: storage.graphql): the object store core
@@ -76,12 +92,27 @@ export function StoragePage() {
   const reclaim = useReclaimStorage()
   const grow = useGrowStorageBucket()
   const cleanUp = useCleanUpStorage()
+  const cleanUpOpFiles = useCleanUpOperationFiles()
   const cancel = useCancelStorageAction()
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   // The action whose details are open.
   const [details, setDetails] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
-  const [tab, setTab] = useState<Tab>("overview")
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get("tab")
+  const tab: Tab = (TABS as readonly string[]).includes(tabParam ?? "") ? (tabParam as Tab) : "overview"
+  const setTab = (next: Tab) => {
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        if (next === "overview") p.delete("tab")
+        else p.set("tab", next)
+        if (next !== "retention") p.delete("target")
+        return p
+      },
+      { replace: true },
+    )
+  }
   const [picked, setPicked] = useState<string | null>(null)
   const [search, setSearch] = useState("")
   const coreBuckets = status?.buckets.filter((b) => b.purposes.length > 0) ?? []
@@ -92,20 +123,65 @@ export function StoragePage() {
   const maintains = canManage && !!status?.seaweedfs.reachable
   const held = tab === "consumers" || tab === "activity"
 
-  // The retention tab: the policy, and what a cleanup at the age typed would
-  // take now (read once the typing stops).
+  // The retention tab: Recordings or Operation files policy, and what a cleanup
+  // at the age typed would take now (read once the typing stops).
+  const retentionTarget: RetentionTarget = searchParams.get("target") === "operation_files" ? "operation_files" : "recordings"
+  const setRetentionTarget = (next: RetentionTarget) => {
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        if (next === "recordings") p.delete("target")
+        else p.set("target", next)
+        return p
+      },
+      { replace: true },
+    )
+  }
   const retentionQ = useStorageRetention(cleaning)
+  const opFilesRetentionQ = useOperationFilesRetention()
   const retention = retentionQ.data?.storageRetention
-  const [days, setDays] = useState(String(DEFAULT_RETENTION_DAYS))
+  const opFilesRetention = opFilesRetentionQ.data?.operationFilesRetention
+  const [recDays, setRecDays] = useState(String(DEFAULT_RETENTION_DAYS))
+  const [opFilesDays, setOpFilesDays] = useState(String(DEFAULT_OPERATION_FILES_RETENTION_DAYS))
+  const days = retentionTarget === "operation_files" ? opFilesDays : recDays
+  const setDays = retentionTarget === "operation_files" ? setOpFilesDays : setRecDays
   const age = parseDays(days)
   const shownAge = useDebounced(age, 400)
-  const previewQ = useStorageCleanupPreview(tab === "retention" && canManage ? shownAge : null, cleaning)
-  const previewOps = previewQ.data?.pages.flatMap((p) => p.storageCleanupPreview.operations.edges.map((e) => e.node)) ?? []
-  const preview = previewQ.data?.pages[0]?.storageCleanupPreview
+  const previewQ = useStorageCleanupPreview(tab === "retention" && retentionTarget === "recordings" && canManage ? shownAge : null, cleaning)
+  const opFilesPreviewQ = useOperationFilesCleanupPreview(
+    tab === "retention" && retentionTarget === "operation_files" && canManage ? shownAge : null,
+  )
+  const activeRetentionQ = retentionTarget === "operation_files" ? opFilesRetentionQ : retentionQ
+  const activeRetention = retentionTarget === "operation_files" ? opFilesRetention : retention
+  const activePreviewQ = retentionTarget === "operation_files" ? opFilesPreviewQ : previewQ
+  const previewOps: CleanupOperation[] =
+    retentionTarget === "operation_files"
+      ? (opFilesPreviewQ.data?.pages.flatMap((p) =>
+          p.operationFilesCleanupPreview.operations.edges.map((e) => ({
+            operationId: e.node.operationId,
+            operationName: e.node.operationName,
+            count: e.node.groups,
+            bytes: e.node.bytes,
+          })),
+        ) ?? [])
+      : (previewQ.data?.pages.flatMap((p) =>
+          p.storageCleanupPreview.operations.edges.map((e) => ({
+            operationId: e.node.operationId,
+            operationName: e.node.operationName,
+            count: e.node.recordings,
+            bytes: e.node.bytes,
+          })),
+        ) ?? [])
+  const recPreview = previewQ.data?.pages[0]?.storageCleanupPreview
+  const opFilesPreview = opFilesPreviewQ.data?.pages[0]?.operationFilesCleanupPreview
   const totals =
-    preview && shownAge === age && preview.olderThanDays === age
-      ? { recordings: preview.recordings, bytes: preview.bytes, operations: preview.operations.totalCount }
-      : null
+    retentionTarget === "operation_files"
+      ? opFilesPreview && shownAge === age && opFilesPreview.olderThanDays === age
+        ? { count: opFilesPreview.groups, bytes: opFilesPreview.bytes, operations: opFilesPreview.operations.totalCount }
+        : null
+      : recPreview && shownAge === age && recPreview.olderThanDays === age
+        ? { count: recPreview.recordings, bytes: recPreview.bytes, operations: recPreview.operations.totalCount }
+        : null
 
   const runReclaim = () =>
     void reclaim.mutateAsync().then(
@@ -124,7 +200,17 @@ export function StoragePage() {
         ),
       (err: unknown) => toast.error(errorMessage(err, "Could not stop it")),
     )
-  const runCleanup = (c: Extract<Confirm, { kind: "cleanup" }>) =>
+  const runCleanup = (c: Extract<Confirm, { kind: "cleanup" }>) => {
+    if (c.target === "operation_files") {
+      void cleanUpOpFiles.mutateAsync({ olderThanDays: c.days, operationId: c.operation?.operationId ?? null }).then(
+        (data) => {
+          const res = data.cleanUpOperationFiles
+          toast.success(`Cleaned up ${groupsText(res.groups)} (${formatBytes(res.bytes)}).`)
+        },
+        (err: unknown) => toast.error(errorMessage(err, "Could not clean up operation files")),
+      )
+      return
+    }
     void cleanUp.mutateAsync({ olderThanDays: c.days, operationId: c.operation?.operationId ?? null }).then(
       (data) => {
         toast.success("Cleaning up recordings in the background: its details show what it takes as it goes.")
@@ -133,6 +219,7 @@ export function StoragePage() {
       },
       (err: unknown) => toast.error(errorMessage(err, "Could not start the cleanup")),
     )
+  }
   const runGrow = (name: string) =>
     void grow.mutateAsync(name).then(
       (data) => {
@@ -251,23 +338,62 @@ export function StoragePage() {
           />
         </TabsContent>
         <TabsContent value="retention" className="flex flex-none flex-col gap-4">
-          {retentionQ.error ? (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{retentionQ.error.message}</div>
-          ) : !retention ? (
+          <div className="inline-flex w-fit items-center gap-1 rounded-lg border bg-muted/40 p-1">
+            <button
+              type="button"
+              onClick={() => setRetentionTarget("recordings")}
+              className={cn(
+                "flex items-center gap-2 rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                retentionTarget === "recordings" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <span>Recordings</span>
+              {retention && (
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {retention.enabled ? `${retention.olderThanDays}d` : "off"}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRetentionTarget("operation_files")}
+              className={cn(
+                "flex items-center gap-2 rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                retentionTarget === "operation_files"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <span>Operation files</span>
+              {opFilesRetention && (
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {opFilesRetention.enabled ? `${opFilesRetention.olderThanDays}d` : "off"}
+                </span>
+              )}
+            </button>
+          </div>
+          {activeRetentionQ.error ? (
+            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{activeRetentionQ.error.message}</div>
+          ) : !activeRetention ? (
             <Skeleton className="h-48 w-full" />
           ) : (
             <div className="grid items-start gap-4 lg:grid-cols-2">
-              <RetentionCard retention={retention} onEdit={canManage ? () => setEditing(true) : undefined} />
+              <RetentionCard
+                retention={activeRetention}
+                target={retentionTarget}
+                onEdit={canManage ? () => setEditing(true) : undefined}
+              />
               {canManage && (
                 <CleanupCard
                   days={days}
                   onDays={setDays}
                   ageError={age === null ? `A whole number of days, 1 to ${MAX_RETENTION_DAYS.toLocaleString("en-US")}` : null}
-                  totals={previewQ.error ? null : totals}
-                  busy={cleaning}
+                  totals={activePreviewQ.error ? null : totals}
+                  busy={retentionTarget === "recordings" ? cleaning : cleanUpOpFiles.isPending}
+                  target={retentionTarget}
                   onCleanUp={
-                    age !== null && totals && totals.recordings > 0
-                      ? () => setConfirm({ kind: "cleanup", days: age, operation: null, recordings: totals.recordings, bytes: totals.bytes })
+                    age !== null && totals && totals.count > 0
+                      ? () => setConfirm({ kind: "cleanup", target: retentionTarget, days: age, operation: null, count: totals.count, bytes: totals.bytes })
                       : undefined
                   }
                 />
@@ -275,20 +401,21 @@ export function StoragePage() {
             </div>
           )}
           {canManage &&
-            (previewQ.error ? (
-              <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{previewQ.error.message}</div>
+            (activePreviewQ.error ? (
+              <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{activePreviewQ.error.message}</div>
             ) : (
               <div className="flex h-[28rem] flex-none flex-col">
                 <CleanupTable
-                  operations={age === null ? [] : previewOps}
-                  isLoading={previewQ.isLoading}
-                  isFetchingNextPage={previewQ.isFetchingNextPage}
-                  hasNextPage={previewQ.hasNextPage}
-                  fetchNextPage={() => void previewQ.fetchNextPage()}
-                  busy={cleaning}
+                  operations={age === null || shownAge !== age ? [] : previewOps}
+                  isLoading={activePreviewQ.isLoading || (age !== null && shownAge !== age)}
+                  isFetchingNextPage={activePreviewQ.isFetchingNextPage}
+                  hasNextPage={activePreviewQ.hasNextPage}
+                  fetchNextPage={() => void activePreviewQ.fetchNextPage()}
+                  busy={retentionTarget === "recordings" ? cleaning : cleanUpOpFiles.isPending}
+                  target={retentionTarget}
                   onCleanUp={
                     age !== null && totals
-                      ? (o) => setConfirm({ kind: "cleanup", days: age, operation: o, recordings: o.recordings, bytes: o.bytes })
+                      ? (o) => setConfirm({ kind: "cleanup", target: retentionTarget, days: age, operation: o, count: o.count, bytes: o.bytes })
                       : undefined
                   }
                 />
@@ -331,14 +458,31 @@ export function StoragePage() {
           ) : confirm?.kind === "cleanup" ? (
             <DialogHeader>
               <DialogTitle>
-                {confirm.operation ? `Clean up ${confirm.operation.operationName ?? "an operation gone"}'s recordings` : "Clean up every operation's recordings"}
+                {confirm.target === "operation_files"
+                  ? confirm.operation
+                    ? `Clean up ${confirm.operation.operationName ?? "an operation gone"}'s operation files`
+                    : "Clean up every operation's idle operation files"
+                  : confirm.operation
+                    ? `Clean up ${confirm.operation.operationName ?? "an operation gone"}'s recordings`
+                    : "Clean up every operation's recordings"}
               </DialogTitle>
               <DialogDescription>
-                Core deletes the files of the recordings that ended at least {daysText(confirm.days)} ago
-                {confirm.operation ? ` in ${confirm.operation.operationName ?? "this operation"}` : ", in every operation"}:{" "}
-                {recordingsText(confirm.recordings)}, {formatBytes(confirm.bytes)} now. Their records stay, marked cleaned up, and nothing
-                is kept elsewhere; those of tasks marked important are kept. It runs in the background: Reclaim space then gives the disk
-                the bytes back.
+                {confirm.target === "operation_files" ? (
+                  <>
+                    Core deletes non-Keep operation file groups whose distribution strategies have all expired or turned off for at least{" "}
+                    {daysText(confirm.days)}
+                    {confirm.operation ? ` in ${confirm.operation.operationName ?? "this operation"}` : ", in every operation"}:{" "}
+                    {groupsText(confirm.count)}, {formatBytes(confirm.bytes)} now. Reclaim space then gives the disk the bytes back.
+                  </>
+                ) : (
+                  <>
+                    Core deletes the files of the recordings that ended at least {daysText(confirm.days)} ago
+                    {confirm.operation ? ` in ${confirm.operation.operationName ?? "this operation"}` : ", in every operation"}:{" "}
+                    {recordingsText(confirm.count)}, {formatBytes(confirm.bytes)} now. Their records stay, marked cleaned up, and nothing
+                    is kept elsewhere; those of tasks marked important are kept. It runs in the background: Reclaim space then gives the disk
+                    the bytes back.
+                  </>
+                )}
               </DialogDescription>
             </DialogHeader>
           ) : null}
@@ -360,7 +504,9 @@ export function StoragePage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {retention && <RetentionDialog retention={retention} open={editing} onOpenChange={setEditing} />}
+      {activeRetention && (
+        <RetentionDialog retention={activeRetention} target={retentionTarget} open={editing} onOpenChange={setEditing} />
+      )}
       <StorageActionDialog id={details} onOpenChange={(open) => !open && setDetails(null)} canManage={canManage} />
     </div>
   )

@@ -233,6 +233,11 @@ export function recordingsText(n: number): string {
   return `${n.toLocaleString("en-US")} ${n === 1 ? "recording" : "recordings"}`
 }
 
+/** How many file groups, in words. */
+export function groupsText(n: number): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? "group" : "groups"}`
+}
+
 /** An action in words: Reclaim space, Add a volume to a bucket, or a cleanup's age and the operations it covers. */
 export function actionTitle(a: Pick<StorageActionFieldsFragment, "action" | "bucket" | "olderThanDays" | "operationId" | "operationName">): string {
   if (a.action === "cleanup") {
@@ -247,6 +252,9 @@ export const MAX_RETENTION_DAYS = 3650
 
 /** The age a cleanup is offered at, the policy's before anyone set it (core: models.DefaultRetentionDays). */
 export const DEFAULT_RETENTION_DAYS = 30
+
+/** Default idle retention age for operation file groups (core: OPERATION_FILE_IDLE_RETENTION_DAYS). */
+export const DEFAULT_OPERATION_FILES_RETENTION_DAYS = 7
 
 /** The days an age input holds: a whole number, 1 to MAX_RETENTION_DAYS; null for anything else. */
 export function parseDays(input: string): number | null {

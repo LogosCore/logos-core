@@ -1878,6 +1878,7 @@ type ComplexityRoot struct {
 		CancelStorageAction             func(childComplexity int, id string) int
 		ChangeTaskStage                 func(childComplexity int, input model.ChangeTaskStageInput) int
 		CheckMinionTarget               func(childComplexity int, id string) int
+		CleanUpOperationFiles           func(childComplexity int, olderThanDays int, operationID *string) int
 		CleanUpStorage                  func(childComplexity int, olderThanDays int, operationID *string) int
 		CompleteGuide                   func(childComplexity int, guide string) int
 		ConnectMinionTarget             func(childComplexity int, id string) int
@@ -1986,6 +1987,7 @@ type ComplexityRoot struct {
 		SetMinionTunnelRoutes           func(childComplexity int, taskID string, routes []string) int
 		SetMyAPIKeyEnabled              func(childComplexity int, enabled bool) int
 		SetOperationFileGroupKeep       func(childComplexity int, id string, keep bool) int
+		SetOperationFilesRetention      func(childComplexity int, enabled bool, olderThanDays int) int
 		SetStorageRetention             func(childComplexity int, enabled bool, olderThanDays int) int
 		SetTaskAssignees                func(childComplexity int, taskID string, assigneeIds []string) int
 		SetTaskCredentialReferences     func(childComplexity int, taskID string, credentialIds []string) int
@@ -2112,6 +2114,38 @@ type ComplexityRoot struct {
 	OperationFileGroupEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
+	}
+
+	OperationFilesCleanupOperation struct {
+		Bytes         func(childComplexity int) int
+		Groups        func(childComplexity int) int
+		OperationID   func(childComplexity int) int
+		OperationName func(childComplexity int) int
+	}
+
+	OperationFilesCleanupOperationConnection struct {
+		Edges      func(childComplexity int) int
+		Nodes      func(childComplexity int) int
+		PageInfo   func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
+	OperationFilesCleanupOperationEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	OperationFilesCleanupPreview struct {
+		Before        func(childComplexity int) int
+		Bytes         func(childComplexity int) int
+		Groups        func(childComplexity int) int
+		OlderThanDays func(childComplexity int) int
+		Operations    func(childComplexity int) int
+	}
+
+	OperationFilesCleanupResult struct {
+		Bytes  func(childComplexity int) int
+		Groups func(childComplexity int) int
 	}
 
 	OperationMember struct {
@@ -2265,6 +2299,8 @@ type ComplexityRoot struct {
 		OperationFileGroup                 func(childComplexity int, id string) int
 		OperationFileGroups                func(childComplexity int, operationID string, search *string, includeEphemeral *bool, first *int, after *string, last *int, before *string) int
 		OperationFiles                     func(childComplexity int, groupID string, search *string, first *int, after *string, last *int, before *string) int
+		OperationFilesCleanupPreview       func(childComplexity int, olderThanDays int, first *int, after *string) int
+		OperationFilesRetention            func(childComplexity int) int
 		OperationRecordings                func(childComplexity int, operationID string, sessionID *string, front *string, since *string, last *int, before *string) int
 		OperationalPorts                   func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
 		Operations                         func(childComplexity int, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) int
@@ -3275,6 +3311,8 @@ type MutationResolver interface {
 	GrowStorageBucket(ctx context.Context, bucket string) (*model.StorageAction, error)
 	SetStorageRetention(ctx context.Context, enabled bool, olderThanDays int) (*model.StorageRetention, error)
 	CleanUpStorage(ctx context.Context, olderThanDays int, operationID *string) (*model.StorageAction, error)
+	SetOperationFilesRetention(ctx context.Context, enabled bool, olderThanDays int) (*model.StorageRetention, error)
+	CleanUpOperationFiles(ctx context.Context, olderThanDays int, operationID *string) (*model.OperationFilesCleanupResult, error)
 	CreateTask(ctx context.Context, input model.CreateTaskInput) (*models.Task, error)
 	UpdateTask(ctx context.Context, id string, input model.UpdateTaskInput) (*models.Task, error)
 	ChangeTaskStage(ctx context.Context, input model.ChangeTaskStageInput) (*models.Task, error)
@@ -3418,6 +3456,8 @@ type QueryResolver interface {
 	StorageAction(ctx context.Context, id string) (*model.StorageAction, error)
 	StorageRetention(ctx context.Context) (*model.StorageRetention, error)
 	StorageCleanupPreview(ctx context.Context, olderThanDays int, first *int, after *string) (*model.StorageCleanupPreview, error)
+	OperationFilesRetention(ctx context.Context) (*model.StorageRetention, error)
+	OperationFilesCleanupPreview(ctx context.Context, olderThanDays int, first *int, after *string) (*model.OperationFilesCleanupPreview, error)
 	Task(ctx context.Context, id string) (*models.Task, error)
 	Tasks(ctx context.Context, operationID string, stage *models.TaskStage, excludeStages []models.TaskStage, riskScoreMin *int, riskScoreMax *int, profitScoreMin *int, profitScoreMax *int, search *string, updatedSince *string, first *int, after *string, last *int, before *string) (*model.TaskConnection, error)
 	TaskTrash(ctx context.Context, operationID string, first *int, after *string, last *int, before *string) (*model.TaskConnection, error)
@@ -11462,6 +11502,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CheckMinionTarget(childComplexity, args["id"].(string)), true
+	case "Mutation.cleanUpOperationFiles":
+		if e.ComplexityRoot.Mutation.CleanUpOperationFiles == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_cleanUpOperationFiles_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CleanUpOperationFiles(childComplexity, args["olderThanDays"].(int), args["operationId"].(*string)), true
 	case "Mutation.cleanUpStorage":
 		if e.ComplexityRoot.Mutation.CleanUpStorage == nil {
 			break
@@ -12635,6 +12686,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetOperationFileGroupKeep(childComplexity, args["id"].(string), args["keep"].(bool)), true
+	case "Mutation.setOperationFilesRetention":
+		if e.ComplexityRoot.Mutation.SetOperationFilesRetention == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setOperationFilesRetention_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetOperationFilesRetention(childComplexity, args["enabled"].(bool), args["olderThanDays"].(int)), true
 	case "Mutation.setStorageRetention":
 		if e.ComplexityRoot.Mutation.SetStorageRetention == nil {
 			break
@@ -13337,6 +13399,113 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OperationFileGroupEdge.Node(childComplexity), true
+
+	case "OperationFilesCleanupOperation.bytes":
+		if e.ComplexityRoot.OperationFilesCleanupOperation.Bytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperation.Bytes(childComplexity), true
+	case "OperationFilesCleanupOperation.groups":
+		if e.ComplexityRoot.OperationFilesCleanupOperation.Groups == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperation.Groups(childComplexity), true
+	case "OperationFilesCleanupOperation.operationId":
+		if e.ComplexityRoot.OperationFilesCleanupOperation.OperationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperation.OperationID(childComplexity), true
+	case "OperationFilesCleanupOperation.operationName":
+		if e.ComplexityRoot.OperationFilesCleanupOperation.OperationName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperation.OperationName(childComplexity), true
+
+	case "OperationFilesCleanupOperationConnection.edges":
+		if e.ComplexityRoot.OperationFilesCleanupOperationConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperationConnection.Edges(childComplexity), true
+	case "OperationFilesCleanupOperationConnection.nodes":
+		if e.ComplexityRoot.OperationFilesCleanupOperationConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperationConnection.Nodes(childComplexity), true
+	case "OperationFilesCleanupOperationConnection.pageInfo":
+		if e.ComplexityRoot.OperationFilesCleanupOperationConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperationConnection.PageInfo(childComplexity), true
+	case "OperationFilesCleanupOperationConnection.totalCount":
+		if e.ComplexityRoot.OperationFilesCleanupOperationConnection.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperationConnection.TotalCount(childComplexity), true
+
+	case "OperationFilesCleanupOperationEdge.cursor":
+		if e.ComplexityRoot.OperationFilesCleanupOperationEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperationEdge.Cursor(childComplexity), true
+	case "OperationFilesCleanupOperationEdge.node":
+		if e.ComplexityRoot.OperationFilesCleanupOperationEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupOperationEdge.Node(childComplexity), true
+
+	case "OperationFilesCleanupPreview.before":
+		if e.ComplexityRoot.OperationFilesCleanupPreview.Before == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupPreview.Before(childComplexity), true
+	case "OperationFilesCleanupPreview.bytes":
+		if e.ComplexityRoot.OperationFilesCleanupPreview.Bytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupPreview.Bytes(childComplexity), true
+	case "OperationFilesCleanupPreview.groups":
+		if e.ComplexityRoot.OperationFilesCleanupPreview.Groups == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupPreview.Groups(childComplexity), true
+	case "OperationFilesCleanupPreview.olderThanDays":
+		if e.ComplexityRoot.OperationFilesCleanupPreview.OlderThanDays == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupPreview.OlderThanDays(childComplexity), true
+	case "OperationFilesCleanupPreview.operations":
+		if e.ComplexityRoot.OperationFilesCleanupPreview.Operations == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupPreview.Operations(childComplexity), true
+
+	case "OperationFilesCleanupResult.bytes":
+		if e.ComplexityRoot.OperationFilesCleanupResult.Bytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupResult.Bytes(childComplexity), true
+	case "OperationFilesCleanupResult.groups":
+		if e.ComplexityRoot.OperationFilesCleanupResult.Groups == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFilesCleanupResult.Groups(childComplexity), true
 
 	case "OperationMember.role":
 		if e.ComplexityRoot.OperationMember.Role == nil {
@@ -14403,6 +14572,23 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.OperationFiles(childComplexity, args["groupId"].(string), args["search"].(*string), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
+	case "Query.operationFilesCleanupPreview":
+		if e.ComplexityRoot.Query.OperationFilesCleanupPreview == nil {
+			break
+		}
+
+		args, err := ec.field_Query_operationFilesCleanupPreview_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.OperationFilesCleanupPreview(childComplexity, args["olderThanDays"].(int), args["first"].(*int), args["after"].(*string)), true
+	case "Query.operationFilesRetention":
+		if e.ComplexityRoot.Query.OperationFilesRetention == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.OperationFilesRetention(childComplexity), true
 	case "Query.operationRecordings":
 		if e.ComplexityRoot.Query.OperationRecordings == nil {
 			break
@@ -24777,6 +24963,41 @@ type StorageCleanupOperationConnection {
   totalCount: Int!
 }
 
+# What an operation-files idle cleanup would take now: non-Keep groups whose
+# distribution strategies have all finished (EXPIRED/INACTIVE) for at least
+# olderThanDays.
+type OperationFilesCleanupPreview {
+  olderThanDays: Int!
+  before: DateTime!
+  groups: Int!
+  bytes: Int!
+  operations: OperationFilesCleanupOperationConnection!
+}
+
+type OperationFilesCleanupOperation {
+  operationId: ID!
+  operationName: String
+  groups: Int!
+  bytes: Int!
+}
+
+type OperationFilesCleanupOperationEdge {
+  node: OperationFilesCleanupOperation!
+  cursor: String!
+}
+
+type OperationFilesCleanupOperationConnection {
+  edges: [OperationFilesCleanupOperationEdge!]!
+  nodes: [OperationFilesCleanupOperation!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type OperationFilesCleanupResult {
+  groups: Int!
+  bytes: Int!
+}
+
 extend type Query {
   # The store as core last read it, at most a minute ago. Needs
   # storage:read (admins).
@@ -24806,6 +25027,15 @@ extend type Query {
   # operations a page at a time. Nothing is deleted. Needs storage:manage
   # (admins).
   storageCleanupPreview(olderThanDays: Int!, first: Int = 50, after: String): StorageCleanupPreview!
+    @hasPermission(permission: "storage:manage")
+
+  # The idle retention policy for operation files (distributions). Needs storage:read.
+  operationFilesRetention: StorageRetention!
+    @hasPermission(permission: "storage:read")
+
+  # What an idle cleanup of operation files at an age in days (1 to 3650)
+  # would take now, its operations a page at a time. Nothing is deleted.
+  operationFilesCleanupPreview(olderThanDays: Int!, first: Int = 50, after: String): OperationFilesCleanupPreview!
     @hasPermission(permission: "storage:manage")
 }
 
@@ -24844,6 +25074,15 @@ extend type Mutation {
   # the action comes back running. One cleanup runs at a time;
   # cancelStorageAction stops it. Needs storage:manage.
   cleanUpStorage(olderThanDays: Int!, operationId: ID): StorageAction!
+    @hasPermission(permission: "storage:manage")
+
+  # Sets the idle retention policy for operation files (distributions).
+  setOperationFilesRetention(enabled: Boolean!, olderThanDays: Int!): StorageRetention!
+    @hasPermission(permission: "storage:manage")
+
+  # Deletes non-Keep operation file groups whose strategies have all finished
+  # for at least olderThanDays (all operations when operationId is null).
+  cleanUpOperationFiles(olderThanDays: Int!, operationId: ID): OperationFilesCleanupResult!
     @hasPermission(permission: "storage:manage")
 }
 `, BuiltIn: false},
@@ -26448,6 +26687,22 @@ func (ec *executionContext) field_Mutation_checkMinionTarget_args(ctx context.Co
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_cleanUpOperationFiles_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "olderThanDays", ec.unmarshalNInt2int)
+	if err != nil {
+		return nil, err
+	}
+	args["olderThanDays"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "operationId", ec.unmarshalOID2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["operationId"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_cleanUpStorage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -27945,6 +28200,22 @@ func (ec *executionContext) field_Mutation_setOperationFileGroupKeep_args(ctx co
 		return nil, err
 	}
 	args["keep"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setOperationFilesRetention_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "enabled", ec.unmarshalNBoolean2bool)
+	if err != nil {
+		return nil, err
+	}
+	args["enabled"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "olderThanDays", ec.unmarshalNInt2int)
+	if err != nil {
+		return nil, err
+	}
+	args["olderThanDays"] = arg1
 	return args, nil
 }
 
@@ -29959,6 +30230,27 @@ func (ec *executionContext) field_Query_operationFileGroups_args(ctx context.Con
 		return nil, err
 	}
 	args["before"] = arg6
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_operationFilesCleanupPreview_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "olderThanDays", ec.unmarshalNInt2int)
+	if err != nil {
+		return nil, err
+	}
+	args["olderThanDays"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg2
 	return args, nil
 }
 
@@ -85934,6 +86226,144 @@ func (ec *executionContext) fieldContext_Mutation_cleanUpStorage(ctx context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setOperationFilesRetention(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_setOperationFilesRetention,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetOperationFilesRetention(ctx, fc.Args["enabled"].(bool), fc.Args["olderThanDays"].(int))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "storage:manage")
+				if err != nil {
+					var zeroVal *model.StorageRetention
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.StorageRetention
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNStorageRetention2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐStorageRetention,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_setOperationFilesRetention(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "enabled":
+				return ec.fieldContext_StorageRetention_enabled(ctx, field)
+			case "olderThanDays":
+				return ec.fieldContext_StorageRetention_olderThanDays(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_StorageRetention_updatedAt(ctx, field)
+			case "updatedBy":
+				return ec.fieldContext_StorageRetention_updatedBy(ctx, field)
+			case "lastRun":
+				return ec.fieldContext_StorageRetention_lastRun(ctx, field)
+			case "nextRunAt":
+				return ec.fieldContext_StorageRetention_nextRunAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type StorageRetention", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setOperationFilesRetention_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_cleanUpOperationFiles(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_cleanUpOperationFiles,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CleanUpOperationFiles(ctx, fc.Args["olderThanDays"].(int), fc.Args["operationId"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "storage:manage")
+				if err != nil {
+					var zeroVal *model.OperationFilesCleanupResult
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.OperationFilesCleanupResult
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNOperationFilesCleanupResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupResult,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_cleanUpOperationFiles(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "groups":
+				return ec.fieldContext_OperationFilesCleanupResult_groups(ctx, field)
+			case "bytes":
+				return ec.fieldContext_OperationFilesCleanupResult_bytes(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFilesCleanupResult", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_cleanUpOperationFiles_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createTask(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -90706,6 +91136,545 @@ func (ec *executionContext) fieldContext_OperationFileGroupEdge_cursor(_ context
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperation_operationId(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperation_operationId,
+		func(ctx context.Context) (any, error) {
+			return obj.OperationID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperation_operationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperation",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperation_operationName(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperation_operationName,
+		func(ctx context.Context) (any, error) {
+			return obj.OperationName, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperation_operationName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperation",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperation_groups(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperation_groups,
+		func(ctx context.Context) (any, error) {
+			return obj.Groups, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperation_groups(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperation",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperation_bytes(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperation_bytes,
+		func(ctx context.Context) (any, error) {
+			return obj.Bytes, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperation_bytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperation",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperationConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperationConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperationConnection_edges,
+		func(ctx context.Context) (any, error) {
+			return obj.Edges, nil
+		},
+		nil,
+		ec.marshalNOperationFilesCleanupOperationEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperationEdgeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperationConnection_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperationConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "node":
+				return ec.fieldContext_OperationFilesCleanupOperationEdge_node(ctx, field)
+			case "cursor":
+				return ec.fieldContext_OperationFilesCleanupOperationEdge_cursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFilesCleanupOperationEdge", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperationConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperationConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperationConnection_nodes,
+		func(ctx context.Context) (any, error) {
+			return obj.Nodes, nil
+		},
+		nil,
+		ec.marshalNOperationFilesCleanupOperation2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperationᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperationConnection_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperationConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "operationId":
+				return ec.fieldContext_OperationFilesCleanupOperation_operationId(ctx, field)
+			case "operationName":
+				return ec.fieldContext_OperationFilesCleanupOperation_operationName(ctx, field)
+			case "groups":
+				return ec.fieldContext_OperationFilesCleanupOperation_groups(ctx, field)
+			case "bytes":
+				return ec.fieldContext_OperationFilesCleanupOperation_bytes(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFilesCleanupOperation", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperationConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperationConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperationConnection_pageInfo,
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		ec.marshalNPageInfo2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋpaginationᚐPageInfo,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperationConnection_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperationConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "hasNextPage":
+				return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
+			case "hasPreviousPage":
+				return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
+			case "startCursor":
+				return ec.fieldContext_PageInfo_startCursor(ctx, field)
+			case "endCursor":
+				return ec.fieldContext_PageInfo_endCursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperationConnection_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperationConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperationConnection_totalCount,
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperationConnection_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperationConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperationEdge_node(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperationEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperationEdge_node,
+		func(ctx context.Context) (any, error) {
+			return obj.Node, nil
+		},
+		nil,
+		ec.marshalNOperationFilesCleanupOperation2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperation,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperationEdge_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperationEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "operationId":
+				return ec.fieldContext_OperationFilesCleanupOperation_operationId(ctx, field)
+			case "operationName":
+				return ec.fieldContext_OperationFilesCleanupOperation_operationName(ctx, field)
+			case "groups":
+				return ec.fieldContext_OperationFilesCleanupOperation_groups(ctx, field)
+			case "bytes":
+				return ec.fieldContext_OperationFilesCleanupOperation_bytes(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFilesCleanupOperation", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupOperationEdge_cursor(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupOperationEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupOperationEdge_cursor,
+		func(ctx context.Context) (any, error) {
+			return obj.Cursor, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupOperationEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupOperationEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupPreview_olderThanDays(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupPreview_olderThanDays,
+		func(ctx context.Context) (any, error) {
+			return obj.OlderThanDays, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupPreview_olderThanDays(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupPreview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupPreview_before(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupPreview_before,
+		func(ctx context.Context) (any, error) {
+			return obj.Before, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupPreview_before(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupPreview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupPreview_groups(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupPreview_groups,
+		func(ctx context.Context) (any, error) {
+			return obj.Groups, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupPreview_groups(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupPreview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupPreview_bytes(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupPreview_bytes,
+		func(ctx context.Context) (any, error) {
+			return obj.Bytes, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupPreview_bytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupPreview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupPreview_operations(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupPreview_operations,
+		func(ctx context.Context) (any, error) {
+			return obj.Operations, nil
+		},
+		nil,
+		ec.marshalNOperationFilesCleanupOperationConnection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperationConnection,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupPreview_operations(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupPreview",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "edges":
+				return ec.fieldContext_OperationFilesCleanupOperationConnection_edges(ctx, field)
+			case "nodes":
+				return ec.fieldContext_OperationFilesCleanupOperationConnection_nodes(ctx, field)
+			case "pageInfo":
+				return ec.fieldContext_OperationFilesCleanupOperationConnection_pageInfo(ctx, field)
+			case "totalCount":
+				return ec.fieldContext_OperationFilesCleanupOperationConnection_totalCount(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFilesCleanupOperationConnection", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupResult_groups(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupResult_groups,
+		func(ctx context.Context) (any, error) {
+			return obj.Groups, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupResult_groups(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OperationFilesCleanupResult_bytes(ctx context.Context, field graphql.CollectedField, obj *model.OperationFilesCleanupResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFilesCleanupResult_bytes,
+		func(ctx context.Context) (any, error) {
+			return obj.Bytes, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFilesCleanupResult_bytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFilesCleanupResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
 		},
 	}
 	return fc, nil
@@ -99271,6 +100240,138 @@ func (ec *executionContext) fieldContext_Query_storageCleanupPreview(ctx context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_storageCleanupPreview_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_operationFilesRetention(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_operationFilesRetention,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().OperationFilesRetention(ctx)
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "storage:read")
+				if err != nil {
+					var zeroVal *model.StorageRetention
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.StorageRetention
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNStorageRetention2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐStorageRetention,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_operationFilesRetention(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "enabled":
+				return ec.fieldContext_StorageRetention_enabled(ctx, field)
+			case "olderThanDays":
+				return ec.fieldContext_StorageRetention_olderThanDays(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_StorageRetention_updatedAt(ctx, field)
+			case "updatedBy":
+				return ec.fieldContext_StorageRetention_updatedBy(ctx, field)
+			case "lastRun":
+				return ec.fieldContext_StorageRetention_lastRun(ctx, field)
+			case "nextRunAt":
+				return ec.fieldContext_StorageRetention_nextRunAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type StorageRetention", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_operationFilesCleanupPreview(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_operationFilesCleanupPreview,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().OperationFilesCleanupPreview(ctx, fc.Args["olderThanDays"].(int), fc.Args["first"].(*int), fc.Args["after"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "storage:manage")
+				if err != nil {
+					var zeroVal *model.OperationFilesCleanupPreview
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.OperationFilesCleanupPreview
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNOperationFilesCleanupPreview2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupPreview,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_operationFilesCleanupPreview(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "olderThanDays":
+				return ec.fieldContext_OperationFilesCleanupPreview_olderThanDays(ctx, field)
+			case "before":
+				return ec.fieldContext_OperationFilesCleanupPreview_before(ctx, field)
+			case "groups":
+				return ec.fieldContext_OperationFilesCleanupPreview_groups(ctx, field)
+			case "bytes":
+				return ec.fieldContext_OperationFilesCleanupPreview_bytes(ctx, field)
+			case "operations":
+				return ec.fieldContext_OperationFilesCleanupPreview_operations(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFilesCleanupPreview", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_operationFilesCleanupPreview_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -138054,6 +139155,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setOperationFilesRetention":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setOperationFilesRetention(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cleanUpOperationFiles":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_cleanUpOperationFiles(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createTask":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createTask(ctx, field)
@@ -139161,6 +140276,258 @@ func (ec *executionContext) _OperationFileGroupEdge(ctx context.Context, sel ast
 			}
 		case "cursor":
 			out.Values[i] = ec._OperationFileGroupEdge_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var operationFilesCleanupOperationImplementors = []string{"OperationFilesCleanupOperation"}
+
+func (ec *executionContext) _OperationFilesCleanupOperation(ctx context.Context, sel ast.SelectionSet, obj *model.OperationFilesCleanupOperation) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, operationFilesCleanupOperationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("OperationFilesCleanupOperation")
+		case "operationId":
+			out.Values[i] = ec._OperationFilesCleanupOperation_operationId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "operationName":
+			out.Values[i] = ec._OperationFilesCleanupOperation_operationName(ctx, field, obj)
+		case "groups":
+			out.Values[i] = ec._OperationFilesCleanupOperation_groups(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "bytes":
+			out.Values[i] = ec._OperationFilesCleanupOperation_bytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var operationFilesCleanupOperationConnectionImplementors = []string{"OperationFilesCleanupOperationConnection"}
+
+func (ec *executionContext) _OperationFilesCleanupOperationConnection(ctx context.Context, sel ast.SelectionSet, obj *model.OperationFilesCleanupOperationConnection) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, operationFilesCleanupOperationConnectionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("OperationFilesCleanupOperationConnection")
+		case "edges":
+			out.Values[i] = ec._OperationFilesCleanupOperationConnection_edges(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nodes":
+			out.Values[i] = ec._OperationFilesCleanupOperationConnection_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pageInfo":
+			out.Values[i] = ec._OperationFilesCleanupOperationConnection_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._OperationFilesCleanupOperationConnection_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var operationFilesCleanupOperationEdgeImplementors = []string{"OperationFilesCleanupOperationEdge"}
+
+func (ec *executionContext) _OperationFilesCleanupOperationEdge(ctx context.Context, sel ast.SelectionSet, obj *model.OperationFilesCleanupOperationEdge) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, operationFilesCleanupOperationEdgeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("OperationFilesCleanupOperationEdge")
+		case "node":
+			out.Values[i] = ec._OperationFilesCleanupOperationEdge_node(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cursor":
+			out.Values[i] = ec._OperationFilesCleanupOperationEdge_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var operationFilesCleanupPreviewImplementors = []string{"OperationFilesCleanupPreview"}
+
+func (ec *executionContext) _OperationFilesCleanupPreview(ctx context.Context, sel ast.SelectionSet, obj *model.OperationFilesCleanupPreview) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, operationFilesCleanupPreviewImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("OperationFilesCleanupPreview")
+		case "olderThanDays":
+			out.Values[i] = ec._OperationFilesCleanupPreview_olderThanDays(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "before":
+			out.Values[i] = ec._OperationFilesCleanupPreview_before(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "groups":
+			out.Values[i] = ec._OperationFilesCleanupPreview_groups(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "bytes":
+			out.Values[i] = ec._OperationFilesCleanupPreview_bytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "operations":
+			out.Values[i] = ec._OperationFilesCleanupPreview_operations(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var operationFilesCleanupResultImplementors = []string{"OperationFilesCleanupResult"}
+
+func (ec *executionContext) _OperationFilesCleanupResult(ctx context.Context, sel ast.SelectionSet, obj *model.OperationFilesCleanupResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, operationFilesCleanupResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("OperationFilesCleanupResult")
+		case "groups":
+			out.Values[i] = ec._OperationFilesCleanupResult_groups(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "bytes":
+			out.Values[i] = ec._OperationFilesCleanupResult_bytes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -141671,6 +143038,50 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_storageCleanupPreview(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "operationFilesRetention":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_operationFilesRetention(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "operationFilesCleanupPreview":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_operationFilesCleanupPreview(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -154108,6 +155519,96 @@ func (ec *executionContext) marshalNOperationFileGroupEdge2ᚖgithubᚗcomᚋlog
 		return graphql.Null
 	}
 	return ec._OperationFileGroupEdge(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupOperation2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperationᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.OperationFilesCleanupOperation) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNOperationFilesCleanupOperation2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperation(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupOperation2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperation(ctx context.Context, sel ast.SelectionSet, v *model.OperationFilesCleanupOperation) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._OperationFilesCleanupOperation(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupOperationConnection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperationConnection(ctx context.Context, sel ast.SelectionSet, v *model.OperationFilesCleanupOperationConnection) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._OperationFilesCleanupOperationConnection(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupOperationEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperationEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.OperationFilesCleanupOperationEdge) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNOperationFilesCleanupOperationEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperationEdge(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupOperationEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupOperationEdge(ctx context.Context, sel ast.SelectionSet, v *model.OperationFilesCleanupOperationEdge) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._OperationFilesCleanupOperationEdge(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupPreview2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupPreview(ctx context.Context, sel ast.SelectionSet, v model.OperationFilesCleanupPreview) graphql.Marshaler {
+	return ec._OperationFilesCleanupPreview(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupPreview2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupPreview(ctx context.Context, sel ast.SelectionSet, v *model.OperationFilesCleanupPreview) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._OperationFilesCleanupPreview(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupResult2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupResult(ctx context.Context, sel ast.SelectionSet, v model.OperationFilesCleanupResult) graphql.Marshaler {
+	return ec._OperationFilesCleanupResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNOperationFilesCleanupResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFilesCleanupResult(ctx context.Context, sel ast.SelectionSet, v *model.OperationFilesCleanupResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._OperationFilesCleanupResult(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNOperationMember2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐOperationMemberᚄ(ctx context.Context, sel ast.SelectionSet, v []*models.OperationMember) graphql.Marshaler {
