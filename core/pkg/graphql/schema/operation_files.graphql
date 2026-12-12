@@ -34,6 +34,9 @@ type OperationFileGroup {
   # Its file, when it holds one: the list shows such a group as its file.
   soleFile: OperationFile
   createdBy: ModuleActor!
+  # Marks the group as temporary/service-managed (hidden from default
+  # listings unless includeEphemeral is true).
+  ephemeral: Boolean!
   # Exempts the group from automatic idle-strategy cleanup.
   keep: Boolean!
   # When all distribution strategies on this group became EXPIRED or INACTIVE
@@ -131,6 +134,7 @@ extend type Query {
   operationFileGroups(
     operationId: ID!
     search: String
+    includeEphemeral: Boolean = false
     first: Int = 30
     after: String
     last: Int

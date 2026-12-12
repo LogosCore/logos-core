@@ -177,8 +177,10 @@ func CleanGroupName(name string) (string, error) {
 // Target is the group an upload goes into: GroupID's, or, when it is
 // uuid.Nil, a new one named GroupName.
 type Target struct {
-	GroupID   uuid.UUID
-	GroupName string
+	GroupID     uuid.UUID
+	GroupName   string
+	Ephemeral   bool
+	OwnerTaskID *uuid.UUID
 }
 
 // Put keeps a file an operator uploads to an operation, streamed from body
@@ -227,7 +229,16 @@ func (s *Service) Put(ctx context.Context, operationID uuid.UUID, target Target,
 	if target.GroupID == uuid.Nil {
 		// A new group counts its file from the start: no one else knows it
 		// until both are kept.
-		g := &models.OperationFileGroup{GroupID: uuid.New(), OperationID: operationID, Name: groupName, Files: 1, Size: size, CreatedBy: by}
+		g := &models.OperationFileGroup{
+			GroupID:     uuid.New(),
+			OperationID: operationID,
+			Name:        groupName,
+			Files:       1,
+			Size:        size,
+			CreatedBy:   by,
+			Ephemeral:   target.Ephemeral,
+			OwnerTaskID: target.OwnerTaskID,
+		}
 		if err := s.groups.Insert(ctx, g); err != nil {
 			s.drop(ctx, key)
 			return nil, fmt.Errorf("keep the group's record: %w", err)

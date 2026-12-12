@@ -37,6 +37,7 @@ export const OperationFileGroupFields = graphql(`
       id
       name
     }
+    ephemeral
     keep
     idleSince
     autoDeletesAt
@@ -46,8 +47,8 @@ export const OperationFileGroupFields = graphql(`
 `)
 
 export const OperationFileGroupsQuery = graphql(`
-  query OperationFileGroups($operationId: ID!, $search: String, $first: Int, $after: String) {
-    operationFileGroups(operationId: $operationId, search: $search, first: $first, after: $after) {
+  query OperationFileGroups($operationId: ID!, $search: String, $includeEphemeral: Boolean, $first: Int, $after: String) {
+    operationFileGroups(operationId: $operationId, search: $search, includeEphemeral: $includeEphemeral, first: $first, after: $after) {
       edges {
         node {
           ...OperationFileGroupFields

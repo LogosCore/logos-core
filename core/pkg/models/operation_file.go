@@ -55,6 +55,11 @@ type OperationFileGroup struct {
 	Files     int64       `bson:"files" json:"files"`
 	Size      int64       `bson:"size" json:"size"`
 	CreatedBy ModuleActor `bson:"created_by" json:"created_by"`
+	// Ephemeral marks the group as temporary/service-managed (hidden from
+	// default operator listings unless includeEphemeral is true).
+	Ephemeral bool `bson:"ephemeral,omitempty" json:"ephemeral,omitempty"`
+	// OwnerTaskID is the factory task that created this group via an lgf_ token.
+	OwnerTaskID *uuid.UUID `bson:"owner_task_id,omitempty" json:"owner_task_id,omitempty"`
 	// Keep exempts the group from automatic idle-strategy cleanup.
 	Keep bool `bson:"keep,omitempty" json:"keep,omitempty"`
 	// IdleSince is when all of the group's distribution strategies became

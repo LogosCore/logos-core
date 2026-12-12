@@ -2089,6 +2089,7 @@ type ComplexityRoot struct {
 		AutoDeletesAt func(childComplexity int) int
 		CreatedAt     func(childComplexity int) int
 		CreatedBy     func(childComplexity int) int
+		Ephemeral     func(childComplexity int) int
 		Files         func(childComplexity int) int
 		ID            func(childComplexity int) int
 		IdleSince     func(childComplexity int) int
@@ -2262,7 +2263,7 @@ type ComplexityRoot struct {
 		MySessions                         func(childComplexity int, activeOnly *bool, first *int, after *string, last *int, before *string) int
 		Operation                          func(childComplexity int, id string) int
 		OperationFileGroup                 func(childComplexity int, id string) int
-		OperationFileGroups                func(childComplexity int, operationID string, search *string, first *int, after *string, last *int, before *string) int
+		OperationFileGroups                func(childComplexity int, operationID string, search *string, includeEphemeral *bool, first *int, after *string, last *int, before *string) int
 		OperationFiles                     func(childComplexity int, groupID string, search *string, first *int, after *string, last *int, before *string) int
 		OperationRecordings                func(childComplexity int, operationID string, sessionID *string, front *string, since *string, last *int, before *string) int
 		OperationalPorts                   func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
@@ -3401,7 +3402,7 @@ type QueryResolver interface {
 	ModuleActionInvocations(ctx context.Context, instance string, limit *int) ([]*model.ModuleActionInvocation, error)
 	ModuleConfigChanges(ctx context.Context, instance string, limit *int) ([]*model.ModuleConfigChange, error)
 	Modules(ctx context.Context, search *string, status []string, typeArg []string, first *int, after *string, last *int, before *string) (*model.ModuleConnection, error)
-	OperationFileGroups(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error)
+	OperationFileGroups(ctx context.Context, operationID string, search *string, includeEphemeral *bool, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error)
 	OperationFileGroup(ctx context.Context, id string) (*model.OperationFileGroup, error)
 	OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error)
 	OperationalPorts(ctx context.Context, operationID *string, search *string, first *int, after *string, last *int, before *string) (*model.OperationalPortConnection, error)
@@ -13232,6 +13233,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OperationFileGroup.CreatedBy(childComplexity), true
+	case "OperationFileGroup.ephemeral":
+		if e.ComplexityRoot.OperationFileGroup.Ephemeral == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationFileGroup.Ephemeral(childComplexity), true
 	case "OperationFileGroup.files":
 		if e.ComplexityRoot.OperationFileGroup.Files == nil {
 			break
@@ -14384,7 +14391,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.OperationFileGroups(childComplexity, args["operationId"].(string), args["search"].(*string), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
+		return e.ComplexityRoot.Query.OperationFileGroups(childComplexity, args["operationId"].(string), args["search"].(*string), args["includeEphemeral"].(*bool), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.operationFiles":
 		if e.ComplexityRoot.Query.OperationFiles == nil {
 			break
@@ -23551,6 +23558,9 @@ type OperationFileGroup {
   # Its file, when it holds one: the list shows such a group as its file.
   soleFile: OperationFile
   createdBy: ModuleActor!
+  # Marks the group as temporary/service-managed (hidden from default
+  # listings unless includeEphemeral is true).
+  ephemeral: Boolean!
   # Exempts the group from automatic idle-strategy cleanup.
   keep: Boolean!
   # When all distribution strategies on this group became EXPIRED or INACTIVE
@@ -23648,6 +23658,7 @@ extend type Query {
   operationFileGroups(
     operationId: ID!
     search: String
+    includeEphemeral: Boolean = false
     first: Int = 30
     after: String
     last: Int
@@ -29923,26 +29934,31 @@ func (ec *executionContext) field_Query_operationFileGroups_args(ctx context.Con
 		return nil, err
 	}
 	args["search"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "includeEphemeral", ec.unmarshalOBoolean2ᚖbool)
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	args["includeEphemeral"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	args["first"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["last"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	args["after"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
 	}
-	args["before"] = arg5
+	args["last"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg6
 	return args, nil
 }
 
@@ -84438,6 +84454,8 @@ func (ec *executionContext) fieldContext_Mutation_renameOperationFileGroup(ctx c
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "ephemeral":
+				return ec.fieldContext_OperationFileGroup_ephemeral(ctx, field)
 			case "keep":
 				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
 			case "idleSince":
@@ -84523,6 +84541,8 @@ func (ec *executionContext) fieldContext_Mutation_setOperationFileGroupKeep(ctx 
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "ephemeral":
+				return ec.fieldContext_OperationFileGroup_ephemeral(ctx, field)
 			case "keep":
 				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
 			case "idleSince":
@@ -90242,6 +90262,35 @@ func (ec *executionContext) fieldContext_OperationFileGroup_createdBy(_ context.
 	return fc, nil
 }
 
+func (ec *executionContext) _OperationFileGroup_ephemeral(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_OperationFileGroup_ephemeral,
+		func(ctx context.Context) (any, error) {
+			return obj.Ephemeral, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_OperationFileGroup_ephemeral(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OperationFileGroup",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _OperationFileGroup_keep(ctx context.Context, field graphql.CollectedField, obj *model.OperationFileGroup) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -90460,6 +90509,8 @@ func (ec *executionContext) fieldContext_OperationFileGroupConnection_nodes(_ co
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "ephemeral":
+				return ec.fieldContext_OperationFileGroup_ephemeral(ctx, field)
 			case "keep":
 				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
 			case "idleSince":
@@ -90612,6 +90663,8 @@ func (ec *executionContext) fieldContext_OperationFileGroupEdge_node(_ context.C
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "ephemeral":
+				return ec.fieldContext_OperationFileGroup_ephemeral(ctx, field)
 			case "keep":
 				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
 			case "idleSince":
@@ -98090,7 +98143,7 @@ func (ec *executionContext) _Query_operationFileGroups(ctx context.Context, fiel
 		ec.fieldContext_Query_operationFileGroups,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().OperationFileGroups(ctx, fc.Args["operationId"].(string), fc.Args["search"].(*string), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+			return ec.Resolvers.Query().OperationFileGroups(ctx, fc.Args["operationId"].(string), fc.Args["search"].(*string), fc.Args["includeEphemeral"].(*bool), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -98210,6 +98263,8 @@ func (ec *executionContext) fieldContext_Query_operationFileGroup(ctx context.Co
 				return ec.fieldContext_OperationFileGroup_soleFile(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_OperationFileGroup_createdBy(ctx, field)
+			case "ephemeral":
+				return ec.fieldContext_OperationFileGroup_ephemeral(ctx, field)
 			case "keep":
 				return ec.fieldContext_OperationFileGroup_keep(ctx, field)
 			case "idleSince":
@@ -138948,6 +139003,11 @@ func (ec *executionContext) _OperationFileGroup(ctx context.Context, sel ast.Sel
 			out.Values[i] = ec._OperationFileGroup_soleFile(ctx, field, obj)
 		case "createdBy":
 			out.Values[i] = ec._OperationFileGroup_createdBy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ephemeral":
+			out.Values[i] = ec._OperationFileGroup_ephemeral(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

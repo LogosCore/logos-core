@@ -403,7 +403,7 @@ func TestOperationFiles(t *testing.T) {
 	}
 
 	search := "  note  "
-	page, err := r.OperationFileGroups(as(viewer), op.OperationID.String(), &search, nil, nil, nil, nil)
+	page, err := r.OperationFileGroups(as(viewer), op.OperationID.String(), &search, nil, nil, nil, nil, nil)
 	if err != nil || page.TotalCount != 2 || len(page.Edges) != 2 || page.MaxSize != 2<<30 || files.search != "note" {
 		t.Fatalf("viewer's groups: %+v %v (search %q)", page, err, files.search)
 	}
@@ -416,10 +416,10 @@ func TestOperationFiles(t *testing.T) {
 	if g := page.Edges[1].Node; g.Name != "tools" || g.Files != 2 || g.SoleFile != nil {
 		t.Errorf("a group of two: %+v", g)
 	}
-	if _, err := r.OperationFileGroups(as(uuid.New()), op.OperationID.String(), nil, nil, nil, nil, nil); err == nil {
+	if _, err := r.OperationFileGroups(as(uuid.New()), op.OperationID.String(), nil, nil, nil, nil, nil, nil); err == nil {
 		t.Error("listed for one not in the operation")
 	}
-	if _, err := r.OperationFileGroups(as(viewer), "not-an-id", nil, nil, nil, nil, nil); gqlCode(err) != errCodeBadUserInput {
+	if _, err := r.OperationFileGroups(as(viewer), "not-an-id", nil, nil, nil, nil, nil, nil); gqlCode(err) != errCodeBadUserInput {
 		t.Errorf("a bad operation id: %v", err)
 	}
 
@@ -779,7 +779,7 @@ func TestOperationFileChangesAsAgentKey(t *testing.T) {
 	r, _ := newResolver()
 	readonly := agentCtx(scoped(gqlctx.AgentInfo{}))
 	gid := group.GroupID.String()
-	if _, err := r.OperationFileGroups(readonly, opID.String(), nil, nil, nil, nil, nil); err != nil {
+	if _, err := r.OperationFileGroups(readonly, opID.String(), nil, nil, nil, nil, nil, nil); err != nil {
 		t.Errorf("agent groups: %v", err)
 	}
 	if _, err := r.OperationFiles(readonly, gid, nil, nil, nil, nil, nil); err != nil {
@@ -893,5 +893,51 @@ func TestDistributionRecords(t *testing.T) {
 	}
 	if _, err := r.DistributionRecordFacets(ctx, other.GroupID.String()); err == nil {
 		t.Fatal("another operation's facets")
+	}
+}
+
+func TestEphemeralGroupFactoryDeleteGuard(t *testing.T) {
+	opID := uuid.New()
+	operatorID := uuid.New()
+	taskID := uuid.New()
+	otherTaskID := uuid.New()
+
+	op := models.Operation{
+		OperationID: opID,
+		Members:     []models.OperationMember{{UserID: operatorID, Role: models.OperationRoleOperator}},
+	}
+	normalG := models.OperationFileGroup{GroupID: uuid.New(), OperationID: opID, Name: "normal", Files: 1}
+	otherEphG := models.OperationFileGroup{GroupID: uuid.New(), OperationID: opID, Name: "other-eph", Files: 1, Ephemeral: true, OwnerTaskID: &otherTaskID}
+	ownEphG := models.OperationFileGroup{GroupID: uuid.New(), OperationID: opID, Name: "own-eph", Files: 1, Ephemeral: true, OwnerTaskID: &taskID}
+
+	files := &fakeOperationFiles{groups: []models.OperationFileGroup{normalG, otherEphG, ownEphG}}
+	r := NewOperationFileResolver(files, &mockOpRepo{findByIDFn: func(_ context.Context, id uuid.UUID) (models.Operation, error) {
+		if id == opID {
+			return op, nil
+		}
+		return models.Operation{}, repository.ErrNotFound
+	}}, nil)
+
+	ftCtx := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{
+		UserID: operatorID.String(),
+		Roles:  []string{"user"},
+		FactoryTask: &gqlctx.FactoryTaskInfo{
+			TaskID:      taskID,
+			OperationID: opID,
+			Scopes:      []string{"files:read", "files:write"},
+		},
+	})
+
+	// Non-ephemeral and another task's ephemeral group are rejected.
+	if _, err := r.DeleteOperationFileGroup(ftCtx, normalG.GroupID.String()); err == nil {
+		t.Fatal("expected forbidden deleting non-ephemeral group")
+	}
+	if _, err := r.DeleteOperationFileGroup(ftCtx, otherEphG.GroupID.String()); err == nil {
+		t.Fatal("expected forbidden deleting another task's ephemeral group")
+	}
+	// Own ephemeral group is allowed.
+	ok, err := r.DeleteOperationFileGroup(ftCtx, ownEphG.GroupID.String())
+	if err != nil || !ok {
+		t.Fatalf("expected own ephemeral group delete to succeed, got ok=%v err=%v", ok, err)
 	}
 }

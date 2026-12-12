@@ -5,6 +5,7 @@ import { ArrowLeftIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon, TruckIcon, 
 import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { GettingStartedPanel } from "@/components/onboarding/getting-started-panel"
 import { readDropped, type Dropped } from "@/components/files/dropped-files"
 import { DeleteFileDialog, MoveFileDialog, RenameFileDialog, type FileInGroup } from "@/components/files/file-edit-dialogs"
@@ -81,10 +82,13 @@ export function FilesPage() {
   // The server searches (the operationFileGroups query): groups by their
   // names and their files'.
   const [search, setSearch] = useState("")
+  const showEphemeral = useFilesLayout((s) => s.showEphemeral)
+  const setShowEphemeral = useFilesLayout((s) => s.setShowEphemeral)
   const trimmed = search.trim()
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage, error } = useInfiniteOperationFileGroups({
     operationId,
     search: trimmed || null,
+    includeEphemeral: showEphemeral,
   })
   const groups = useConnectionNodes(data, (p) => p.operationFileGroups)
   const maxSize = data?.pages[0]?.operationFileGroups.maxSize ?? null
@@ -99,8 +103,15 @@ export function FilesPage() {
   return (
     <div className="relative flex flex-1 flex-col gap-2 p-2" {...drop.handlers}>
       {/* Toolbar, as on the other pages: search on the left, actions right. */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <SearchInput value={search} onValueChange={setSearch} placeholder="Search groups and files..." />
+        <label
+          className="flex cursor-pointer items-center gap-2 px-1 text-sm text-muted-foreground select-none hover:text-foreground"
+          title="Include ephemeral factory-uploaded groups"
+        >
+          <Switch size="sm" checked={showEphemeral} onCheckedChange={setShowEphemeral} />
+          <span>Include ephemeral</span>
+        </label>
         {canWrite && (
           <div className="ml-auto">
             <Button

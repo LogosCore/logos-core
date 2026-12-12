@@ -1993,6 +1993,7 @@ type OperationFileGroup struct {
 	Size          int            `json:"size"`
 	SoleFile      *OperationFile `json:"soleFile,omitempty"`
 	CreatedBy     *ModuleActor   `json:"createdBy"`
+	Ephemeral     bool           `json:"ephemeral"`
 	Keep          bool           `json:"keep"`
 	IdleSince     *string        `json:"idleSince,omitempty"`
 	AutoDeletesAt *string        `json:"autoDeletesAt,omitempty"`

@@ -221,7 +221,7 @@ func handleFindFileGroups(ctx context.Context, s *Server, args findFileGroupsArg
 		return toolResult{}, err
 	}
 	limit := clampPageSize(args.Limit)
-	conn, err := s.deps.OperationFiles.OperationFileGroups(ctx, opID.String(), optionalString(args.Search), &limit, optionalString(args.Cursor), nil, nil)
+	conn, err := s.deps.OperationFiles.OperationFileGroups(ctx, opID.String(), optionalString(args.Search), nil, &limit, optionalString(args.Cursor), nil, nil)
 	if err != nil {
 		return toolResult{}, toolError("failed to list file groups", err)
 	}

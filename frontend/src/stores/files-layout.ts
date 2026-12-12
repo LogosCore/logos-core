@@ -12,6 +12,9 @@ interface FilesLayoutState {
   /** The files' share of the group page's height; null: the default. */
   groupSplit: number | null
   setGroupSplit: (split: number) => void
+  /** Whether the groups list includes ephemeral factory-uploaded groups. */
+  showEphemeral: boolean
+  setShowEphemeral: (show: boolean) => void
 }
 
 export const useFilesLayout = create<FilesLayoutState>()(
@@ -19,11 +22,13 @@ export const useFilesLayout = create<FilesLayoutState>()(
     (set) => ({
       groupSplit: null,
       setGroupSplit: (groupSplit) => set({ groupSplit }),
+      showEphemeral: false,
+      setShowEphemeral: (showEphemeral) => set({ showEphemeral }),
     }),
     {
       name: "files-layout",
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ groupSplit: s.groupSplit }),
+      partialize: (s) => ({ groupSplit: s.groupSplit, showEphemeral: s.showEphemeral }),
     },
   ),
 )

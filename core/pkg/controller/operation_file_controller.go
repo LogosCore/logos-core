@@ -5,11 +5,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/middleware"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/operationfiles"
 	"github.com/logoscore/logos-core/core/pkg/repository"
@@ -97,6 +99,20 @@ func (oc *OperationFileController) Upload(c *gin.Context) {
 	}
 	var opID, groupID uuid.UUID
 	var groupName string
+	ephemeral := middleware.HasFactoryTaskAuth(c)
+	if rawEph := strings.TrimSpace(c.Query("ephemeral")); rawEph != "" {
+		v, err := strconv.ParseBool(rawEph)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid ephemeral value"))
+			return
+		}
+		ephemeral = v
+	}
+	var ownerTaskID *uuid.UUID
+	if ft := middleware.FactoryTaskInfoFromContext(c); ft != nil {
+		id := ft.TaskID
+		ownerTaskID = &id
+	}
 	groupGone := func() { c.JSON(http.StatusNotFound, responses.NewErrorResponse("the group is gone")) }
 	for {
 		part, err := mr.NextPart()
@@ -112,6 +128,10 @@ func (oc *OperationFileController) Upload(c *gin.Context) {
 			raw, _ := io.ReadAll(io.LimitReader(part, 64))
 			if opID, err = uuid.Parse(strings.TrimSpace(string(raw))); err != nil {
 				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid operationId"))
+				return
+			}
+			if ft := middleware.FactoryTaskInfoFromContext(c); ft != nil && opID != ft.OperationID {
+				c.JSON(http.StatusForbidden, responses.ErrForbidden)
 				return
 			}
 			if !callerHasOperationRole(c, oc.opRepo, opID, models.OperationRoleOperator) {
@@ -147,6 +167,14 @@ func (oc *OperationFileController) Upload(c *gin.Context) {
 				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("%s", err.Error()))
 				return
 			}
+		case "ephemeral":
+			raw, _ := io.ReadAll(io.LimitReader(part, 32))
+			v, err := strconv.ParseBool(strings.TrimSpace(string(raw)))
+			if err != nil {
+				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("invalid ephemeral value"))
+				return
+			}
+			ephemeral = v
 		case "file":
 			if opID == uuid.Nil {
 				c.JSON(http.StatusBadRequest, responses.NewErrorResponse("operationId comes before file"))
@@ -162,7 +190,12 @@ func (oc *OperationFileController) Upload(c *gin.Context) {
 				return
 			}
 			by := models.ModuleActor{Type: "user", ID: c.GetString("userID"), Name: c.GetString("username")}
-			f, err := oc.files.Put(c.Request.Context(), opID, operationfiles.Target{GroupID: groupID, GroupName: groupName}, by, name, part)
+			f, err := oc.files.Put(c.Request.Context(), opID, operationfiles.Target{
+				GroupID:     groupID,
+				GroupName:   groupName,
+				Ephemeral:   ephemeral,
+				OwnerTaskID: ownerTaskID,
+			}, by, name, part)
 			var bad *operationfiles.NameError
 			switch {
 			case errors.Is(err, operationfiles.ErrGroupGone):

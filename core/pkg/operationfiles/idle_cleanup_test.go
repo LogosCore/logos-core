@@ -2,6 +2,7 @@ package operationfiles
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,4 +112,38 @@ func TestIdleGroupRetentionSweep(t *testing.T) {
 		t.Fatal("unkept expired group should have been auto-deleted")
 	}
 	_ = models.DistributionStrategyActive
+}
+
+func TestEphemeralGroupIdleRetentionMatchesRegular(t *testing.T) {
+	r := newRig(1 << 20)
+	r.svc.cfg.IdleRetention = 7 * 24 * time.Hour
+
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	r.svc.now = func() time.Time { return now }
+
+	op := uuid.New()
+	ctx := context.Background()
+	taskID := uuid.New()
+
+	eph, err := r.svc.Put(ctx, op, Target{
+		GroupName:   "stager",
+		Ephemeral:   true,
+		OwnerTaskID: &taskID,
+	}, alice, "payload.exe", strings.NewReader("mz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := r.group(t, eph.GroupID); !g.Ephemeral || g.OwnerTaskID == nil || *g.OwnerTaskID != taskID {
+		t.Fatalf("ephemeral metadata not stamped: %+v", g)
+	}
+
+	// USED_UP strategy on ephemeral group does NOT trigger idle cleanup.
+	if _, err := r.svc.CreateStrategy(ctx, eph.GroupID, alice, via(0, true, eph)); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(8 * 24 * time.Hour)
+	r.svc.Sweep(ctx)
+	if _, err := r.svc.Group(ctx, eph.GroupID); err != nil {
+		t.Fatalf("ephemeral group with USED_UP strategy should stay: %v", err)
+	}
 }

@@ -69,8 +69,9 @@ type IOperationFileGroupRepository interface {
 // groups whose files it matched, IOperationFileRepository.GroupIDsMatching)
 // matches too.
 type OperationFileGroupFilter struct {
-	Search  string
-	Holding []uuid.UUID
+	Search           string
+	Holding          []uuid.UUID
+	IncludeEphemeral bool
 }
 
 type operationFileGroupRepository struct{ coll database.Collection }
@@ -98,6 +99,9 @@ func OperationFileGroupCursor(g *models.OperationFileGroup) string {
 
 func operationFileGroupListFilter(operationID uuid.UUID, f OperationFileGroupFilter) bson.M {
 	q := bson.M{"operation_id": operationID, "deleting_at": bson.M{"$exists": false}, "files": bson.M{"$gt": 0}}
+	if !f.IncludeEphemeral {
+		q["ephemeral"] = bson.M{"$ne": true}
+	}
 	if f.Search != "" {
 		or := bson.A{bson.M{"name": bson.M{"$regex": searchPattern(f.Search), "$options": "i"}}}
 		if len(f.Holding) > 0 {

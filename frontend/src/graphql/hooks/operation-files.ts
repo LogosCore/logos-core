@@ -91,6 +91,7 @@ export function useDistributionRecordFacets(groupId: string) {
 export interface OperationFileGroupListParams {
   operationId: string
   search: string | null
+  includeEphemeral?: boolean
 }
 
 /** What a group's files list shows: the server searches. */

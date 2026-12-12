@@ -242,7 +242,7 @@ func keptPageInfo(n, limit int, last string) *pagination.PageInfo {
 	return p
 }
 
-func (w *keptWorld) OperationFileGroups(_ context.Context, operationID string, search *string, first *int, _ *string, _ *int, _ *string) (*model.OperationFileGroupConnection, error) {
+func (w *keptWorld) OperationFileGroups(_ context.Context, operationID string, search *string, _ *bool, first *int, _ *string, _ *int, _ *string) (*model.OperationFileGroupConnection, error) {
 	nodes := []*model.OperationFileGroup{}
 	for i := len(w.groups) - 1; i >= 0; i-- { // newest first
 		g := &w.groups[i]

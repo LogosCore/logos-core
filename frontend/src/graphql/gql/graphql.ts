@@ -3474,6 +3474,7 @@ export type OperationFileGroup = {
   autoDeletesAt?: Maybe<Scalars['DateTime']['output']>;
   createdAt: Scalars['DateTime']['output'];
   createdBy: ModuleActor;
+  ephemeral: Scalars['Boolean']['output'];
   files: Scalars['Int']['output'];
   id: Scalars['ID']['output'];
   idleSince?: Maybe<Scalars['DateTime']['output']>;
@@ -4199,6 +4200,7 @@ export type QueryOperationFileGroupsArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   before?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  includeEphemeral?: InputMaybe<Scalars['Boolean']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
   operationId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
@@ -6905,24 +6907,25 @@ export type ModuleLogsSubscription = { moduleLogs: { backlog: boolean, dropped: 
 
 export type OperationFileFieldsFragment = { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } };
 
-export type OperationFileGroupFieldsFragment = { id: string, operationId: string, name: string, files: number, size: number, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } };
+export type OperationFileGroupFieldsFragment = { id: string, operationId: string, name: string, files: number, size: number, ephemeral: boolean, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } };
 
 export type OperationFileGroupsQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
+  includeEphemeral?: InputMaybe<Scalars['Boolean']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type OperationFileGroupsQuery = { operationFileGroups: { totalCount: number, maxSize: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, name: string, files: number, size: number, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type OperationFileGroupsQuery = { operationFileGroups: { totalCount: number, maxSize: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, name: string, files: number, size: number, ephemeral: boolean, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type OperationFileGroupQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type OperationFileGroupQuery = { operationFileGroup?: { id: string, operationId: string, name: string, files: number, size: number, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
+export type OperationFileGroupQuery = { operationFileGroup?: { id: string, operationId: string, name: string, files: number, size: number, ephemeral: boolean, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
 
 export type OperationFilesQueryVariables = Exact<{
   groupId: Scalars['ID']['input'];
@@ -6940,7 +6943,7 @@ export type RenameOperationFileGroupMutationVariables = Exact<{
 }>;
 
 
-export type RenameOperationFileGroupMutation = { renameOperationFileGroup: { id: string, operationId: string, name: string, files: number, size: number, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type RenameOperationFileGroupMutation = { renameOperationFileGroup: { id: string, operationId: string, name: string, files: number, size: number, ephemeral: boolean, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type SetOperationFileGroupKeepMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6948,7 +6951,7 @@ export type SetOperationFileGroupKeepMutationVariables = Exact<{
 }>;
 
 
-export type SetOperationFileGroupKeepMutation = { setOperationFileGroupKeep: { id: string, operationId: string, name: string, files: number, size: number, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type SetOperationFileGroupKeepMutation = { setOperationFileGroupKeep: { id: string, operationId: string, name: string, files: number, size: number, ephemeral: boolean, keep: boolean, idleSince?: string | null, autoDeletesAt?: string | null, createdAt: string, updatedAt: string, soleFile?: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteOperationFileGroupMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -9308,6 +9311,7 @@ export const OperationFileGroupFieldsFragmentDoc = new TypedDocumentString(`
     id
     name
   }
+  ephemeral
   keep
   idleSince
   autoDeletesAt
@@ -17798,10 +17802,11 @@ export const ModuleLogsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ModuleLogsSubscription, ModuleLogsSubscriptionVariables>;
 export const OperationFileGroupsDocument = new TypedDocumentString(`
-    query OperationFileGroups($operationId: ID!, $search: String, $first: Int, $after: String) {
+    query OperationFileGroups($operationId: ID!, $search: String, $includeEphemeral: Boolean, $first: Int, $after: String) {
   operationFileGroups(
     operationId: $operationId
     search: $search
+    includeEphemeral: $includeEphemeral
     first: $first
     after: $after
   ) {
@@ -17848,6 +17853,7 @@ fragment OperationFileGroupFields on OperationFileGroup {
     id
     name
   }
+  ephemeral
   keep
   idleSince
   autoDeletesAt
@@ -17889,6 +17895,7 @@ fragment OperationFileGroupFields on OperationFileGroup {
     id
     name
   }
+  ephemeral
   keep
   idleSince
   autoDeletesAt
@@ -17962,6 +17969,7 @@ fragment OperationFileGroupFields on OperationFileGroup {
     id
     name
   }
+  ephemeral
   keep
   idleSince
   autoDeletesAt
@@ -18003,6 +18011,7 @@ fragment OperationFileGroupFields on OperationFileGroup {
     id
     name
   }
+  ephemeral
   keep
   idleSince
   autoDeletesAt

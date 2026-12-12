@@ -103,6 +103,7 @@ var factoryMutationScopes = map[string]string{
 
 	// Files
 	"renameOperationFileGroup": protocol.ScopeFilesWrite,
+	"deleteOperationFileGroup": protocol.ScopeFilesWrite,
 	"renameOperationFile":      protocol.ScopeFilesWrite,
 	"moveOperationFile":        protocol.ScopeFilesWrite,
 

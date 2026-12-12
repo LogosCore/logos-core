@@ -96,6 +96,7 @@ func TestCheckFactoryTaskField(t *testing.T) {
 	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "createDistributionStrategy", nil)))
 	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "deleteDistributionStrategy", nil)))
 	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "renameOperationFileGroup", nil)))
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "deleteOperationFileGroup", nil)))
 	// Deleting operation files remains forbidden even with files:write.
 	err = checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "deleteOperationFile", nil))
 	require.Error(t, err)

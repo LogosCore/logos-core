@@ -66,7 +66,7 @@ type OperationFiles interface {
 
 // IOperationFileResolver is the business logic behind operation_files.graphql.
 type IOperationFileResolver interface {
-	OperationFileGroups(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error)
+	OperationFileGroups(ctx context.Context, operationID string, search *string, includeEphemeral *bool, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error)
 	OperationFileGroup(ctx context.Context, id string) (*model.OperationFileGroup, error)
 	OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error)
 	RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error)
@@ -184,7 +184,7 @@ func (r *operationFileResolver) writeErr(ctx context.Context, err error) error {
 	return err
 }
 
-func (r *operationFileResolver) OperationFileGroups(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error) {
+func (r *operationFileResolver) OperationFileGroups(ctx context.Context, operationID string, search *string, includeEphemeral *bool, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error) {
 	op, err := uuid.Parse(operationID)
 	if err != nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid operation ID")
@@ -200,6 +200,7 @@ func (r *operationFileResolver) OperationFileGroups(ctx context.Context, operati
 	if err != nil {
 		return nil, fmt.Errorf("search files: %w", err)
 	}
+	filter.IncludeEphemeral = includeEphemeral != nil && *includeEphemeral
 	total, err := countIfSelected(ctx, func() (int64, error) { return r.files.CountGroups(ctx, op, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("count groups: %w", err)
@@ -302,6 +303,11 @@ func (r *operationFileResolver) DeleteOperationFileGroup(ctx context.Context, id
 	g, err := r.group(ctx, id, models.OperationRoleOperator, true)
 	if err != nil {
 		return false, err
+	}
+	if ft := gqlctx.AuthFromContext(ctx).FactoryTask; ft != nil {
+		if !g.Ephemeral || g.OwnerTaskID == nil || *g.OwnerTaskID != ft.TaskID {
+			return false, moduleGQLError(ctx, errCodeForbidden, "factory task token may only delete its own ephemeral group")
+		}
 	}
 	if err := r.files.DeleteGroup(ctx, g.GroupID); err != nil {
 		return false, r.writeErr(ctx, err)
@@ -795,7 +801,7 @@ func (r *operationFileResolver) toGroupModel(g *models.OperationFileGroup, sole 
 func toOperationFileGroupModel(g *models.OperationFileGroup, sole *models.OperationFile, idleRetention time.Duration) *model.OperationFileGroup {
 	m := &model.OperationFileGroup{
 		ID: g.GroupID.String(), OperationID: g.OperationID.String(), Name: g.Name, Files: int(g.Files), Size: int(g.Size),
-		Keep: g.Keep, CreatedBy: toActorModel(g.CreatedBy), CreatedAt: g.CreateAt.UTC().Format(time.RFC3339), UpdatedAt: g.UpdateAt.UTC().Format(time.RFC3339),
+		Ephemeral: g.Ephemeral, Keep: g.Keep, CreatedBy: toActorModel(g.CreatedBy), CreatedAt: g.CreateAt.UTC().Format(time.RFC3339), UpdatedAt: g.UpdateAt.UTC().Format(time.RFC3339),
 	}
 	if g.IdleSince != nil {
 		idleSince := g.IdleSince.UTC().Format(time.RFC3339)

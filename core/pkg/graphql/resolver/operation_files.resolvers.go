@@ -63,8 +63,8 @@ func (r *operationFileGroupConnectionResolver) Nodes(ctx context.Context, obj *m
 }
 
 // OperationFileGroups is the resolver for the operationFileGroups field.
-func (r *queryResolver) OperationFileGroups(ctx context.Context, operationID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error) {
-	return r.OperationFileResolver.OperationFileGroups(ctx, operationID, search, first, after, last, before)
+func (r *queryResolver) OperationFileGroups(ctx context.Context, operationID string, search *string, includeEphemeral *bool, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error) {
+	return r.OperationFileResolver.OperationFileGroups(ctx, operationID, search, includeEphemeral, first, after, last, before)
 }
 
 // OperationFileGroup is the resolver for the operationFileGroup field.
