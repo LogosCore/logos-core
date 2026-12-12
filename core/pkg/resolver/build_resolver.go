@@ -45,6 +45,7 @@ type BuildManager interface {
 	CancelBuild(ctx context.Context, id string, actor models.ModuleActor) (*models.Build, error)
 	DeleteArtifact(ctx context.Context, id string) (*models.Build, error)
 	SetDescription(ctx context.Context, id, description string) (*models.Build, error)
+	SetAllowNewSessions(ctx context.Context, id string, allow bool) (*models.Build, error)
 	DeleteBuild(ctx context.Context, id string, actor models.ModuleActor) error
 	DeleteBuilds(ctx context.Context, op uuid.UUID, ids []string, filter *repository.BuildFilter, actor models.ModuleActor) (int, error)
 	Minions(ctx context.Context, op uuid.UUID) ([]models.Minion, error)
@@ -69,6 +70,7 @@ type IBuildResolver interface {
 	DeleteBuilds(ctx context.Context, operationID string, ids []string, matching *model.BuildMatchInput) (int, error)
 	DeleteBuildArtifact(ctx context.Context, id string) (*model.Build, error)
 	UpdateBuildDescription(ctx context.Context, id string, description string) (*model.Build, error)
+	SetBuildAllowNewSessions(ctx context.Context, id string, allow bool) (*model.Build, error)
 	Minions(ctx context.Context, operationID string) ([]*model.Minion, error)
 }
 
@@ -317,6 +319,10 @@ func (r *buildResolver) UpdateBuildDescription(ctx context.Context, id string, d
 	return r.changeBuild(ctx, id, func() (*models.Build, error) { return r.builds.SetDescription(ctx, id, description) })
 }
 
+func (r *buildResolver) SetBuildAllowNewSessions(ctx context.Context, id string, allow bool) (*model.Build, error) {
+	return r.changeBuild(ctx, id, func() (*models.Build, error) { return r.builds.SetAllowNewSessions(ctx, id, allow) })
+}
+
 func (r *buildResolver) DeleteBuild(ctx context.Context, id string) (bool, error) {
 	b, err := r.builds.Build(ctx, id)
 	if err != nil {
@@ -530,7 +536,7 @@ func toBuildModel(b *models.Build) *model.Build {
 	out := &model.Build{
 		ID: b.BuildID.String(), OperationID: b.OperationID.String(), Description: b.Description, ModuleName: b.ModuleName, Target: b.Target,
 		Platform: b.Platform, SchemaVersion: b.SchemaVersion, Values: copyMap(b.Values),
-		Connections: b.Connections.Items, State: b.State,
+		Connections: b.Connections.Items, State: b.State, AllowNewSessions: b.AllowNewSessions(),
 		PinnedInstance: strPtr(b.PinnedInstance), Instance: strPtr(b.Instance), FactoryVersion: strPtr(b.FactoryVersion), Request: strPtr(b.Request),
 		Commands: orEmpty(b.Commands), Stages: []*model.BuildStage{}, Warnings: orEmpty(b.Warnings),
 		Log: strPtr(b.Log), CreatedBy: toActorModel(b.CreatedBy),

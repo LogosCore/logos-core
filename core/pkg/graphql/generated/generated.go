@@ -190,6 +190,7 @@ type ComplexityRoot struct {
 	}
 
 	Build struct {
+		AllowNewSessions       func(childComplexity int) int
 		Artifact               func(childComplexity int) int
 		BindConnections        func(childComplexity int) int
 		CancelledBy            func(childComplexity int) int
@@ -1930,7 +1931,7 @@ type ComplexityRoot struct {
 		GrowStorageBucket               func(childComplexity int, bucket string) int
 		ImportLocalPreferences          func(childComplexity int, input model.ImportLocalPreferencesInput) int
 		InstantiateTemplate             func(childComplexity int, templateID string, targetOperationID string, parentDocumentID *string, title *string, emoji *string, icon *string, color *string) int
-		InvokeModuleAction              func(childComplexity int, instance string, action string, params any) int
+		InvokeModuleAction              func(childComplexity int, instance string, action string, params interface{}) int
 		MarkHashCracked                 func(childComplexity int, id string, input model.MarkHashCrackedInput) int
 		MarkMinionFeedbackRead          func(childComplexity int, id string) int
 		MinionStreamLink                func(childComplexity int, taskID string) int
@@ -1939,8 +1940,8 @@ type ComplexityRoot struct {
 		PermanentlyDeleteWikiDocument   func(childComplexity int, id string) int
 		PublishOperatorFocus            func(childComplexity int, input model.OperatorFocusInput) int
 		PurgeTask                       func(childComplexity int, id string) int
-		QueueMinionTask                 func(childComplexity int, sessionID string, command string, args any, at *string) int
-		QueueMinionTasks                func(childComplexity int, sessionIds []string, command string, args any, at *string) int
+		QueueMinionTask                 func(childComplexity int, sessionID string, command string, args interface{}, at *string) int
+		QueueMinionTasks                func(childComplexity int, sessionIds []string, command string, args interface{}, at *string) int
 		ReclaimStorage                  func(childComplexity int) int
 		RecordIconUse                   func(childComplexity int, name string) int
 		RegenerateAgentKey              func(childComplexity int, id string) int
@@ -1962,6 +1963,7 @@ type ComplexityRoot struct {
 		RevokeSession                   func(childComplexity int, id string) int
 		RunMinionTaskNow                func(childComplexity int, id string) int
 		SetAgentKeyEnabled              func(childComplexity int, id string, enabled bool) int
+		SetBuildAllowNewSessions        func(childComplexity int, id string, allow bool) int
 		SetHiddenIdentities             func(childComplexity int, names []string) int
 		SetMinionFeedbackIgnored        func(childComplexity int, id string, ignored bool) int
 		SetMinionProcessMark            func(childComplexity int, name string, mark *model.MinionSessionMarkInput) int
@@ -3109,7 +3111,7 @@ type MinionTaskResolver interface {
 	OutputDecodings(ctx context.Context, obj *model.MinionTask) ([]*model.MinionOutputDecoding, error)
 
 	Tunnel(ctx context.Context, obj *model.MinionTask) (*model.MinionTunnel, error)
-	Data(ctx context.Context, obj *model.MinionTask) (any, error)
+	Data(ctx context.Context, obj *model.MinionTask) (interface{}, error)
 
 	File(ctx context.Context, obj *model.MinionTask) (*model.MinionFile, error)
 	Files(ctx context.Context, obj *model.MinionTask) ([]*model.MinionFile, error)
@@ -3168,6 +3170,7 @@ type MutationResolver interface {
 	CreateBuild(ctx context.Context, operationID string, input model.BuildInput) (*model.Build, error)
 	CancelBuild(ctx context.Context, id string) (*model.Build, error)
 	UpdateBuildDescription(ctx context.Context, id string, description string) (*model.Build, error)
+	SetBuildAllowNewSessions(ctx context.Context, id string, allow bool) (*model.Build, error)
 	DeleteBuildArtifact(ctx context.Context, id string) (*model.Build, error)
 	DeleteBuild(ctx context.Context, id string) (bool, error)
 	DeleteBuilds(ctx context.Context, operationID string, ids []string, matching *model.BuildMatchInput) (int, error)
@@ -3177,7 +3180,7 @@ type MutationResolver interface {
 	DeleteCredentials(ctx context.Context, ids []string) (*model.BulkDeleted, error)
 	CreateTasks(ctx context.Context, inputs []*model.CreateTaskInput) (*model.TasksCreated, error)
 	DeleteTasks(ctx context.Context, ids []string) (*model.BulkDeleted, error)
-	QueueMinionTasks(ctx context.Context, sessionIds []string, command string, args any, at *string) (*model.MinionTasksQueued, error)
+	QueueMinionTasks(ctx context.Context, sessionIds []string, command string, args interface{}, at *string) (*model.MinionTasksQueued, error)
 	CreateChannelEndpoint(ctx context.Context, operationID string, moduleName string, input model.ChannelEndpointInput) (*model.ChannelEndpoint, error)
 	UpdateChannelEndpoint(ctx context.Context, id string, input model.ChannelEndpointInput, expectedRevision int) (*model.ChannelEndpoint, error)
 	DeleteChannelEndpoint(ctx context.Context, id string) (bool, error)
@@ -3224,7 +3227,7 @@ type MutationResolver interface {
 	ConnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	DisconnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	RemoveMinionTarget(ctx context.Context, id string) (bool, error)
-	QueueMinionTask(ctx context.Context, sessionID string, command string, args any, at *string) (*model.MinionTask, error)
+	QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string) (*model.MinionTask, error)
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
 	ApproveMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
 	RejectMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
@@ -3240,7 +3243,7 @@ type MutationResolver interface {
 	DeleteRecording(ctx context.Context, id string) (bool, error)
 	MinionStreamLink(ctx context.Context, taskID string) (*model.MinionStreamLink, error)
 	UpdateModuleConfig(ctx context.Context, instance string, values []*model.ModuleConfigValueInput, expectedRevision int) (*models.Module, error)
-	InvokeModuleAction(ctx context.Context, instance string, action string, params any) (*model.ModuleActionInvocation, error)
+	InvokeModuleAction(ctx context.Context, instance string, action string, params interface{}) (*model.ModuleActionInvocation, error)
 	BlockModule(ctx context.Context, instance string, reason *string) (*models.Module, error)
 	UnblockModule(ctx context.Context, instance string) (*models.Module, error)
 	DeleteModule(ctx context.Context, instance string) (bool, error)
@@ -3336,7 +3339,7 @@ type QueryResolver interface {
 	ChannelEndpoints(ctx context.Context, operationID string, search *string, moduleNames []string, kinds []string, first *int, after *string, last *int, before *string) (*model.ChannelEndpointConnection, error)
 	FreeChannelEndpointSlug(ctx context.Context, operationID string, text string, tag *string) (string, error)
 	ChannelEndpoint(ctx context.Context, id string) (*model.ChannelEndpoint, error)
-	ChannelEndpointExport(ctx context.Context, id string) (any, error)
+	ChannelEndpointExport(ctx context.Context, id string) (interface{}, error)
 	CredentialTypes(ctx context.Context) ([]*model.CredentialTypeSpec, error)
 	Credential(ctx context.Context, id string) (*models.Credential, error)
 	Credentials(ctx context.Context, operationID string, search *string, updatedSince *string, searchFields []model.CredentialSearchField, typeArg *models.CredentialType, types []models.CredentialType, tags []string, validity []models.CredentialValidity, sortBy *model.CredentialSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.CredentialConnection, error)
@@ -4024,6 +4027,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BindConnection.Version(childComplexity), true
 
+	case "Build.allowNewSessions":
+		if e.ComplexityRoot.Build.AllowNewSessions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.AllowNewSessions(childComplexity), true
 	case "Build.artifact":
 		if e.ComplexityRoot.Build.Artifact == nil {
 			break
@@ -12051,7 +12060,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.InvokeModuleAction(childComplexity, args["instance"].(string), args["action"].(string), args["params"].(any)), true
+		return e.ComplexityRoot.Mutation.InvokeModuleAction(childComplexity, args["instance"].(string), args["action"].(string), args["params"].(interface{})), true
 	case "Mutation.markHashCracked":
 		if e.ComplexityRoot.Mutation.MarkHashCracked == nil {
 			break
@@ -12150,7 +12159,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.QueueMinionTask(childComplexity, args["sessionId"].(string), args["command"].(string), args["args"].(any), args["at"].(*string)), true
+		return e.ComplexityRoot.Mutation.QueueMinionTask(childComplexity, args["sessionId"].(string), args["command"].(string), args["args"].(interface{}), args["at"].(*string)), true
 	case "Mutation.queueMinionTasks":
 		if e.ComplexityRoot.Mutation.QueueMinionTasks == nil {
 			break
@@ -12161,7 +12170,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.QueueMinionTasks(childComplexity, args["sessionIds"].([]string), args["command"].(string), args["args"].(any), args["at"].(*string)), true
+		return e.ComplexityRoot.Mutation.QueueMinionTasks(childComplexity, args["sessionIds"].([]string), args["command"].(string), args["args"].(interface{}), args["at"].(*string)), true
 	case "Mutation.reclaimStorage":
 		if e.ComplexityRoot.Mutation.ReclaimStorage == nil {
 			break
@@ -12383,6 +12392,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetAgentKeyEnabled(childComplexity, args["id"].(string), args["enabled"].(bool)), true
+	case "Mutation.setBuildAllowNewSessions":
+		if e.ComplexityRoot.Mutation.SetBuildAllowNewSessions == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setBuildAllowNewSessions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetBuildAllowNewSessions(childComplexity, args["id"].(string), args["allow"].(bool)), true
 	case "Mutation.setHiddenIdentities":
 		if e.ComplexityRoot.Mutation.SetHiddenIdentities == nil {
 			break
@@ -18673,6 +18693,9 @@ type Build {
   persistedSession: ID
   # QUEUED | BUILDING | SUCCEEDED | FAILED | CANCELLED
   state: BuildState!
+  # Whether minions of this build may open new sessions. Open sessions keep
+  # running when turned off.
+  allowNewSessions: Boolean!
   # The factory instance the build was asked to go to; null: any (Auto).
   pinnedInstance: String
   # The factory instance building it.
@@ -18804,6 +18827,11 @@ extend type Mutation {
   # Changes what a build is for (Build.description), whatever its state.
   # Needs at least operator.
   updateBuildDescription(id: ID!, description: String!): Build!
+    @hasPermission(permission: "operation:member")
+
+  # Turns opening new sessions from a build on or off, whatever its state.
+  # Open sessions keep running. Needs at least operator.
+  setBuildAllowNewSessions(id: ID!, allow: Boolean!): Build!
     @hasPermission(permission: "operation:member")
 
   # Removes a finished build's artifact bytes; the build stays.
@@ -27502,6 +27530,22 @@ func (ec *executionContext) field_Mutation_setAgentKeyEnabled_args(ctx context.C
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_setBuildAllowNewSessions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "allow", ec.unmarshalNBoolean2bool)
+	if err != nil {
+		return nil, err
+	}
+	args["allow"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_setHiddenIdentities_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -33904,6 +33948,35 @@ func (ec *executionContext) fieldContext_Build_state(_ context.Context, field gr
 	return fc, nil
 }
 
+func (ec *executionContext) _Build_allowNewSessions(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Build_allowNewSessions,
+		func(ctx context.Context) (any, error) {
+			return obj.AllowNewSessions, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Build_allowNewSessions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Build",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Build_pinnedInstance(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -35581,6 +35654,8 @@ func (ec *executionContext) fieldContext_BuildConnection_nodes(_ context.Context
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
 			case "pinnedInstance":
 				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
@@ -35754,6 +35829,8 @@ func (ec *executionContext) fieldContext_BuildEdge_node(_ context.Context, field
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
 			case "pinnedInstance":
 				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
@@ -36149,6 +36226,8 @@ func (ec *executionContext) fieldContext_BuildEvent_build(_ context.Context, fie
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
 			case "pinnedInstance":
 				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
@@ -75185,6 +75264,8 @@ func (ec *executionContext) fieldContext_Mutation_createBuild(ctx context.Contex
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
 			case "pinnedInstance":
 				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
@@ -75320,6 +75401,8 @@ func (ec *executionContext) fieldContext_Mutation_cancelBuild(ctx context.Contex
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
 			case "pinnedInstance":
 				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
@@ -75455,6 +75538,8 @@ func (ec *executionContext) fieldContext_Mutation_updateBuildDescription(ctx con
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
 			case "pinnedInstance":
 				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
@@ -75499,6 +75584,143 @@ func (ec *executionContext) fieldContext_Mutation_updateBuildDescription(ctx con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateBuildDescription_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setBuildAllowNewSessions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_setBuildAllowNewSessions,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetBuildAllowNewSessions(ctx, fc.Args["id"].(string), fc.Args["allow"].(bool))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.Build
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.Build
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNBuild2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuild,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_setBuildAllowNewSessions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Build_id(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Build_operationId(ctx, field)
+			case "description":
+				return ec.fieldContext_Build_description(ctx, field)
+			case "moduleName":
+				return ec.fieldContext_Build_moduleName(ctx, field)
+			case "target":
+				return ec.fieldContext_Build_target(ctx, field)
+			case "platform":
+				return ec.fieldContext_Build_platform(ctx, field)
+			case "schemaVersion":
+				return ec.fieldContext_Build_schemaVersion(ctx, field)
+			case "values":
+				return ec.fieldContext_Build_values(ctx, field)
+			case "commands":
+				return ec.fieldContext_Build_commands(ctx, field)
+			case "connections":
+				return ec.fieldContext_Build_connections(ctx, field)
+			case "connectionDescriptions":
+				return ec.fieldContext_Build_connectionDescriptions(ctx, field)
+			case "failover":
+				return ec.fieldContext_Build_failover(ctx, field)
+			case "maxTasks":
+				return ec.fieldContext_Build_maxTasks(ctx, field)
+			case "compression":
+				return ec.fieldContext_Build_compression(ctx, field)
+			case "errorCodes":
+				return ec.fieldContext_Build_errorCodes(ctx, field)
+			case "uniqueErrorCodes":
+				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "crypto":
+				return ec.fieldContext_Build_crypto(ctx, field)
+			case "envelope":
+				return ec.fieldContext_Build_envelope(ctx, field)
+			case "codec":
+				return ec.fieldContext_Build_codec(ctx, field)
+			case "persistedSession":
+				return ec.fieldContext_Build_persistedSession(ctx, field)
+			case "state":
+				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
+			case "instance":
+				return ec.fieldContext_Build_instance(ctx, field)
+			case "factoryVersion":
+				return ec.fieldContext_Build_factoryVersion(ctx, field)
+			case "request":
+				return ec.fieldContext_Build_request(ctx, field)
+			case "stages":
+				return ec.fieldContext_Build_stages(ctx, field)
+			case "artifact":
+				return ec.fieldContext_Build_artifact(ctx, field)
+			case "warnings":
+				return ec.fieldContext_Build_warnings(ctx, field)
+			case "log":
+				return ec.fieldContext_Build_log(ctx, field)
+			case "error":
+				return ec.fieldContext_Build_error(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Build_createdBy(ctx, field)
+			case "cancelledBy":
+				return ec.fieldContext_Build_cancelledBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Build_createdAt(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_Build_startedAt(ctx, field)
+			case "finishedAt":
+				return ec.fieldContext_Build_finishedAt(ctx, field)
+			case "deadline":
+				return ec.fieldContext_Build_deadline(ctx, field)
+			case "bindConnections":
+				return ec.fieldContext_Build_bindConnections(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Build", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setBuildAllowNewSessions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -75590,6 +75812,8 @@ func (ec *executionContext) fieldContext_Mutation_deleteBuildArtifact(ctx contex
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
 			case "pinnedInstance":
 				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
@@ -92815,6 +93039,8 @@ func (ec *executionContext) fieldContext_Query_build(ctx context.Context, field 
 				return ec.fieldContext_Build_persistedSession(ctx, field)
 			case "state":
 				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
 			case "pinnedInstance":
 				return ec.fieldContext_Build_pinnedInstance(ctx, field)
 			case "instance":
@@ -123736,6 +123962,11 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "allowNewSessions":
+			out.Values[i] = ec._Build_allowNewSessions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "pinnedInstance":
 			out.Values[i] = ec._Build_pinnedInstance(ctx, field, obj)
 		case "instance":
@@ -136591,6 +136822,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateBuildDescription":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateBuildDescription(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setBuildAllowNewSessions":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setBuildAllowNewSessions(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

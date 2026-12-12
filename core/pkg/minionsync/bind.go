@@ -210,6 +210,9 @@ const (
 	// internalRetry is how soon a target is called again after a call core
 	// itself could not make or finish (a lookup, a store).
 	internalRetry = time.Minute
+	// targetNewSessionsOff is the target refusal reason when its build has
+	// new sessions turned off and the target has no open session yet.
+	targetNewSessionsOff = "new sessions from this build are turned off"
 )
 
 // callDeadline is a call's deadline: what its kind asks for (limit; 0 for
@@ -325,6 +328,39 @@ func (s *Service) RunTargets(ctx context.Context) {
 		return
 	}
 	s.resetPersistent(ctx)
+	if s.bus != nil {
+		unsub := s.bus.Subscribe([]eventbus.Topic{eventbus.TopicBuildChanged}, func(cbCtx context.Context, e eventbus.Event) {
+			p, ok := e.Payload.(eventbus.BuildEventPayload)
+			if !ok || p.Deleted {
+				return
+			}
+			buildID, err := uuid.Parse(p.BuildID)
+			if err != nil {
+				return
+			}
+			opID, err := uuid.Parse(p.OperationID)
+			if err != nil {
+				return
+			}
+			b, err := s.builds.FindByBuildID(cbCtx, buildID)
+			if err != nil || !b.AllowNewSessions() {
+				return
+			}
+			targets, err := s.targets.FindByOperationIDWithCursor(cbCtx, opID, repository.MinionTargetFilter{
+				BuildID: &buildID,
+				States:  []string{models.TargetRefused},
+			}, nil, 100, true)
+			if err != nil {
+				return
+			}
+			for _, target := range targets {
+				if target.StateDetail == targetNewSessionsOff {
+					s.callSoon(target.TargetID, bindScheduled, 0)
+				}
+			}
+		})
+		defer unsub()
+	}
 	t := time.NewTicker(bindTick)
 	defer t.Stop()
 	for {
@@ -514,6 +550,9 @@ func (s *Service) firstCall(ctx context.Context, t *models.MinionTarget) error {
 	if err != nil {
 		return fmt.Errorf("load the build: %w", err)
 	}
+	if !s.canStageForBuild(ctx, b) {
+		return s.saveCall(ctx, s.stateOnly(t, models.TargetRefused, targetNewSessionsOff))
+	}
 	// A hello through the target is of its connection, when it says none
 	// (a minion an agentless channel acts as knows no build).
 	from := &sender{build: b, crypto: *b.Crypto, place: t.Conn}
@@ -555,6 +594,9 @@ func (s *Service) firstCall(ctx context.Context, t *models.MinionTarget) error {
 		return s.saveCall(ctx, s.answered(t, models.TargetRefused, "the minion answered without a hello"))
 	}
 	items, err := s.openSession(actx, from, peer, hello)
+	if errors.Is(err, ErrUnopened) {
+		return s.saveCall(ctx, s.answered(t, models.TargetRefused, targetNewSessionsOff))
+	}
 	if err != nil {
 		return err
 	}
@@ -640,12 +682,16 @@ func (s *Service) sessionCalls(ctx context.Context, t *models.MinionTarget, sess
 // connection and the session's keys; done when there are none, which it
 // recorded on t.
 func (s *Service) sessionSender(ctx context.Context, t *models.MinionTarget, session *models.MinionSession) (*protocol.BuildConnection, *sender, bool, error) {
-	b, err := s.builds.FindByBuildID(ctx, t.BuildID)
-	if repository.IsNotFound(err) || (err == nil && buildConn(b, t) == nil) {
-		return nil, nil, true, s.saveCall(ctx, s.stateOnly(t, models.TargetRefused, "the build or its connection is gone"))
-	}
-	if err != nil {
-		return nil, nil, false, fmt.Errorf("load the build: %w", err)
+	b := session.AsBuild()
+	if b == nil || buildConn(b, t) == nil {
+		var err error
+		b, err = s.builds.FindByBuildID(ctx, t.BuildID)
+		if repository.IsNotFound(err) || (err == nil && buildConn(b, t) == nil) {
+			return nil, nil, true, s.saveCall(ctx, s.stateOnly(t, models.TargetRefused, "the build or its connection is gone"))
+		}
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("load the build: %w", err)
+		}
 	}
 	from := &sender{session: session, crypto: session.Crypto}
 	from.setCodec(session.Envelope, session.ModuleName, session.Codec, session.BuildID)

@@ -71,8 +71,8 @@ export function DeleteBuildDialog({
           </DialogTitle>
           <DialogDescription>
             {build && isUnfinished(build.state) && "It is still running and is cancelled first. "}
-            The build record, its artifact and its minion are removed for good. A minion of this build that is already
-            out can no longer open a session.
+            The build record, its artifact and its minion are removed for good. Open sessions keep running; an unopened
+            minion of this build can no longer open a new session.
           </DialogDescription>
         </DialogHeader>
         {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}

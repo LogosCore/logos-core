@@ -135,19 +135,39 @@ func (s *Service) read(ctx context.Context, t *models.MinionTask) (*look, string
 		}
 		return nil, "", fmt.Errorf("the task's session: %w", err)
 	}
-	b, err := s.builds.FindByBuildID(ctx, session.BuildID)
-	if err != nil {
-		if repository.IsNotFound(err) {
-			return nil, "its session's build is gone", nil
+	b := session.AsBuild()
+	var sc *models.ModuleBuildSchema
+	if b == nil {
+		b, err = s.builds.FindByBuildID(ctx, session.BuildID)
+		if err != nil {
+			if repository.IsNotFound(err) {
+				if lr, ok := s.schemas.(interface {
+					LatestBuildSchema(context.Context, string) (*models.ModuleBuildSchema, error)
+				}); ok {
+					sc, err = lr.LatestBuildSchema(ctx, session.ModuleName)
+					if err != nil {
+						return nil, "", fmt.Errorf("the factory's build schema: %w", err)
+					}
+					if sc == nil {
+						return nil, fmt.Sprintf("no %q factory declares a build schema", session.ModuleName), nil
+					}
+					b = models.OrphanFallbackBuild(session, sc)
+				} else {
+					return nil, "its session's build is gone", nil
+				}
+			} else {
+				return nil, "", fmt.Errorf("the session's build: %w", err)
+			}
 		}
-		return nil, "", fmt.Errorf("the session's build: %w", err)
-	}
-	sc, err := s.schemas.SessionSchemaOf(ctx, b)
-	if err != nil {
-		return nil, "", fmt.Errorf("the factory's build schema: %w", err)
 	}
 	if sc == nil {
-		return nil, fmt.Sprintf("no %q factory declares a build schema", b.ModuleName), nil
+		sc, err = s.schemas.SessionSchemaOf(ctx, b)
+		if err != nil {
+			return nil, "", fmt.Errorf("the factory's build schema: %w", err)
+		}
+		if sc == nil {
+			return nil, fmt.Sprintf("no %q factory declares a build schema", b.ModuleName), nil
+		}
 	}
 	cmd, ok := sc.Command(t.Command)
 	if !ok || !cmd.Composite {

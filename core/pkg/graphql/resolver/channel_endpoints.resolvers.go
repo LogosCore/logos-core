@@ -63,7 +63,7 @@ func (r *queryResolver) ChannelEndpoint(ctx context.Context, id string) (*model.
 }
 
 // ChannelEndpointExport is the resolver for the channelEndpointExport field.
-func (r *queryResolver) ChannelEndpointExport(ctx context.Context, id string) (any, error) {
+func (r *queryResolver) ChannelEndpointExport(ctx context.Context, id string) (interface{}, error) {
 	return r.ChannelEndpointResolver.ChannelEndpointExport(ctx, id)
 }
 

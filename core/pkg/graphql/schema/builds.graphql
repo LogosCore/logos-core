@@ -453,6 +453,9 @@ type Build {
   persistedSession: ID
   # QUEUED | BUILDING | SUCCEEDED | FAILED | CANCELLED
   state: BuildState!
+  # Whether minions of this build may open new sessions. Open sessions keep
+  # running when turned off.
+  allowNewSessions: Boolean!
   # The factory instance the build was asked to go to; null: any (Auto).
   pinnedInstance: String
   # The factory instance building it.
@@ -584,6 +587,11 @@ extend type Mutation {
   # Changes what a build is for (Build.description), whatever its state.
   # Needs at least operator.
   updateBuildDescription(id: ID!, description: String!): Build!
+    @hasPermission(permission: "operation:member")
+
+  # Turns opening new sessions from a build on or off, whatever its state.
+  # Open sessions keep running. Needs at least operator.
+  setBuildAllowNewSessions(id: ID!, allow: Boolean!): Build!
     @hasPermission(permission: "operation:member")
 
   # Removes a finished build's artifact bytes; the build stays.

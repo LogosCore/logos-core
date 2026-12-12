@@ -418,23 +418,66 @@ func (r *minionTaskResolver) MinionTasks(ctx context.Context, sessionID string, 
 	return page, nil
 }
 
+// sessionBuild returns the session's build metadata and resolved build schema
+// without requiring the Build document to still exist in MongoDB:
+//  1. Snapshotted sessions (s.BuildCopied) use s.AsBuild() + SessionSchemaOf.
+//  2. Pre-snapshot sessions try r.builds.FindByBuildID(s.BuildID) first.
+//  3. Pre-snapshot orphans whose build was already deleted fall back to
+//     LatestBuildSchema(s.ModuleName) + models.OrphanFallbackBuild.
+//
+// hasBuild reports whether the Build record is known to still exist in builds
+// (nil when unknown; factory commands check r.builds directly when needed).
+func (r *minionTaskResolver) sessionBuild(ctx context.Context, s *models.MinionSession) (*models.Build, *models.ModuleBuildSchema, *bool, error) {
+	b := s.AsBuild()
+	var hasBuild *bool
+	if b == nil && r.builds != nil {
+		found, err := r.builds.FindByBuildID(ctx, s.BuildID)
+		switch {
+		case err == nil:
+			b = found
+			yes := true
+			hasBuild = &yes
+		case repository.IsNotFound(err):
+			no := false
+			hasBuild = &no
+		default:
+			return nil, nil, nil, fmt.Errorf("load the build: %w", err)
+		}
+	}
+	if b != nil {
+		sc, err := r.schemas.SessionSchemaOf(ctx, b)
+		if err != nil {
+			return nil, nil, hasBuild, fmt.Errorf("load the build schema: %w", err)
+		}
+		if sc == nil {
+			return nil, nil, hasBuild, moduleGQLError(ctx, errCodeNotFound, fmt.Sprintf("no %q factory declares a build schema: its commands are not known", b.ModuleName))
+		}
+		return b, sc, hasBuild, nil
+	}
+	// Pre-snapshot orphan: build record is gone. Fall back to the factory
+	// kind's latest build schema so the session stays usable.
+	if lr, ok := r.schemas.(interface {
+		LatestBuildSchema(context.Context, string) (*models.ModuleBuildSchema, error)
+	}); ok {
+		sc, err := lr.LatestBuildSchema(ctx, s.ModuleName)
+		if err != nil {
+			return nil, nil, hasBuild, fmt.Errorf("load the build schema: %w", err)
+		}
+		if sc == nil {
+			return nil, nil, hasBuild, moduleGQLError(ctx, errCodeNotFound, fmt.Sprintf("no %q factory declares a build schema: its commands are not known", s.ModuleName))
+		}
+		return models.OrphanFallbackBuild(s, sc), sc, hasBuild, nil
+	}
+	return nil, nil, hasBuild, moduleGQLError(ctx, errCodeNotFound, "the session's build is gone: its commands are not known")
+}
+
 // commandsOf are the commands of a session's build, as the schema it was
 // built with declares them (the instance's that built it: what the
 // minion's code follows), in the schema's order.
 func (r *minionTaskResolver) commandsOf(ctx context.Context, s *models.MinionSession) (*protocol.BuildSchema, []protocol.BuildCommand, error) {
-	b, err := r.builds.FindByBuildID(ctx, s.BuildID)
+	b, sc, hasBuild, err := r.sessionBuild(ctx, s)
 	if err != nil {
-		if repository.IsNotFound(err) {
-			return nil, nil, moduleGQLError(ctx, errCodeNotFound, "the session's build is gone: its commands are not known")
-		}
-		return nil, nil, fmt.Errorf("load the build: %w", err)
-	}
-	sc, err := r.schemas.SessionSchemaOf(ctx, b)
-	if err != nil {
-		return nil, nil, fmt.Errorf("load the build schema: %w", err)
-	}
-	if sc == nil {
-		return nil, nil, moduleGQLError(ctx, errCodeNotFound, fmt.Sprintf("no %q factory declares a build schema: its commands are not known", b.ModuleName))
+		return nil, nil, err
 	}
 	// What its build has, and each composite command with no op of its own
 	// whose commands the build all has (docs: Task Outsourcing). A target
@@ -463,16 +506,24 @@ func (r *minionTaskResolver) commandsOf(ctx context.Context, s *models.MinionSes
 		}
 	}
 	// The factory's own commands (docs: Factory Commands): every session of
-	// its builds has them, whatever the build has. Core's own are not
-	// shadowed by one, as by a command.
-	if r.factory != nil {
-		listed := make([]string, len(out))
-		for i, c := range out {
-			listed[i] = c.ID
+	// its builds has them while the build record exists (factory.command
+	// hands the factory the build's request). Core's own are not shadowed by
+	// one, as by a command.
+	if r.factory != nil && len(sc.FactoryCommands) > 0 {
+		buildPresent := hasBuild != nil && *hasBuild
+		if hasBuild == nil && r.builds != nil {
+			_, bErr := r.builds.FindByBuildID(ctx, s.BuildID)
+			buildPresent = bErr == nil
 		}
-		for _, fc := range sc.SessionFactoryCommands(listed) {
-			if !models.IsCoreCommand(fc.ID) {
-				out = append(out, factoryBuildCommand(fc))
+		if buildPresent {
+			listed := make([]string, len(out))
+			for i, c := range out {
+				listed[i] = c.ID
+			}
+			for _, fc := range sc.SessionFactoryCommands(listed) {
+				if !models.IsCoreCommand(fc.ID) {
+					out = append(out, factoryBuildCommand(fc))
+				}
 			}
 		}
 	}
@@ -1923,6 +1974,9 @@ func (r *minionTaskResolver) connectionCount(ctx context.Context, s *models.Mini
 	if s.Connections != nil {
 		return len(s.Connections)
 	}
+	if b := s.AsBuild(); b != nil {
+		return len(b.Connections.Items)
+	}
 	if r.builds == nil {
 		return 0
 	}
@@ -1992,12 +2046,10 @@ func (r *minionTaskResolver) connectionFields(ctx context.Context, s *models.Min
 		return nil, nil, nil, fmt.Errorf("channel %q does not carry %s", module, kind)
 	}
 	var factory []protocol.FieldSpec
-	if r.schemas != nil && r.builds != nil {
-		if b, err := r.builds.FindByBuildID(ctx, s.BuildID); err == nil {
-			if bs, err := r.schemas.SessionSchemaOf(ctx, b); err == nil && bs != nil {
-				if ch, ok := bs.Channel(module); ok {
-					factory = ch.KindFields(kind)
-				}
+	if r.schemas != nil {
+		if _, bs, _, err := r.sessionBuild(ctx, s); err == nil && bs != nil {
+			if ch, ok := bs.Channel(module); ok {
+				factory = ch.KindFields(kind)
 			}
 		}
 	}
@@ -2042,11 +2094,18 @@ func (r *minionTaskResolver) currentConnection(ctx context.Context, s *models.Mi
 		}
 		return v, true
 	}
-	if r.builds == nil {
-		return nil, false
+	b := s.AsBuild()
+	if b == nil {
+		if r.builds == nil {
+			return nil, false
+		}
+		var err error
+		b, err = r.builds.FindByBuildID(ctx, s.BuildID)
+		if err != nil {
+			return nil, false
+		}
 	}
-	b, err := r.builds.FindByBuildID(ctx, s.BuildID)
-	if err != nil || place > len(b.Connections.Items) {
+	if place > len(b.Connections.Items) {
 		return nil, false
 	}
 	c := b.Connections.Items[place-1]

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
-import { TriangleAlertIcon } from "lucide-react"
+import { BanIcon, TriangleAlertIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { BuildRecord } from "@/components/builds/build-record"
 
@@ -36,10 +37,23 @@ export function Section({
  * the Overview tab, where a finished build opens, so they are read before
  * the minion is used, and on the Pipeline tab by the stages.
  */
-export function BuildNotices({ build: b }: { build: BuildRecord }) {
-  if (!b.error && b.warnings.length === 0) return null
+export function BuildNotices({ build: b, onAllowNewSessions }: { build: BuildRecord; onAllowNewSessions?: () => void }) {
+  if (!b.error && b.warnings.length === 0 && b.allowNewSessions) return null
   return (
     <div className="flex flex-col gap-3">
+      {!b.allowNewSessions && (
+        <div className="flex items-center justify-between gap-3 rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+          <div className="flex items-start gap-2">
+            <BanIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <div>New sessions from this build are turned off. Open sessions keep running.</div>
+          </div>
+          {onAllowNewSessions && (
+            <Button variant="outline" size="xs" className="shrink-0" onClick={onAllowNewSessions}>
+              Allow new sessions
+            </Button>
+          )}
+        </div>
+      )}
       {b.error && (
         <div className="flex items-start gap-2 rounded-md bg-destructive/15 p-3 text-sm text-destructive">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />

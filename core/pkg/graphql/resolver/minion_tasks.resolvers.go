@@ -77,7 +77,7 @@ func (r *minionTaskResolver) Tunnel(ctx context.Context, obj *model.MinionTask) 
 }
 
 // Data is the resolver for the data field.
-func (r *minionTaskResolver) Data(ctx context.Context, obj *model.MinionTask) (any, error) {
+func (r *minionTaskResolver) Data(ctx context.Context, obj *model.MinionTask) (interface{}, error) {
 	return r.MinionTaskResolver.Data(ctx, obj.ID)
 }
 
@@ -114,7 +114,7 @@ func (r *minionTaskEventConnectionResolver) Nodes(ctx context.Context, obj *mode
 }
 
 // QueueMinionTask is the resolver for the queueMinionTask field.
-func (r *mutationResolver) QueueMinionTask(ctx context.Context, sessionID string, command string, args any, at *string) (*model.MinionTask, error) {
+func (r *mutationResolver) QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string) (*model.MinionTask, error) {
 	return r.MinionTaskResolver.QueueMinionTask(ctx, sessionID, command, args, at)
 }
 

@@ -57,6 +57,12 @@ func (r *buildPublisher) SetDescription(ctx context.Context, id uuid.UUID, descr
 	return err
 }
 
+func (r *buildPublisher) SetNewSessionsDisabled(ctx context.Context, id uuid.UUID, disabled bool) error {
+	err := r.IBuildRepository.SetNewSessionsDisabled(ctx, id, disabled)
+	r.changed(ctx, id, err == nil)
+	return err
+}
+
 func (r *buildPublisher) ClaimQueued(ctx context.Context, now, leaseUntil time.Time) (*models.Build, error) {
 	b, err := r.IBuildRepository.ClaimQueued(ctx, now, leaseUntil)
 	if err == nil && b != nil {

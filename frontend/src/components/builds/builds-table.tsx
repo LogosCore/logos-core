@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { DownloadIcon, ExternalLinkIcon, ListChecksIcon, PencilIcon, PinIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { BanIcon, CircleCheckIcon, DownloadIcon, ExternalLinkIcon, ListChecksIcon, PencilIcon, PinIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
 import { ContextMenuRow } from "@/components/ui/context-menu-row"
@@ -51,6 +51,7 @@ export function BuildsTable({
   fetchNextPage,
   canWrite,
   onEditDescription,
+  onToggleAllowNewSessions,
   onDelete,
   selection,
   emptyState,
@@ -63,6 +64,7 @@ export function BuildsTable({
   fetchNextPage: () => void
   canWrite: boolean
   onEditDescription: (build: BuildFieldsFragment) => void
+  onToggleAllowNewSessions: (build: BuildFieldsFragment, allow: boolean) => void
   onDelete: (build: BuildFieldsFragment) => void
   selection: BuildsTableSelection
   emptyState: ReactNode
@@ -150,6 +152,12 @@ export function BuildsTable({
                   </ContextMenuItem>
                 )}
                 {canWrite && (
+                  <ContextMenuItem onClick={() => onToggleAllowNewSessions(b, !b.allowNewSessions)}>
+                    {b.allowNewSessions ? <BanIcon className="size-4" /> : <CircleCheckIcon className="size-4" />}
+                    {b.allowNewSessions ? "Disable new sessions" : "Allow new sessions"}
+                  </ContextMenuItem>
+                )}
+                {canWrite && (
                   <>
                     <ContextMenuSeparator />
                     <ContextMenuItem variant="destructive" onClick={() => onDelete(b)}>
@@ -183,6 +191,14 @@ export function BuildsTable({
                           title="Persists a session: its minions come back to it when they restart"
                         >
                           <PinIcon className="size-3" aria-label="Persists a session" />
+                        </span>
+                      )}
+                      {!b.allowNewSessions && (
+                        <span
+                          className="ml-1.5 shrink-0 self-center text-amber-600 dark:text-amber-400"
+                          title="New sessions turned off: deployed minions cannot open new sessions"
+                        >
+                          <BanIcon className="size-3" aria-label="New sessions turned off" />
                         </span>
                       )}
                     </>

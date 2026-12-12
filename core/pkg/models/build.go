@@ -147,6 +147,10 @@ type Build struct {
 	SearchText string `bson:"search_text" json:"-"`
 
 	State string `bson:"state" json:"state"`
+	// NewSessionsDisabled stops minions of the build from opening new
+	// sessions while true; open sessions (and an already-open persisted
+	// session claimed again on restart) keep working.
+	NewSessionsDisabled bool `bson:"new_sessions_disabled,omitempty" json:"new_sessions_disabled,omitempty"`
 	// PinnedInstance is the factory instance the operator asked to build it:
 	// core offers it there alone. Empty: any instance of its kind (Auto).
 	PinnedInstance string `bson:"pinned_instance,omitempty" json:"pinned_instance,omitempty"`
@@ -392,6 +396,11 @@ func (b *Build) DrawnErrorCodes() []protocol.BuildErrorCode {
 		}
 	}
 	return out
+}
+
+// AllowNewSessions reports whether minions of b may open new sessions.
+func (b *Build) AllowNewSessions() bool {
+	return b != nil && !b.NewSessionsDisabled
 }
 
 // FactoryWorkOn says whether instance m of b's factory kind takes the

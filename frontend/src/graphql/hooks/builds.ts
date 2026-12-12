@@ -14,6 +14,7 @@ import {
   CancelBuildDocument,
   DeleteBuildArtifactDocument,
   UpdateBuildDescriptionDocument,
+  SetBuildAllowNewSessionsDocument,
   DeleteBuildDocument,
   DeleteBuildsDocument,
   type CreateBuildMutationVariables,
@@ -231,6 +232,14 @@ export function useUpdateBuildDescription() {
   const invalidate = useInvalidateBuilds()
   return useMutation({
     mutationFn: (v: { id: string; description: string }) => graphqlClient(UpdateBuildDescriptionDocument, v),
+    onSuccess: invalidate,
+  })
+}
+
+export function useSetBuildAllowNewSessions() {
+  const invalidate = useInvalidateBuilds()
+  return useMutation({
+    mutationFn: (v: { id: string; allow: boolean }) => graphqlClient(SetBuildAllowNewSessionsDocument, v),
     onSuccess: invalidate,
   })
 }

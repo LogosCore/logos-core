@@ -89,7 +89,7 @@ export function DeleteBuildsBar({
             <DialogDescription>
               {all && "Every build the search and filters match goes, loaded or not. "}
               The build records, their artifacts and their minions are removed for good; running builds are cancelled
-              first. A minion of these builds that is already out can no longer open a session.
+              first. Open sessions keep running; an unopened minion of these builds can no longer open a new session.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

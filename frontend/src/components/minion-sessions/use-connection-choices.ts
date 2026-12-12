@@ -12,8 +12,8 @@ import { useConsoleCommands } from "./console-commands"
 
 /**
  * A session's connections as choices (connection-choices.ts): its own, else
- * its build's, with each one's address and the one the minion uses now. Empty while
- * loading, and for a session whose build is gone.
+ * its build's (or its snapshotted build connections when the build is gone),
+ * with each one's address and the one the minion uses now. Empty while loading.
  */
 export function useSessionConnectionChoices(sessionId: string): ConnectionChoice[] {
   const { data } = useMinionSessionConnections(sessionId)

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react"
 import {
+  BanIcon,
+  CircleCheckIcon,
   CrosshairIcon,
   DownloadIcon,
   EllipsisIcon,
@@ -24,6 +26,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -50,6 +53,7 @@ import {
   useDeleteBuildArtifact,
   useFactoryIcons,
   useFactoryKinds,
+  useSetBuildAllowNewSessions,
 } from "@/graphql/hooks/builds"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { formatElapsed } from "@/components/modules/management/field-values"
@@ -118,6 +122,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
     b.commands.length > 0 || (factoryKindsByName(kinds.data?.factoryKinds ?? []).get(b.moduleName)?.commands.length ?? 0) > 0
   const { canWrite } = useCanBuild(b.operationId)
   const cancel = useCancelBuild()
+  const setAllowNewSessions = useSetBuildAllowNewSessions()
   const [deleting, setDeleting] = useState(false)
   const [deletingBuild, setDeletingBuild] = useState(false)
   const [editingDescription, setEditingDescription] = useState(false)
@@ -144,6 +149,15 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
       toast.success("Build cancelled")
     } catch (err) {
       toast.error("Could not cancel the build", { description: errorMessage(err, "Request failed") })
+    }
+  }
+
+  async function toggleAllowNewSessions(allow: boolean) {
+    try {
+      await setAllowNewSessions.mutateAsync({ id: b.id, allow })
+      toast.success(allow ? "New sessions from this build allowed" : "New sessions from this build turned off")
+    } catch (err) {
+      toast.error("Could not update build", { description: errorMessage(err, "Request failed") })
     }
   }
 
@@ -248,11 +262,16 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                     </Button>
                   }
                 />
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" className="w-max min-w-48">
                   <DropdownMenuItem onClick={() => setEditingDescription(true)}>
                     <PencilIcon />
                     Edit description…
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void toggleAllowNewSessions(!b.allowNewSessions)}>
+                    {b.allowNewSessions ? <BanIcon /> : <CircleCheckIcon />}
+                    {b.allowNewSessions ? "Disable new sessions" : "Allow new sessions"}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onClick={() => setDeletingBuild(true)}>
                     <Trash2Icon />
                     Delete build…
@@ -269,6 +288,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
               build={b}
               canWrite={canWrite}
               onEditDescription={() => setEditingDescription(true)}
+              onAllowNewSessions={() => void toggleAllowNewSessions(true)}
               onDeleteArtifact={() => setDeleting(true)}
             />
           </RecordModalBody>

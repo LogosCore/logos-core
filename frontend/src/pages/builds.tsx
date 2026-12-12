@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { ChevronDownIcon, HammerIcon, PlusIcon } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -12,7 +13,14 @@ import {
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
-import { useBuildChangedSubscription, useFactoryIcons, useFactoryKinds, useInfiniteBuilds } from "@/graphql/hooks/builds"
+import {
+  useBuildChangedSubscription,
+  useFactoryIcons,
+  useFactoryKinds,
+  useInfiniteBuilds,
+  useSetBuildAllowNewSessions,
+} from "@/graphql/hooks/builds"
+import { errorMessage } from "@/components/modules/management/api-errors"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { useBuildStore } from "@/stores/builds"
 import { GettingStartedPanel } from "@/components/onboarding/getting-started-panel"
@@ -54,6 +62,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
   const modals = useRecordModals()
   const [deleting, setDeleting] = useState<DeletableBuild | null>(null)
   const [editing, setEditing] = useState<DescribedBuild | null>(null)
+  const setAllowNewSessions = useSetBuildAllowNewSessions()
   const { canWrite } = useCanBuild(operationId)
   const kindsQuery = useFactoryKinds()
   const kinds = useMemo(() => [...factoryKindsByName(kindsQuery.data?.factoryKinds ?? []).values()], [kindsQuery.data])
@@ -158,6 +167,14 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
           fetchNextPage={fetchNextPage}
           canWrite={canWrite}
           onEditDescription={setEditing}
+          onToggleAllowNewSessions={async (b, allow) => {
+            try {
+              await setAllowNewSessions.mutateAsync({ id: b.id, allow })
+              toast.success(allow ? "New sessions from this build allowed" : "New sessions from this build turned off")
+            } catch (err) {
+              toast.error("Could not update build", { description: errorMessage(err, "Request failed") })
+            }
+          }}
           onDelete={setDeleting}
           selection={{
             selecting,

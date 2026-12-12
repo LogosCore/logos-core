@@ -61,7 +61,7 @@ func (r *mutationResolver) DeleteTasks(ctx context.Context, ids []string) (*mode
 }
 
 // QueueMinionTasks is the resolver for the queueMinionTasks field.
-func (r *mutationResolver) QueueMinionTasks(ctx context.Context, sessionIds []string, command string, args any, at *string) (*model.MinionTasksQueued, error) {
+func (r *mutationResolver) QueueMinionTasks(ctx context.Context, sessionIds []string, command string, args interface{}, at *string) (*model.MinionTasksQueued, error) {
 	tasks, errs, err := bulkDo(ctx, len(sessionIds), maxBulkQueue, func(i int) (*model.MinionTask, error) {
 		return r.MinionTaskResolver.QueueMinionTask(ctx, sessionIds[i], command, args, at)
 	})

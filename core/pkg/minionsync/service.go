@@ -632,6 +632,10 @@ func (s *Service) underBuild(ctx context.Context, from *sender, peer string, msg
 		return s.openSession(ctx, from, peer, msg.Items[0])
 	}
 	b := from.build
+	if !s.canStageForBuild(ctx, b) {
+		s.logger.Info("minion stage refused: new sessions from build are turned off", zap.String("build_id", b.BuildID.String()))
+		return nil, ErrUnopened
+	}
 	var stage protocol.StageItem
 	if err := protocol.UnmarshalCBOR(msg.Items[0], &stage); err != nil {
 		return errItem(protocol.ErrItemBadMessage, "the stage does not read", 0)
@@ -776,10 +780,29 @@ func helloSessionID(items []cbor.RawMessage) (uuid.UUID, bool) {
 	return uuid.Nil, false
 }
 
+// canStageForBuild reports whether b may stage or be dialed without an open
+// session: true when b allows new sessions, or when b persists a session that
+// is currently open in b's operation (so a rebooted holder can stage fresh
+// keys and re-claim that existing session).
+func (s *Service) canStageForBuild(ctx context.Context, b *models.Build) bool {
+	if b.AllowNewSessions() {
+		return true
+	}
+	if b.PersistedSessionID == nil {
+		return false
+	}
+	sess, err := s.sessions.FindBySessionID(ctx, *b.PersistedSessionID)
+	return err == nil && sess.OperationID == b.OperationID && !sess.Closed(s.now())
+}
+
 // newSession opens a session with id for a hello: a new one, or one its
 // build reserved (persisted).
 func (s *Service) newSession(ctx context.Context, from *sender, peer string, hello protocol.HelloItem, id uuid.UUID, persisted bool) ([]cbor.RawMessage, error) {
 	b, now := from.build, s.now()
+	if !b.AllowNewSessions() {
+		s.logger.Info("minion session refused: new sessions from build are turned off", zap.String("build_id", b.BuildID.String()))
+		return nil, ErrUnopened
+	}
 	// Until its first check-in a session is purged after the day's wait and
 	// its tombstone's time.
 	purge := now.Add(models.MinionSessionCheckInWindow + models.MinionSessionTombstone)
@@ -790,6 +813,7 @@ func (s *Service) newSession(ctx context.Context, from *sender, peer string, hel
 		Crypto: from.crypto, Hello: models.MinionHelloFrom(hello), Address: models.DefaultAddress(hello.AddrStrings()),
 		MaxTasks: models.MaxTasksOf(hello), MaxTasksSettable: b.MaxTasks != nil, CreatedAt: now, PurgeAt: &purge,
 	}
+	session.CopyBuild(b)
 	// The minion's own connections when its hello says them, else the
 	// build's.
 	own := s.ownConns(ctx, hello.Connections)
@@ -875,6 +899,8 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 		Address: address, AddressPicked: picked, Sleep: sleepOf(hello), MaxTasks: models.MaxTasksOf(hello),
 		MaxTasksSettable: b.MaxTasks != nil, Compression: b.Compression, Envelope: b.Envelope, Codec: b.Codec,
 		Connections: own, ConnCount: count,
+		SchemaID: b.SchemaID, Commands: slices.Clone(b.Commands), PinnedInstance: b.PinnedInstance,
+		PinnedDev: b.PinnedDev, BuildConnections: models.BuildConnections{Items: slices.Clone(b.Connections.Items)},
 	})
 	if repository.IsNotFound(err) {
 		return refuse("the session closed meanwhile")
@@ -1448,11 +1474,15 @@ func (s *Service) checkConns(ctx context.Context, what string, conns []protocol.
 	return nil
 }
 
-// sessionConn is the session's connection at place, from its build; a build
-// that cannot be read leaves its kind and name empty.
+// sessionConn is the session's connection at place, from its own connections,
+// its snapshotted build connections, or its build; a build that cannot be read
+// leaves its kind and name empty.
 func (s *Service) sessionConn(ctx context.Context, session *models.MinionSession, place int) models.MinionSessionConn {
 	if session.Connections != nil {
 		return connOf(nil, session.Connections, place)
+	}
+	if b := session.AsBuild(); b != nil {
+		return connOf(b, nil, place)
 	}
 	b, err := s.builds.FindByBuildID(ctx, session.BuildID)
 	if err != nil {
@@ -1504,6 +1534,9 @@ func (s *Service) carrierPlaceOf(ctx context.Context, session *models.MinionSess
 	}
 	if via != nil && via.placeOf() > 0 {
 		return via.placeOf()
+	}
+	if b := session.AsBuild(); b != nil {
+		return carrierPlace(b, nil, carrierKind(via), ChannelOf(ctx))
 	}
 	b, err := s.builds.FindByBuildID(ctx, session.BuildID)
 	if err != nil {

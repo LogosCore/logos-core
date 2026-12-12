@@ -126,6 +126,7 @@ export type BindConnection = {
 };
 
 export type Build = {
+  allowNewSessions: Scalars['Boolean']['output'];
   artifact?: Maybe<BuildArtifact>;
   bindConnections: Array<BindConnection>;
   cancelledBy?: Maybe<ModuleActor>;
@@ -2464,6 +2465,7 @@ export type Mutation = {
   revokeSession: Scalars['Boolean']['output'];
   runMinionTaskNow: MinionTask;
   setAgentKeyEnabled: AgentKey;
+  setBuildAllowNewSessions: Build;
   setHiddenIdentities: User;
   setMinionFeedbackIgnored: MinionSession;
   setMinionProcessMark?: Maybe<MinionProcessMark>;
@@ -3083,6 +3085,12 @@ export type MutationRunMinionTaskNowArgs = {
 
 export type MutationSetAgentKeyEnabledArgs = {
   enabled: Scalars['Boolean']['input'];
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationSetBuildAllowNewSessionsArgs = {
+  allow: Scalars['Boolean']['input'];
   id: Scalars['ID']['input'];
 };
 
@@ -5598,7 +5606,7 @@ export type BuildSchemaFieldsFragment = { version: number, crypto?: string | nul
 
 export type BuildFileFieldsFragment = { id: string, operationId: string, name: string, size: number, sha256: string, mediaType?: string | null, createdAt: string };
 
-export type BuildFieldsFragment = { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } };
+export type BuildFieldsFragment = { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } };
 
 export type FactoryKindsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -5622,14 +5630,14 @@ export type BuildsQueryVariables = Exact<{
 }>;
 
 
-export type BuildsQuery = { builds: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type BuildsQuery = { builds: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type BuildQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type BuildQuery = { build?: { values: unknown, commands: Array<string>, connections: unknown, connectionDescriptions: Array<string>, failover: unknown, maxTasks?: number | null, compression?: string | null, uniqueErrorCodes: boolean, crypto?: unknown | null, envelope: string, codec?: unknown | null, warnings: Array<string>, id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, errorCodes: Array<{ exitCode: number, code: number, label: string, description?: string | null, fixed: boolean }>, cancelledBy?: { type: string, id: string, name?: string | null } | null, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
+export type BuildQuery = { build?: { values: unknown, commands: Array<string>, connections: unknown, connectionDescriptions: Array<string>, failover: unknown, maxTasks?: number | null, compression?: string | null, uniqueErrorCodes: boolean, crypto?: unknown | null, envelope: string, codec?: unknown | null, warnings: Array<string>, id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, errorCodes: Array<{ exitCode: number, code: number, label: string, description?: string | null, fixed: boolean }>, cancelledBy?: { type: string, id: string, name?: string | null } | null, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
 
 export type BuildLogQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5652,14 +5660,14 @@ export type CreateBuildMutationVariables = Exact<{
 }>;
 
 
-export type CreateBuildMutation = { createBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type CreateBuildMutation = { createBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type CancelBuildMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type CancelBuildMutation = { cancelBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type CancelBuildMutation = { cancelBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteBuildMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -5683,14 +5691,22 @@ export type UpdateBuildDescriptionMutationVariables = Exact<{
 }>;
 
 
-export type UpdateBuildDescriptionMutation = { updateBuildDescription: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type UpdateBuildDescriptionMutation = { updateBuildDescription: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+
+export type SetBuildAllowNewSessionsMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  allow: Scalars['Boolean']['input'];
+}>;
+
+
+export type SetBuildAllowNewSessionsMutation = { setBuildAllowNewSessions: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteBuildArtifactMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type DeleteBuildArtifactMutation = { deleteBuildArtifact: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type DeleteBuildArtifactMutation = { deleteBuildArtifact: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, deleted: boolean } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type BuildChangedSubscriptionVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -7991,6 +8007,7 @@ export const BuildFieldsFragmentDoc = new TypedDocumentString(`
   platform
   schemaVersion
   state
+  allowNewSessions
   pinnedInstance
   instance
   factoryVersion
@@ -10390,6 +10407,7 @@ export const BuildsDocument = new TypedDocumentString(`
   platform
   schemaVersion
   state
+  allowNewSessions
   pinnedInstance
   instance
   factoryVersion
@@ -10463,6 +10481,7 @@ export const BuildDocument = new TypedDocumentString(`
   platform
   schemaVersion
   state
+  allowNewSessions
   pinnedInstance
   instance
   factoryVersion
@@ -10538,6 +10557,7 @@ export const CreateBuildDocument = new TypedDocumentString(`
   platform
   schemaVersion
   state
+  allowNewSessions
   pinnedInstance
   instance
   factoryVersion
@@ -10587,6 +10607,7 @@ export const CancelBuildDocument = new TypedDocumentString(`
   platform
   schemaVersion
   state
+  allowNewSessions
   pinnedInstance
   instance
   factoryVersion
@@ -10646,6 +10667,7 @@ export const UpdateBuildDescriptionDocument = new TypedDocumentString(`
   platform
   schemaVersion
   state
+  allowNewSessions
   pinnedInstance
   instance
   factoryVersion
@@ -10679,6 +10701,56 @@ export const UpdateBuildDescriptionDocument = new TypedDocumentString(`
   finishedAt
   deadline
 }`) as unknown as TypedDocumentString<UpdateBuildDescriptionMutation, UpdateBuildDescriptionMutationVariables>;
+export const SetBuildAllowNewSessionsDocument = new TypedDocumentString(`
+    mutation SetBuildAllowNewSessions($id: ID!, $allow: Boolean!) {
+  setBuildAllowNewSessions(id: $id, allow: $allow) {
+    ...BuildFields
+  }
+}
+    fragment BuildFields on Build {
+  id
+  operationId
+  persistedSession
+  description
+  moduleName
+  target
+  platform
+  schemaVersion
+  state
+  allowNewSessions
+  pinnedInstance
+  instance
+  factoryVersion
+  stages {
+    id
+    label
+    core
+    state
+    message
+    startedAt
+    finishedAt
+  }
+  artifact {
+    filename
+    size
+    sha256
+    mediaType
+    deleted
+  }
+  error {
+    code
+    message
+  }
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  startedAt
+  finishedAt
+  deadline
+}`) as unknown as TypedDocumentString<SetBuildAllowNewSessionsMutation, SetBuildAllowNewSessionsMutationVariables>;
 export const DeleteBuildArtifactDocument = new TypedDocumentString(`
     mutation DeleteBuildArtifact($id: ID!) {
   deleteBuildArtifact(id: $id) {
@@ -10695,6 +10767,7 @@ export const DeleteBuildArtifactDocument = new TypedDocumentString(`
   platform
   schemaVersion
   state
+  allowNewSessions
   pinnedInstance
   instance
   factoryVersion

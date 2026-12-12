@@ -37,11 +37,13 @@ export function BuildOverview({
   build: b,
   canWrite,
   onEditDescription,
+  onAllowNewSessions,
   onDeleteArtifact,
 }: {
   build: BuildRecord
   canWrite: boolean
   onEditDescription: () => void
+  onAllowNewSessions?: () => void
   onDeleteArtifact: () => void
 }) {
   const kinds = useFactoryKinds()
@@ -59,7 +61,7 @@ export function BuildOverview({
   return (
     <div className="flex min-w-0 flex-col gap-4 px-4 py-6">
       {/* First: what went wrong, what the factory warns about the result. */}
-      <BuildNotices build={b} />
+      <BuildNotices build={b} onAllowNewSessions={canWrite ? onAllowNewSessions : undefined} />
       <CardColumns>
         <InfoCard title="Summary">
           {/* Whole: the header cuts its first line to fit. None on a build made before builds had one. */}
@@ -154,6 +156,12 @@ export function BuildOverview({
           {b.persistedSession && (
             <LabelRow label="Persisted session">
               <PersistedSession id={b.persistedSession} />
+            </LabelRow>
+          )}
+          {!b.allowNewSessions && (
+            <LabelRow label="New sessions">
+              <span className="text-amber-700 dark:text-amber-400">Turned off</span>
+              <span className="text-muted-foreground"> · open sessions keep running</span>
             </LabelRow>
           )}
           <LabelRow label="Started">

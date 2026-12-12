@@ -93,6 +93,7 @@ type Build struct {
 	Codec                  any               `json:"codec,omitempty"`
 	PersistedSession       *string           `json:"persistedSession,omitempty"`
 	State                  string            `json:"state"`
+	AllowNewSessions       bool              `json:"allowNewSessions"`
 	PinnedInstance         *string           `json:"pinnedInstance,omitempty"`
 	Instance               *string           `json:"instance,omitempty"`
 	FactoryVersion         *string           `json:"factoryVersion,omitempty"`

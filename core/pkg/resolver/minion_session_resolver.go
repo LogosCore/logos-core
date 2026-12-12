@@ -148,57 +148,77 @@ func NewMinionSessionResolver(sessions repository.IMinionSessionRepository, oper
 
 func (r *minionSessionResolver) Connections(ctx context.Context, s *model.MinionSession) ([]*model.MinionConnection, error) {
 	out := []*model.MinionConnection{}
-	// The minion's own connections when its hello said them, else its
-	// build's.
+	var sess *models.MinionSession
 	if sid, err := uuid.Parse(s.ID); err == nil && r.sessions != nil {
-		if sess, err := r.sessions.FindBySessionID(ctx, sid); err == nil && sess.Connections != nil {
-			// The factory's values come by number: named by the fields of
-			// the build schema its minion was built with, for the channel
-			// and kind, where it has them.
-			var factory *models.ModuleBuildSchema
-			if r.schemas != nil && r.builds != nil {
-				if b, err := r.builds.FindByBuildID(ctx, sess.BuildID); err == nil {
-					factory, _ = r.schemas.SessionSchemaOf(ctx, b)
-				}
-			}
-			for i, c := range sess.Connections {
-				// The minion says them in their types' CBOR forms (a
-				// duration in milliseconds): each as its JSON value, as a
-				// build's connection has it and a connection param takes it.
-				var channelFields []protocol.FieldSpec
-				if r.channels != nil {
-					if cs, err := r.channels.Schema(ctx, c.Channel); err == nil && cs != nil {
-						channelFields = cs.Kinds[c.Kind].Fields
-					}
-				}
-				params := jsonValues(c.Params, channelFields, func(f protocol.FieldSpec) string { return f.Key })
-				var factoryFields []protocol.FieldSpec
-				if factory != nil {
-					if ch, ok := factory.Channel(c.Channel); ok {
-						factoryFields = ch.KindFields(c.Kind)
-					}
-				}
-				// The factory's values come by number: named by its fields.
-				values := jsonValues(c.Values, factoryFields, func(f protocol.FieldSpec) string { return strconv.Itoa(f.Num) })
-				out = append(out, &model.MinionConnection{Place: i + 1, ModuleName: c.Channel, Kind: c.Kind, Params: params,
-					Values: values})
-			}
-			return out, nil
+		if found, err := r.sessions.FindBySessionID(ctx, sid); err == nil {
+			sess = found
 		}
 	}
-	if r.builds == nil {
+	// The minion's own connections when its hello said them, else its
+	// snapshotted build connections, else its build's.
+	if sess != nil && sess.Connections != nil {
+		// The factory's values come by number: named by the fields of
+		// the build schema its minion was built with, for the channel
+		// and kind, where it has them.
+		var factory *models.ModuleBuildSchema
+		if r.schemas != nil {
+			b := sess.AsBuild()
+			if b == nil && r.builds != nil {
+				if found, err := r.builds.FindByBuildID(ctx, sess.BuildID); err == nil {
+					b = found
+				}
+			}
+			if b != nil {
+				factory, _ = r.schemas.SessionSchemaOf(ctx, b)
+			} else if lr, ok := r.schemas.(interface {
+				LatestBuildSchema(context.Context, string) (*models.ModuleBuildSchema, error)
+			}); ok {
+				factory, _ = lr.LatestBuildSchema(ctx, sess.ModuleName)
+			}
+		}
+		for i, c := range sess.Connections {
+			// The minion says them in their types' CBOR forms (a
+			// duration in milliseconds): each as its JSON value, as a
+			// build's connection has it and a connection param takes it.
+			var channelFields []protocol.FieldSpec
+			if r.channels != nil {
+				if cs, err := r.channels.Schema(ctx, c.Channel); err == nil && cs != nil {
+					channelFields = cs.Kinds[c.Kind].Fields
+				}
+			}
+			params := jsonValues(c.Params, channelFields, func(f protocol.FieldSpec) string { return f.Key })
+			var factoryFields []protocol.FieldSpec
+			if factory != nil {
+				if ch, ok := factory.Channel(c.Channel); ok {
+					factoryFields = ch.KindFields(c.Kind)
+				}
+			}
+			// The factory's values come by number: named by its fields.
+			values := jsonValues(c.Values, factoryFields, func(f protocol.FieldSpec) string { return strconv.Itoa(f.Num) })
+			out = append(out, &model.MinionConnection{Place: i + 1, ModuleName: c.Channel, Kind: c.Kind, Params: params,
+				Values: values})
+		}
 		return out, nil
 	}
-	buildID, err := uuid.Parse(s.BuildID)
-	if err != nil {
-		return nil, fmt.Errorf("the session's build id: %w", err)
+	var b *models.Build
+	if sess != nil {
+		b = sess.AsBuild()
 	}
-	b, err := r.builds.FindByBuildID(ctx, buildID)
-	if repository.IsNotFound(err) {
-		return out, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("load the session's build: %w", err)
+	if b == nil {
+		if r.builds == nil {
+			return out, nil
+		}
+		buildID, err := uuid.Parse(s.BuildID)
+		if err != nil {
+			return nil, fmt.Errorf("the session's build id: %w", err)
+		}
+		b, err = r.builds.FindByBuildID(ctx, buildID)
+		if repository.IsNotFound(err) {
+			return out, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("load the session's build: %w", err)
+		}
 	}
 	for i, c := range b.Connections.Items {
 		params := map[string]any{}

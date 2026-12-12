@@ -435,7 +435,12 @@ func (s *Service) openTarget(ctx context.Context, t *models.MinionTarget, why bi
 		}
 	}
 	b, err := s.builds.FindByBuildID(ctx, t.BuildID)
-	if repository.IsNotFound(err) || (err == nil && buildConn(b, t) == nil) {
+	if repository.IsNotFound(err) && t.SessionID != nil {
+		if sess, sErr := s.sessions.FindBySessionID(ctx, *t.SessionID); sErr == nil {
+			b, err = sess.AsBuild(), nil
+		}
+	}
+	if repository.IsNotFound(err) || (err == nil && (b == nil || buildConn(b, t) == nil)) {
 		return s.saveCall(ctx, s.stateOnly(t, models.TargetRefused, "the build or its connection is gone"))
 	}
 	if err != nil {
@@ -479,6 +484,9 @@ func (s *Service) openTarget(ctx context.Context, t *models.MinionTarget, why bi
 		if found, err := s.sessions.FindBySessionID(ctx, *t.SessionID); err == nil && !found.Closed(s.now()) {
 			under, session = found.SessionID, found
 		}
+	}
+	if session == nil && !s.canStageForBuild(ctx, b) {
+		return s.saveCall(ctx, s.stateOnly(t, models.TargetRefused, targetNewSessionsOff))
 	}
 	// A channel that acts as the minion seals and opens the connection's
 	// frames itself: the open gives it under's keys.

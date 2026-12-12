@@ -121,6 +121,8 @@ type IBuildRepository interface {
 	SetCredentialRevs(ctx context.Context, buildID uuid.UUID, revs map[string]int64) error
 	// SetDescription changes the operators' note on a build.
 	SetDescription(ctx context.Context, buildID uuid.UUID, description string) error
+	// SetNewSessionsDisabled turns opening new sessions from a build off or on.
+	SetNewSessionsDisabled(ctx context.Context, buildID uuid.UUID, disabled bool) error
 	// SetCrypto records the keys a factory made for a build of its own
 	// suite (docs: Codecs, Keys), once: false when the build has keys
 	// already.
@@ -219,6 +221,10 @@ func (r *buildRepository) Insert(ctx context.Context, b *models.Build) error {
 
 func (r *buildRepository) SetDescription(ctx context.Context, buildID uuid.UUID, description string) error {
 	return r.coll.UpdateOne(ctx, bson.M{"build_id": buildID}, bson.M{"$set": bson.M{"description": description}})
+}
+
+func (r *buildRepository) SetNewSessionsDisabled(ctx context.Context, buildID uuid.UUID, disabled bool) error {
+	return r.coll.UpdateOne(ctx, bson.M{"build_id": buildID}, bson.M{"$set": bson.M{"new_sessions_disabled": disabled}})
 }
 
 func (r *buildRepository) SetCredentialRevs(ctx context.Context, buildID uuid.UUID, revs map[string]int64) error {

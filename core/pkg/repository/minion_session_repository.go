@@ -156,6 +156,10 @@ type IMinionSessionRepository interface {
 	// BackfillLostAt gives sessions with a schedule and late_at but no
 	// lost_at (from before core kept one) theirs, from those two.
 	BackfillLostAt(ctx context.Context) (int64, error)
+	// BackfillBuildSnapshots copies each existing build's schema, commands,
+	// pinning and fallback connections onto sessions created before core
+	// snapshotted them.
+	BackfillBuildSnapshots(ctx context.Context, builds IBuildRepository) (int64, error)
 	// CloseByOperationID closes an operation's sessions (a tombstone each)
 	// and forgets its session numbers.
 	CloseByOperationID(ctx context.Context, operationID uuid.UUID, reason string, at time.Time) error
@@ -530,6 +534,12 @@ type MinionSessionClaim struct {
 	// process's list and count go.
 	Connections []models.MinionSessionConnSpec
 	ConnCount   int
+	// Build snapshot fields copied from the claiming build.
+	SchemaID         string
+	Commands         []string
+	PinnedInstance   string
+	PinnedDev        bool
+	BuildConnections models.BuildConnections
 }
 
 func (r *minionSessionRepository) SetArchived(ctx context.Context, sessionID uuid.UUID, archived bool) error {
@@ -850,6 +860,14 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 	if c.Connections != nil {
 		conns, connsAt = lit(c.Connections), c.At
 	}
+	var cmds any = "$$REMOVE"
+	if len(c.Commands) > 0 {
+		cmds = lit(c.Commands)
+	}
+	var buildConns any = "$$REMOVE"
+	if len(c.BuildConnections.Items) > 0 {
+		buildConns = lit(c.BuildConnections)
+	}
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID, "closed_at": nil}, bson.A{bson.M{"$set": bson.M{
 		"connections":        conns,
 		"connections_at":     connsAt,
@@ -866,6 +884,12 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 		"module_name":        lit(c.ModuleName),
 		"target":             lit(c.Target),
 		"platform":           lit(c.Platform),
+		"build_copied":       true,
+		"schema_id":          strOrRemove(c.SchemaID),
+		"commands":           cmds,
+		"pinned_instance":    strOrRemove(c.PinnedInstance),
+		"pinned_dev":         c.PinnedDev,
+		"build_connections":  buildConns,
 		"staged":             c.Staged,
 		"persisted":          true,
 		"sleep":              sleepOrRemove(c.Sleep),
@@ -932,6 +956,60 @@ func (r *minionSessionRepository) BackfillLostAt(ctx context.Context) (int64, er
 		return 0, err
 	}
 	return res.ModifiedCount, nil
+}
+
+func (r *minionSessionRepository) BackfillBuildSnapshots(ctx context.Context, builds IBuildRepository) (int64, error) {
+	if builds == nil {
+		return 0, nil
+	}
+	var rows []struct {
+		BuildID uuid.UUID `bson:"build_id"`
+	}
+	if err := r.coll.Find(ctx, bson.M{"build_copied": bson.M{"$ne": true}}).Select(bson.M{"build_id": 1}).All(&rows); err != nil {
+		return 0, err
+	}
+	seen := make(map[uuid.UUID]struct{}, len(rows))
+	var updated int64
+	for _, row := range rows {
+		if row.BuildID == uuid.Nil {
+			continue
+		}
+		if _, ok := seen[row.BuildID]; ok {
+			continue
+		}
+		seen[row.BuildID] = struct{}{}
+		b, err := builds.FindByBuildID(ctx, row.BuildID)
+		if err != nil {
+			if IsNotFound(err) {
+				continue
+			}
+			return updated, err
+		}
+		set := bson.M{"build_copied": true}
+		if b.SchemaID != "" {
+			set["schema_id"] = b.SchemaID
+		}
+		if len(b.Commands) > 0 {
+			set["commands"] = slices.Clone(b.Commands)
+		}
+		if b.PinnedInstance != "" {
+			set["pinned_instance"] = b.PinnedInstance
+		}
+		if b.PinnedDev {
+			set["pinned_dev"] = true
+		}
+		if len(b.Connections.Items) > 0 {
+			set["build_connections"] = b.Connections
+		}
+		res, err := r.coll.UpdateAll(ctx,
+			bson.M{"build_id": row.BuildID, "build_copied": bson.M{"$ne": true}},
+			bson.M{"$set": set})
+		if err != nil {
+			return updated, err
+		}
+		updated += res.ModifiedCount
+	}
+	return updated, nil
 }
 
 func (r *minionSessionRepository) ByMachine(ctx context.Context, operationID uuid.UUID, machineID string) ([]models.MinionSession, error) {

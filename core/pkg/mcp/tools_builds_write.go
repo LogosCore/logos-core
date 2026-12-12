@@ -234,15 +234,34 @@ func handleCancelBuild(ctx context.Context, s *Server, args cancelBuildArgs) (to
 }
 
 func handleUpdateBuild(ctx context.Context, s *Server, args updateBuildArgs) (toolResult, error) {
+	if args.Description == nil && args.AllowNewSessions == nil {
+		return toolResult{}, refuse("pass description, allow_new_sessions, or both")
+	}
 	_, opID, err := s.loadBuild(ctx, args.BuildID, models.OperationRoleOperator)
 	if err != nil {
 		return toolResult{}, err
 	}
-	b, err := s.deps.Builds.UpdateBuildDescription(ctx, args.BuildID, args.Description)
-	if err != nil {
-		return toolResult{}, toolError("failed to update build", err)
+	var b *model.Build
+	var changes []string
+	if args.Description != nil {
+		b, err = s.deps.Builds.UpdateBuildDescription(ctx, args.BuildID, *args.Description)
+		if err != nil {
+			return toolResult{}, toolError("failed to update build", err)
+		}
+		changes = append(changes, "description")
 	}
-	return toolResult{Payload: toBuildRowView(b), OperationID: opID, Summary: fmt.Sprintf("changed build %s's description", shortID(b.ID))}, nil
+	if args.AllowNewSessions != nil {
+		b, err = s.deps.Builds.SetBuildAllowNewSessions(ctx, args.BuildID, *args.AllowNewSessions)
+		if err != nil {
+			return toolResult{}, toolError("failed to update build", err)
+		}
+		if *args.AllowNewSessions {
+			changes = append(changes, "allowed new sessions")
+		} else {
+			changes = append(changes, "disabled new sessions")
+		}
+	}
+	return toolResult{Payload: toBuildRowView(b), OperationID: opID, Summary: fmt.Sprintf("updated build %s (%s)", shortID(b.ID), strings.Join(changes, ", "))}, nil
 }
 
 // One build, many, or every one a filter matches: the three the list page
@@ -288,7 +307,7 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 			return toolResult{}, toolError("failed to delete build", err)
 		}
 		return toolResult{Payload: buildResultView{buildRowView: toBuildRowView(b),
-			Notes: []string{"the build is gone, with its artifact and the minion it made: a minion of it that is out can no longer check in"}},
+			Notes: []string{"the build is gone, with its artifact and the minion it made: open sessions keep running; a minion of it that has not opened a session can no longer open one"}},
 			OperationID: opID, Summary: fmt.Sprintf("deleted build %s", shortID(b.ID))}, nil
 	}
 

@@ -419,6 +419,20 @@ func (s *Service) SetDescription(ctx context.Context, id, description string) (*
 	return s.build(ctx, b.BuildID)
 }
 
+// SetAllowNewSessions turns opening new sessions from a build on or off,
+// whatever its state. Already-open sessions keep running.
+func (s *Service) SetAllowNewSessions(ctx context.Context, id string, allow bool) (*models.Build, error) {
+	b, err := s.Build(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.repos.Builds.SetNewSessionsDisabled(ctx, b.BuildID, !allow); err != nil {
+		return nil, fmt.Errorf("set allow new sessions: %w", err)
+	}
+	s.logger.Info("build allow_new_sessions updated", zap.String("build_id", b.BuildID.String()), zap.Bool("allow", allow))
+	return s.build(ctx, b.BuildID)
+}
+
 func (s *Service) DeleteArtifact(ctx context.Context, id string) (*models.Build, error) {
 	b, err := s.Build(ctx, id)
 	if err != nil {

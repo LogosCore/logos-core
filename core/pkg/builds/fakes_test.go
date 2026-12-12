@@ -102,6 +102,15 @@ func (f *fakeBuilds) SetDescription(_ context.Context, id uuid.UUID, description
 	return nil
 }
 
+func (f *fakeBuilds) SetNewSessionsDisabled(_ context.Context, id uuid.UUID, disabled bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if b, ok := f.rows[id]; ok {
+		b.NewSessionsDisabled = disabled
+	}
+	return nil
+}
+
 func (f *fakeBuilds) SetCredentialRevs(_ context.Context, id uuid.UUID, revs map[string]int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

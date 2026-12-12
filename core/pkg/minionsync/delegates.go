@@ -455,21 +455,41 @@ func (s *Service) delegateCommand(ctx context.Context, session *models.MinionSes
 }
 
 // delegateCommands are the delegate commands session's build has, as the
-// schema it was built with declares them.
+// schema it was built with declares them (falling back to the session's
+// snapshotted build metadata, or latest schema for pre-snapshot orphans).
 func (s *Service) delegateCommands(ctx context.Context, session *models.MinionSession) ([]protocol.BuildCommand, error) {
 	if s.delegateSchemas == nil {
 		return nil, nil
 	}
-	b, err := s.builds.FindByBuildID(ctx, session.BuildID)
-	if repository.IsNotFound(err) {
+	b := session.AsBuild()
+	var sc *models.ModuleBuildSchema
+	var err error
+	if b == nil {
+		b, err = s.builds.FindByBuildID(ctx, session.BuildID)
+		if repository.IsNotFound(err) {
+			if lr, ok := s.delegateSchemas.(interface {
+				LatestBuildSchema(context.Context, string) (*models.ModuleBuildSchema, error)
+			}); ok {
+				sc, err = lr.LatestBuildSchema(ctx, session.ModuleName)
+				if err != nil {
+					return nil, fmt.Errorf("load the delegate's build schema: %w", err)
+				}
+				b = models.OrphanFallbackBuild(session, sc)
+			} else {
+				return nil, nil
+			}
+		} else if err != nil {
+			return nil, fmt.Errorf("load the delegate's build: %w", err)
+		}
+	}
+	if b == nil {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, fmt.Errorf("load the delegate's build: %w", err)
-	}
-	sc, err := s.delegateSchemas.SessionSchemaOf(ctx, b)
-	if err != nil {
-		return nil, fmt.Errorf("load the delegate's build schema: %w", err)
+	if sc == nil {
+		sc, err = s.delegateSchemas.SessionSchemaOf(ctx, b)
+		if err != nil {
+			return nil, fmt.Errorf("load the delegate's build schema: %w", err)
+		}
 	}
 	if sc == nil {
 		return nil, nil

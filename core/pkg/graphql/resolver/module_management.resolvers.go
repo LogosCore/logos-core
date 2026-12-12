@@ -23,7 +23,7 @@ func (r *mutationResolver) UpdateModuleConfig(ctx context.Context, instance stri
 }
 
 // InvokeModuleAction is the resolver for the invokeModuleAction field.
-func (r *mutationResolver) InvokeModuleAction(ctx context.Context, instance string, action string, params any) (*model.ModuleActionInvocation, error) {
+func (r *mutationResolver) InvokeModuleAction(ctx context.Context, instance string, action string, params interface{}) (*model.ModuleActionInvocation, error) {
 	return r.ModuleResolver.InvokeModuleAction(ctx, instance, action, params)
 }
 

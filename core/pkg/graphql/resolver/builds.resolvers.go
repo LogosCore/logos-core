@@ -48,6 +48,11 @@ func (r *mutationResolver) UpdateBuildDescription(ctx context.Context, id string
 	return r.BuildResolver.UpdateBuildDescription(ctx, id, description)
 }
 
+// SetBuildAllowNewSessions is the resolver for the setBuildAllowNewSessions field.
+func (r *mutationResolver) SetBuildAllowNewSessions(ctx context.Context, id string, allow bool) (*model.Build, error) {
+	return r.BuildResolver.SetBuildAllowNewSessions(ctx, id, allow)
+}
+
 // DeleteBuildArtifact is the resolver for the deleteBuildArtifact field.
 func (r *mutationResolver) DeleteBuildArtifact(ctx context.Context, id string) (*model.Build, error) {
 	return r.BuildResolver.DeleteBuildArtifact(ctx, id)

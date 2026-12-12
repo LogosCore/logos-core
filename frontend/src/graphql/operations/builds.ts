@@ -97,6 +97,7 @@ export const BuildFields = graphql(`
     platform
     schemaVersion
     state
+    allowNewSessions
     pinnedInstance
     instance
     factoryVersion
@@ -292,6 +293,14 @@ export const DeleteBuildsMutation = graphql(`
 export const UpdateBuildDescriptionMutation = graphql(`
   mutation UpdateBuildDescription($id: ID!, $description: String!) {
     updateBuildDescription(id: $id, description: $description) {
+      ...BuildFields
+    }
+  }
+`)
+
+export const SetBuildAllowNewSessionsMutation = graphql(`
+  mutation SetBuildAllowNewSessions($id: ID!, $allow: Boolean!) {
+    setBuildAllowNewSessions(id: $id, allow: $allow) {
       ...BuildFields
     }
   }

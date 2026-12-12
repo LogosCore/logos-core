@@ -53,6 +53,16 @@ type MinionSession struct {
 	ModuleName     string `bson:"module_name" json:"module_name"`
 	Target         string `bson:"target" json:"target"`
 	Platform       string `bson:"platform" json:"platform"`
+	// Build snapshot, copied when the session opens or is claimed so the
+	// session keeps its commands, schema, composite routing and fallback
+	// connections if the build is later deleted. BuildCopied distinguishes a
+	// snapshotted row (even with empty Commands) from a pre-snapshot row.
+	BuildCopied      bool             `bson:"build_copied,omitempty" json:"-"`
+	SchemaID         string           `bson:"schema_id,omitempty" json:"-"`
+	Commands         []string         `bson:"commands,omitempty" json:"-"`
+	PinnedInstance   string           `bson:"pinned_instance,omitempty" json:"-"`
+	PinnedDev        bool             `bson:"pinned_dev,omitempty" json:"-"`
+	BuildConnections BuildConnections `bson:"build_connections,omitempty" json:"-"`
 	// Staged is true for a session opened under a temporary id, false for a
 	// hello straight under the build id.
 	Staged bool `bson:"staged" json:"staged"`
@@ -224,6 +234,73 @@ const MinionSessionClosedOperationDeleted = "operation_deleted"
 // expired waiting for its first check-in.
 func (s *MinionSession) Closed(now time.Time) bool {
 	return s.ClosedAt != nil || (s.LastSeenAt == nil && now.Sub(s.CreatedAt) >= MinionSessionCheckInWindow)
+}
+
+// CopyBuild snapshots the build metadata a session needs to operate
+// independently if its build record is later deleted.
+func (s *MinionSession) CopyBuild(b *Build) {
+	if s == nil || b == nil {
+		return
+	}
+	s.BuildCopied = true
+	s.SchemaID = b.SchemaID
+	s.Commands = slices.Clone(b.Commands)
+	s.PinnedInstance = b.PinnedInstance
+	s.PinnedDev = b.PinnedDev
+	s.BuildConnections = BuildConnections{Items: slices.Clone(b.Connections.Items)}
+}
+
+// AsBuild returns a synthetic Build carrying the build metadata snapshotted on
+// the session, or nil on a pre-snapshot row (!s.BuildCopied).
+func (s *MinionSession) AsBuild() *Build {
+	if s == nil || !s.BuildCopied {
+		return nil
+	}
+	return &Build{
+		BuildID:        s.BuildID,
+		OperationID:    s.OperationID,
+		ModuleName:     s.ModuleName,
+		Description:    s.BuildDescription,
+		Target:         s.Target,
+		Platform:       s.Platform,
+		SchemaID:       s.SchemaID,
+		Commands:       slices.Clone(s.Commands),
+		Connections:    BuildConnections{Items: slices.Clone(s.BuildConnections.Items)},
+		PinnedInstance: s.PinnedInstance,
+		PinnedDev:      s.PinnedDev,
+	}
+}
+
+// OrphanFallbackBuild synthesizes a best-effort Build from a pre-snapshot
+// session whose build record was already deleted, deriving commands from sc
+// for the session's target and platform so the session remains usable.
+func OrphanFallbackBuild(s *MinionSession, sc *ModuleBuildSchema) *Build {
+	if s == nil || sc == nil {
+		return nil
+	}
+	var cmds []string
+	if t, ok := sc.Target(s.Target); ok {
+		for _, c := range sc.PlatformCommands(t, s.Platform) {
+			if c.HasOp() {
+				cmds = append(cmds, c.ID)
+			}
+		}
+	} else {
+		for _, c := range sc.Commands {
+			if c.HasOp() && (len(c.Targets) == 0 || slices.Contains(c.Targets, s.Target)) {
+				cmds = append(cmds, c.ID)
+			}
+		}
+	}
+	return &Build{
+		BuildID:     s.BuildID,
+		OperationID: s.OperationID,
+		ModuleName:  s.ModuleName,
+		Description: s.BuildDescription,
+		Target:      s.Target,
+		Platform:    s.Platform,
+		Commands:    cmds,
+	}
 }
 
 // MaxSessionDescription caps a session's description, in characters, as a

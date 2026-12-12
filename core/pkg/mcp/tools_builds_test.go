@@ -74,7 +74,7 @@ func (w *buildWorld) CreateBuild(_ context.Context, _ string, input model.BuildI
 		return nil, w.createErr
 	}
 	b := &model.Build{ID: "b4", OperationID: w.opID.String(), Description: input.Description, ModuleName: input.ModuleName,
-		Target: input.Target, Platform: input.Platform, State: models.BuildStateQueued, CreatedBy: actor("alice")}
+		Target: input.Target, Platform: input.Platform, State: models.BuildStateQueued, AllowNewSessions: true, CreatedBy: actor("alice")}
 	w.builds[b.ID] = b
 	return b, nil
 }
@@ -90,6 +90,15 @@ func (w *buildWorld) UpdateBuildDescription(_ context.Context, id, description s
 	w.calls = append(w.calls, "describe")
 	b := *w.builds[id]
 	b.Description = description
+	w.builds[id] = &b
+	return &b, nil
+}
+
+func (w *buildWorld) SetBuildAllowNewSessions(_ context.Context, id string, allow bool) (*model.Build, error) {
+	w.calls = append(w.calls, "allowNewSessions")
+	b := *w.builds[id]
+	b.AllowNewSessions = allow
+	w.builds[id] = &b
 	return &b, nil
 }
 
@@ -177,7 +186,7 @@ func bobBuilds(opID uuid.UUID) map[string]*model.Build {
 			MaxTasks:               ptr(8), Compression: strPtr("deflate"), UniqueErrorCodes: true,
 			ErrorCodes:       []*model.BuildExitCode{{ExitCode: 212, Code: 7, Label: "No server", Description: strPtr("It reached none of its connections")}},
 			PersistedSession: strPtr("s1"), PinnedInstance: strPtr("bob-1"), FactoryVersion: strPtr("v1.0.0"),
-			State: models.BuildStateSucceeded,
+			State: models.BuildStateSucceeded, AllowNewSessions: true,
 			Stages: []*model.BuildStage{
 				{ID: "core.queue", Label: "Queue", Core: true, State: "SUCCEEDED"},
 				{ID: "build", Label: "Build", State: "SUCCEEDED", Message: strPtr("linked")},
@@ -187,11 +196,11 @@ func bobBuilds(opID uuid.UUID) map[string]*model.Build {
 			CreatedBy: actor("alice"), CreatedAt: "2026-12-09T09:00:00Z", StartedAt: strPtr("2026-12-09T09:00:02Z"),
 			FinishedAt: strPtr("2026-12-09T09:00:40Z"), Deadline: "2026-12-09T09:30:00Z"},
 		"b2": {ID: "b2", OperationID: opID.String(), Description: "FS02 library", ModuleName: "bob", Target: "dll", Platform: "windows-amd64",
-			State: models.BuildStateFailed, Error: &model.BuildError{Code: "refused", Message: "the factory would not take it"},
+			State: models.BuildStateFailed, AllowNewSessions: true, Error: &model.BuildError{Code: "refused", Message: "the factory would not take it"},
 			Stages:    []*model.BuildStage{{ID: "core.queue", Label: "Queue", Core: true, State: "SUCCEEDED"}, {ID: "build", Label: "Build", State: "FAILED"}},
 			CreatedBy: actor("bob"), CreatedAt: "2026-12-09T10:00:00Z", FinishedAt: strPtr("2026-12-09T10:00:03Z"), Deadline: "2026-12-09T10:30:00Z"},
 		"b3": {ID: "b3", OperationID: opID.String(), Description: "FS03 service exe", ModuleName: "bob", Target: "exe", Platform: "windows-386",
-			State: models.BuildStateQueued, CreatedBy: actor("alice"), CreatedAt: "2026-12-09T11:00:00Z", Deadline: "2026-12-09T11:30:00Z"},
+			State: models.BuildStateQueued, AllowNewSessions: true, CreatedBy: actor("alice"), CreatedAt: "2026-12-09T11:00:00Z", Deadline: "2026-12-09T11:30:00Z"},
 	}
 }
 

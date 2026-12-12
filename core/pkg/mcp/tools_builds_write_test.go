@@ -273,12 +273,29 @@ func TestCancelAndUpdateBuild(t *testing.T) {
 	if got := mustJSON(t, res.Payload); !strings.Contains(got, `"id":"b3"`) || !strings.Contains(got, `"state":"CANCELLED"`) {
 		t.Errorf("%s", got)
 	}
-	res, err = handleUpdateBuild(ctx, s, updateBuildArgs{BuildID: "b1", Description: "the service exe"})
+	res, err = handleUpdateBuild(ctx, s, updateBuildArgs{BuildID: "b1", Description: ptr("the service exe")})
 	if err != nil || w.calls[len(w.calls)-1] != "describe" {
 		t.Fatalf("update: %v %v", err, w.calls)
 	}
 	if got := mustJSON(t, res.Payload); !strings.Contains(got, `"description":"the service exe"`) {
 		t.Errorf("%s", got)
+	}
+	res, err = handleUpdateBuild(ctx, s, updateBuildArgs{BuildID: "b1", AllowNewSessions: ptr(false)})
+	if err != nil || w.calls[len(w.calls)-1] != "allowNewSessions" {
+		t.Fatalf("disable new sessions: %v %v", err, w.calls)
+	}
+	if got := mustJSON(t, res.Payload); !strings.Contains(got, `"newSessionsDisabled":true`) {
+		t.Errorf("%s", got)
+	}
+	res, err = handleUpdateBuild(ctx, s, updateBuildArgs{BuildID: "b1", AllowNewSessions: ptr(true)})
+	if err != nil || w.calls[len(w.calls)-1] != "allowNewSessions" {
+		t.Fatalf("re-enable new sessions: %v %v", err, w.calls)
+	}
+	if got := mustJSON(t, res.Payload); strings.Contains(got, `"newSessionsDisabled"`) {
+		t.Errorf("expected newSessionsDisabled omitted when enabled: %s", got)
+	}
+	if _, err := handleUpdateBuild(ctx, s, updateBuildArgs{BuildID: "b1"}); err == nil || !isRefusal(err) {
+		t.Errorf("empty update should be refused: %v", err)
 	}
 	_, err = handleCancelBuild(ctx, s, cancelBuildArgs{BuildID: "nope"})
 	var missing httpNotFound
@@ -300,7 +317,7 @@ func TestDeleteBuild(t *testing.T) {
 	if err != nil || w.calls[len(w.calls)-1] != "delete" || res.OperationID == nil {
 		t.Fatalf("one: %v %v", err, w.calls)
 	}
-	if got := mustJSON(t, res.Payload); !strings.Contains(got, `"id":"b1"`) || !strings.Contains(got, "can no longer check in") {
+	if got := mustJSON(t, res.Payload); !strings.Contains(got, `"id":"b1"`) || !strings.Contains(got, "open sessions keep running") {
 		t.Errorf("%s", got)
 	}
 	res, err = handleDeleteBuild(ctx, s, deleteBuildArgs{BuildID: "b1", ArtifactOnly: true})

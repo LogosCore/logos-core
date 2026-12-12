@@ -508,6 +508,10 @@ func runStartupBackfills(ctx context.Context, l *zap.Logger, repos *Repositories
 		"session descriptions": repos.MinionSession.BackfillDescriptions,
 		// A hello's proc was kept as sent, a path from some agents.
 		"session process names": repos.MinionSession.BackfillProcessNames,
+		// Sessions now snapshot build schema, commands, pinning and connections.
+		"session build snapshots": func(ctx context.Context) (int64, error) {
+			return repos.MinionSession.BackfillBuildSnapshots(ctx, repos.Build)
+		},
 	} {
 		if n, err := backfill(ctx); err != nil {
 			l.Warn(name+" backfill failed", zap.Error(err))

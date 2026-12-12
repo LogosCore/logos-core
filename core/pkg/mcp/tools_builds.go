@@ -95,8 +95,9 @@ type cancelBuildArgs struct {
 
 type updateBuildArgs struct {
 	IdempotencyKey
-	BuildID     string `json:"build_id" jsonschema:"Build id."`
-	Description string `json:"description" jsonschema:"What the build is for, 1 to 500 characters: the team's note."`
+	BuildID          string  `json:"build_id" jsonschema:"Build id."`
+	Description      *string `json:"description,omitempty" jsonschema:"What the build is for, 1 to 500 characters: the team's note."`
+	AllowNewSessions *bool   `json:"allow_new_sessions,omitempty" jsonschema:"Whether minions of this build may open new sessions; open sessions keep running when false."`
 }
 
 type deleteBuildArgs struct {
@@ -150,7 +151,7 @@ func registerBuildTools(s *Server) {
 
 	register(s, &mcp.Tool{
 		Name:        "update_build",
-		Description: "Change what a build is for: its description, whatever its state.",
+		Description: "Change a build's description or whether it allows new sessions, whatever its state.",
 	}, writeTool, handleUpdateBuild)
 
 	register(s, &mcp.Tool{
@@ -190,19 +191,20 @@ type buildErrorView struct {
 
 // buildRowView is one build as the list shows it.
 type buildRowView struct {
-	ID          string          `json:"id"`
-	Description string          `json:"description"`
-	Factory     string          `json:"factory"`
-	Target      string          `json:"target"`
-	Platform    string          `json:"platform"`
-	State       string          `json:"state"`
-	Instance    string          `json:"instance,omitempty"`
-	Error       *buildErrorView `json:"error,omitempty"`
-	Artifact    *artifactView   `json:"artifact,omitempty"`
-	CreatedBy   string          `json:"createdBy"`
-	CreatedAt   string          `json:"createdAt"`
-	StartedAt   string          `json:"startedAt,omitempty"`
-	FinishedAt  string          `json:"finishedAt,omitempty"`
+	ID                  string          `json:"id"`
+	Description         string          `json:"description"`
+	Factory             string          `json:"factory"`
+	Target              string          `json:"target"`
+	Platform            string          `json:"platform"`
+	State               string          `json:"state"`
+	NewSessionsDisabled bool            `json:"newSessionsDisabled,omitempty"`
+	Instance            string          `json:"instance,omitempty"`
+	Error               *buildErrorView `json:"error,omitempty"`
+	Artifact            *artifactView   `json:"artifact,omitempty"`
+	CreatedBy           string          `json:"createdBy"`
+	CreatedAt           string          `json:"createdAt"`
+	StartedAt           string          `json:"startedAt,omitempty"`
+	FinishedAt          string          `json:"finishedAt,omitempty"`
 }
 
 type buildStageView struct {
@@ -298,6 +300,7 @@ func toArtifactView(buildID string, a *model.BuildArtifact) *artifactView {
 
 func toBuildRowView(b *model.Build) buildRowView {
 	v := buildRowView{ID: b.ID, Description: b.Description, Factory: b.ModuleName, Target: b.Target, Platform: b.Platform, State: b.State,
+		NewSessionsDisabled: !b.AllowNewSessions,
 		// The instance that built it, or the one it is pinned to while queued.
 		Instance: firstOf(b.Instance, b.PinnedInstance), CreatedBy: actorName(b.CreatedBy), CreatedAt: b.CreatedAt,
 		StartedAt: deref(b.StartedAt), FinishedAt: deref(b.FinishedAt)}
