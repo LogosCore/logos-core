@@ -157,6 +157,9 @@ type BuildCommand struct {
 	Composite   bool           `json:"composite"`
 	Uses        []string       `json:"uses"`
 	Factory     bool           `json:"factory"`
+	Preprocess  bool           `json:"preprocess"`
+	Postprocess bool           `json:"postprocess"`
+	WireParams  []*ModuleField `json:"wireParams"`
 }
 
 type BuildConnection struct {

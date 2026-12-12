@@ -270,10 +270,10 @@ func (a *App) buildResolvers() *resolvers {
 		builds: resolver.NewBuildResolver(a.builds, a.repos.Operation),
 		minionSessions: resolver.WithSessionChannelSchemas(resolver.NewMinionSessionResolver(a.repos.MinionSession, a.repos.Operation, a.repos.User, a.repos.UserPreferences, a.repos.MinionReservation, a.repos.MinionMark, a.repos.Build, a.eventBus,
 			a.repos.MinionTask, a.minionSync, a.repos.MinionFeedback, a.repos.MinionIdentity, a.repos.MinionFolder, a.repos.ModuleRegistry), a.endpoints),
-		minionTasks: resolver.WithTaskMedia(resolver.WithTaskEvents(resolver.WithTaskProcessMarks(resolver.WithTaskFactoryCommands(resolver.WithTaskChannelSchemas(resolver.NewMinionTaskResolver(a.repos.MinionTask,
+		minionTasks: resolver.WithTaskProcessing(resolver.WithTaskMedia(resolver.WithTaskEvents(resolver.WithTaskProcessMarks(resolver.WithTaskFactoryCommands(resolver.WithTaskChannelSchemas(resolver.NewMinionTaskResolver(a.repos.MinionTask,
 			a.repos.MinionSession, a.repos.Build, a.repos.ModuleRegistry, a.repos.User, a.repos.Operation, a.eventBus, a.minionFiles, a.minionStreams, a.fileBrowser,
 			a.repos.MinionTarget, a.minionSync, a.minionSync, a.repos.MinionFeedback, a.credentialRefs, a.minionTunnels, a.recordings, a.taskComposites()), a.endpoints),
-			a.taskFactoryCommands()), a.repos.MinionProcessMark, a.builtinProcessMarks), a.repos.MinionTaskEvent), a.mediaCutter()),
+			a.taskFactoryCommands()), a.repos.MinionProcessMark, a.builtinProcessMarks), a.repos.MinionTaskEvent), a.mediaCutter()), a.taskProcessingService()),
 		minionTargets:  resolver.NewMinionTargetResolver(a.minionTargets, a.repos.Build, a.repos.Operation),
 		storage:        resolver.NewStorageResolver(a.storage),
 		operationFiles: resolver.NewOperationFileResolver(a.operationFiles, a.repos.Operation, a.repos.ModuleRegistry),
@@ -333,6 +333,15 @@ func (a *App) taskComposites() resolver.TaskComposites {
 		return nil
 	}
 	return a.composites
+}
+
+// taskProcessingService is the task processing hooks service for the task
+// resolver: nil when there is none (a test's app).
+func (a *App) taskProcessingService() resolver.TaskProcessing {
+	if a.taskProcessing == nil {
+		return nil
+	}
+	return a.taskProcessing
 }
 
 // taskFactoryCommands is what runs factory commands' tasks, for the task

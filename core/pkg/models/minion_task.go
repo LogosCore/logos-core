@@ -216,6 +216,36 @@ type MinionTask struct {
 	// its factory runs it, never the minion. Where it stands: waiting for an
 	// instance to take it, or running on one. Nil for any other task.
 	Factory *MinionFactoryRun `bson:"factory,omitempty" json:"factory,omitempty"`
+
+	// Processing is a task processing hook's state (docs: contracts/
+	// task-processing): preprocess and/or postprocess around a minion op.
+	// Nil for any other task.
+	Processing *MinionTaskProcessing `bson:"processing,omitempty" json:"processing,omitempty"`
+}
+
+// MinionTaskProcessing holds core's bookkeeping for a command that declares
+// preprocess and/or postprocess (docs: contracts/task-processing).
+type MinionTaskProcessing struct {
+	Preprocess  bool    `bson:"preprocess,omitempty" json:"preprocess,omitempty"`
+	Postprocess bool    `bson:"postprocess,omitempty" json:"postprocess,omitempty"`
+	WireArgs    JSONMap `bson:"wire_args,omitempty" json:"wire_args,omitempty"`
+	Ctx         []byte  `bson:"ctx,omitempty" json:"-"`
+
+	// Files are the task file ids the operator's args named (kept while
+	// preprocessing, so UploadFileUse protects them from early deletion).
+	Files []uuid.UUID `bson:"files,omitempty" json:"-"`
+
+	MinionOK   *bool      `bson:"minion_ok,omitempty" json:"-"`
+	MinionErr  string     `bson:"minion_err,omitempty" json:"-"`
+	MinionExit *int64     `bson:"minion_exit,omitempty" json:"-"`
+	MinionAt   *time.Time `bson:"minion_at,omitempty" json:"-"`
+
+	SilentSince  *time.Time `bson:"silent_since,omitempty" json:"silent_since,omitempty"`
+	WakeAt       *time.Time `bson:"wake_at,omitempty" json:"-"`
+	CallAt       *time.Time `bson:"call_at,omitempty" json:"-"`
+	CallDeadline *time.Time `bson:"call_deadline,omitempty" json:"-"`
+	LeaseBy      string     `bson:"lease_by,omitempty" json:"-"`
+	LeaseUntil   *time.Time `bson:"lease_until,omitempty" json:"-"`
 }
 
 // MinionFactoryRun is where a factory command's task stands (docs:
@@ -535,15 +565,17 @@ const (
 	// the minion, so it takes none of the minion's room and no reply carries
 	// it. It waits for an instance to take it (Factory.Instance empty), then
 	// runs there; it ends DONE, FAILED or CANCELLED as any task.
-	MinionTaskFactory   = "FACTORY"
-	MinionTaskDone      = "DONE"
-	MinionTaskFailed    = "FAILED"
-	MinionTaskCancelled = "CANCELLED"
+	MinionTaskFactory        = "FACTORY"
+	MinionTaskPreprocessing  = "PREPROCESSING"
+	MinionTaskPostprocessing = "POSTPROCESSING"
+	MinionTaskDone           = "DONE"
+	MinionTaskFailed         = "FAILED"
+	MinionTaskCancelled      = "CANCELLED"
 )
 
 // MinionTaskOpenStates are the states of a task that has not ended.
 var MinionTaskOpenStates = []string{MinionTaskAwaitingApproval, MinionTaskScheduled, MinionTaskQueued, MinionTaskSent, MinionTaskRunning, MinionTaskComposing,
-	MinionTaskFactory}
+	MinionTaskFactory, MinionTaskPreprocessing, MinionTaskPostprocessing}
 
 // ApprovalWait is how long a task waits for an operator's approval.
 const ApprovalWait = 30 * time.Minute
@@ -557,15 +589,41 @@ func (t MinionTask) Held() bool {
 // StartState is the state a SCHEDULED task goes on in at its time, the one
 // it would have been queued in: COMPOSING for a composite command's (its
 // factory's code then called), FACTORY for a factory command's (then
-// offered to its factory), else QUEUED (for its minion).
+// offered to its factory), PREPROCESSING for a preprocessed command's, else
+// QUEUED (for its minion).
 func (t MinionTask) StartState() string {
 	switch {
 	case t.Composite != nil:
 		return MinionTaskComposing
 	case t.Factory != nil:
 		return MinionTaskFactory
+	case t.Processing != nil && t.Processing.Preprocess:
+		return MinionTaskPreprocessing
 	}
 	return MinionTaskQueued
+}
+
+// Preprocessing reports whether t is waiting in core for factory.preprocess.
+func (t MinionTask) Preprocessing() bool { return t.State == MinionTaskPreprocessing }
+
+// Postprocessing reports whether t is waiting in core for factory.postprocess.
+func (t MinionTask) Postprocessing() bool { return t.State == MinionTaskPostprocessing }
+
+// ProcessingHook reports whether t is currently in PREPROCESSING or
+// POSTPROCESSING.
+func (t MinionTask) ProcessingHook() bool {
+	return t.State == MinionTaskPreprocessing || t.State == MinionTaskPostprocessing
+}
+
+// NeedsPostprocess reports whether t's command declares postprocess.
+func (t MinionTask) NeedsPostprocess() bool {
+	return t.Processing != nil && t.Processing.Postprocess
+}
+
+// HoldsRawParts reports whether t is collecting raw minion parts that are
+// held back until factory.postprocess finishes.
+func (t MinionTask) HoldsRawParts() bool {
+	return t.NeedsPostprocess() && !t.Finished()
 }
 
 // InFactory reports whether t is a factory command's task that has not

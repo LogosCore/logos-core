@@ -497,6 +497,7 @@ func toBuildCommandModel(s protocol.BuildSchema, c protocol.BuildCommand) *model
 		Params: toBuildFieldModels(c.Params),
 		Result: strPtr(c.Result), Action: strPtr(c.Action), Kinds: append([]string{}, c.Kinds...),
 		Serves: []*model.BuildServe{}, Composite: c.Composite, Uses: append([]string{}, c.Uses...),
+		Preprocess: c.Preprocess, Postprocess: c.Postprocess, WireParams: toBuildFieldModels(c.WireParams),
 		Schedulable: schedulable(c),
 	}
 	for _, sv := range c.Serves {

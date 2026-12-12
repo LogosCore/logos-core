@@ -61,6 +61,9 @@ func (r *minionTaskResolver) QueueSubtask(ctx context.Context, parent *models.Mi
 	if err != nil {
 		return nil, refusal(err)
 	}
+	if t.Preprocessing() && r.processing != nil {
+		r.processing.Started(t)
+	}
 	r.publish(t)
 	return t, nil
 }

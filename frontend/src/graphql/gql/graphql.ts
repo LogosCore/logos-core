@@ -205,12 +205,15 @@ export type BuildCommand = {
   op: Scalars['Int']['output'];
   params: Array<ModuleField>;
   platforms: Array<Scalars['String']['output']>;
+  postprocess: Scalars['Boolean']['output'];
+  preprocess: Scalars['Boolean']['output'];
   required: Scalars['Boolean']['output'];
   result?: Maybe<Scalars['String']['output']>;
   schedulable: Scalars['Boolean']['output'];
   serves: Array<BuildServe>;
   targets: Array<Scalars['String']['output']>;
   uses: Array<Scalars['String']['output']>;
+  wireParams: Array<ModuleField>;
 };
 
 export type BuildConnection = {
@@ -1973,6 +1976,8 @@ export type MinionTaskState =
   | 'DONE'
   | 'FACTORY'
   | 'FAILED'
+  | 'POSTPROCESSING'
+  | 'PREPROCESSING'
   | 'QUEUED'
   | 'RUNNING'
   | 'SCHEDULED'

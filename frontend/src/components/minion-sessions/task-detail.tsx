@@ -567,11 +567,15 @@ export function TaskDetail({
               ? "No output: an agent gave it, and it awaits an operator's approval."
               : t.state === "SCHEDULED"
               ? "No output yet: it is scheduled, and goes on at its time."
+              : t.state === "PREPROCESSING"
+              ? "No output yet: its factory is preprocessing the task."
               : t.state === "QUEUED" || t.state === "SENT"
               ? "No output yet."
               : FINISHED.has(t.state)
                 ? "No output."
-                : t.state === "COMPOSING"
+                : t.state === "POSTPROCESSING"
+                  ? "Processing output: its factory is postprocessing the minion's result."
+                  : t.state === "COMPOSING"
                   ? "No output yet: its factory's code runs it, in core (the Composite tab)."
                   : t.state === FACTORY && !t.factory?.acceptedAt
                     ? "No output yet: no instance of its factory has taken it."

@@ -158,6 +158,14 @@ type BuildCommand {
   # A factory command (docs: contracts/factory-commands): its factory runs
   # its task itself, and nothing goes to the minion.
   factory: Boolean!
+  # Task processing hooks (docs: contracts/task-processing): factory.preprocess
+  # turns operator args into wire args before the task goes to the minion;
+  # factory.postprocess turns raw minion output/data into the operator-visible
+  # result before the task finishes. wireParams are the numbered wire schema
+  # when preprocess reshapes params.
+  preprocess: Boolean!
+  postprocess: Boolean!
+  wireParams: [ModuleField!]!
 }
 
 # A channel kind a delegate command's minions serve: its connection schema

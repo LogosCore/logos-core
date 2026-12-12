@@ -303,6 +303,7 @@ type IMinionTaskRepository interface {
 
 	IMinionCompositeRepository
 	IMinionFactoryRepository
+	IMinionTaskProcessingRepository
 }
 
 type minionTaskRepository struct {
@@ -689,7 +690,7 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 		data, dataCut = nil, true
 	}
 	problem := ""
-	if len(data) > 0 && t.DataProblem == "" {
+	if len(data) > 0 && t.DataProblem == "" && !t.HoldsRawParts() {
 		switch {
 		case namedErr != nil:
 			problem = fmt.Sprintf("part %d: %v", res.Seq, namedErr)
@@ -817,6 +818,23 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 			set[k] = v
 		}
 		update["$unset"], update["$push"] = ended["$unset"], ended["$push"]
+	} else if res.Done && !late && t.NeedsPostprocess() && !(t.CancelRequestedAt != nil && (res.OK == nil || !*res.OK)) {
+		// A postprocessed command's minion op ended cleanly (not cancelled):
+		// hold the task in POSTPROCESSING so its factory can shape the result.
+		ok := res.OK != nil && *res.OK
+		for _, k := range []string{"done_at", "ok", "exit", "err"} {
+			delete(set, k)
+		}
+		set["state"] = models.MinionTaskPostprocessing
+		set["processing.minion_ok"] = ok
+		if res.Err != "" {
+			set["processing.minion_err"] = res.Err
+		}
+		if res.Exit != nil {
+			set["processing.minion_exit"] = *res.Exit
+		}
+		set["processing.minion_at"] = res.At
+		set["processing.wake_at"] = res.At
 	}
 	if len(set) > 0 {
 		update["$set"] = set
@@ -1227,7 +1245,7 @@ func (r *minionTaskRepository) PacedUploads(ctx context.Context, sessionID uuid.
 }
 
 func (r *minionTaskRepository) UploadFileUse(ctx context.Context, fileID uuid.UUID) (bool, bool, error) {
-	names := bson.A{bson.M{"upload.file_id": fileID}, bson.M{"factory.files": fileID}}
+	names := bson.A{bson.M{"upload.file_id": fileID}, bson.M{"factory.files": fileID}, bson.M{"processing.files": fileID}}
 	named, err := r.tasks.Find(ctx, bson.M{"$or": names}).Count()
 	if err != nil || named == 0 {
 		return false, false, err

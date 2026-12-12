@@ -28,9 +28,13 @@ const STATE: Record<string, { icon: typeof CheckIcon; className: string; spin?: 
   AWAITING_APPROVAL: { icon: APPROVAL_ICON, className: APPROVAL_TONE },
   // Queued with a time that has not come: nothing of it went anywhere.
   SCHEDULED: { icon: ClockIcon, className: "text-muted-foreground" },
+  // Its factory is preparing the task before core queues it for the minion.
+  PREPROCESSING: { icon: LoaderIcon, className: "text-violet-600 dark:text-violet-400", spin: true },
   QUEUED: { icon: CircleDashedIcon, className: "text-muted-foreground" },
   SENT: { icon: SendIcon, className: "text-muted-foreground" },
   RUNNING: { icon: LoaderIcon, className: "text-sky-600 dark:text-sky-400", spin: true },
+  // The minion finished; its factory is processing the result before core shows it.
+  POSTPROCESSING: { icon: LoaderIcon, className: "text-violet-600 dark:text-violet-400", spin: true },
   // A composite command's task while its factory's code decides, in core.
   COMPOSING: { icon: WorkflowIcon, className: "text-violet-600 dark:text-violet-400" },
   // A factory command's task, which its factory runs itself, until it ends.
@@ -151,6 +155,9 @@ export function StateLabel({ t, held }: { t: Task; held?: string | null }) {
         </span>
       )
       break
+    case "PREPROCESSING":
+      text = <span title="Its factory is preparing the task before core queues it for the minion">preprocessing</span>
+      break
     case "QUEUED":
       text = held ? (
         <span className={HELD}>waits: {held}</span>
@@ -168,6 +175,9 @@ export function StateLabel({ t, held }: { t: Task; held?: string | null }) {
       break
     case "RUNNING":
       text = <span>{t.composite ? "its own op runs" : "running"}</span>
+      break
+    case "POSTPROCESSING":
+      text = <span title="The minion finished; its factory is processing the result before core shows it">postprocessing</span>
       break
     case "COMPOSING":
       text = <span>{compositeStands(t) ?? "composing"}</span>

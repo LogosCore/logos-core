@@ -147,8 +147,9 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 	if fresh {
 		// What it saw of its machine's files, into the snapshot as it comes
 		// (any command's): before the task is told changed, so a listing
-		// shown from it is there.
-		if s.fileBrowser != nil && len(ls) > 0 {
+		// shown from it is there. Held back while a postprocess hook will
+		// transform the task's raw parts.
+		if s.fileBrowser != nil && len(ls) > 0 && !task.HoldsRawParts() {
 			s.fileBrowser.Listings(ctx, task, session, ls, s.now())
 		}
 		// A media stream opens with its tracks, and ends with its task.
@@ -159,7 +160,7 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 		}
 		if res.Done {
 			s.publishTask(task)
-		} else {
+		} else if !task.HoldsRawParts() {
 			// A part that does not end it: news for its console; its resume
 			// went with the reply.
 			s.publishProgress(task)
@@ -177,10 +178,14 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 			s.endStream(ctx, task, res)
 			s.endUpload(ctx, task, res)
 			s.endScreenshot(ctx, task, res)
-			// The file browser takes what it says of its machine's files,
-			// after this exchange (a listing may be large). A composite
-			// task's own op, as the task it is to its minion.
-			if s.fileBrowser != nil {
+			if task.Postprocessing() {
+				if s.processing != nil {
+					s.processing.Nudge(task.TaskID)
+				}
+			} else if s.fileBrowser != nil {
+				// The file browser takes what it says of its machine's files,
+				// after this exchange (a listing may be large). A composite
+				// task's own op, as the task it is to its minion.
 				ended := *task
 				if oe := ownEnd(task); oe != nil && oe.OK {
 					ended.State, ended.DoneAt = models.MinionTaskDone, &oe.At

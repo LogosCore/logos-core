@@ -204,6 +204,8 @@ type Service struct {
 	// composites runs composite commands' tasks; nil: no reply waits for a
 	// factory's decision.
 	composites Composites
+	// processing runs factory.preprocess and factory.postprocess hooks.
+	processing TaskProcessing
 	// exchanges serialize what core does for one id (locks.go): the
 	// messages sent under it and the pushes to its session, one at a time,
 	// so two messages of one minion never take one task's parts, acks or
@@ -233,6 +235,20 @@ type Composites interface {
 // WithComposites gives the service the composite commands' tasks.
 func (s *Service) WithComposites(c Composites) *Service {
 	s.composites = c
+	return s
+}
+
+// TaskProcessing is what minionsync asks of taskprocessing.Service: nudging a
+// task that just entered POSTPROCESSING, and checking whether a preprocess
+// call is in flight for a session.
+type TaskProcessing interface {
+	Nudge(task uuid.UUID)
+	Deciding(session uuid.UUID) bool
+}
+
+// WithProcessing gives the service the task processing hooks service.
+func (s *Service) WithProcessing(p TaskProcessing) *Service {
+	s.processing = p
 	return s
 }
 
@@ -1275,7 +1291,8 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 		if err != nil {
 			return nil, err
 		}
-		o.composePolls = composePoll || (p == pathSync && s.composites != nil && s.composites.Deciding(session.SessionID))
+		o.composePolls = composePoll || (p == pathSync && ((s.composites != nil && s.composites.Deciding(session.SessionID)) ||
+			(s.processing != nil && s.processing.Deciding(session.SessionID))))
 		items = append(items, o.items...)
 		left := d.room - o.used
 		if within, ok := o.pollWithin(); p == pathSync && ok {

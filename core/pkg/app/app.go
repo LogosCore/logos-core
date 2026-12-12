@@ -49,6 +49,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/skills"
 	"github.com/logoscore/logos-core/core/pkg/storage"
 	"github.com/logoscore/logos-core/core/pkg/taskevents"
+	"github.com/logoscore/logos-core/core/pkg/taskprocessing"
 	"github.com/logoscore/logos-core/core/pkg/wiki"
 	transferjob "github.com/logoscore/logos-core/core/pkg/wikitransfer/job"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -223,6 +224,9 @@ type App struct {
 	// composites runs composite commands' tasks: their factories' code
 	// decides, over the control plane, what their subtasks are.
 	composites *composites.Service
+	// taskProcessing runs factory.preprocess and factory.postprocess hooks
+	// on regular minion commands (docs: contracts/task-processing).
+	taskProcessing *taskprocessing.Service
 	// factoryCommands runs factory commands' tasks: their factories run
 	// them, offered over the control plane, reporting on logos.core.rpc.
 	factoryCommands *factorycommands.Service
@@ -385,6 +389,10 @@ func NewApp() (*App, error) {
 		repos.ModuleRegistry, repos.ModuleRegistry, repos.User, rpcClient, compositeLinks, minionFiles, bus, l.Named("composites")).
 		WithNudger(minionSync)
 	minionSync.WithComposites(compositeSvc)
+	processingSvc := taskprocessing.New(taskprocessing.Config{}, repos.MinionTask, repos.MinionSession, repos.Build,
+		repos.ModuleRegistry, repos.ModuleRegistry, repos.User, credentialRefs, rpcClient, compositeLinks, minionFiles, bus, l.Named("taskprocessing")).
+		WithNudger(minionSync).WithFileBrowser(fileBrowser)
+	minionSync.WithProcessing(processingSvc)
 	// File distribution: the channel instances operation files' strategies
 	// name are told about them over the same RPC client, and ask for their
 	// files on logos.core.rpc; the links of granted fetches share the
@@ -491,6 +499,7 @@ func NewApp() (*App, error) {
 		fileBrowser:     fileBrowser,
 		minionSync:      minionSync,
 		composites:      compositeSvc,
+		taskProcessing:  processingSvc,
 		factoryCommands: factoryCommandSvc,
 		scheduledTasks:  scheduledTaskSvc,
 		links:           links,
@@ -603,6 +612,7 @@ func (a *App) startLifecycle() {
 	a.media.Run()
 	a.minionTunnels.Start(context.Background())
 	a.composites.Start()
+	a.taskProcessing.Start()
 	a.factoryCommands.Start()
 	a.scheduledTasks.Start()
 	a.storage.Start()
@@ -640,6 +650,9 @@ func (a *App) stopLifecycle() {
 	}
 	if a.composites != nil {
 		a.composites.Stop()
+	}
+	if a.taskProcessing != nil {
+		a.taskProcessing.Stop()
 	}
 	if a.factoryCommands != nil {
 		a.factoryCommands.Stop()

@@ -269,12 +269,15 @@ type ComplexityRoot struct {
 		Op          func(childComplexity int) int
 		Params      func(childComplexity int) int
 		Platforms   func(childComplexity int) int
+		Postprocess func(childComplexity int) int
+		Preprocess  func(childComplexity int) int
 		Required    func(childComplexity int) int
 		Result      func(childComplexity int) int
 		Schedulable func(childComplexity int) int
 		Serves      func(childComplexity int) int
 		Targets     func(childComplexity int) int
 		Uses        func(childComplexity int) int
+		WireParams  func(childComplexity int) int
 	}
 
 	BuildConnection struct {
@@ -4416,6 +4419,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildCommand.Platforms(childComplexity), true
+	case "BuildCommand.postprocess":
+		if e.ComplexityRoot.BuildCommand.Postprocess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildCommand.Postprocess(childComplexity), true
+	case "BuildCommand.preprocess":
+		if e.ComplexityRoot.BuildCommand.Preprocess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildCommand.Preprocess(childComplexity), true
 	case "BuildCommand.required":
 		if e.ComplexityRoot.BuildCommand.Required == nil {
 			break
@@ -4452,6 +4467,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildCommand.Uses(childComplexity), true
+	case "BuildCommand.wireParams":
+		if e.ComplexityRoot.BuildCommand.WireParams == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildCommand.WireParams(childComplexity), true
 
 	case "BuildConnection.edges":
 		if e.ComplexityRoot.BuildConnection.Edges == nil {
@@ -18398,6 +18419,14 @@ type BuildCommand {
   # A factory command (docs: contracts/factory-commands): its factory runs
   # its task itself, and nothing goes to the minion.
   factory: Boolean!
+  # Task processing hooks (docs: contracts/task-processing): factory.preprocess
+  # turns operator args into wire args before the task goes to the minion;
+  # factory.postprocess turns raw minion output/data into the operator-visible
+  # result before the task finishes. wireParams are the numbered wire schema
+  # when preprocess reshapes params.
+  preprocess: Boolean!
+  postprocess: Boolean!
+  wireParams: [ModuleField!]!
 }
 
 # A channel kind a delegate command's minions serve: its connection schema
@@ -24420,7 +24449,7 @@ extend type Subscription {
 # (gqlgen.yml binds them to graphql.String): the schema says the set, and
 # an input outside it is refused.
 
-enum MinionTaskState { AWAITING_APPROVAL SCHEDULED QUEUED SENT RUNNING COMPOSING FACTORY DONE FAILED CANCELLED }
+enum MinionTaskState { AWAITING_APPROVAL SCHEDULED PREPROCESSING QUEUED SENT RUNNING POSTPROCESSING COMPOSING FACTORY DONE FAILED CANCELLED }
 enum MinionFileState { RECEIVING JOINING COMPLETE FAILED CANCELLED }
 enum MinionUploadState { WAITING SENDING SENT DONE FAILED CANCELLED }
 enum MinionStreamState { WAITING STREAMING PAUSED DONE FAILED CANCELLED }
@@ -35553,6 +35582,143 @@ func (ec *executionContext) fieldContext_BuildCommand_factory(_ context.Context,
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildCommand_preprocess(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildCommand_preprocess,
+		func(ctx context.Context) (any, error) {
+			return obj.Preprocess, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildCommand_preprocess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildCommand_postprocess(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildCommand_postprocess,
+		func(ctx context.Context) (any, error) {
+			return obj.Postprocess, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildCommand_postprocess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildCommand_wireParams(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildCommand_wireParams,
+		func(ctx context.Context) (any, error) {
+			return obj.WireParams, nil
+		},
+		nil,
+		ec.marshalNModuleField2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleFieldᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildCommand_wireParams(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_ModuleField_key(ctx, field)
+			case "num":
+				return ec.fieldContext_ModuleField_num(ctx, field)
+			case "type":
+				return ec.fieldContext_ModuleField_type(ctx, field)
+			case "label":
+				return ec.fieldContext_ModuleField_label(ctx, field)
+			case "description":
+				return ec.fieldContext_ModuleField_description(ctx, field)
+			case "group":
+				return ec.fieldContext_ModuleField_group(ctx, field)
+			case "order":
+				return ec.fieldContext_ModuleField_order(ctx, field)
+			case "unit":
+				return ec.fieldContext_ModuleField_unit(ctx, field)
+			case "placeholder":
+				return ec.fieldContext_ModuleField_placeholder(ctx, field)
+			case "format":
+				return ec.fieldContext_ModuleField_format(ctx, field)
+			case "required":
+				return ec.fieldContext_ModuleField_required(ctx, field)
+			case "default":
+				return ec.fieldContext_ModuleField_default(ctx, field)
+			case "min":
+				return ec.fieldContext_ModuleField_min(ctx, field)
+			case "max":
+				return ec.fieldContext_ModuleField_max(ctx, field)
+			case "pattern":
+				return ec.fieldContext_ModuleField_pattern(ctx, field)
+			case "maxLength":
+				return ec.fieldContext_ModuleField_maxLength(ctx, field)
+			case "keyPattern":
+				return ec.fieldContext_ModuleField_keyPattern(ctx, field)
+			case "maxItems":
+				return ec.fieldContext_ModuleField_maxItems(ctx, field)
+			case "options":
+				return ec.fieldContext_ModuleField_options(ctx, field)
+			case "accept":
+				return ec.fieldContext_ModuleField_accept(ctx, field)
+			case "maxSize":
+				return ec.fieldContext_ModuleField_maxSize(ctx, field)
+			case "when":
+				return ec.fieldContext_ModuleField_when(ctx, field)
+			case "advanced":
+				return ec.fieldContext_ModuleField_advanced(ctx, field)
+			case "platforms":
+				return ec.fieldContext_ModuleField_platforms(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleField", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.BuildConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -37266,6 +37432,12 @@ func (ec *executionContext) fieldContext_BuildSchema_commands(_ context.Context,
 				return ec.fieldContext_BuildCommand_uses(ctx, field)
 			case "factory":
 				return ec.fieldContext_BuildCommand_factory(ctx, field)
+			case "preprocess":
+				return ec.fieldContext_BuildCommand_preprocess(ctx, field)
+			case "postprocess":
+				return ec.fieldContext_BuildCommand_postprocess(ctx, field)
+			case "wireParams":
+				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -37333,6 +37505,12 @@ func (ec *executionContext) fieldContext_BuildSchema_factoryCommands(_ context.C
 				return ec.fieldContext_BuildCommand_uses(ctx, field)
 			case "factory":
 				return ec.fieldContext_BuildCommand_factory(ctx, field)
+			case "preprocess":
+				return ec.fieldContext_BuildCommand_preprocess(ctx, field)
+			case "postprocess":
+				return ec.fieldContext_BuildCommand_postprocess(ctx, field)
+			case "wireParams":
+				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -96654,6 +96832,12 @@ func (ec *executionContext) fieldContext_Query_minionSessionCommands(ctx context
 				return ec.fieldContext_BuildCommand_uses(ctx, field)
 			case "factory":
 				return ec.fieldContext_BuildCommand_factory(ctx, field)
+			case "preprocess":
+				return ec.fieldContext_BuildCommand_preprocess(ctx, field)
+			case "postprocess":
+				return ec.fieldContext_BuildCommand_postprocess(ctx, field)
+			case "wireParams":
+				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -124360,6 +124544,21 @@ func (ec *executionContext) _BuildCommand(ctx context.Context, sel ast.Selection
 			}
 		case "factory":
 			out.Values[i] = ec._BuildCommand_factory(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "preprocess":
+			out.Values[i] = ec._BuildCommand_preprocess(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "postprocess":
+			out.Values[i] = ec._BuildCommand_postprocess(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "wireParams":
+			out.Values[i] = ec._BuildCommand_wireParams(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

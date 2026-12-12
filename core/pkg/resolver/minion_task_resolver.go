@@ -194,6 +194,9 @@ type minionTaskResolver struct {
 	// composites runs composite commands' tasks; nil, a composite command
 	// takes no task.
 	composites TaskComposites
+	// processing runs factory.preprocess and factory.postprocess hooks on
+	// regular commands; nil, commands declaring either take no task.
+	processing TaskProcessing
 	// factory runs factory commands' tasks; nil, a session has no factory
 	// commands.
 	factory TaskFactoryCommands
@@ -689,12 +692,18 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	if commands[i].Composite && r.composites == nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("%s is a composite command: core runs none here", command))
 	}
+	if (commands[i].Preprocess || commands[i].Postprocess) && r.processing == nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("%s uses factory task processing: core runs none here", command))
+	}
 	t, err := r.queue(ctx, s, commands[i], values, wire, queueing{by: uid, files: r.taskFile, at: schedule})
 	if err != nil {
 		return nil, err
 	}
 	if t.Composite != nil && !t.Held() {
 		r.composites.Started(t)
+	}
+	if t.Preprocessing() && !t.Held() && r.processing != nil {
+		r.processing.Started(t)
 	}
 	r.publish(t)
 	r.publishHeld(t)
@@ -740,6 +749,43 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 	if err := r.reachable(ctx, s); err != nil {
 		return nil, err
 	}
+	uid := q.by
+	taskID := uuid.New()
+	if q.sub != nil {
+		taskID = q.sub.TaskID
+	}
+	if cmd.Preprocess && !cmd.Composite {
+		inputFiles, err := r.collectInputFiles(ctx, s, cmd.Params, wire, q.files)
+		if err != nil {
+			return nil, err
+		}
+		credentialIDs, err := r.factoryCredentials(ctx, s.OperationID, cmd.Params, wire)
+		if err != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+		}
+		maxRate, _ := wire[protocol.ParamMaxRate].(int64)
+		t := &models.MinionTask{TaskID: taskID, OperationID: s.OperationID, SessionID: s.SessionID, Command: cmd.ID,
+			Op: cmd.Op, Args: values, CredentialIDs: credentialIDs, Result: cmd.Result, Action: cmd.Action, MaxRate: maxRate,
+			IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskPreprocessing, QueuedAt: time.Now().UTC(),
+			LineRest:   lineRest(cmd.Params),
+			Processing: &models.MinionTaskProcessing{Preprocess: true, Postprocess: cmd.Postprocess, Files: inputFiles}}
+		if q.sub != nil {
+			t.ParentID, t.SubtaskKey, t.SubtaskAs, t.Cleanup = &q.parent.TaskID, q.sub.Key, q.sub.As, q.sub.Cleanup
+		}
+		if q.at != nil {
+			t.State, t.ScheduledAt = models.MinionTaskScheduled, q.at
+		}
+		holdForApproval(ctx, t)
+		t.LineJSON = lineJSON(cmd.Params, t.Args)
+		t.ConnectionText = r.connectionText(ctx, s, cmd.Params, t.Args)
+		if err := r.tasks.Insert(ctx, t); err != nil {
+			if q.sub != nil && mongo.IsDuplicateKeyError(err) {
+				return r.tasks.FindByTaskID(ctx, taskID)
+			}
+			return nil, fmt.Errorf("queue the task: %w", err)
+		}
+		return t, nil
+	}
 	upload, err := r.offerFile(ctx, s, cmd.Params, wire, q.files, q.sub != nil)
 	if err != nil {
 		return nil, err
@@ -753,11 +799,6 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 	}
 	if err := r.checkRemoval(ctx, s, cmd.Action, cmd.Params, wire); err != nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
-	}
-	uid := q.by
-	taskID := uuid.New()
-	if q.sub != nil {
-		taskID = q.sub.TaskID
 	}
 	tunnel := protocol.IsTunnelAction(cmd.Action)
 	if tunnel {
@@ -833,6 +874,9 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 		if cmd.HasOp() {
 			t.Composite.OwnOp = string(protocol.OwnOpNotRun)
 		}
+	}
+	if cmd.Postprocess && !cmd.Composite {
+		t.Processing = &models.MinionTaskProcessing{Postprocess: true}
 	}
 	if q.at != nil {
 		// It waits in core until its time, then goes on as queued then
@@ -1382,6 +1426,13 @@ func (r *minionTaskResolver) CancelMinionTask(ctx context.Context, id string) (*
 		}
 		return r.toModel(ctx, after, r.names(ctx, []models.MinionTask{*after}))
 	}
+	if t.ProcessingHook() && r.processing != nil {
+		after, err := r.processing.StopTask(ctx, t)
+		if err != nil {
+			return nil, fmt.Errorf("stop the task: %w", err)
+		}
+		return r.toModel(ctx, after, r.names(ctx, []models.MinionTask{*after}))
+	}
 	if t, err = r.tasks.RequestCancel(ctx, tid, time.Now().UTC()); err != nil {
 		return nil, fmt.Errorf("cancel the task: %w", err)
 	}
@@ -1469,6 +1520,9 @@ func (r *minionTaskResolver) Output(ctx context.Context, taskID string) ([]byte,
 	}
 	// Once per operation: output, outputUtf8 and outputDecodings all read it.
 	return memoized(ctx, "out:"+taskID, func() ([]byte, error) {
+		if t, err := r.tasks.FindByTaskID(ctx, tid); err == nil && t.HoldsRawParts() {
+			return nil, nil
+		}
 		// Only the parts with output: a walk sends thousands without.
 		parts, err := r.tasks.OutParts(ctx, tid)
 		if err != nil {
@@ -1506,6 +1560,9 @@ func (r *minionTaskResolver) Data(ctx context.Context, taskID string) (any, erro
 	t, err := r.tasks.FindByTaskID(ctx, tid)
 	if err != nil {
 		return nil, fmt.Errorf("load the task: %w", err)
+	}
+	if t.HoldsRawParts() {
+		return nil, nil
 	}
 	// A result kept whole on the task needs none of its parts.
 	var parts []models.MinionTaskPart
@@ -1716,6 +1773,9 @@ func (r *minionTaskResolver) toModel(ctx context.Context, t *models.MinionTask, 
 		Result: strPtr(t.Result), Action: strPtr(t.Action), DataSize: int(t.DataSize), DataTruncated: t.DataTruncated,
 		DataProblem: strPtr(t.DataProblem), MissingParts: t.MissingParts(),
 		FeedbackErrors: t.FeedbackErrors, FeedbackWarnings: t.FeedbackWarnings, FeedbackInfos: t.FeedbackInfos, FeedbackIgnored: t.FeedbackIgnored, As: toIdentityModel(t.As), Recordings: t.Recordings,
+	}
+	if t.HoldsRawParts() {
+		m.OutputSize, m.OutputTruncated, m.DataParts, m.DataSize, m.DataTruncated, m.DataProblem = 0, false, 0, 0, false, nil
 	}
 	if name, ok := names[t.IssuedBy]; ok {
 		m.IssuedByName = &name

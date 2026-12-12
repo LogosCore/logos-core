@@ -67,6 +67,8 @@ func (r *minionTaskResolver) started(after *models.MinionTask) {
 	switch {
 	case after.Composite != nil && r.composites != nil:
 		r.composites.Started(after)
+	case after.Preprocessing() && r.processing != nil:
+		r.processing.Started(after)
 	case after.Factory != nil && r.factory != nil:
 		r.factory.Queued(after)
 	}

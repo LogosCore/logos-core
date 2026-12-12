@@ -101,8 +101,14 @@ func (s *Service) File(ctx context.Context, task, file uuid.UUID) (io.ReadCloser
 	if err != nil {
 		return nil, nil, err
 	}
-	if f == nil || (f.TaskID != task && f.ForTask != task && !slices.Contains(f.AlsoTasks, task)) || f.State != models.MinionFileComplete {
+	if f == nil || f.State != models.MinionFileComplete {
 		return nil, nil, ErrNotFound
+	}
+	if f.TaskID != task && f.ForTask != task && !slices.Contains(f.AlsoTasks, task) {
+		t, err := s.task(ctx, task)
+		if err != nil || t.Processing == nil || !slices.Contains(t.Processing.Files, file) {
+			return nil, nil, ErrNotFound
+		}
 	}
 	body, f, err := s.files.Open(ctx, f.FileID)
 	if err != nil {
@@ -135,7 +141,7 @@ func (s *Service) PutFile(ctx context.Context, task uuid.UUID, name string, body
 	if err != nil {
 		return protocol.BuildFile{}, err
 	}
-	if !t.Composing() {
+	if !t.Composing() && !t.ProcessingHook() {
 		return protocol.BuildFile{}, ErrTaskEnded
 	}
 	f, err := s.files.PutFactoryFileSized(ctx, t.OperationID, t.TaskID, t.IssuedBy, name, io.LimitReader(body, size), size)
