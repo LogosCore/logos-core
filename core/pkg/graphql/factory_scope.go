@@ -54,6 +54,12 @@ var factoryQueryScopes = map[string]string{
 	"operationFiles":      protocol.ScopeFilesRead,
 	"minionFiles":         protocol.ScopeFilesRead,
 	"minionFileStrings":   protocol.ScopeFilesRead,
+
+	// Distribution
+	"distributionChannels":     protocol.ScopeDistributionRead,
+	"distributionStrategies":   protocol.ScopeDistributionRead,
+	"distributionRecords":      protocol.ScopeDistributionRead,
+	"distributionRecordFacets": protocol.ScopeDistributionRead,
 }
 
 var factoryMutationScopes = map[string]string{
@@ -94,6 +100,18 @@ var factoryMutationScopes = map[string]string{
 
 	// Timeline
 	"createCustomTimelineEvent": protocol.ScopeTimelineWrite,
+
+	// Files
+	"renameOperationFileGroup": protocol.ScopeFilesWrite,
+	"renameOperationFile":      protocol.ScopeFilesWrite,
+	"moveOperationFile":        protocol.ScopeFilesWrite,
+
+	// Distribution
+	"createDistributionStrategy":      protocol.ScopeDistributionWrite,
+	"updateDistributionStrategy":      protocol.ScopeDistributionWrite,
+	"addDistributionStrategyFiles":    protocol.ScopeDistributionWrite,
+	"removeDistributionStrategyFiles": protocol.ScopeDistributionWrite,
+	"deleteDistributionStrategy":      protocol.ScopeDistributionWrite,
 }
 
 func checkFactoryTaskField(ctx context.Context) error {

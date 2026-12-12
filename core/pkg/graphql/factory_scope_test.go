@@ -74,4 +74,30 @@ func TestCheckFactoryTaskField(t *testing.T) {
 	err = checkFactoryTaskField(factoryFieldCtx(ft, "Query", "build", map[string]any{"id": uuid.New().String()}))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "confined to the session's own build")
+
+	// Distribution scopes: denied without scope, allowed when granted.
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Query", "distributionChannels", nil))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "lacks distribution:read")
+
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "createDistributionStrategy", nil))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "lacks distribution:write")
+
+	ftDist := &gqlctx.FactoryTaskInfo{
+		TaskID:      uuid.New(),
+		OperationID: uuid.New(),
+		SessionID:   sessID,
+		BuildID:     buildID,
+		Scopes:      []string{protocol.ScopeFilesRead, protocol.ScopeFilesWrite, protocol.ScopeDistributionRead, protocol.ScopeDistributionWrite},
+	}
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Query", "distributionChannels", nil)))
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Query", "distributionStrategies", nil)))
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "createDistributionStrategy", nil)))
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "deleteDistributionStrategy", nil)))
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "renameOperationFileGroup", nil)))
+	// Deleting operation files remains forbidden even with files:write.
+	err = checkFactoryTaskField(factoryFieldCtx(ftDist, "Mutation", "deleteOperationFile", nil))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "may not access Mutation.deleteOperationFile")
 }
