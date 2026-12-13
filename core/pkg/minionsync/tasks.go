@@ -96,6 +96,10 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 	for j, p := range res.Ls {
 		ls[j] = p.Named(session.Hello.OS)
 	}
+	reg := make([]protocol.RegPiece, len(res.Reg))
+	for j, p := range res.Reg {
+		reg[j] = p.Named()
+	}
 	var keep func(string, []byte) []byte
 	var taken func(*models.MinionTask, []byte) error
 	if s.events != nil {
@@ -123,12 +127,15 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 		Latest: taskdata.Latest,
 		Keep:   keep,
 		Taken:  taken,
-		// A dir_listing command's data is its listing, made by core.
+		// A dir_listing / reg_key command's data is its listing, made by core.
 		Compose: func(result string) []byte {
-			if result != protocol.ResultDirListing {
-				return nil
+			switch result {
+			case protocol.ResultDirListing:
+				return taskdata.ListingData(ls)
+			case protocol.ResultRegKey:
+				return taskdata.RegKeyData(reg)
 			}
-			return taskdata.ListingData(ls)
+			return nil
 		},
 	})
 	if repository.IsNotFound(err) {
@@ -151,6 +158,9 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 		// transform the task's raw parts.
 		if s.fileBrowser != nil && len(ls) > 0 && !task.HoldsRawParts() {
 			s.fileBrowser.Listings(ctx, task, session, ls, s.now())
+		}
+		if s.regBrowser != nil && len(reg) > 0 && !task.HoldsRawParts() {
+			s.regBrowser.Listings(ctx, task, session, reg, s.now())
 		}
 		// A media stream opens with its tracks, and ends with its task.
 		if s.media != nil && task.Result == protocol.ResultMediaStream && task.DataProblem == "" && res.Seq == 0 && len(res.Data) > 0 {
@@ -182,7 +192,7 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 				if s.processing != nil {
 					s.processing.Nudge(task.TaskID)
 				}
-			} else if s.fileBrowser != nil {
+			} else if s.fileBrowser != nil || s.regBrowser != nil {
 				// The file browser takes what it says of its machine's files,
 				// after this exchange (a listing may be large). A composite
 				// task's own op, as the task it is to its minion.
@@ -190,7 +200,12 @@ func (s *Service) takeResult(ctx context.Context, session *models.MinionSession,
 				if oe := ownEnd(task); oe != nil && oe.OK {
 					ended.State, ended.DoneAt = models.MinionTaskDone, &oe.At
 				}
-				go s.fileBrowser.TaskEnded(context.WithoutCancel(ctx), &ended)
+				if s.fileBrowser != nil {
+					go s.fileBrowser.TaskEnded(context.WithoutCancel(ctx), &ended)
+				}
+				if s.regBrowser != nil {
+					go s.regBrowser.TaskEnded(context.WithoutCancel(ctx), &ended)
+				}
 			}
 			switch {
 			case composed == nil:

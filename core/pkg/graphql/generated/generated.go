@@ -2306,6 +2306,10 @@ type ComplexityRoot struct {
 		Operations                         func(childComplexity int, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) int
 		ParseHostImport                    func(childComplexity int, text string) int
 		Recordings                         func(childComplexity int, taskID string, last *int, before *string) int
+		RegistryBrowser                    func(childComplexity int, sessionID string) int
+		RegistryBrowserKeys                func(childComplexity int, sessionID string, parentPath string, hkcuScope *string, after *string, first *int, search *string, showDeleted *bool) int
+		RegistryBrowserSearch              func(childComplexity int, sessionID string, query string, rootPath *string, hkcuScope *string, after *string, first *int, showDeleted *bool) int
+		RegistryBrowserValues              func(childComplexity int, sessionID string, keyPath string, hkcuScope *string, after *string, first *int, search *string, sortBy *string, sortDirection *model.SortDirection, showDeleted *bool) int
 		Session                            func(childComplexity int, id string) int
 		Sessions                           func(childComplexity int, userID *string, search *string, activeOnly *bool, first *int, after *string, last *int, before *string) int
 		SkillChangelog                     func(childComplexity int) int
@@ -2397,6 +2401,96 @@ type ComplexityRoot struct {
 		Label    func(childComplexity int) int
 		Rate     func(childComplexity int) int
 		Width    func(childComplexity int) int
+	}
+
+	RegChange struct {
+		KeyPath  func(childComplexity int) int
+		ScopeKey func(childComplexity int) int
+	}
+
+	RegHKCUScope struct {
+		LastSeenAt func(childComplexity int) int
+		ScopeKey   func(childComplexity int) int
+		Sid        func(childComplexity int) int
+		User       func(childComplexity int) int
+	}
+
+	RegKeyEntry struct {
+		GoneAt    func(childComplexity int) int
+		GoneBy    func(childComplexity int) int
+		GoneHow   func(childComplexity int) int
+		Hive      func(childComplexity int) int
+		Known     func(childComplexity int) int
+		ListErr   func(childComplexity int) int
+		ListErrAt func(childComplexity int) int
+		ListErrBy func(childComplexity int) int
+		ListedAt  func(childComplexity int) int
+		ListedBy  func(childComplexity int) int
+		Modified  func(childComplexity int) int
+		Name      func(childComplexity int) int
+		Parent    func(childComplexity int) int
+		Path      func(childComplexity int) int
+		ScopeKey  func(childComplexity int) int
+		SeenAt    func(childComplexity int) int
+		SeenBy    func(childComplexity int) int
+	}
+
+	RegKeyPage struct {
+		Key      func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	RegMachine struct {
+		Key      func(childComplexity int) int
+		Scopes   func(childComplexity int) int
+		Sessions func(childComplexity int) int
+	}
+
+	RegMachineSession struct {
+		ActingUser func(childComplexity int) int
+		Host       func(childComplexity int) int
+		ID         func(childComplexity int) int
+		LastSeenAt func(childComplexity int) int
+		Number     func(childComplexity int) int
+		State      func(childComplexity int) int
+		User       func(childComplexity int) int
+	}
+
+	RegSearchHit struct {
+		Key      func(childComplexity int) int
+		Kind     func(childComplexity int) int
+		ScopeKey func(childComplexity int) int
+		Value    func(childComplexity int) int
+	}
+
+	RegSearchPage struct {
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	RegValueEntry struct {
+		Data      func(childComplexity int) int
+		GoneAt    func(childComplexity int) int
+		GoneBy    func(childComplexity int) int
+		GoneHow   func(childComplexity int) int
+		KeyPath   func(childComplexity int) int
+		Name      func(childComplexity int) int
+		RawType   func(childComplexity int) int
+		ScopeKey  func(childComplexity int) int
+		SeenAt    func(childComplexity int) int
+		SeenBy    func(childComplexity int) int
+		Size      func(childComplexity int) int
+		Truncated func(childComplexity int) int
+		Type      func(childComplexity int) int
+		WrittenAt func(childComplexity int) int
+		WrittenBy func(childComplexity int) int
+	}
+
+	RegValuePage struct {
+		Key      func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
 	}
 
 	Route struct {
@@ -2667,6 +2761,7 @@ type ComplexityRoot struct {
 		OperationFileChanged        func(childComplexity int, operationID string) int
 		OperationMemberChanged      func(childComplexity int, operationID *string) int
 		OperationalPortChanged      func(childComplexity int, operationID *string) int
+		RegistryBrowserChanged      func(childComplexity int, sessionID string) int
 		SessionChanged              func(childComplexity int, userID *string) int
 		SkillChanged                func(childComplexity int) int
 		TaskChanged                 func(childComplexity int, operationID string) int
@@ -3444,6 +3539,10 @@ type QueryResolver interface {
 	OperationFileGroup(ctx context.Context, id string) (*model.OperationFileGroup, error)
 	OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error)
 	OperationalPorts(ctx context.Context, operationID *string, search *string, first *int, after *string, last *int, before *string) (*model.OperationalPortConnection, error)
+	RegistryBrowser(ctx context.Context, sessionID string) (*model.RegMachine, error)
+	RegistryBrowserKeys(ctx context.Context, sessionID string, parentPath string, hkcuScope *string, after *string, first *int, search *string, showDeleted *bool) (*model.RegKeyPage, error)
+	RegistryBrowserValues(ctx context.Context, sessionID string, keyPath string, hkcuScope *string, after *string, first *int, search *string, sortBy *string, sortDirection *model.SortDirection, showDeleted *bool) (*model.RegValuePage, error)
+	RegistryBrowserSearch(ctx context.Context, sessionID string, query string, rootPath *string, hkcuScope *string, after *string, first *int, showDeleted *bool) (*model.RegSearchPage, error)
 	MySessions(ctx context.Context, activeOnly *bool, first *int, after *string, last *int, before *string) (*model.SessionConnection, error)
 	Sessions(ctx context.Context, userID *string, search *string, activeOnly *bool, first *int, after *string, last *int, before *string) (*model.SessionConnection, error)
 	Session(ctx context.Context, id string) (*models.Session, error)
@@ -3533,6 +3632,7 @@ type SubscriptionResolver interface {
 	ModuleChanged(ctx context.Context) (<-chan *model.ModuleEvent, error)
 	OperationFileChanged(ctx context.Context, operationID string) (<-chan *model.OperationFileEvent, error)
 	OperationalPortChanged(ctx context.Context, operationID *string) (<-chan *model.OperationalPortEvent, error)
+	RegistryBrowserChanged(ctx context.Context, sessionID string) (<-chan *model.RegChange, error)
 	MySessionChanged(ctx context.Context) (<-chan *model.SessionEvent, error)
 	SessionChanged(ctx context.Context, userID *string) (<-chan *model.SessionEvent, error)
 	SkillChanged(ctx context.Context) (<-chan *model.SkillEvent, error)
@@ -14644,6 +14744,50 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Recordings(childComplexity, args["taskId"].(string), args["last"].(*int), args["before"].(*string)), true
+	case "Query.registryBrowser":
+		if e.ComplexityRoot.Query.RegistryBrowser == nil {
+			break
+		}
+
+		args, err := ec.field_Query_registryBrowser_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.RegistryBrowser(childComplexity, args["sessionId"].(string)), true
+	case "Query.registryBrowserKeys":
+		if e.ComplexityRoot.Query.RegistryBrowserKeys == nil {
+			break
+		}
+
+		args, err := ec.field_Query_registryBrowserKeys_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.RegistryBrowserKeys(childComplexity, args["sessionId"].(string), args["parentPath"].(string), args["hkcuScope"].(*string), args["after"].(*string), args["first"].(*int), args["search"].(*string), args["showDeleted"].(*bool)), true
+	case "Query.registryBrowserSearch":
+		if e.ComplexityRoot.Query.RegistryBrowserSearch == nil {
+			break
+		}
+
+		args, err := ec.field_Query_registryBrowserSearch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.RegistryBrowserSearch(childComplexity, args["sessionId"].(string), args["query"].(string), args["rootPath"].(*string), args["hkcuScope"].(*string), args["after"].(*string), args["first"].(*int), args["showDeleted"].(*bool)), true
+	case "Query.registryBrowserValues":
+		if e.ComplexityRoot.Query.RegistryBrowserValues == nil {
+			break
+		}
+
+		args, err := ec.field_Query_registryBrowserValues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.RegistryBrowserValues(childComplexity, args["sessionId"].(string), args["keyPath"].(string), args["hkcuScope"].(*string), args["after"].(*string), args["first"].(*int), args["search"].(*string), args["sortBy"].(*string), args["sortDirection"].(*model.SortDirection), args["showDeleted"].(*bool)), true
 	case "Query.session":
 		if e.ComplexityRoot.Query.Session == nil {
 			break
@@ -15339,6 +15483,376 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RecordingTrack.Width(childComplexity), true
+
+	case "RegChange.keyPath":
+		if e.ComplexityRoot.RegChange.KeyPath == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegChange.KeyPath(childComplexity), true
+	case "RegChange.scopeKey":
+		if e.ComplexityRoot.RegChange.ScopeKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegChange.ScopeKey(childComplexity), true
+
+	case "RegHKCUScope.lastSeenAt":
+		if e.ComplexityRoot.RegHKCUScope.LastSeenAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegHKCUScope.LastSeenAt(childComplexity), true
+	case "RegHKCUScope.scopeKey":
+		if e.ComplexityRoot.RegHKCUScope.ScopeKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegHKCUScope.ScopeKey(childComplexity), true
+	case "RegHKCUScope.sid":
+		if e.ComplexityRoot.RegHKCUScope.Sid == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegHKCUScope.Sid(childComplexity), true
+	case "RegHKCUScope.user":
+		if e.ComplexityRoot.RegHKCUScope.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegHKCUScope.User(childComplexity), true
+
+	case "RegKeyEntry.goneAt":
+		if e.ComplexityRoot.RegKeyEntry.GoneAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.GoneAt(childComplexity), true
+	case "RegKeyEntry.goneBy":
+		if e.ComplexityRoot.RegKeyEntry.GoneBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.GoneBy(childComplexity), true
+	case "RegKeyEntry.goneHow":
+		if e.ComplexityRoot.RegKeyEntry.GoneHow == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.GoneHow(childComplexity), true
+	case "RegKeyEntry.hive":
+		if e.ComplexityRoot.RegKeyEntry.Hive == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.Hive(childComplexity), true
+	case "RegKeyEntry.known":
+		if e.ComplexityRoot.RegKeyEntry.Known == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.Known(childComplexity), true
+	case "RegKeyEntry.listErr":
+		if e.ComplexityRoot.RegKeyEntry.ListErr == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.ListErr(childComplexity), true
+	case "RegKeyEntry.listErrAt":
+		if e.ComplexityRoot.RegKeyEntry.ListErrAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.ListErrAt(childComplexity), true
+	case "RegKeyEntry.listErrBy":
+		if e.ComplexityRoot.RegKeyEntry.ListErrBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.ListErrBy(childComplexity), true
+	case "RegKeyEntry.listedAt":
+		if e.ComplexityRoot.RegKeyEntry.ListedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.ListedAt(childComplexity), true
+	case "RegKeyEntry.listedBy":
+		if e.ComplexityRoot.RegKeyEntry.ListedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.ListedBy(childComplexity), true
+	case "RegKeyEntry.modified":
+		if e.ComplexityRoot.RegKeyEntry.Modified == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.Modified(childComplexity), true
+	case "RegKeyEntry.name":
+		if e.ComplexityRoot.RegKeyEntry.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.Name(childComplexity), true
+	case "RegKeyEntry.parent":
+		if e.ComplexityRoot.RegKeyEntry.Parent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.Parent(childComplexity), true
+	case "RegKeyEntry.path":
+		if e.ComplexityRoot.RegKeyEntry.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.Path(childComplexity), true
+	case "RegKeyEntry.scopeKey":
+		if e.ComplexityRoot.RegKeyEntry.ScopeKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.ScopeKey(childComplexity), true
+	case "RegKeyEntry.seenAt":
+		if e.ComplexityRoot.RegKeyEntry.SeenAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.SeenAt(childComplexity), true
+	case "RegKeyEntry.seenBy":
+		if e.ComplexityRoot.RegKeyEntry.SeenBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyEntry.SeenBy(childComplexity), true
+
+	case "RegKeyPage.key":
+		if e.ComplexityRoot.RegKeyPage.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyPage.Key(childComplexity), true
+	case "RegKeyPage.nodes":
+		if e.ComplexityRoot.RegKeyPage.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyPage.Nodes(childComplexity), true
+	case "RegKeyPage.pageInfo":
+		if e.ComplexityRoot.RegKeyPage.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegKeyPage.PageInfo(childComplexity), true
+
+	case "RegMachine.key":
+		if e.ComplexityRoot.RegMachine.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachine.Key(childComplexity), true
+	case "RegMachine.scopes":
+		if e.ComplexityRoot.RegMachine.Scopes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachine.Scopes(childComplexity), true
+	case "RegMachine.sessions":
+		if e.ComplexityRoot.RegMachine.Sessions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachine.Sessions(childComplexity), true
+
+	case "RegMachineSession.actingUser":
+		if e.ComplexityRoot.RegMachineSession.ActingUser == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachineSession.ActingUser(childComplexity), true
+	case "RegMachineSession.host":
+		if e.ComplexityRoot.RegMachineSession.Host == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachineSession.Host(childComplexity), true
+	case "RegMachineSession.id":
+		if e.ComplexityRoot.RegMachineSession.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachineSession.ID(childComplexity), true
+	case "RegMachineSession.lastSeenAt":
+		if e.ComplexityRoot.RegMachineSession.LastSeenAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachineSession.LastSeenAt(childComplexity), true
+	case "RegMachineSession.number":
+		if e.ComplexityRoot.RegMachineSession.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachineSession.Number(childComplexity), true
+	case "RegMachineSession.state":
+		if e.ComplexityRoot.RegMachineSession.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachineSession.State(childComplexity), true
+	case "RegMachineSession.user":
+		if e.ComplexityRoot.RegMachineSession.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachineSession.User(childComplexity), true
+
+	case "RegSearchHit.key":
+		if e.ComplexityRoot.RegSearchHit.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegSearchHit.Key(childComplexity), true
+	case "RegSearchHit.kind":
+		if e.ComplexityRoot.RegSearchHit.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegSearchHit.Kind(childComplexity), true
+	case "RegSearchHit.scopeKey":
+		if e.ComplexityRoot.RegSearchHit.ScopeKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegSearchHit.ScopeKey(childComplexity), true
+	case "RegSearchHit.value":
+		if e.ComplexityRoot.RegSearchHit.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegSearchHit.Value(childComplexity), true
+
+	case "RegSearchPage.nodes":
+		if e.ComplexityRoot.RegSearchPage.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegSearchPage.Nodes(childComplexity), true
+	case "RegSearchPage.pageInfo":
+		if e.ComplexityRoot.RegSearchPage.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegSearchPage.PageInfo(childComplexity), true
+
+	case "RegValueEntry.data":
+		if e.ComplexityRoot.RegValueEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.Data(childComplexity), true
+	case "RegValueEntry.goneAt":
+		if e.ComplexityRoot.RegValueEntry.GoneAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.GoneAt(childComplexity), true
+	case "RegValueEntry.goneBy":
+		if e.ComplexityRoot.RegValueEntry.GoneBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.GoneBy(childComplexity), true
+	case "RegValueEntry.goneHow":
+		if e.ComplexityRoot.RegValueEntry.GoneHow == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.GoneHow(childComplexity), true
+	case "RegValueEntry.keyPath":
+		if e.ComplexityRoot.RegValueEntry.KeyPath == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.KeyPath(childComplexity), true
+	case "RegValueEntry.name":
+		if e.ComplexityRoot.RegValueEntry.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.Name(childComplexity), true
+	case "RegValueEntry.rawType":
+		if e.ComplexityRoot.RegValueEntry.RawType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.RawType(childComplexity), true
+	case "RegValueEntry.scopeKey":
+		if e.ComplexityRoot.RegValueEntry.ScopeKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.ScopeKey(childComplexity), true
+	case "RegValueEntry.seenAt":
+		if e.ComplexityRoot.RegValueEntry.SeenAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.SeenAt(childComplexity), true
+	case "RegValueEntry.seenBy":
+		if e.ComplexityRoot.RegValueEntry.SeenBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.SeenBy(childComplexity), true
+	case "RegValueEntry.size":
+		if e.ComplexityRoot.RegValueEntry.Size == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.Size(childComplexity), true
+	case "RegValueEntry.truncated":
+		if e.ComplexityRoot.RegValueEntry.Truncated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.Truncated(childComplexity), true
+	case "RegValueEntry.type":
+		if e.ComplexityRoot.RegValueEntry.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.Type(childComplexity), true
+	case "RegValueEntry.writtenAt":
+		if e.ComplexityRoot.RegValueEntry.WrittenAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.WrittenAt(childComplexity), true
+	case "RegValueEntry.writtenBy":
+		if e.ComplexityRoot.RegValueEntry.WrittenBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValueEntry.WrittenBy(childComplexity), true
+
+	case "RegValuePage.key":
+		if e.ComplexityRoot.RegValuePage.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValuePage.Key(childComplexity), true
+	case "RegValuePage.nodes":
+		if e.ComplexityRoot.RegValuePage.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValuePage.Nodes(childComplexity), true
+	case "RegValuePage.pageInfo":
+		if e.ComplexityRoot.RegValuePage.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegValuePage.PageInfo(childComplexity), true
 
 	case "Route.destination":
 		if e.ComplexityRoot.Route.Destination == nil {
@@ -16551,6 +17065,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Subscription.OperationalPortChanged(childComplexity, args["operationId"].(*string)), true
+	case "Subscription.registryBrowserChanged":
+		if e.ComplexityRoot.Subscription.RegistryBrowserChanged == nil {
+			break
+		}
+
+		args, err := ec.field_Subscription_registryBrowserChanged_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Subscription.RegistryBrowserChanged(childComplexity, args["sessionId"].(string)), true
 	case "Subscription.sessionChanged":
 		if e.ComplexityRoot.Subscription.SessionChanged == nil {
 			break
@@ -23994,6 +24519,138 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 }
 `, BuiltIn: false},
+	{Name: "../schema/registry_browser.graphql", Input: `# The Windows registry browser (docs: contracts/registry-browser.md): what
+# core's minions have seen and changed of a Windows machine's registry, made
+# from its sessions' tasks' results. Asked for by a session: its machine's.
+# Needs at least viewer.
+
+type RegMachine {
+  key: String!
+  sessions: [RegMachineSession!]!
+  scopes: [RegHKCUScope!]!
+}
+
+type RegMachineSession {
+  id: ID!
+  number: Int!
+  host: String
+  user: String
+  actingUser: String
+  state: String!
+  lastSeenAt: DateTime
+}
+
+type RegHKCUScope {
+  scopeKey: String!
+  user: String
+  sid: String
+  lastSeenAt: DateTime!
+}
+
+type RegKeyEntry {
+  scopeKey: String!
+  hive: String!
+  path: String!
+  name: String!
+  parent: String
+  modified: Int
+  known: Boolean!
+  seenAt: DateTime
+  seenBy: FsTaskRef
+  goneAt: DateTime
+  goneBy: FsTaskRef
+  goneHow: String
+  listedAt: DateTime
+  listedBy: FsTaskRef
+  listErr: String
+  listErrAt: DateTime
+  listErrBy: FsTaskRef
+}
+
+type RegValueEntry {
+  scopeKey: String!
+  keyPath: String!
+  name: String!
+  type: String!
+  rawType: Int
+  size: Int
+  data: JSON
+  truncated: Boolean!
+  seenAt: DateTime
+  seenBy: FsTaskRef
+  writtenAt: DateTime
+  writtenBy: FsTaskRef
+  goneAt: DateTime
+  goneBy: FsTaskRef
+  goneHow: String
+}
+
+type RegKeyPage {
+  nodes: [RegKeyEntry!]!
+  pageInfo: PageInfo!
+  key: RegKeyEntry
+}
+
+type RegValuePage {
+  nodes: [RegValueEntry!]!
+  pageInfo: PageInfo!
+  key: RegKeyEntry
+}
+
+type RegSearchHit {
+  kind: String!
+  scopeKey: String!
+  key: RegKeyEntry
+  value: RegValueEntry
+}
+
+type RegSearchPage {
+  nodes: [RegSearchHit!]!
+  pageInfo: PageInfo!
+}
+
+type RegChange {
+  scopeKey: String!
+  keyPath: String!
+}
+
+extend type Query {
+  registryBrowser(sessionId: ID!): RegMachine!
+  registryBrowserKeys(
+    sessionId: ID!
+    parentPath: String!
+    hkcuScope: String
+    after: String
+    first: Int
+    search: String
+    showDeleted: Boolean
+  ): RegKeyPage!
+  registryBrowserValues(
+    sessionId: ID!
+    keyPath: String!
+    hkcuScope: String
+    after: String
+    first: Int
+    search: String
+    sortBy: String
+    sortDirection: SortDirection
+    showDeleted: Boolean
+  ): RegValuePage!
+  registryBrowserSearch(
+    sessionId: ID!
+    query: String!
+    rootPath: String
+    hkcuScope: String
+    after: String
+    first: Int
+    showDeleted: Boolean
+  ): RegSearchPage!
+}
+
+extend type Subscription {
+  registryBrowserChanged(sessionId: ID!): RegChange!
+}
+`, BuiltIn: false},
 	{Name: "../schema/schema.graphql", Input: `# =============================================================================
 # GraphQL Schema for Logos Core
 # =============================================================================
@@ -30451,6 +31108,150 @@ func (ec *executionContext) field_Query_recordings_args(ctx context.Context, raw
 	return args, nil
 }
 
+func (ec *executionContext) field_Query_registryBrowserKeys_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "parentPath", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["parentPath"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "hkcuScope", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["hkcuScope"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "search", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["search"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "showDeleted", ec.unmarshalOBoolean2ᚖbool)
+	if err != nil {
+		return nil, err
+	}
+	args["showDeleted"] = arg6
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_registryBrowserSearch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "query", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["query"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "rootPath", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["rootPath"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "hkcuScope", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["hkcuScope"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "showDeleted", ec.unmarshalOBoolean2ᚖbool)
+	if err != nil {
+		return nil, err
+	}
+	args["showDeleted"] = arg6
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_registryBrowserValues_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "keyPath", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["keyPath"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "hkcuScope", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["hkcuScope"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "search", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["search"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "sortBy", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["sortBy"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "sortDirection", ec.unmarshalOSortDirection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐSortDirection)
+	if err != nil {
+		return nil, err
+	}
+	args["sortDirection"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "showDeleted", ec.unmarshalOBoolean2ᚖbool)
+	if err != nil {
+		return nil, err
+	}
+	args["showDeleted"] = arg8
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_registryBrowser_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Query_session_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -31470,6 +32271,17 @@ func (ec *executionContext) field_Subscription_operationalPortChanged_args(ctx c
 		return nil, err
 	}
 	args["operationId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Subscription_registryBrowserChanged_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
 	return args, nil
 }
 
@@ -99402,6 +100214,200 @@ func (ec *executionContext) fieldContext_Query_operationalPorts(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_registryBrowser(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_registryBrowser,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().RegistryBrowser(ctx, fc.Args["sessionId"].(string))
+		},
+		nil,
+		ec.marshalNRegMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegMachine,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_registryBrowser(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_RegMachine_key(ctx, field)
+			case "sessions":
+				return ec.fieldContext_RegMachine_sessions(ctx, field)
+			case "scopes":
+				return ec.fieldContext_RegMachine_scopes(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegMachine", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_registryBrowser_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_registryBrowserKeys(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_registryBrowserKeys,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().RegistryBrowserKeys(ctx, fc.Args["sessionId"].(string), fc.Args["parentPath"].(string), fc.Args["hkcuScope"].(*string), fc.Args["after"].(*string), fc.Args["first"].(*int), fc.Args["search"].(*string), fc.Args["showDeleted"].(*bool))
+		},
+		nil,
+		ec.marshalNRegKeyPage2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyPage,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_registryBrowserKeys(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "nodes":
+				return ec.fieldContext_RegKeyPage_nodes(ctx, field)
+			case "pageInfo":
+				return ec.fieldContext_RegKeyPage_pageInfo(ctx, field)
+			case "key":
+				return ec.fieldContext_RegKeyPage_key(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegKeyPage", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_registryBrowserKeys_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_registryBrowserValues(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_registryBrowserValues,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().RegistryBrowserValues(ctx, fc.Args["sessionId"].(string), fc.Args["keyPath"].(string), fc.Args["hkcuScope"].(*string), fc.Args["after"].(*string), fc.Args["first"].(*int), fc.Args["search"].(*string), fc.Args["sortBy"].(*string), fc.Args["sortDirection"].(*model.SortDirection), fc.Args["showDeleted"].(*bool))
+		},
+		nil,
+		ec.marshalNRegValuePage2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValuePage,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_registryBrowserValues(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "nodes":
+				return ec.fieldContext_RegValuePage_nodes(ctx, field)
+			case "pageInfo":
+				return ec.fieldContext_RegValuePage_pageInfo(ctx, field)
+			case "key":
+				return ec.fieldContext_RegValuePage_key(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegValuePage", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_registryBrowserValues_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_registryBrowserSearch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_registryBrowserSearch,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().RegistryBrowserSearch(ctx, fc.Args["sessionId"].(string), fc.Args["query"].(string), fc.Args["rootPath"].(*string), fc.Args["hkcuScope"].(*string), fc.Args["after"].(*string), fc.Args["first"].(*int), fc.Args["showDeleted"].(*bool))
+		},
+		nil,
+		ec.marshalNRegSearchPage2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegSearchPage,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_registryBrowserSearch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "nodes":
+				return ec.fieldContext_RegSearchPage_nodes(ctx, field)
+			case "pageInfo":
+				return ec.fieldContext_RegSearchPage_pageInfo(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegSearchPage", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_registryBrowserSearch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_mySessions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -104176,6 +105182,2090 @@ func (ec *executionContext) fieldContext_RecordingTrack_channels(_ context.Conte
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegChange_scopeKey(ctx context.Context, field graphql.CollectedField, obj *model.RegChange) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegChange_scopeKey,
+		func(ctx context.Context) (any, error) {
+			return obj.ScopeKey, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegChange_scopeKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegChange",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegChange_keyPath(ctx context.Context, field graphql.CollectedField, obj *model.RegChange) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegChange_keyPath,
+		func(ctx context.Context) (any, error) {
+			return obj.KeyPath, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegChange_keyPath(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegChange",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegHKCUScope_scopeKey(ctx context.Context, field graphql.CollectedField, obj *model.RegHKCUScope) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegHKCUScope_scopeKey,
+		func(ctx context.Context) (any, error) {
+			return obj.ScopeKey, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegHKCUScope_scopeKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegHKCUScope",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegHKCUScope_user(ctx context.Context, field graphql.CollectedField, obj *model.RegHKCUScope) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegHKCUScope_user,
+		func(ctx context.Context) (any, error) {
+			return obj.User, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegHKCUScope_user(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegHKCUScope",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegHKCUScope_sid(ctx context.Context, field graphql.CollectedField, obj *model.RegHKCUScope) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegHKCUScope_sid,
+		func(ctx context.Context) (any, error) {
+			return obj.Sid, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegHKCUScope_sid(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegHKCUScope",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegHKCUScope_lastSeenAt(ctx context.Context, field graphql.CollectedField, obj *model.RegHKCUScope) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegHKCUScope_lastSeenAt,
+		func(ctx context.Context) (any, error) {
+			return obj.LastSeenAt, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegHKCUScope_lastSeenAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegHKCUScope",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_scopeKey(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_scopeKey,
+		func(ctx context.Context) (any, error) {
+			return obj.ScopeKey, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_scopeKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_hive(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_hive,
+		func(ctx context.Context) (any, error) {
+			return obj.Hive, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_hive(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_path(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_path,
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_name(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_name,
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_parent(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_parent,
+		func(ctx context.Context) (any, error) {
+			return obj.Parent, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_parent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_modified(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_modified,
+		func(ctx context.Context) (any, error) {
+			return obj.Modified, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_modified(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_known(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_known,
+		func(ctx context.Context) (any, error) {
+			return obj.Known, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_known(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_seenAt(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_seenAt,
+		func(ctx context.Context) (any, error) {
+			return obj.SeenAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_seenAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_seenBy(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_seenBy,
+		func(ctx context.Context) (any, error) {
+			return obj.SeenBy, nil
+		},
+		nil,
+		ec.marshalOFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_seenBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "taskId":
+				return ec.fieldContext_FsTaskRef_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_FsTaskRef_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_FsTaskRef_number(ctx, field)
+			case "user":
+				return ec.fieldContext_FsTaskRef_user(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsTaskRef", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_goneAt(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_goneAt,
+		func(ctx context.Context) (any, error) {
+			return obj.GoneAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_goneAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_goneBy(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_goneBy,
+		func(ctx context.Context) (any, error) {
+			return obj.GoneBy, nil
+		},
+		nil,
+		ec.marshalOFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_goneBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "taskId":
+				return ec.fieldContext_FsTaskRef_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_FsTaskRef_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_FsTaskRef_number(ctx, field)
+			case "user":
+				return ec.fieldContext_FsTaskRef_user(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsTaskRef", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_goneHow(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_goneHow,
+		func(ctx context.Context) (any, error) {
+			return obj.GoneHow, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_goneHow(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_listedAt(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_listedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.ListedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_listedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_listedBy(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_listedBy,
+		func(ctx context.Context) (any, error) {
+			return obj.ListedBy, nil
+		},
+		nil,
+		ec.marshalOFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_listedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "taskId":
+				return ec.fieldContext_FsTaskRef_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_FsTaskRef_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_FsTaskRef_number(ctx, field)
+			case "user":
+				return ec.fieldContext_FsTaskRef_user(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsTaskRef", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_listErr(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_listErr,
+		func(ctx context.Context) (any, error) {
+			return obj.ListErr, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_listErr(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_listErrAt(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_listErrAt,
+		func(ctx context.Context) (any, error) {
+			return obj.ListErrAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_listErrAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyEntry_listErrBy(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyEntry_listErrBy,
+		func(ctx context.Context) (any, error) {
+			return obj.ListErrBy, nil
+		},
+		nil,
+		ec.marshalOFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyEntry_listErrBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "taskId":
+				return ec.fieldContext_FsTaskRef_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_FsTaskRef_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_FsTaskRef_number(ctx, field)
+			case "user":
+				return ec.fieldContext_FsTaskRef_user(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsTaskRef", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyPage_nodes(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyPage_nodes,
+		func(ctx context.Context) (any, error) {
+			return obj.Nodes, nil
+		},
+		nil,
+		ec.marshalNRegKeyEntry2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyEntryᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyPage_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "scopeKey":
+				return ec.fieldContext_RegKeyEntry_scopeKey(ctx, field)
+			case "hive":
+				return ec.fieldContext_RegKeyEntry_hive(ctx, field)
+			case "path":
+				return ec.fieldContext_RegKeyEntry_path(ctx, field)
+			case "name":
+				return ec.fieldContext_RegKeyEntry_name(ctx, field)
+			case "parent":
+				return ec.fieldContext_RegKeyEntry_parent(ctx, field)
+			case "modified":
+				return ec.fieldContext_RegKeyEntry_modified(ctx, field)
+			case "known":
+				return ec.fieldContext_RegKeyEntry_known(ctx, field)
+			case "seenAt":
+				return ec.fieldContext_RegKeyEntry_seenAt(ctx, field)
+			case "seenBy":
+				return ec.fieldContext_RegKeyEntry_seenBy(ctx, field)
+			case "goneAt":
+				return ec.fieldContext_RegKeyEntry_goneAt(ctx, field)
+			case "goneBy":
+				return ec.fieldContext_RegKeyEntry_goneBy(ctx, field)
+			case "goneHow":
+				return ec.fieldContext_RegKeyEntry_goneHow(ctx, field)
+			case "listedAt":
+				return ec.fieldContext_RegKeyEntry_listedAt(ctx, field)
+			case "listedBy":
+				return ec.fieldContext_RegKeyEntry_listedBy(ctx, field)
+			case "listErr":
+				return ec.fieldContext_RegKeyEntry_listErr(ctx, field)
+			case "listErrAt":
+				return ec.fieldContext_RegKeyEntry_listErrAt(ctx, field)
+			case "listErrBy":
+				return ec.fieldContext_RegKeyEntry_listErrBy(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegKeyEntry", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyPage_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyPage_pageInfo,
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		ec.marshalNPageInfo2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋpaginationᚐPageInfo,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyPage_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "hasNextPage":
+				return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
+			case "hasPreviousPage":
+				return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
+			case "startCursor":
+				return ec.fieldContext_PageInfo_startCursor(ctx, field)
+			case "endCursor":
+				return ec.fieldContext_PageInfo_endCursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegKeyPage_key(ctx context.Context, field graphql.CollectedField, obj *model.RegKeyPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegKeyPage_key,
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		ec.marshalORegKeyEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyEntry,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegKeyPage_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegKeyPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "scopeKey":
+				return ec.fieldContext_RegKeyEntry_scopeKey(ctx, field)
+			case "hive":
+				return ec.fieldContext_RegKeyEntry_hive(ctx, field)
+			case "path":
+				return ec.fieldContext_RegKeyEntry_path(ctx, field)
+			case "name":
+				return ec.fieldContext_RegKeyEntry_name(ctx, field)
+			case "parent":
+				return ec.fieldContext_RegKeyEntry_parent(ctx, field)
+			case "modified":
+				return ec.fieldContext_RegKeyEntry_modified(ctx, field)
+			case "known":
+				return ec.fieldContext_RegKeyEntry_known(ctx, field)
+			case "seenAt":
+				return ec.fieldContext_RegKeyEntry_seenAt(ctx, field)
+			case "seenBy":
+				return ec.fieldContext_RegKeyEntry_seenBy(ctx, field)
+			case "goneAt":
+				return ec.fieldContext_RegKeyEntry_goneAt(ctx, field)
+			case "goneBy":
+				return ec.fieldContext_RegKeyEntry_goneBy(ctx, field)
+			case "goneHow":
+				return ec.fieldContext_RegKeyEntry_goneHow(ctx, field)
+			case "listedAt":
+				return ec.fieldContext_RegKeyEntry_listedAt(ctx, field)
+			case "listedBy":
+				return ec.fieldContext_RegKeyEntry_listedBy(ctx, field)
+			case "listErr":
+				return ec.fieldContext_RegKeyEntry_listErr(ctx, field)
+			case "listErrAt":
+				return ec.fieldContext_RegKeyEntry_listErrAt(ctx, field)
+			case "listErrBy":
+				return ec.fieldContext_RegKeyEntry_listErrBy(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegKeyEntry", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachine_key(ctx context.Context, field graphql.CollectedField, obj *model.RegMachine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachine_key,
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachine_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachine_sessions(ctx context.Context, field graphql.CollectedField, obj *model.RegMachine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachine_sessions,
+		func(ctx context.Context) (any, error) {
+			return obj.Sessions, nil
+		},
+		nil,
+		ec.marshalNRegMachineSession2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegMachineSessionᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachine_sessions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_RegMachineSession_id(ctx, field)
+			case "number":
+				return ec.fieldContext_RegMachineSession_number(ctx, field)
+			case "host":
+				return ec.fieldContext_RegMachineSession_host(ctx, field)
+			case "user":
+				return ec.fieldContext_RegMachineSession_user(ctx, field)
+			case "actingUser":
+				return ec.fieldContext_RegMachineSession_actingUser(ctx, field)
+			case "state":
+				return ec.fieldContext_RegMachineSession_state(ctx, field)
+			case "lastSeenAt":
+				return ec.fieldContext_RegMachineSession_lastSeenAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegMachineSession", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachine_scopes(ctx context.Context, field graphql.CollectedField, obj *model.RegMachine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachine_scopes,
+		func(ctx context.Context) (any, error) {
+			return obj.Scopes, nil
+		},
+		nil,
+		ec.marshalNRegHKCUScope2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegHKCUScopeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachine_scopes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "scopeKey":
+				return ec.fieldContext_RegHKCUScope_scopeKey(ctx, field)
+			case "user":
+				return ec.fieldContext_RegHKCUScope_user(ctx, field)
+			case "sid":
+				return ec.fieldContext_RegHKCUScope_sid(ctx, field)
+			case "lastSeenAt":
+				return ec.fieldContext_RegHKCUScope_lastSeenAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegHKCUScope", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachineSession_id(ctx context.Context, field graphql.CollectedField, obj *model.RegMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachineSession_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachineSession_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachineSession_number(ctx context.Context, field graphql.CollectedField, obj *model.RegMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachineSession_number,
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachineSession_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachineSession_host(ctx context.Context, field graphql.CollectedField, obj *model.RegMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachineSession_host,
+		func(ctx context.Context) (any, error) {
+			return obj.Host, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachineSession_host(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachineSession_user(ctx context.Context, field graphql.CollectedField, obj *model.RegMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachineSession_user,
+		func(ctx context.Context) (any, error) {
+			return obj.User, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachineSession_user(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachineSession_actingUser(ctx context.Context, field graphql.CollectedField, obj *model.RegMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachineSession_actingUser,
+		func(ctx context.Context) (any, error) {
+			return obj.ActingUser, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachineSession_actingUser(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachineSession_state(ctx context.Context, field graphql.CollectedField, obj *model.RegMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachineSession_state,
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachineSession_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachineSession_lastSeenAt(ctx context.Context, field graphql.CollectedField, obj *model.RegMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachineSession_lastSeenAt,
+		func(ctx context.Context) (any, error) {
+			return obj.LastSeenAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachineSession_lastSeenAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegSearchHit_kind(ctx context.Context, field graphql.CollectedField, obj *model.RegSearchHit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegSearchHit_kind,
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegSearchHit_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegSearchHit",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegSearchHit_scopeKey(ctx context.Context, field graphql.CollectedField, obj *model.RegSearchHit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegSearchHit_scopeKey,
+		func(ctx context.Context) (any, error) {
+			return obj.ScopeKey, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegSearchHit_scopeKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegSearchHit",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegSearchHit_key(ctx context.Context, field graphql.CollectedField, obj *model.RegSearchHit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegSearchHit_key,
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		ec.marshalORegKeyEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyEntry,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegSearchHit_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegSearchHit",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "scopeKey":
+				return ec.fieldContext_RegKeyEntry_scopeKey(ctx, field)
+			case "hive":
+				return ec.fieldContext_RegKeyEntry_hive(ctx, field)
+			case "path":
+				return ec.fieldContext_RegKeyEntry_path(ctx, field)
+			case "name":
+				return ec.fieldContext_RegKeyEntry_name(ctx, field)
+			case "parent":
+				return ec.fieldContext_RegKeyEntry_parent(ctx, field)
+			case "modified":
+				return ec.fieldContext_RegKeyEntry_modified(ctx, field)
+			case "known":
+				return ec.fieldContext_RegKeyEntry_known(ctx, field)
+			case "seenAt":
+				return ec.fieldContext_RegKeyEntry_seenAt(ctx, field)
+			case "seenBy":
+				return ec.fieldContext_RegKeyEntry_seenBy(ctx, field)
+			case "goneAt":
+				return ec.fieldContext_RegKeyEntry_goneAt(ctx, field)
+			case "goneBy":
+				return ec.fieldContext_RegKeyEntry_goneBy(ctx, field)
+			case "goneHow":
+				return ec.fieldContext_RegKeyEntry_goneHow(ctx, field)
+			case "listedAt":
+				return ec.fieldContext_RegKeyEntry_listedAt(ctx, field)
+			case "listedBy":
+				return ec.fieldContext_RegKeyEntry_listedBy(ctx, field)
+			case "listErr":
+				return ec.fieldContext_RegKeyEntry_listErr(ctx, field)
+			case "listErrAt":
+				return ec.fieldContext_RegKeyEntry_listErrAt(ctx, field)
+			case "listErrBy":
+				return ec.fieldContext_RegKeyEntry_listErrBy(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegKeyEntry", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegSearchHit_value(ctx context.Context, field graphql.CollectedField, obj *model.RegSearchHit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegSearchHit_value,
+		func(ctx context.Context) (any, error) {
+			return obj.Value, nil
+		},
+		nil,
+		ec.marshalORegValueEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValueEntry,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegSearchHit_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegSearchHit",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "scopeKey":
+				return ec.fieldContext_RegValueEntry_scopeKey(ctx, field)
+			case "keyPath":
+				return ec.fieldContext_RegValueEntry_keyPath(ctx, field)
+			case "name":
+				return ec.fieldContext_RegValueEntry_name(ctx, field)
+			case "type":
+				return ec.fieldContext_RegValueEntry_type(ctx, field)
+			case "rawType":
+				return ec.fieldContext_RegValueEntry_rawType(ctx, field)
+			case "size":
+				return ec.fieldContext_RegValueEntry_size(ctx, field)
+			case "data":
+				return ec.fieldContext_RegValueEntry_data(ctx, field)
+			case "truncated":
+				return ec.fieldContext_RegValueEntry_truncated(ctx, field)
+			case "seenAt":
+				return ec.fieldContext_RegValueEntry_seenAt(ctx, field)
+			case "seenBy":
+				return ec.fieldContext_RegValueEntry_seenBy(ctx, field)
+			case "writtenAt":
+				return ec.fieldContext_RegValueEntry_writtenAt(ctx, field)
+			case "writtenBy":
+				return ec.fieldContext_RegValueEntry_writtenBy(ctx, field)
+			case "goneAt":
+				return ec.fieldContext_RegValueEntry_goneAt(ctx, field)
+			case "goneBy":
+				return ec.fieldContext_RegValueEntry_goneBy(ctx, field)
+			case "goneHow":
+				return ec.fieldContext_RegValueEntry_goneHow(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegValueEntry", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegSearchPage_nodes(ctx context.Context, field graphql.CollectedField, obj *model.RegSearchPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegSearchPage_nodes,
+		func(ctx context.Context) (any, error) {
+			return obj.Nodes, nil
+		},
+		nil,
+		ec.marshalNRegSearchHit2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegSearchHitᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegSearchPage_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegSearchPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "kind":
+				return ec.fieldContext_RegSearchHit_kind(ctx, field)
+			case "scopeKey":
+				return ec.fieldContext_RegSearchHit_scopeKey(ctx, field)
+			case "key":
+				return ec.fieldContext_RegSearchHit_key(ctx, field)
+			case "value":
+				return ec.fieldContext_RegSearchHit_value(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegSearchHit", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegSearchPage_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.RegSearchPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegSearchPage_pageInfo,
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		ec.marshalNPageInfo2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋpaginationᚐPageInfo,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegSearchPage_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegSearchPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "hasNextPage":
+				return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
+			case "hasPreviousPage":
+				return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
+			case "startCursor":
+				return ec.fieldContext_PageInfo_startCursor(ctx, field)
+			case "endCursor":
+				return ec.fieldContext_PageInfo_endCursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_scopeKey(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_scopeKey,
+		func(ctx context.Context) (any, error) {
+			return obj.ScopeKey, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_scopeKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_keyPath(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_keyPath,
+		func(ctx context.Context) (any, error) {
+			return obj.KeyPath, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_keyPath(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_name(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_name,
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_type(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_type,
+		func(ctx context.Context) (any, error) {
+			return obj.Type, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_rawType(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_rawType,
+		func(ctx context.Context) (any, error) {
+			return obj.RawType, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_rawType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_size(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_size,
+		func(ctx context.Context) (any, error) {
+			return obj.Size, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_size(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_data(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_data,
+		func(ctx context.Context) (any, error) {
+			return obj.Data, nil
+		},
+		nil,
+		ec.marshalOJSON2interface,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_data(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_truncated(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_truncated,
+		func(ctx context.Context) (any, error) {
+			return obj.Truncated, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_truncated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_seenAt(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_seenAt,
+		func(ctx context.Context) (any, error) {
+			return obj.SeenAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_seenAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_seenBy(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_seenBy,
+		func(ctx context.Context) (any, error) {
+			return obj.SeenBy, nil
+		},
+		nil,
+		ec.marshalOFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_seenBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "taskId":
+				return ec.fieldContext_FsTaskRef_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_FsTaskRef_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_FsTaskRef_number(ctx, field)
+			case "user":
+				return ec.fieldContext_FsTaskRef_user(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsTaskRef", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_writtenAt(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_writtenAt,
+		func(ctx context.Context) (any, error) {
+			return obj.WrittenAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_writtenAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_writtenBy(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_writtenBy,
+		func(ctx context.Context) (any, error) {
+			return obj.WrittenBy, nil
+		},
+		nil,
+		ec.marshalOFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_writtenBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "taskId":
+				return ec.fieldContext_FsTaskRef_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_FsTaskRef_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_FsTaskRef_number(ctx, field)
+			case "user":
+				return ec.fieldContext_FsTaskRef_user(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsTaskRef", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_goneAt(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_goneAt,
+		func(ctx context.Context) (any, error) {
+			return obj.GoneAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_goneAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_goneBy(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_goneBy,
+		func(ctx context.Context) (any, error) {
+			return obj.GoneBy, nil
+		},
+		nil,
+		ec.marshalOFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_goneBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "taskId":
+				return ec.fieldContext_FsTaskRef_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_FsTaskRef_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_FsTaskRef_number(ctx, field)
+			case "user":
+				return ec.fieldContext_FsTaskRef_user(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsTaskRef", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValueEntry_goneHow(ctx context.Context, field graphql.CollectedField, obj *model.RegValueEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValueEntry_goneHow,
+		func(ctx context.Context) (any, error) {
+			return obj.GoneHow, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValueEntry_goneHow(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValueEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValuePage_nodes(ctx context.Context, field graphql.CollectedField, obj *model.RegValuePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValuePage_nodes,
+		func(ctx context.Context) (any, error) {
+			return obj.Nodes, nil
+		},
+		nil,
+		ec.marshalNRegValueEntry2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValueEntryᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValuePage_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValuePage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "scopeKey":
+				return ec.fieldContext_RegValueEntry_scopeKey(ctx, field)
+			case "keyPath":
+				return ec.fieldContext_RegValueEntry_keyPath(ctx, field)
+			case "name":
+				return ec.fieldContext_RegValueEntry_name(ctx, field)
+			case "type":
+				return ec.fieldContext_RegValueEntry_type(ctx, field)
+			case "rawType":
+				return ec.fieldContext_RegValueEntry_rawType(ctx, field)
+			case "size":
+				return ec.fieldContext_RegValueEntry_size(ctx, field)
+			case "data":
+				return ec.fieldContext_RegValueEntry_data(ctx, field)
+			case "truncated":
+				return ec.fieldContext_RegValueEntry_truncated(ctx, field)
+			case "seenAt":
+				return ec.fieldContext_RegValueEntry_seenAt(ctx, field)
+			case "seenBy":
+				return ec.fieldContext_RegValueEntry_seenBy(ctx, field)
+			case "writtenAt":
+				return ec.fieldContext_RegValueEntry_writtenAt(ctx, field)
+			case "writtenBy":
+				return ec.fieldContext_RegValueEntry_writtenBy(ctx, field)
+			case "goneAt":
+				return ec.fieldContext_RegValueEntry_goneAt(ctx, field)
+			case "goneBy":
+				return ec.fieldContext_RegValueEntry_goneBy(ctx, field)
+			case "goneHow":
+				return ec.fieldContext_RegValueEntry_goneHow(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegValueEntry", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValuePage_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.RegValuePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValuePage_pageInfo,
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		ec.marshalNPageInfo2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋpaginationᚐPageInfo,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValuePage_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValuePage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "hasNextPage":
+				return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
+			case "hasPreviousPage":
+				return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
+			case "startCursor":
+				return ec.fieldContext_PageInfo_startCursor(ctx, field)
+			case "endCursor":
+				return ec.fieldContext_PageInfo_endCursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegValuePage_key(ctx context.Context, field graphql.CollectedField, obj *model.RegValuePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegValuePage_key,
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		ec.marshalORegKeyEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyEntry,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegValuePage_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegValuePage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "scopeKey":
+				return ec.fieldContext_RegKeyEntry_scopeKey(ctx, field)
+			case "hive":
+				return ec.fieldContext_RegKeyEntry_hive(ctx, field)
+			case "path":
+				return ec.fieldContext_RegKeyEntry_path(ctx, field)
+			case "name":
+				return ec.fieldContext_RegKeyEntry_name(ctx, field)
+			case "parent":
+				return ec.fieldContext_RegKeyEntry_parent(ctx, field)
+			case "modified":
+				return ec.fieldContext_RegKeyEntry_modified(ctx, field)
+			case "known":
+				return ec.fieldContext_RegKeyEntry_known(ctx, field)
+			case "seenAt":
+				return ec.fieldContext_RegKeyEntry_seenAt(ctx, field)
+			case "seenBy":
+				return ec.fieldContext_RegKeyEntry_seenBy(ctx, field)
+			case "goneAt":
+				return ec.fieldContext_RegKeyEntry_goneAt(ctx, field)
+			case "goneBy":
+				return ec.fieldContext_RegKeyEntry_goneBy(ctx, field)
+			case "goneHow":
+				return ec.fieldContext_RegKeyEntry_goneHow(ctx, field)
+			case "listedAt":
+				return ec.fieldContext_RegKeyEntry_listedAt(ctx, field)
+			case "listedBy":
+				return ec.fieldContext_RegKeyEntry_listedBy(ctx, field)
+			case "listErr":
+				return ec.fieldContext_RegKeyEntry_listErr(ctx, field)
+			case "listErrAt":
+				return ec.fieldContext_RegKeyEntry_listErrAt(ctx, field)
+			case "listErrBy":
+				return ec.fieldContext_RegKeyEntry_listErrBy(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegKeyEntry", field.Name)
 		},
 	}
 	return fc, nil
@@ -110908,6 +113998,53 @@ func (ec *executionContext) fieldContext_Subscription_operationalPortChanged(ctx
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Subscription_operationalPortChanged_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Subscription_registryBrowserChanged(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
+	return graphql.ResolveFieldStream(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Subscription_registryBrowserChanged,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Subscription().RegistryBrowserChanged(ctx, fc.Args["sessionId"].(string))
+		},
+		nil,
+		ec.marshalNRegChange2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegChange,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Subscription_registryBrowserChanged(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Subscription",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "scopeKey":
+				return ec.fieldContext_RegChange_scopeKey(ctx, field)
+			case "keyPath":
+				return ec.fieldContext_RegChange_keyPath(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type RegChange", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Subscription_registryBrowserChanged_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -142789,6 +145926,94 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "registryBrowser":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_registryBrowser(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "registryBrowserKeys":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_registryBrowserKeys(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "registryBrowserValues":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_registryBrowserValues(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "registryBrowserSearch":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_registryBrowserSearch(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
 		case "mySessions":
 			field := field
 
@@ -144005,6 +147230,550 @@ func (ec *executionContext) _RecordingTrack(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regChangeImplementors = []string{"RegChange"}
+
+func (ec *executionContext) _RegChange(ctx context.Context, sel ast.SelectionSet, obj *model.RegChange) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regChangeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegChange")
+		case "scopeKey":
+			out.Values[i] = ec._RegChange_scopeKey(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "keyPath":
+			out.Values[i] = ec._RegChange_keyPath(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regHKCUScopeImplementors = []string{"RegHKCUScope"}
+
+func (ec *executionContext) _RegHKCUScope(ctx context.Context, sel ast.SelectionSet, obj *model.RegHKCUScope) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regHKCUScopeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegHKCUScope")
+		case "scopeKey":
+			out.Values[i] = ec._RegHKCUScope_scopeKey(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "user":
+			out.Values[i] = ec._RegHKCUScope_user(ctx, field, obj)
+		case "sid":
+			out.Values[i] = ec._RegHKCUScope_sid(ctx, field, obj)
+		case "lastSeenAt":
+			out.Values[i] = ec._RegHKCUScope_lastSeenAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regKeyEntryImplementors = []string{"RegKeyEntry"}
+
+func (ec *executionContext) _RegKeyEntry(ctx context.Context, sel ast.SelectionSet, obj *model.RegKeyEntry) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regKeyEntryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegKeyEntry")
+		case "scopeKey":
+			out.Values[i] = ec._RegKeyEntry_scopeKey(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hive":
+			out.Values[i] = ec._RegKeyEntry_hive(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "path":
+			out.Values[i] = ec._RegKeyEntry_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._RegKeyEntry_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "parent":
+			out.Values[i] = ec._RegKeyEntry_parent(ctx, field, obj)
+		case "modified":
+			out.Values[i] = ec._RegKeyEntry_modified(ctx, field, obj)
+		case "known":
+			out.Values[i] = ec._RegKeyEntry_known(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "seenAt":
+			out.Values[i] = ec._RegKeyEntry_seenAt(ctx, field, obj)
+		case "seenBy":
+			out.Values[i] = ec._RegKeyEntry_seenBy(ctx, field, obj)
+		case "goneAt":
+			out.Values[i] = ec._RegKeyEntry_goneAt(ctx, field, obj)
+		case "goneBy":
+			out.Values[i] = ec._RegKeyEntry_goneBy(ctx, field, obj)
+		case "goneHow":
+			out.Values[i] = ec._RegKeyEntry_goneHow(ctx, field, obj)
+		case "listedAt":
+			out.Values[i] = ec._RegKeyEntry_listedAt(ctx, field, obj)
+		case "listedBy":
+			out.Values[i] = ec._RegKeyEntry_listedBy(ctx, field, obj)
+		case "listErr":
+			out.Values[i] = ec._RegKeyEntry_listErr(ctx, field, obj)
+		case "listErrAt":
+			out.Values[i] = ec._RegKeyEntry_listErrAt(ctx, field, obj)
+		case "listErrBy":
+			out.Values[i] = ec._RegKeyEntry_listErrBy(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regKeyPageImplementors = []string{"RegKeyPage"}
+
+func (ec *executionContext) _RegKeyPage(ctx context.Context, sel ast.SelectionSet, obj *model.RegKeyPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regKeyPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegKeyPage")
+		case "nodes":
+			out.Values[i] = ec._RegKeyPage_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pageInfo":
+			out.Values[i] = ec._RegKeyPage_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "key":
+			out.Values[i] = ec._RegKeyPage_key(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regMachineImplementors = []string{"RegMachine"}
+
+func (ec *executionContext) _RegMachine(ctx context.Context, sel ast.SelectionSet, obj *model.RegMachine) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regMachineImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegMachine")
+		case "key":
+			out.Values[i] = ec._RegMachine_key(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sessions":
+			out.Values[i] = ec._RegMachine_sessions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "scopes":
+			out.Values[i] = ec._RegMachine_scopes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regMachineSessionImplementors = []string{"RegMachineSession"}
+
+func (ec *executionContext) _RegMachineSession(ctx context.Context, sel ast.SelectionSet, obj *model.RegMachineSession) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regMachineSessionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegMachineSession")
+		case "id":
+			out.Values[i] = ec._RegMachineSession_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "number":
+			out.Values[i] = ec._RegMachineSession_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "host":
+			out.Values[i] = ec._RegMachineSession_host(ctx, field, obj)
+		case "user":
+			out.Values[i] = ec._RegMachineSession_user(ctx, field, obj)
+		case "actingUser":
+			out.Values[i] = ec._RegMachineSession_actingUser(ctx, field, obj)
+		case "state":
+			out.Values[i] = ec._RegMachineSession_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastSeenAt":
+			out.Values[i] = ec._RegMachineSession_lastSeenAt(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regSearchHitImplementors = []string{"RegSearchHit"}
+
+func (ec *executionContext) _RegSearchHit(ctx context.Context, sel ast.SelectionSet, obj *model.RegSearchHit) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regSearchHitImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegSearchHit")
+		case "kind":
+			out.Values[i] = ec._RegSearchHit_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "scopeKey":
+			out.Values[i] = ec._RegSearchHit_scopeKey(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "key":
+			out.Values[i] = ec._RegSearchHit_key(ctx, field, obj)
+		case "value":
+			out.Values[i] = ec._RegSearchHit_value(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regSearchPageImplementors = []string{"RegSearchPage"}
+
+func (ec *executionContext) _RegSearchPage(ctx context.Context, sel ast.SelectionSet, obj *model.RegSearchPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regSearchPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegSearchPage")
+		case "nodes":
+			out.Values[i] = ec._RegSearchPage_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pageInfo":
+			out.Values[i] = ec._RegSearchPage_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regValueEntryImplementors = []string{"RegValueEntry"}
+
+func (ec *executionContext) _RegValueEntry(ctx context.Context, sel ast.SelectionSet, obj *model.RegValueEntry) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regValueEntryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegValueEntry")
+		case "scopeKey":
+			out.Values[i] = ec._RegValueEntry_scopeKey(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "keyPath":
+			out.Values[i] = ec._RegValueEntry_keyPath(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._RegValueEntry_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "type":
+			out.Values[i] = ec._RegValueEntry_type(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rawType":
+			out.Values[i] = ec._RegValueEntry_rawType(ctx, field, obj)
+		case "size":
+			out.Values[i] = ec._RegValueEntry_size(ctx, field, obj)
+		case "data":
+			out.Values[i] = ec._RegValueEntry_data(ctx, field, obj)
+		case "truncated":
+			out.Values[i] = ec._RegValueEntry_truncated(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "seenAt":
+			out.Values[i] = ec._RegValueEntry_seenAt(ctx, field, obj)
+		case "seenBy":
+			out.Values[i] = ec._RegValueEntry_seenBy(ctx, field, obj)
+		case "writtenAt":
+			out.Values[i] = ec._RegValueEntry_writtenAt(ctx, field, obj)
+		case "writtenBy":
+			out.Values[i] = ec._RegValueEntry_writtenBy(ctx, field, obj)
+		case "goneAt":
+			out.Values[i] = ec._RegValueEntry_goneAt(ctx, field, obj)
+		case "goneBy":
+			out.Values[i] = ec._RegValueEntry_goneBy(ctx, field, obj)
+		case "goneHow":
+			out.Values[i] = ec._RegValueEntry_goneHow(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var regValuePageImplementors = []string{"RegValuePage"}
+
+func (ec *executionContext) _RegValuePage(ctx context.Context, sel ast.SelectionSet, obj *model.RegValuePage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, regValuePageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RegValuePage")
+		case "nodes":
+			out.Values[i] = ec._RegValuePage_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pageInfo":
+			out.Values[i] = ec._RegValuePage_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "key":
+			out.Values[i] = ec._RegValuePage_key(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -146118,6 +149887,8 @@ func (ec *executionContext) _Subscription(ctx context.Context, sel ast.Selection
 		return ec._Subscription_operationFileChanged(ctx, fields[0])
 	case "operationalPortChanged":
 		return ec._Subscription_operationalPortChanged(ctx, fields[0])
+	case "registryBrowserChanged":
+		return ec._Subscription_registryBrowserChanged(ctx, fields[0])
 	case "mySessionChanged":
 		return ec._Subscription_mySessionChanged(ctx, fields[0])
 	case "sessionChanged":
@@ -155848,6 +159619,206 @@ func (ec *executionContext) marshalNRecordingTrack2ᚖgithubᚗcomᚋlogoscore�
 	return ec._RecordingTrack(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNRegChange2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegChange(ctx context.Context, sel ast.SelectionSet, v model.RegChange) graphql.Marshaler {
+	return ec._RegChange(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRegChange2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegChange(ctx context.Context, sel ast.SelectionSet, v *model.RegChange) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegChange(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegHKCUScope2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegHKCUScopeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.RegHKCUScope) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRegHKCUScope2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegHKCUScope(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRegHKCUScope2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegHKCUScope(ctx context.Context, sel ast.SelectionSet, v *model.RegHKCUScope) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegHKCUScope(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegKeyEntry2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyEntryᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.RegKeyEntry) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRegKeyEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyEntry(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRegKeyEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyEntry(ctx context.Context, sel ast.SelectionSet, v *model.RegKeyEntry) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegKeyEntry(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegKeyPage2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyPage(ctx context.Context, sel ast.SelectionSet, v model.RegKeyPage) graphql.Marshaler {
+	return ec._RegKeyPage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRegKeyPage2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyPage(ctx context.Context, sel ast.SelectionSet, v *model.RegKeyPage) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegKeyPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegMachine2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegMachine(ctx context.Context, sel ast.SelectionSet, v model.RegMachine) graphql.Marshaler {
+	return ec._RegMachine(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRegMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegMachine(ctx context.Context, sel ast.SelectionSet, v *model.RegMachine) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegMachine(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegMachineSession2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegMachineSessionᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.RegMachineSession) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRegMachineSession2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegMachineSession(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRegMachineSession2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegMachineSession(ctx context.Context, sel ast.SelectionSet, v *model.RegMachineSession) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegMachineSession(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegSearchHit2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegSearchHitᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.RegSearchHit) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRegSearchHit2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegSearchHit(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRegSearchHit2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegSearchHit(ctx context.Context, sel ast.SelectionSet, v *model.RegSearchHit) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegSearchHit(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegSearchPage2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegSearchPage(ctx context.Context, sel ast.SelectionSet, v model.RegSearchPage) graphql.Marshaler {
+	return ec._RegSearchPage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRegSearchPage2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegSearchPage(ctx context.Context, sel ast.SelectionSet, v *model.RegSearchPage) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegSearchPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegValueEntry2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValueEntryᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.RegValueEntry) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRegValueEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValueEntry(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRegValueEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValueEntry(ctx context.Context, sel ast.SelectionSet, v *model.RegValueEntry) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegValueEntry(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRegValuePage2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValuePage(ctx context.Context, sel ast.SelectionSet, v model.RegValuePage) graphql.Marshaler {
+	return ec._RegValuePage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRegValuePage2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValuePage(ctx context.Context, sel ast.SelectionSet, v *model.RegValuePage) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RegValuePage(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNReorderWikiDocumentSiblingsInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐReorderWikiDocumentSiblingsInput(ctx context.Context, v any) (model.ReorderWikiDocumentSiblingsInput, error) {
 	res, err := ec.unmarshalInputReorderWikiDocumentSiblingsInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -158859,6 +162830,20 @@ func (ec *executionContext) marshalOOperatorFocus2ᚖgithubᚗcomᚋlogoscoreᚋ
 		return graphql.Null
 	}
 	return ec._OperatorFocus(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalORegKeyEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegKeyEntry(ctx context.Context, sel ast.SelectionSet, v *model.RegKeyEntry) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RegKeyEntry(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalORegValueEntry2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRegValueEntry(ctx context.Context, sel ast.SelectionSet, v *model.RegValueEntry) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RegValueEntry(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalORouteInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRouteInputᚄ(ctx context.Context, v any) ([]*model.RouteInput, error) {

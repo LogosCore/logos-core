@@ -47,6 +47,7 @@ import {
   PinIcon,
   SquareTerminalIcon,
   FolderTreeIcon,
+  DatabaseIcon,
   TagIcon,
   XIcon,
 } from "lucide-react"
@@ -199,6 +200,7 @@ export function SessionsDatatable({
   onLayoutChange,
   onInteract,
   onFileBrowser,
+  onRegistryBrowser,
   activeSessionId = null,
   sessions,
   icons,
@@ -226,6 +228,7 @@ export function SessionsDatatable({
   onInteract: (session: MinionSessionFieldsFragment) => void
   /** Opens the session's machine's file browser in the work pane below. */
   onFileBrowser: (session: MinionSessionFieldsFragment) => void
+  onRegistryBrowser: (session: MinionSessionFieldsFragment) => void
   /** The session whose tab is in front in the work pane: marked, and
    *  scrolled to when the tab changes. */
   activeSessionId?: string | null
@@ -557,6 +560,7 @@ export function SessionsDatatable({
                       onEditDescription={() => setDescribing(s)}
                       onInteract={() => onInteract(s)}
                       onFileBrowser={() => onFileBrowser(s)}
+                      onRegistryBrowser={() => onRegistryBrowser(s)}
                       onMark={() =>
                         setMarking({
                           title: `session #${s.number}`,
@@ -1151,6 +1155,7 @@ function SessionMenu({
   onMark,
   onInteract,
   onFileBrowser,
+  onRegistryBrowser,
   copyCell,
   table,
   folders,
@@ -1178,6 +1183,7 @@ function SessionMenu({
   onInteract: () => void
   /** Opens its machine's file browser in the work pane. */
   onFileBrowser: () => void
+  onRegistryBrowser: () => void
   /** Picks the row for bulk actions (or unpicks it). */
   onSelect: () => void
   selected: boolean
@@ -1210,6 +1216,12 @@ function SessionMenu({
         <FolderTreeIcon />
         File Browser
       </ContextMenuItem>
+      {s.os === "windows" && (
+        <ContextMenuItem onClick={onRegistryBrowser}>
+          <DatabaseIcon />
+          Registry Browser
+        </ContextMenuItem>
+      )}
       <ConnectTargetMenu s={s} canWrite={canWrite} onInteract={onInteract} />
       <SwitchConnectionMenu s={s} canWrite={canWrite} />
       {/* The session's own record, and the build its minion came from. */}

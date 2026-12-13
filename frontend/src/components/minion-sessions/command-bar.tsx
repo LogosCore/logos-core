@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { ChevronRightIcon, PlayIcon, SlidersHorizontalIcon, FolderTreeIcon } from "lucide-react"
+import { ChevronRightIcon, DatabaseIcon, PlayIcon, SlidersHorizontalIcon, FolderTreeIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { errorMessage } from "@/components/modules/management/api-errors"
@@ -596,6 +596,12 @@ export function CommandBar({
           <Button variant="ghost" size="icon-xs" title="File browser" aria-label="File browser"
             onMouseDown={(e) => e.preventDefault()} onClick={() => workspace.openFileBrowser(sessionId)}>
             <FolderTreeIcon />
+          </Button>
+        )}
+        {workspace && actionCommands(commands, "list_reg_key").length > 0 && (
+          <Button variant="ghost" size="icon-xs" title="Registry browser" aria-label="Registry browser"
+            onMouseDown={(e) => e.preventDefault()} onClick={() => workspace.openRegistryBrowser(sessionId)}>
+            <DatabaseIcon />
           </Button>
         )}
         <Button variant="ghost" size="icon-xs" title="Fill the command's params in a form (Shift+Enter)" aria-label="Command form"

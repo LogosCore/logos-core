@@ -152,6 +152,8 @@ type Service struct {
 	tunnels Tunnels
 	// fileBrowser is told of tasks' ends (streams.go); nil: nothing is.
 	fileBrowser FileBrowser
+	// regBrowser keeps Windows registry snapshots (streams.go); nil: nothing is.
+	regBrowser RegBrowser
 	// events takes event sequence tasks' events (streams.go); nil: they
 	// stay in the parts' data.
 	events Events

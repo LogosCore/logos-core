@@ -87,6 +87,11 @@ type IMinionTaskResolver interface {
 	FileBrowserEntries(ctx context.Context, sessionID string, path, after *string, first *int, search, sort *string,
 		desc, showDeleted, foldersOnly *bool) (*model.FsEntryPage, error)
 	FileBrowserSearch(ctx context.Context, sessionID, query string, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error)
+	// The registry browser (reg_browser_resolver.go).
+	RegistryBrowser(ctx context.Context, sessionID string) (*model.RegMachine, error)
+	RegistryBrowserKeys(ctx context.Context, sessionID, parentPath string, hkcuScope, after *string, first *int, search *string, showDeleted *bool) (*model.RegKeyPage, error)
+	RegistryBrowserValues(ctx context.Context, sessionID, keyPath string, hkcuScope, after *string, first *int, search, sort *string, desc, showDeleted *bool) (*model.RegValuePage, error)
+	RegistryBrowserSearch(ctx context.Context, sessionID, query string, rootPath, hkcuScope, after *string, first *int, showDeleted *bool) (*model.RegSearchPage, error)
 	MachineOfSession(ctx context.Context, sessionID string) (operationID, machine string, err error)
 	// MinionStreamLink is a signed link to download a task's stream.
 	MinionStreamLink(ctx context.Context, taskID string) (*model.MinionStreamLink, error)
@@ -168,6 +173,7 @@ type minionTaskResolver struct {
 	files         TaskFiles
 	streams       TaskStreams
 	fileBrowser   TaskFileBrowser
+	regBrowser    TaskRegBrowser
 	// targets: a bind-call session without one takes no tasks; nil, every
 	// session takes them.
 	targets TaskTargets
@@ -300,6 +306,14 @@ func NewMinionTaskResolver(tasks repository.IMinionTaskRepository, sessions repo
 func WithTaskChannelSchemas(r IMinionTaskResolver, c TaskChannelSchemas) IMinionTaskResolver {
 	if tr, ok := r.(*minionTaskResolver); ok {
 		tr.channels = c
+	}
+	return r
+}
+
+// WithTaskRegBrowser gives the resolver the Windows registry browser service.
+func WithTaskRegBrowser(r IMinionTaskResolver, rb TaskRegBrowser) IMinionTaskResolver {
+	if tr, ok := r.(*minionTaskResolver); ok {
+		tr.regBrowser = rb
 	}
 	return r
 }
@@ -795,6 +809,9 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
 	}
 	if err := r.putConnections(ctx, s, cmd.Action, cmd.Params, wire); err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+	}
+	if err := putRegValues(cmd.Params, wire); err != nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
 	}
 	if err := r.checkRemoval(ctx, s, cmd.Action, cmd.Params, wire); err != nil {
@@ -1998,6 +2015,21 @@ func (r *minionTaskResolver) putConnections(ctx context.Context, s *models.Minio
 			return fmt.Errorf("connection %d: nothing changed", place)
 		}
 		wire[p.Key] = patch
+	}
+	return nil
+}
+
+func putRegValues(params []protocol.FieldSpec, wire map[string]any) error {
+	for _, p := range params {
+		v, ok := wire[p.Key]
+		if !ok || p.Type != protocol.FieldStructured || p.Format != protocol.FormatRegValue {
+			continue
+		}
+		arg, err := protocol.ParseRegValueArg(v)
+		if err != nil {
+			return fmt.Errorf("%s: %w", p.Key, err)
+		}
+		wire[p.Key] = arg
 	}
 	return nil
 }

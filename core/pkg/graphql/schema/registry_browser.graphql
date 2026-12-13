@@ -1,0 +1,131 @@
+# The Windows registry browser (docs: contracts/registry-browser.md): what
+# core's minions have seen and changed of a Windows machine's registry, made
+# from its sessions' tasks' results. Asked for by a session: its machine's.
+# Needs at least viewer.
+
+type RegMachine {
+  key: String!
+  sessions: [RegMachineSession!]!
+  scopes: [RegHKCUScope!]!
+}
+
+type RegMachineSession {
+  id: ID!
+  number: Int!
+  host: String
+  user: String
+  actingUser: String
+  state: String!
+  lastSeenAt: DateTime
+}
+
+type RegHKCUScope {
+  scopeKey: String!
+  user: String
+  sid: String
+  lastSeenAt: DateTime!
+}
+
+type RegKeyEntry {
+  scopeKey: String!
+  hive: String!
+  path: String!
+  name: String!
+  parent: String
+  modified: Int
+  known: Boolean!
+  seenAt: DateTime
+  seenBy: FsTaskRef
+  goneAt: DateTime
+  goneBy: FsTaskRef
+  goneHow: String
+  listedAt: DateTime
+  listedBy: FsTaskRef
+  listErr: String
+  listErrAt: DateTime
+  listErrBy: FsTaskRef
+}
+
+type RegValueEntry {
+  scopeKey: String!
+  keyPath: String!
+  name: String!
+  type: String!
+  rawType: Int
+  size: Int
+  data: JSON
+  truncated: Boolean!
+  seenAt: DateTime
+  seenBy: FsTaskRef
+  writtenAt: DateTime
+  writtenBy: FsTaskRef
+  goneAt: DateTime
+  goneBy: FsTaskRef
+  goneHow: String
+}
+
+type RegKeyPage {
+  nodes: [RegKeyEntry!]!
+  pageInfo: PageInfo!
+  key: RegKeyEntry
+}
+
+type RegValuePage {
+  nodes: [RegValueEntry!]!
+  pageInfo: PageInfo!
+  key: RegKeyEntry
+}
+
+type RegSearchHit {
+  kind: String!
+  scopeKey: String!
+  key: RegKeyEntry
+  value: RegValueEntry
+}
+
+type RegSearchPage {
+  nodes: [RegSearchHit!]!
+  pageInfo: PageInfo!
+}
+
+type RegChange {
+  scopeKey: String!
+  keyPath: String!
+}
+
+extend type Query {
+  registryBrowser(sessionId: ID!): RegMachine!
+  registryBrowserKeys(
+    sessionId: ID!
+    parentPath: String!
+    hkcuScope: String
+    after: String
+    first: Int
+    search: String
+    showDeleted: Boolean
+  ): RegKeyPage!
+  registryBrowserValues(
+    sessionId: ID!
+    keyPath: String!
+    hkcuScope: String
+    after: String
+    first: Int
+    search: String
+    sortBy: String
+    sortDirection: SortDirection
+    showDeleted: Boolean
+  ): RegValuePage!
+  registryBrowserSearch(
+    sessionId: ID!
+    query: String!
+    rootPath: String
+    hkcuScope: String
+    after: String
+    first: Int
+    showDeleted: Boolean
+  ): RegSearchPage!
+}
+
+extend type Subscription {
+  registryBrowserChanged(sessionId: ID!): RegChange!
+}

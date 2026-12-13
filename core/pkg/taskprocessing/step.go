@@ -553,6 +553,9 @@ func (s *Service) applyPostprocess(ctx context.Context, lk *look, rep protocol.P
 	if s.fileBrowser != nil {
 		go s.fileBrowser.TaskEnded(context.WithoutCancel(ctx), after)
 	}
+	if s.regBrowser != nil {
+		go s.regBrowser.TaskEnded(context.WithoutCancel(ctx), after)
+	}
 }
 
 func (s *Service) retryLater(ctx context.Context, t *models.MinionTask, why string) {

@@ -59,6 +59,10 @@ func Check(result string, seq uint64, data []byte, first func() []byte) error {
 		_, err = protocol.ReadVolumes(seq, data)
 	case protocol.ResultProcessList:
 		_, err = protocol.ReadProcessList(seq, data)
+	case protocol.ResultRegKey:
+		_, err = protocol.ReadRegKey(seq, data)
+	case protocol.ResultRegWalk:
+		_, err = protocol.ReadRegWalk(seq, data)
 	}
 	return err
 }
@@ -70,6 +74,9 @@ func Check(result string, seq uint64, data []byte, first func() []byte) error {
 func Join(t models.MinionTask, parts []models.MinionTaskPart) (any, error) {
 	if t.Result == protocol.ResultDirListing && t.DataProblem == "" {
 		return joinDirListing(parts)
+	}
+	if t.Result == protocol.ResultRegKey && t.DataProblem == "" {
+		return joinRegKey(parts)
 	}
 	if Latest(t.Result) && t.DataProblem == "" {
 		if len(t.LatestData) > 0 {
@@ -85,10 +92,12 @@ func Join(t models.MinionTask, parts []models.MinionTaskPart) (any, error) {
 	return joinGeneric(parts)
 }
 
-// Latest: a result whose every part says its data whole (a dir_walk, where
-// it stands), so the newest is the data: core keeps it on the task
+// Latest: a result whose every part says its data whole (a dir_walk or
+// reg_walk), so the newest is the data: core keeps it on the task
 // (models.MinionTask.LatestData), not on each part.
-func Latest(result string) bool { return result == protocol.ResultDirWalk }
+func Latest(result string) bool {
+	return result == protocol.ResultDirWalk || result == protocol.ResultRegWalk
+}
 
 // joinLatest is the latest part's data: a result whose every part says it
 // whole (a dir_walk, where it stands), as kept before LatestData.
@@ -311,6 +320,110 @@ func ListingData(pieces []protocol.ListingPiece) []byte {
 		l.Entries = append(l.Entries, p.Entries...)
 	}
 	data, err := protocol.ResultData(l)
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+func joinRegKey(parts []models.MinionTaskPart) (any, error) {
+	var joined protocol.RegKey
+	found := false
+	for _, p := range parts {
+		if len(p.DataCBOR) == 0 {
+			continue
+		}
+		k, err := protocol.ReadRegKey(p.Seq, p.DataCBOR)
+		if err != nil {
+			return nil, fmt.Errorf("part %d: %w", p.Seq, err)
+		}
+		found = true
+		if p.Seq == 0 {
+			joined.Path, joined.Parent, joined.Modified, joined.SID = k.Path, k.Parent, k.Modified, k.SID
+		}
+		joined.Subkeys = append(joined.Subkeys, k.Subkeys...)
+		joined.Values = append(joined.Values, k.Values...)
+	}
+	if !found {
+		return nil, nil
+	}
+	return regKeyValue(joined), nil
+}
+
+func regKeyValue(k protocol.RegKey) map[string]any {
+	subkeys := make([]any, len(k.Subkeys))
+	for i, sk := range k.Subkeys {
+		m := map[string]any{"name": sk.Name}
+		if sk.Modified != nil {
+			m["modified"] = Value(*sk.Modified)
+		}
+		if len(sk.X) > 0 {
+			m["x"] = Value(sk.X)
+		}
+		subkeys[i] = m
+	}
+	values := make([]any, len(k.Values))
+	for i, v := range k.Values {
+		m := map[string]any{"name": v.Name, "type": v.Type}
+		if v.RawType != nil {
+			m["raw_type"] = Value(*v.RawType)
+		}
+		if v.Size != nil {
+			m["size"] = Value(*v.Size)
+		}
+		if v.Data != nil {
+			m["data"] = Value(v.Data)
+		}
+		if v.Truncated {
+			m["truncated"] = true
+		}
+		if len(v.X) > 0 {
+			m["x"] = Value(v.X)
+		}
+		values[i] = m
+	}
+	out := map[string]any{"path": k.Path, "subkeys": subkeys, "values": values}
+	if k.Parent != "" {
+		out["parent"] = k.Parent
+	}
+	if k.Modified != nil {
+		out["modified"] = Value(*k.Modified)
+	}
+	if k.SID != "" {
+		out["sid"] = k.SID
+	}
+	return out
+}
+
+// RegKeyData builds a reg_key part's data from a result part's reg pieces
+// (id 0). Returns nil when none is present or the key could not be opened.
+func RegKeyData(pieces []protocol.RegPiece) []byte {
+	var own []protocol.RegPiece
+	for _, p := range pieces {
+		if p.ID == 0 {
+			own = append(own, p)
+		}
+	}
+	if len(own) == 0 {
+		return nil
+	}
+	slices.SortFunc(own, func(a, b protocol.RegPiece) int { return cmp.Compare(a.Part, b.Part) })
+	var k protocol.RegKey
+	for _, p := range own {
+		if p.Err != "" {
+			return nil
+		}
+		if p.Part == 0 {
+			_, parent, err := protocol.NormalizeRegPath(p.Path)
+			if err != nil {
+				return nil
+			}
+			k.Path, k.Parent, k.Modified, k.SID = p.Path, parent, p.Modified, p.SID
+		}
+		k.Subkeys = append(k.Subkeys, p.Subkeys...)
+		k.Values = append(k.Values, p.Values...)
+	}
+	data, err := protocol.ResultData(k)
 	if err != nil {
 		return nil
 	}

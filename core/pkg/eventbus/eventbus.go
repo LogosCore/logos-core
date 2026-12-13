@@ -126,6 +126,9 @@ const (
 	// TopicFileBrowserChanged: a machine's file system snapshot changed
 	// (docs: contracts/file-browser.md); subscribers re-read its folders.
 	TopicFileBrowserChanged Topic = "file_browser.changed"
+	// TopicRegBrowserChanged: a Windows machine's registry snapshot changed
+	// (docs: contracts/registry-browser.md); subscribers re-read its keys.
+	TopicRegBrowserChanged Topic = "reg_browser.changed"
 
 	// Module lifecycle events — emitted by the lifecycle Service + reaper
 	// (control plane) and the ModuleResolver (admin remove). Power the

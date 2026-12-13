@@ -30,6 +30,9 @@ import { lineOf } from "./command-line"
 import type { ConsoleCommand } from "./command-bar"
 import { readDirListing } from "./dir-listing"
 import { readDirWalk } from "./dir-walk"
+import { readRegKey, readRegWalk } from "./reg-key"
+import { RegKeyView } from "./reg-key-view"
+import { RegWalkView } from "./reg-walk-view"
 import { WalkView } from "./walk-view"
 import { FeedbackCounts } from "./feedback-parts"
 import { feedbackSummary } from "./feedback-values"
@@ -125,6 +128,8 @@ export function TaskDetail({
   onWalkPath,
   walkCommands,
   onOpenInFileBrowser,
+  onOpenInRegistryBrowser,
+  onRunAction,
   deleteCommands,
   onKillProcess,
   killCommands,
@@ -171,6 +176,10 @@ export function TaskDetail({
   onDeletePath?: (target: DeleteTarget, commandId: string) => void
   /** Opens a listing's folder in the machine's file browser. */
   onOpenInFileBrowser?: (path: string) => void
+  /** Opens a registry key in the machine's registry browser. */
+  onOpenInRegistryBrowser?: (path: string) => void
+  /** Runs a session command with args from a result view. */
+  onRunAction?: (commandId: string, args: Record<string, unknown>) => void
   /** The session's delete_path commands: what Delete offers. */
   deleteCommands?: readonly MenuCommand[]
   /** Walks a listing's folder and those under it, with a walk_dir command;
@@ -270,6 +279,8 @@ export function TaskDetail({
   const listing = t.result === "dir_listing" && !t.dataProblem ? readDirListing(data) : null
   const walk = t.result === "dir_walk" && !t.dataProblem ? readDirWalk(data) : null
   const volumes = t.result === "volumes" && !t.dataProblem ? readVolumes(data) : null
+  const regKey = t.result === "reg_key" && !t.dataProblem ? readRegKey(data) : null
+  const regWalk = t.result === "reg_walk" && !t.dataProblem ? readRegWalk(data) : null
   // A process list is read from core a page at a time, not from data; so is
   // a table.
   const processList = t.result === "process_list" && !t.dataProblem
@@ -281,7 +292,7 @@ export function TaskDetail({
   const dataNotes = [
     t.dataProblem ? `The data does not fit ${t.result}: ${t.dataProblem}. It shows raw.` : null,
     t.result &&
-    !["dir_listing", "dir_walk", "volumes", "process_list", "table", "event_sequence", "media_stream", "file_upload", "file_stream"].includes(t.result) &&
+    !["dir_listing", "dir_walk", "volumes", "reg_key", "reg_walk", "process_list", "table", "event_sequence", "media_stream", "file_upload", "file_stream"].includes(t.result) &&
     !isFile
       ? `Its result, ${t.result}, is not one this version shows: the data shows raw.`
       : null,
@@ -609,6 +620,18 @@ export function TaskDetail({
             <StreamView task={t} stream={t.stream} />
           ) : walk && !rawData ? (
             <WalkView task={t} walk={walk} onOpenInFileBrowser={onOpenInFileBrowser} />
+          ) : regWalk && !rawData ? (
+            <RegWalkView walk={regWalk} running={!FINISHED.has(t.state)} onOpenInRegistryBrowser={onOpenInRegistryBrowser} />
+          ) : regKey && !rawData ? (
+            <RegKeyView
+              keyData={regKey}
+              commands={commands ?? []}
+              ownCommand={command}
+              canRun={canWrite && !!onRunAction}
+              running={!FINISHED.has(t.state)}
+              onRun={(commandId, args) => onRunAction?.(commandId, args)}
+              onOpenInRegistryBrowser={onOpenInRegistryBrowser}
+            />
           ) : volumes && !rawData ? (
             <VolumesView volumes={volumes} onOpenInFileBrowser={onOpenInFileBrowser} />
           ) : table && !rawData ? (

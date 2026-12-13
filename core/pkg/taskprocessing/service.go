@@ -129,6 +129,7 @@ type Service struct {
 	links       Links
 	files       Files
 	fileBrowser FileBrowser
+	regBrowser  RegBrowser
 	queuer      Queuer
 	nudger      Nudger
 	tokens      *factorytokens.Service
@@ -197,6 +198,16 @@ func (s *Service) WithNudger(n Nudger) *Service {
 // WithFileBrowser attaches the file browser notified when postprocessing ends.
 func (s *Service) WithFileBrowser(fb FileBrowser) *Service {
 	s.fileBrowser = fb
+	return s
+}
+
+// RegBrowser updates Windows registry snapshots when postprocess finishes.
+type RegBrowser interface {
+	TaskEnded(ctx context.Context, task *models.MinionTask)
+}
+
+func (s *Service) WithRegBrowser(rb RegBrowser) *Service {
+	s.regBrowser = rb
 	return s
 }
 

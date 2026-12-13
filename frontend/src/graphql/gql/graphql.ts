@@ -3736,6 +3736,10 @@ export type Query = {
   operations: OperationConnection;
   parseHostImport: HostImport;
   recordings: RecordingPage;
+  registryBrowser: RegMachine;
+  registryBrowserKeys: RegKeyPage;
+  registryBrowserSearch: RegSearchPage;
+  registryBrowserValues: RegValuePage;
   session: Session;
   sessions: SessionConnection;
   skillChangelog: SkillChangelog;
@@ -4316,6 +4320,46 @@ export type QueryRecordingsArgs = {
 };
 
 
+export type QueryRegistryBrowserArgs = {
+  sessionId: Scalars['ID']['input'];
+};
+
+
+export type QueryRegistryBrowserKeysArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  hkcuScope?: InputMaybe<Scalars['String']['input']>;
+  parentPath: Scalars['String']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+  sessionId: Scalars['ID']['input'];
+  showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
+export type QueryRegistryBrowserSearchArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  hkcuScope?: InputMaybe<Scalars['String']['input']>;
+  query: Scalars['String']['input'];
+  rootPath?: InputMaybe<Scalars['String']['input']>;
+  sessionId: Scalars['ID']['input'];
+  showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
+export type QueryRegistryBrowserValuesArgs = {
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  hkcuScope?: InputMaybe<Scalars['String']['input']>;
+  keyPath: Scalars['String']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+  sessionId: Scalars['ID']['input'];
+  showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
+  sortBy?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
+};
+
+
 export type QuerySessionArgs = {
   id: Scalars['ID']['input'];
 };
@@ -4645,6 +4689,96 @@ export type RecordingTrack = {
   width: Scalars['Int']['output'];
 };
 
+export type RegChange = {
+  keyPath: Scalars['String']['output'];
+  scopeKey: Scalars['String']['output'];
+};
+
+export type RegHkcuScope = {
+  lastSeenAt: Scalars['DateTime']['output'];
+  scopeKey: Scalars['String']['output'];
+  sid?: Maybe<Scalars['String']['output']>;
+  user?: Maybe<Scalars['String']['output']>;
+};
+
+export type RegKeyEntry = {
+  goneAt?: Maybe<Scalars['DateTime']['output']>;
+  goneBy?: Maybe<FsTaskRef>;
+  goneHow?: Maybe<Scalars['String']['output']>;
+  hive: Scalars['String']['output'];
+  known: Scalars['Boolean']['output'];
+  listErr?: Maybe<Scalars['String']['output']>;
+  listErrAt?: Maybe<Scalars['DateTime']['output']>;
+  listErrBy?: Maybe<FsTaskRef>;
+  listedAt?: Maybe<Scalars['DateTime']['output']>;
+  listedBy?: Maybe<FsTaskRef>;
+  modified?: Maybe<Scalars['Int']['output']>;
+  name: Scalars['String']['output'];
+  parent?: Maybe<Scalars['String']['output']>;
+  path: Scalars['String']['output'];
+  scopeKey: Scalars['String']['output'];
+  seenAt?: Maybe<Scalars['DateTime']['output']>;
+  seenBy?: Maybe<FsTaskRef>;
+};
+
+export type RegKeyPage = {
+  key?: Maybe<RegKeyEntry>;
+  nodes: Array<RegKeyEntry>;
+  pageInfo: PageInfo;
+};
+
+export type RegMachine = {
+  key: Scalars['String']['output'];
+  scopes: Array<RegHkcuScope>;
+  sessions: Array<RegMachineSession>;
+};
+
+export type RegMachineSession = {
+  actingUser?: Maybe<Scalars['String']['output']>;
+  host?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  lastSeenAt?: Maybe<Scalars['DateTime']['output']>;
+  number: Scalars['Int']['output'];
+  state: Scalars['String']['output'];
+  user?: Maybe<Scalars['String']['output']>;
+};
+
+export type RegSearchHit = {
+  key?: Maybe<RegKeyEntry>;
+  kind: Scalars['String']['output'];
+  scopeKey: Scalars['String']['output'];
+  value?: Maybe<RegValueEntry>;
+};
+
+export type RegSearchPage = {
+  nodes: Array<RegSearchHit>;
+  pageInfo: PageInfo;
+};
+
+export type RegValueEntry = {
+  data?: Maybe<Scalars['JSON']['output']>;
+  goneAt?: Maybe<Scalars['DateTime']['output']>;
+  goneBy?: Maybe<FsTaskRef>;
+  goneHow?: Maybe<Scalars['String']['output']>;
+  keyPath: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  rawType?: Maybe<Scalars['Int']['output']>;
+  scopeKey: Scalars['String']['output'];
+  seenAt?: Maybe<Scalars['DateTime']['output']>;
+  seenBy?: Maybe<FsTaskRef>;
+  size?: Maybe<Scalars['Int']['output']>;
+  truncated: Scalars['Boolean']['output'];
+  type: Scalars['String']['output'];
+  writtenAt?: Maybe<Scalars['DateTime']['output']>;
+  writtenBy?: Maybe<FsTaskRef>;
+};
+
+export type RegValuePage = {
+  key?: Maybe<RegKeyEntry>;
+  nodes: Array<RegValueEntry>;
+  pageInfo: PageInfo;
+};
+
 export type ReorderWikiDocumentSiblingsInput = {
   operationId: Scalars['ID']['input'];
   orderedIds: Array<Scalars['ID']['input']>;
@@ -4933,6 +5067,7 @@ export type Subscription = {
   operationFileChanged: OperationFileEvent;
   operationMemberChanged: OperationMemberEvent;
   operationalPortChanged: OperationalPortEvent;
+  registryBrowserChanged: RegChange;
   sessionChanged: SessionEvent;
   skillChanged: SkillEvent;
   taskChanged: TaskEvent;
@@ -5027,6 +5162,11 @@ export type SubscriptionOperationMemberChangedArgs = {
 
 export type SubscriptionOperationalPortChangedArgs = {
   operationId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
+export type SubscriptionRegistryBrowserChangedArgs = {
+  sessionId: Scalars['ID']['input'];
 };
 
 
@@ -7244,6 +7384,65 @@ export type OperationMemberChangedSubscriptionVariables = Exact<{
 
 
 export type OperationMemberChangedSubscription = { operationMemberChanged: { action: EventAction, operationId: string, userId: string } };
+
+export type RegKeyEntryFieldsFragment = { scopeKey: string, hive: string, path: string, name: string, parent?: string | null, modified?: number | null, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null };
+
+export type RegValueEntryFieldsFragment = { scopeKey: string, keyPath: string, name: string, type: string, rawType?: number | null, size?: number | null, data?: unknown | null, truncated: boolean, seenAt?: string | null, writtenAt?: string | null, goneAt?: string | null, goneHow?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, writtenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null };
+
+export type RegistryBrowserQueryVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+}>;
+
+
+export type RegistryBrowserQuery = { registryBrowser: { key: string, sessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, actingUser?: string | null, state: string, lastSeenAt?: string | null }>, scopes: Array<{ scopeKey: string, user?: string | null, sid?: string | null, lastSeenAt: string }> } };
+
+export type RegistryBrowserKeysQueryVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+  parentPath: Scalars['String']['input'];
+  hkcuScope?: InputMaybe<Scalars['String']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
+}>;
+
+
+export type RegistryBrowserKeysQuery = { registryBrowserKeys: { key?: { scopeKey: string, hive: string, path: string, name: string, parent?: string | null, modified?: number | null, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null } | null, nodes: Array<{ scopeKey: string, hive: string, path: string, name: string, parent?: string | null, modified?: number | null, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null }>, pageInfo: { endCursor?: string | null, hasNextPage: boolean } } };
+
+export type RegistryBrowserValuesQueryVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+  keyPath: Scalars['String']['input'];
+  hkcuScope?: InputMaybe<Scalars['String']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  sortBy?: InputMaybe<Scalars['String']['input']>;
+  sortDirection?: InputMaybe<SortDirection>;
+  showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
+}>;
+
+
+export type RegistryBrowserValuesQuery = { registryBrowserValues: { key?: { scopeKey: string, hive: string, path: string, name: string, parent?: string | null, modified?: number | null, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null } | null, nodes: Array<{ scopeKey: string, keyPath: string, name: string, type: string, rawType?: number | null, size?: number | null, data?: unknown | null, truncated: boolean, seenAt?: string | null, writtenAt?: string | null, goneAt?: string | null, goneHow?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, writtenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null }>, pageInfo: { endCursor?: string | null, hasNextPage: boolean } } };
+
+export type RegistryBrowserSearchQueryVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+  query: Scalars['String']['input'];
+  rootPath?: InputMaybe<Scalars['String']['input']>;
+  hkcuScope?: InputMaybe<Scalars['String']['input']>;
+  after?: InputMaybe<Scalars['String']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
+}>;
+
+
+export type RegistryBrowserSearchQuery = { registryBrowserSearch: { nodes: Array<{ kind: string, scopeKey: string, key?: { scopeKey: string, hive: string, path: string, name: string, parent?: string | null, modified?: number | null, known: boolean, seenAt?: string | null, goneAt?: string | null, goneHow?: string | null, listedAt?: string | null, listErr?: string | null, listErrAt?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, listErrBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null } | null, value?: { scopeKey: string, keyPath: string, name: string, type: string, rawType?: number | null, size?: number | null, data?: unknown | null, truncated: boolean, seenAt?: string | null, writtenAt?: string | null, goneAt?: string | null, goneHow?: string | null, seenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, writtenBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null, goneBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null } | null }>, pageInfo: { endCursor?: string | null, hasNextPage: boolean } } };
+
+export type RegistryBrowserChangedSubscriptionVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+}>;
+
+
+export type RegistryBrowserChangedSubscription = { registryBrowserChanged: { scopeKey: string, keyPath: string } };
 
 export type SessionFieldsFragment = { id: string, userId: string, ipAddress: string, userAgent: string, browser: string, os: string, device: string, status: SessionStatus, lastActivityAt?: string | null, isCurrent: boolean, createdAt: string, updatedAt: string, user: { id: string, username: string } };
 
@@ -9639,6 +9838,70 @@ export const OperationFieldsFragmentDoc = new TypedDocumentString(`
   }
   role
 }`, {"fragmentName":"OperationFields"}) as unknown as TypedDocumentString<OperationFieldsFragment, unknown>;
+export const RegKeyEntryFieldsFragmentDoc = new TypedDocumentString(`
+    fragment RegKeyEntryFields on RegKeyEntry {
+  scopeKey
+  hive
+  path
+  name
+  parent
+  modified
+  known
+  seenAt
+  seenBy {
+    ...FsTaskRefFields
+  }
+  goneAt
+  goneBy {
+    ...FsTaskRefFields
+  }
+  goneHow
+  listedAt
+  listedBy {
+    ...FsTaskRefFields
+  }
+  listErr
+  listErrAt
+  listErrBy {
+    ...FsTaskRefFields
+  }
+}
+    fragment FsTaskRefFields on FsTaskRef {
+  taskId
+  sessionId
+  number
+  user
+}`, {"fragmentName":"RegKeyEntryFields"}) as unknown as TypedDocumentString<RegKeyEntryFieldsFragment, unknown>;
+export const RegValueEntryFieldsFragmentDoc = new TypedDocumentString(`
+    fragment RegValueEntryFields on RegValueEntry {
+  scopeKey
+  keyPath
+  name
+  type
+  rawType
+  size
+  data
+  truncated
+  seenAt
+  seenBy {
+    ...FsTaskRefFields
+  }
+  writtenAt
+  writtenBy {
+    ...FsTaskRefFields
+  }
+  goneAt
+  goneBy {
+    ...FsTaskRefFields
+  }
+  goneHow
+}
+    fragment FsTaskRefFields on FsTaskRef {
+  taskId
+  sessionId
+  number
+  user
+}`, {"fragmentName":"RegValueEntryFields"}) as unknown as TypedDocumentString<RegValueEntryFieldsFragment, unknown>;
 export const SessionFieldsFragmentDoc = new TypedDocumentString(`
     fragment SessionFields on Session {
   id
@@ -19158,6 +19421,256 @@ export const OperationMemberChangedDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<OperationMemberChangedSubscription, OperationMemberChangedSubscriptionVariables>;
+export const RegistryBrowserDocument = new TypedDocumentString(`
+    query RegistryBrowser($sessionId: ID!) {
+  registryBrowser(sessionId: $sessionId) {
+    key
+    sessions {
+      id
+      number
+      host
+      user
+      actingUser
+      state
+      lastSeenAt
+    }
+    scopes {
+      scopeKey
+      user
+      sid
+      lastSeenAt
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<RegistryBrowserQuery, RegistryBrowserQueryVariables>;
+export const RegistryBrowserKeysDocument = new TypedDocumentString(`
+    query RegistryBrowserKeys($sessionId: ID!, $parentPath: String!, $hkcuScope: String, $after: String, $first: Int, $search: String, $showDeleted: Boolean) {
+  registryBrowserKeys(
+    sessionId: $sessionId
+    parentPath: $parentPath
+    hkcuScope: $hkcuScope
+    after: $after
+    first: $first
+    search: $search
+    showDeleted: $showDeleted
+  ) {
+    key {
+      ...RegKeyEntryFields
+    }
+    nodes {
+      ...RegKeyEntryFields
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}
+    fragment FsTaskRefFields on FsTaskRef {
+  taskId
+  sessionId
+  number
+  user
+}
+fragment RegKeyEntryFields on RegKeyEntry {
+  scopeKey
+  hive
+  path
+  name
+  parent
+  modified
+  known
+  seenAt
+  seenBy {
+    ...FsTaskRefFields
+  }
+  goneAt
+  goneBy {
+    ...FsTaskRefFields
+  }
+  goneHow
+  listedAt
+  listedBy {
+    ...FsTaskRefFields
+  }
+  listErr
+  listErrAt
+  listErrBy {
+    ...FsTaskRefFields
+  }
+}`) as unknown as TypedDocumentString<RegistryBrowserKeysQuery, RegistryBrowserKeysQueryVariables>;
+export const RegistryBrowserValuesDocument = new TypedDocumentString(`
+    query RegistryBrowserValues($sessionId: ID!, $keyPath: String!, $hkcuScope: String, $after: String, $first: Int, $search: String, $sortBy: String, $sortDirection: SortDirection, $showDeleted: Boolean) {
+  registryBrowserValues(
+    sessionId: $sessionId
+    keyPath: $keyPath
+    hkcuScope: $hkcuScope
+    after: $after
+    first: $first
+    search: $search
+    sortBy: $sortBy
+    sortDirection: $sortDirection
+    showDeleted: $showDeleted
+  ) {
+    key {
+      ...RegKeyEntryFields
+    }
+    nodes {
+      ...RegValueEntryFields
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}
+    fragment FsTaskRefFields on FsTaskRef {
+  taskId
+  sessionId
+  number
+  user
+}
+fragment RegKeyEntryFields on RegKeyEntry {
+  scopeKey
+  hive
+  path
+  name
+  parent
+  modified
+  known
+  seenAt
+  seenBy {
+    ...FsTaskRefFields
+  }
+  goneAt
+  goneBy {
+    ...FsTaskRefFields
+  }
+  goneHow
+  listedAt
+  listedBy {
+    ...FsTaskRefFields
+  }
+  listErr
+  listErrAt
+  listErrBy {
+    ...FsTaskRefFields
+  }
+}
+fragment RegValueEntryFields on RegValueEntry {
+  scopeKey
+  keyPath
+  name
+  type
+  rawType
+  size
+  data
+  truncated
+  seenAt
+  seenBy {
+    ...FsTaskRefFields
+  }
+  writtenAt
+  writtenBy {
+    ...FsTaskRefFields
+  }
+  goneAt
+  goneBy {
+    ...FsTaskRefFields
+  }
+  goneHow
+}`) as unknown as TypedDocumentString<RegistryBrowserValuesQuery, RegistryBrowserValuesQueryVariables>;
+export const RegistryBrowserSearchDocument = new TypedDocumentString(`
+    query RegistryBrowserSearch($sessionId: ID!, $query: String!, $rootPath: String, $hkcuScope: String, $after: String, $first: Int, $showDeleted: Boolean) {
+  registryBrowserSearch(
+    sessionId: $sessionId
+    query: $query
+    rootPath: $rootPath
+    hkcuScope: $hkcuScope
+    after: $after
+    first: $first
+    showDeleted: $showDeleted
+  ) {
+    nodes {
+      kind
+      scopeKey
+      key {
+        ...RegKeyEntryFields
+      }
+      value {
+        ...RegValueEntryFields
+      }
+    }
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+  }
+}
+    fragment FsTaskRefFields on FsTaskRef {
+  taskId
+  sessionId
+  number
+  user
+}
+fragment RegKeyEntryFields on RegKeyEntry {
+  scopeKey
+  hive
+  path
+  name
+  parent
+  modified
+  known
+  seenAt
+  seenBy {
+    ...FsTaskRefFields
+  }
+  goneAt
+  goneBy {
+    ...FsTaskRefFields
+  }
+  goneHow
+  listedAt
+  listedBy {
+    ...FsTaskRefFields
+  }
+  listErr
+  listErrAt
+  listErrBy {
+    ...FsTaskRefFields
+  }
+}
+fragment RegValueEntryFields on RegValueEntry {
+  scopeKey
+  keyPath
+  name
+  type
+  rawType
+  size
+  data
+  truncated
+  seenAt
+  seenBy {
+    ...FsTaskRefFields
+  }
+  writtenAt
+  writtenBy {
+    ...FsTaskRefFields
+  }
+  goneAt
+  goneBy {
+    ...FsTaskRefFields
+  }
+  goneHow
+}`) as unknown as TypedDocumentString<RegistryBrowserSearchQuery, RegistryBrowserSearchQueryVariables>;
+export const RegistryBrowserChangedDocument = new TypedDocumentString(`
+    subscription RegistryBrowserChanged($sessionId: ID!) {
+  registryBrowserChanged(sessionId: $sessionId) {
+    scopeKey
+    keyPath
+  }
+}
+    `) as unknown as TypedDocumentString<RegistryBrowserChangedSubscription, RegistryBrowserChangedSubscriptionVariables>;
 export const MySessionsDocument = new TypedDocumentString(`
     query MySessions($activeOnly: Boolean, $first: Int, $after: String) {
   mySessions(activeOnly: $activeOnly, first: $first, after: $after) {

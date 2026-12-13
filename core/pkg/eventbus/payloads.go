@@ -407,6 +407,18 @@ func NewFileBrowserChangedEvent(p FileBrowserEventPayload) Event {
 	return NewEvent(TopicFileBrowserChanged, SystemActor(), p)
 }
 
+// RegBrowserEventPayload is a Windows machine's registry snapshot changing.
+type RegBrowserEventPayload struct {
+	OperationID string
+	Machine     string
+	ScopeKey    string
+	KeyPath     string
+}
+
+func NewRegBrowserChangedEvent(p RegBrowserEventPayload) Event {
+	return NewEvent(TopicRegBrowserChanged, SystemActor(), p)
+}
+
 // --- Task event payloads ---
 
 // TaskEventPayload is the payload for every task topic. The bus stays

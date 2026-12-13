@@ -80,7 +80,9 @@ import zlib from "node:zlib"
 // icons' is), so a page's menu no longer splits them. The same code in
 // fewer chunks: less of what each chunk costs (its imports and exports,
 // gzip starting over). Room for ordinary feature work kept.
-const BUDGET_RAW_KB = 925
+// Raised to 930 at 925.2 / 256.2 with the Registry Browser: CSS classes and
+// icons for the new browser and task views.
+const BUDGET_RAW_KB = 930
 const BUDGET_SERVED_KB = 260
 
 const dist = path.resolve(import.meta.dirname, "..", "dist")

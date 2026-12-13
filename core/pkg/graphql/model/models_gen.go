@@ -2184,6 +2184,96 @@ type RecordingTrack struct {
 	Channels int    `json:"channels"`
 }
 
+type RegChange struct {
+	ScopeKey string `json:"scopeKey"`
+	KeyPath  string `json:"keyPath"`
+}
+
+type RegHKCUScope struct {
+	ScopeKey   string  `json:"scopeKey"`
+	User       *string `json:"user,omitempty"`
+	Sid        *string `json:"sid,omitempty"`
+	LastSeenAt string  `json:"lastSeenAt"`
+}
+
+type RegKeyEntry struct {
+	ScopeKey  string     `json:"scopeKey"`
+	Hive      string     `json:"hive"`
+	Path      string     `json:"path"`
+	Name      string     `json:"name"`
+	Parent    *string    `json:"parent,omitempty"`
+	Modified  *int       `json:"modified,omitempty"`
+	Known     bool       `json:"known"`
+	SeenAt    *string    `json:"seenAt,omitempty"`
+	SeenBy    *FsTaskRef `json:"seenBy,omitempty"`
+	GoneAt    *string    `json:"goneAt,omitempty"`
+	GoneBy    *FsTaskRef `json:"goneBy,omitempty"`
+	GoneHow   *string    `json:"goneHow,omitempty"`
+	ListedAt  *string    `json:"listedAt,omitempty"`
+	ListedBy  *FsTaskRef `json:"listedBy,omitempty"`
+	ListErr   *string    `json:"listErr,omitempty"`
+	ListErrAt *string    `json:"listErrAt,omitempty"`
+	ListErrBy *FsTaskRef `json:"listErrBy,omitempty"`
+}
+
+type RegKeyPage struct {
+	Nodes    []*RegKeyEntry       `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
+	Key      *RegKeyEntry         `json:"key,omitempty"`
+}
+
+type RegMachine struct {
+	Key      string               `json:"key"`
+	Sessions []*RegMachineSession `json:"sessions"`
+	Scopes   []*RegHKCUScope      `json:"scopes"`
+}
+
+type RegMachineSession struct {
+	ID         string  `json:"id"`
+	Number     int     `json:"number"`
+	Host       *string `json:"host,omitempty"`
+	User       *string `json:"user,omitempty"`
+	ActingUser *string `json:"actingUser,omitempty"`
+	State      string  `json:"state"`
+	LastSeenAt *string `json:"lastSeenAt,omitempty"`
+}
+
+type RegSearchHit struct {
+	Kind     string         `json:"kind"`
+	ScopeKey string         `json:"scopeKey"`
+	Key      *RegKeyEntry   `json:"key,omitempty"`
+	Value    *RegValueEntry `json:"value,omitempty"`
+}
+
+type RegSearchPage struct {
+	Nodes    []*RegSearchHit      `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
+}
+
+type RegValueEntry struct {
+	ScopeKey  string     `json:"scopeKey"`
+	KeyPath   string     `json:"keyPath"`
+	Name      string     `json:"name"`
+	Type      string     `json:"type"`
+	RawType   *int       `json:"rawType,omitempty"`
+	Size      *int       `json:"size,omitempty"`
+	Data      any        `json:"data,omitempty"`
+	Truncated bool       `json:"truncated"`
+	SeenAt    *string    `json:"seenAt,omitempty"`
+	SeenBy    *FsTaskRef `json:"seenBy,omitempty"`
+	WrittenAt *string    `json:"writtenAt,omitempty"`
+	WrittenBy *FsTaskRef `json:"writtenBy,omitempty"`
+	GoneAt    *string    `json:"goneAt,omitempty"`
+	GoneBy    *FsTaskRef `json:"goneBy,omitempty"`
+	GoneHow   *string    `json:"goneHow,omitempty"`
+}
+
+type RegValuePage struct {
+	Nodes    []*RegValueEntry     `json:"nodes"`
+	PageInfo *pagination.PageInfo `json:"pageInfo"`
+	Key      *RegKeyEntry         `json:"key,omitempty"`
+}
+
 type ReorderWikiDocumentSiblingsInput struct {
 	OperationID      string   `json:"operationId"`
 	ParentDocumentID *string  `json:"parentDocumentId,omitempty"`

@@ -48,6 +48,7 @@ const MULTILINE_FORMAT = "multiline"
 const TIMEZONE_FORMAT = "timezone"
 /** A media type (protocol.FormatMediaType): application/pdf. */
 const MEDIA_TYPE_FORMAT = "media_type"
+const REG_VALUE_FORMAT = "reg_value"
 
 interface FieldControlProps {
   field: FieldDef
@@ -71,6 +72,7 @@ interface FieldControlProps {
 // (every setting of the channel's kind, set or not): a chunk of its own,
 // fetched when one is shown.
 const ConnectionField = lazy(() => import("@/components/minion-sessions/connection-field"))
+const RegValueField = lazy(() => import("@/components/minion-sessions/reg-value-field"))
 
 export function FieldControl({
   field,
@@ -199,6 +201,19 @@ export function FieldControl({
         return (
           <Suspense fallback={<span className="text-sm text-muted-foreground">Loading the connection form…</span>}>
             <ConnectionField
+              text={draft.text}
+              onChange={(t) => onChange({ kind: "json", text: t })}
+              disabled={!!disabled}
+              idPrefix={id}
+              label={field.label || field.key}
+            />
+          </Suspense>
+        )
+      }
+      if (field.format === REG_VALUE_FORMAT) {
+        return (
+          <Suspense fallback={<span className="text-sm text-muted-foreground">Loading registry value editor…</span>}>
+            <RegValueField
               text={draft.text}
               onChange={(t) => onChange({ kind: "json", text: t })}
               disabled={!!disabled}

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo } from "react"
 import { FeedbackCounts } from "./feedback-parts"
-import { AArrowDownIcon, AArrowUpIcon, FolderTreeIcon, LoaderIcon, SquareTerminalIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
+import { AArrowDownIcon, AArrowUpIcon, DatabaseIcon, FolderTreeIcon, LoaderIcon, SquareTerminalIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { preloadable, useLoaded, whenIdle } from "@/lib/preloadable"
 import { Button } from "@/components/ui/button"
 import { WorkPane } from "@/components/work-pane/work-pane"
 import { openTab, replaceTab, type WorkPaneTabs } from "@/components/work-pane/work-pane-tabs"
 import { dropFileBrowserState, moveFileBrowserState, setFileBrowserState } from "@/components/file-browser/file-browser-state"
+import { dropRegistryBrowserState, moveRegistryBrowserState, setRegistryBrowserState } from "@/components/registry-browser/registry-browser-state"
 import { ModuleIcon } from "@/components/modules/module-icon"
 import { MarkIcon } from "./mark-icon"
 import { useFactoryIcons } from "@/graphql/hooks/builds"
@@ -13,7 +14,7 @@ import { useMinionSession, useMinionSessions, useMinionSessionsLayout } from "@/
 import { DEFAULT_PANE_TEXT, PANE_TEXT_SIZES, PaneTextContext, paneTextStyle } from "./pane-text"
 import { markColorVars, markRowClass } from "./session-mark-colors"
 import { SessionFire } from "./session-fire"
-import { fileBrowserTabId, workspaceTab, WorkspaceActionsContext, type WorkspaceActions } from "./workspace-tabs"
+import { fileBrowserTabId, regBrowserTabId, workspaceTab, WorkspaceActionsContext, type WorkspaceActions } from "./workspace-tabs"
 import { viaNote, viaShort } from "./via-values"
 
 // The lower half of the Sessions page: the sessions an operator works with,
@@ -60,7 +61,13 @@ export function SessionWorkspace({
   const sessionOf = (id: string) => loaded[sessionIds.indexOf(workspaceTab(id).sessionId)]
   // A closed file browser's state goes with it.
   const change = (next: WorkPaneTabs) => {
-    for (const id of tabs.ids) if (!next.ids.includes(id) && workspaceTab(id).kind === "files") dropFileBrowserState(id)
+    for (const id of tabs.ids) {
+      if (!next.ids.includes(id)) {
+        const k = workspaceTab(id).kind
+        if (k === "files") dropFileBrowserState(id)
+        if (k === "registry") dropRegistryBrowserState(id)
+      }
+    }
     onTabsChange(next)
   }
   const actions = useMemo<WorkspaceActions>(
@@ -81,6 +88,19 @@ export function SessionWorkspace({
         // Into a tab already open for it: that one's state stays.
         if (tabs.ids.includes(toId)) dropFileBrowserState(fromId)
         else moveFileBrowserState(fromId, toId)
+        onTabsChange(replaceTab(tabs, fromId, toId))
+      },
+      openRegistryBrowser: (sessionId, path, hkcuScope) => {
+        const id = regBrowserTabId(sessionId)
+        if (path || hkcuScope) setRegistryBrowserState(id, { ...(path ? { path } : {}), ...(hkcuScope ? { hkcuScope } : {}) })
+        show()
+        onTabsChange(openTab(tabs, id))
+      },
+      switchRegistryBrowser: (from, to) => {
+        const fromId = regBrowserTabId(from)
+        const toId = regBrowserTabId(to)
+        if (tabs.ids.includes(toId)) dropRegistryBrowserState(fromId)
+        else moveRegistryBrowserState(fromId, toId)
         onTabsChange(replaceTab(tabs, fromId, toId))
       },
     }),
@@ -173,27 +193,31 @@ function SessionTabLabel({ id }: { id: string }) {
   if (isLoading) return <span className="text-muted-foreground">…</span>
   if (!s) return <span className="text-muted-foreground italic">gone</span>
   const files = tab.kind === "files"
+  const reg = tab.kind === "registry"
+  const browser = files || reg
   return (
     <span
       className="flex min-w-0 items-center gap-1.5"
       title={[
-        [files ? `Files of session ${s.number}'s machine` : `Session ${s.number}`, s.host, s.user].filter(Boolean).join(" · "),
-        !files && viaNote(s.via, s.viaSince),
+        [files ? `Files of session ${s.number}'s machine` : reg ? `Registry of session ${s.number}'s machine` : `Session ${s.number}`, s.host, s.user].filter(Boolean).join(" · "),
+        !browser && viaNote(s.via, s.viaSince),
       ]
         .filter(Boolean)
         .join("\n")}
     >
       {files ? (
         <FolderTreeIcon className="size-4 shrink-0" />
+      ) : reg ? (
+        <DatabaseIcon className="size-4 shrink-0" />
       ) : (
         <ModuleIcon type="factory" icon={icons.get(s.moduleName)} className="size-4" />
       )}
       <span className="font-mono font-medium">{s.number}</span>
       {s.host && <span className="truncate">{s.host}</span>}
       {/* The console's session through a delegate: the nearest. */}
-      {!files && s.via.length > 0 && <span className="shrink-0 text-muted-foreground">{viaShort(s.via)}</span>}
+      {!browser && s.via.length > 0 && <span className="shrink-0 text-muted-foreground">{viaShort(s.via)}</span>}
       {(s.mark?.icon || s.mark?.emoji) && <MarkIcon icon={s.mark.icon} emoji={s.mark.emoji} size={14} />}
-      {!files && <FeedbackCounts errors={s.feedbackErrors} warnings={s.feedbackWarnings} infos={s.feedbackInfos} className="text-xs" />}
+      {!browser && <FeedbackCounts errors={s.feedbackErrors} warnings={s.feedbackWarnings} infos={s.feedbackInfos} className="text-xs" />}
     </span>
   )
 }
@@ -205,10 +229,13 @@ function SessionTabLabel({ id }: { id: string }) {
 // (SessionWorkspace).
 const consoleCode = preloadable(() => import("./session-console"))
 const filesCode = preloadable(() => import("@/components/file-browser/file-browser"))
+const registryCode = preloadable(() => import("@/components/registry-browser/registry-browser"))
 
 function SessionPanel({ id }: { id: string }) {
   const tab = workspaceTab(id)
-  return tab.kind === "files" ? <FilesPanel tabId={id} sessionId={tab.sessionId} /> : <ConsolePanel sessionId={tab.sessionId} />
+  if (tab.kind === "files") return <FilesPanel tabId={id} sessionId={tab.sessionId} />
+  if (tab.kind === "registry") return <RegistryPanel tabId={id} sessionId={tab.sessionId} />
+  return <ConsolePanel sessionId={tab.sessionId} />
 }
 
 function ConsolePanel({ sessionId }: { sessionId: string }) {
@@ -219,6 +246,11 @@ function ConsolePanel({ sessionId }: { sessionId: string }) {
 function FilesPanel({ tabId, sessionId }: { tabId: string; sessionId: string }) {
   const code = useLoaded(filesCode)
   return code ? <code.FileBrowser tabId={tabId} sessionId={sessionId} /> : <PanelLoading />
+}
+
+function RegistryPanel({ tabId, sessionId }: { tabId: string; sessionId: string }) {
+  const code = useLoaded(registryCode)
+  return code ? <code.RegistryBrowser tabId={tabId} sessionId={sessionId} /> : <PanelLoading />
 }
 
 function PanelLoading() {

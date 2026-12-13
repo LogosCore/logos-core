@@ -91,6 +91,17 @@ func (s *Service) WithFileBrowser(fb FileBrowser) *Service {
 	return s
 }
 
+// RegBrowser keeps Windows machines' registry snapshots (regbrowser.Service).
+type RegBrowser interface {
+	Listings(ctx context.Context, task *models.MinionTask, session *models.MinionSession, pieces []protocol.RegPiece, now time.Time)
+	TaskEnded(ctx context.Context, task *models.MinionTask)
+}
+
+func (s *Service) WithRegBrowser(rb RegBrowser) *Service {
+	s.regBrowser = rb
+	return s
+}
+
 // WithStreams gives the service the streams. Without it, a stream's chunks
 // go where a download's do, and fail there.
 func (s *Service) WithStreams(streams Streams) *Service {

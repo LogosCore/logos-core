@@ -72,6 +72,7 @@ type operationResolver struct {
 	folderRepo     repository.IMinionSessionFolderRepository // needed for cascade delete
 	minionTaskRepo repository.IMinionTaskRepository          // needed for cascade delete
 	fsEntryRepo    repository.IFsEntryRepository             // needed for cascade delete
+	regEntryRepo   repository.IRegEntryRepository            // needed for cascade delete
 	feedbackRepo   repository.IMinionFeedbackRepository      // needed for cascade delete
 	identityRepo   repository.IMinionIdentityRepository      // needed for cascade delete
 	minionFiles    MinionFileCleanup                         // needed for cascade delete
@@ -247,6 +248,13 @@ func WithMinionIdentityRepo(repo repository.IMinionIdentityRepository) Operation
 func WithFsEntryRepo(repo repository.IFsEntryRepository) OperationResolverOption {
 	return func(r *operationResolver) {
 		r.fsEntryRepo = repo
+	}
+}
+
+// WithRegEntryRepo adds the registry browser's snapshots for cascade delete.
+func WithRegEntryRepo(repo repository.IRegEntryRepository) OperationResolverOption {
+	return func(r *operationResolver) {
+		r.regEntryRepo = repo
 	}
 }
 
@@ -486,6 +494,11 @@ func (r *operationResolver) DeleteOperation(ctx context.Context, id string) (boo
 	if r.fsEntryRepo != nil {
 		if err := r.fsEntryRepo.DeleteByOperationID(ctx, op.OperationID); err != nil {
 			return false, fmt.Errorf("failed to delete operation's file browser snapshots: %w", err)
+		}
+	}
+	if r.regEntryRepo != nil {
+		if err := r.regEntryRepo.DeleteByOperationID(ctx, op.OperationID); err != nil {
+			return false, fmt.Errorf("failed to delete operation's registry browser snapshots: %w", err)
 		}
 	}
 	if r.feedbackRepo != nil {

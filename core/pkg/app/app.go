@@ -45,6 +45,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/modulemgmt"
 	"github.com/logoscore/logos-core/core/pkg/operationfiles"
 	"github.com/logoscore/logos-core/core/pkg/recordings"
+	"github.com/logoscore/logos-core/core/pkg/regbrowser"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/scheduledtasks"
 	"github.com/logoscore/logos-core/core/pkg/skills"
@@ -115,6 +116,7 @@ type Repositories struct {
 	DistributionRecord   repository.IDistributionRecordRepository
 	Recording            repository.IRecordingRepository
 	FsEntry              repository.IFsEntryRepository
+	RegEntry             repository.IRegEntryRepository
 	MinionFeedback       repository.IMinionFeedbackRepository
 	MinionIdentity       repository.IMinionIdentityRepository
 	OperationalPort      repository.IOperationalPortRepository
@@ -123,6 +125,7 @@ type Repositories struct {
 	VPNTunnel            repository.IVPNTunnelRepository
 	VPNKey               repository.IVPNKeyRepository
 	FsListing            repository.IFsListingRepository
+	RegListing           repository.IRegListingRepository
 	WikiTransferJob      repository.IWikiTransferJobRepository
 	Skill                repository.ISkillRepository
 	SkillSubscription    repository.ISkillSubscriptionRepository
@@ -217,6 +220,8 @@ type App struct {
 	minionTunnels *miniontunnels.Service
 	// fileBrowser keeps the snapshots of machines' file systems.
 	fileBrowser *filebrowser.Service
+	// regBrowser keeps the snapshots of Windows machines' registries.
+	regBrowser *regbrowser.Service
 	// minionSync takes minions' messages, through the sync call and
 	// persistent connections, and pushes to the connections.
 	minionSync *minionsync.Service
@@ -343,6 +348,7 @@ func NewApp() (*App, error) {
 		return nil, err
 	}
 	fileBrowser := filebrowser.NewService(repos.FsEntry, repos.FsListing, repos.MinionTask, repos.MinionSession, minionFiles, bus, l)
+	regBrowser := regbrowser.NewService(repos.RegEntry, repos.RegListing, repos.MinionTask, repos.MinionSession, bus, l)
 	// A stream's file within core's file cap is kept as it passes, as a
 	// download's is.
 	minionStreams := minionstreams.NewService(repos.MinionTask, infra.cache, bus, auth.DeriveKey(e.JWTSecretKey, "minion-stream"),
@@ -356,7 +362,7 @@ func NewApp() (*App, error) {
 		WithVPN(repos.VPNTunnel, repos.VPNKey, vpnRoles{users: repos.User, ops: repos.Operation}).
 		WithTerminalRecordings(terminalRecordings{recordingSvc})
 	minionSync := minionsync.NewService(repos.Build, repos.MinionStaging, repos.MinionSession, repos.MinionReservation, infra.cache, bus, l).
-		WithTasks(repos.MinionTask).WithFiles(minionFiles).WithStreams(minionStreams).WithFileBrowser(fileBrowser).
+		WithTasks(repos.MinionTask).WithFiles(minionFiles).WithStreams(minionStreams).WithFileBrowser(fileBrowser).WithRegBrowser(regBrowser).
 		WithFeedback(repos.MinionFeedback).WithIdentities(repos.MinionIdentity).WithCredentials(credentialRefs).
 		WithTunnels(minionTunnels).WithDelegates(repos.ModuleRegistry).
 		WithEvents(taskevents.New(repos.MinionTaskEvent, e.MinionTaskEventsMax))
@@ -395,7 +401,7 @@ func NewApp() (*App, error) {
 	minionSync.WithComposites(compositeSvc)
 	processingSvc := taskprocessing.New(taskprocessing.Config{}, repos.MinionTask, repos.MinionSession, repos.Build,
 		repos.ModuleRegistry, repos.ModuleRegistry, repos.User, credentialRefs, rpcClient, compositeLinks, minionFiles, bus, l.Named("taskprocessing")).
-		WithNudger(minionSync).WithFileBrowser(fileBrowser).WithTokens(factoryTokens)
+		WithNudger(minionSync).WithFileBrowser(fileBrowser).WithRegBrowser(regBrowser).WithTokens(factoryTokens)
 	minionSync.WithProcessing(processingSvc)
 	// File distribution: the channel instances operation files' strategies
 	// name are told about them over the same RPC client, and ask for their
@@ -501,6 +507,7 @@ func NewApp() (*App, error) {
 		media:           mediaSvc,
 		minionTunnels:   minionTunnels,
 		fileBrowser:     fileBrowser,
+		regBrowser:      regBrowser,
 		minionSync:      minionSync,
 		composites:      compositeSvc,
 		taskProcessing:  processingSvc,
