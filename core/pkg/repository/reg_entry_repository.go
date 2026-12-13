@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/database"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	opts "github.com/qiniu/qmgo/options"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -20,9 +21,10 @@ import (
 )
 
 const (
-	regKeyCollection   = "reg_keys"
-	regValueCollection = "reg_values"
-	regScopeCollection = "reg_hkcu_scopes"
+	regKeyCollection     = "reg_keys"
+	regValueCollection   = "reg_values"
+	regScopeCollection   = "reg_hkcu_scopes"
+	regMachineCollection = "reg_machines"
 )
 
 // RegKeyQuery is how subkeys of a registry key are asked for.
@@ -56,6 +58,8 @@ type RegSearchHit struct {
 type IRegEntryRepository interface {
 	ResolveHKCUScope(ctx context.Context, op uuid.UUID, machine, user, sid string, at time.Time) (string, error)
 	ListHKCUScopes(ctx context.Context, op uuid.UUID, machine string) ([]models.RegHKCUScope, error)
+	UpsertRegUsers(ctx context.Context, op uuid.UUID, machine string, users []protocol.RegUser, at time.Time, ref models.FsTaskRef) error
+	GetMachineMeta(ctx context.Context, op uuid.UUID, machine string) (*models.RegMachineMeta, error)
 
 	EnsureKeys(ctx context.Context, op uuid.UUID, machine, scopeKey string, keys []models.RegKeyEntry) error
 	ListingPiece(ctx context.Context, op uuid.UUID, machine, scopeKey string, key models.RegKeyEntry,
@@ -76,9 +80,10 @@ type IRegEntryRepository interface {
 }
 
 type regEntryRepository struct {
-	keys   database.Collection
-	values database.Collection
-	scopes database.Collection
+	keys     database.Collection
+	values   database.Collection
+	scopes   database.Collection
+	machines database.Collection
 }
 
 func NewRegEntryRepository(db database.Database) IRegEntryRepository {
@@ -97,20 +102,34 @@ func NewRegEntryRepository(db database.Database) IRegEntryRepository {
 		{Key: []string{"operation_id", "machine", "scope_key"}, IndexOptions: new(options.IndexOptions).SetUnique(true)},
 		{Key: []string{"operation_id", "machine", "user_key"}},
 	})
+	db.EnsureIndexes(context.Background(), regMachineCollection, []opts.IndexModel{
+		{Key: []string{"operation_id", "machine"}, IndexOptions: new(options.IndexOptions).SetUnique(true)},
+	})
 	return &regEntryRepository{
-		keys:   db.Collection(regKeyCollection),
-		values: db.Collection(regValueCollection),
-		scopes: db.Collection(regScopeCollection),
+		keys:     db.Collection(regKeyCollection),
+		values:   db.Collection(regValueCollection),
+		scopes:   db.Collection(regScopeCollection),
+		machines: db.Collection(regMachineCollection),
 	}
 }
 
 func (r *regEntryRepository) ResolveHKCUScope(ctx context.Context, op uuid.UUID, machine, user, sid string, at time.Time) (string, error) {
+	return r.upsertHKCUScope(ctx, op, machine, user, sid, "", nil, at)
+}
+
+func (r *regEntryRepository) upsertHKCUScope(ctx context.Context, op uuid.UUID, machine, user, sid, profilePath string, loaded *bool, at time.Time) (string, error) {
 	c, err := r.scopes.RawCollection()
 	if err != nil {
 		return "", err
 	}
-	userKey := strings.ToLower(strings.TrimSpace(user))
+	userTrim := strings.TrimSpace(user)
+	userKey := strings.ToLower(userTrim)
 	sidNorm := strings.ToUpper(strings.TrimSpace(sid))
+	if sidNorm == "" && strings.HasPrefix(strings.ToUpper(userTrim), "S-1-") {
+		sidNorm = strings.ToUpper(userTrim)
+		userTrim = ""
+		userKey = ""
+	}
 	scopeKey := ""
 	if sidNorm != "" {
 		scopeKey = "sid:" + sidNorm
@@ -121,6 +140,20 @@ func (r *regEntryRepository) ResolveHKCUScope(ctx context.Context, op uuid.UUID,
 				options.FindOne().SetSort(bson.D{{Key: "last_seen_at", Value: -1}})).Decode(&existing)
 			if err == nil && existing.ScopeKey != "" {
 				scopeKey = existing.ScopeKey
+			} else if !strings.Contains(userKey, `\`) {
+				// Unambiguous bare username match (e.g. "alice" -> "corp\alice").
+				cur, err := c.Find(ctx, bson.M{
+					"operation_id": op,
+					"machine":      machine,
+					"user_key":     bson.M{"$regex": `\\` + regexp.QuoteMeta(userKey) + `$`},
+				})
+				if err == nil {
+					var matches []models.RegHKCUScope
+					if cur.All(ctx, &matches) == nil && len(matches) == 1 {
+						scopeKey = matches[0].ScopeKey
+					}
+					_ = cur.Close(ctx)
+				}
 			}
 		}
 		if scopeKey == "" {
@@ -132,12 +165,18 @@ func (r *regEntryRepository) ResolveHKCUScope(ctx context.Context, op uuid.UUID,
 		}
 	}
 	set := bson.M{"last_seen_at": at}
-	if user != "" {
-		set["user"] = user
+	if userTrim != "" {
+		set["user"] = userTrim
 		set["user_key"] = userKey
 	}
 	if sidNorm != "" {
 		set["sid"] = sidNorm
+	}
+	if profilePath != "" {
+		set["profile_path"] = profilePath
+	}
+	if loaded != nil {
+		set["loaded"] = *loaded
 	}
 	_, err = c.UpdateOne(ctx, bson.M{"operation_id": op, "machine": machine, "scope_key": scopeKey},
 		bson.M{"$set": set, "$setOnInsert": bson.M{"operation_id": op, "machine": machine, "scope_key": scopeKey}},
@@ -146,7 +185,134 @@ func (r *regEntryRepository) ResolveHKCUScope(ctx context.Context, op uuid.UUID,
 		_, err = c.UpdateOne(ctx, bson.M{"operation_id": op, "machine": machine, "scope_key": scopeKey},
 			bson.M{"$set": set})
 	}
-	return scopeKey, err
+	if err != nil {
+		return "", err
+	}
+	// If we now know both SID and user, merge any earlier user:<name> scope into sid:<SID>.
+	if sidNorm != "" && userKey != "" {
+		oldScope := "user:" + userKey
+		if err := r.mergeHKCUScope(ctx, op, machine, oldScope, scopeKey); err != nil {
+			return "", err
+		}
+	}
+	return scopeKey, nil
+}
+
+func (r *regEntryRepository) mergeHKCUScope(ctx context.Context, op uuid.UUID, machine, fromScope, toScope string) error {
+	if fromScope == "" || fromScope == toScope {
+		return nil
+	}
+	sc, err := r.scopes.RawCollection()
+	if err != nil {
+		return err
+	}
+	res, err := sc.DeleteOne(ctx, bson.M{"operation_id": op, "machine": machine, "scope_key": fromScope})
+	if err != nil || res.DeletedCount == 0 {
+		return err
+	}
+	kc, err := r.keys.RawCollection()
+	if err != nil {
+		return err
+	}
+	cur, err := kc.Find(ctx, bson.M{"operation_id": op, "machine": machine, "scope_key": fromScope})
+	if err != nil {
+		return err
+	}
+	var oldKeys []models.RegKeyEntry
+	err = cur.All(ctx, &oldKeys)
+	_ = cur.Close(ctx)
+	if err != nil {
+		return err
+	}
+	for _, k := range oldKeys {
+		k.ScopeKey = toScope
+		_, err := kc.UpdateOne(ctx,
+			bson.M{"operation_id": op, "machine": machine, "scope_key": toScope, "path_key": k.PathKey},
+			bson.M{"$setOnInsert": k},
+			options.Update().SetUpsert(true))
+		if err != nil && !mongo.IsDuplicateKeyError(err) {
+			return err
+		}
+	}
+	if _, err := kc.DeleteMany(ctx, bson.M{"operation_id": op, "machine": machine, "scope_key": fromScope}); err != nil {
+		return err
+	}
+
+	vc, err := r.values.RawCollection()
+	if err != nil {
+		return err
+	}
+	vcur, err := vc.Find(ctx, bson.M{"operation_id": op, "machine": machine, "scope_key": fromScope})
+	if err != nil {
+		return err
+	}
+	var oldVals []models.RegValueEntry
+	err = vcur.All(ctx, &oldVals)
+	_ = vcur.Close(ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range oldVals {
+		v.ScopeKey = toScope
+		_, err := vc.UpdateOne(ctx,
+			bson.M{"operation_id": op, "machine": machine, "scope_key": toScope, "key_path_key": v.KeyPathKey, "name_key": v.NameKey},
+			bson.M{"$setOnInsert": v},
+			options.Update().SetUpsert(true))
+		if err != nil && !mongo.IsDuplicateKeyError(err) {
+			return err
+		}
+	}
+	_, err = vc.DeleteMany(ctx, bson.M{"operation_id": op, "machine": machine, "scope_key": fromScope})
+	return err
+}
+
+func (r *regEntryRepository) UpsertRegUsers(ctx context.Context, op uuid.UUID, machine string, users []protocol.RegUser, at time.Time, ref models.FsTaskRef) error {
+	for _, u := range users {
+		loaded := u.Loaded
+		if _, err := r.upsertHKCUScope(ctx, op, machine, u.User, u.SID, u.ProfilePath, &loaded, at); err != nil {
+			return err
+		}
+	}
+	mc, err := r.machines.RawCollection()
+	if err != nil {
+		return err
+	}
+	_, err = mc.UpdateOne(ctx,
+		bson.M{
+			"operation_id": op,
+			"machine":      machine,
+			"$or": []bson.M{
+				{"users_listed_at": bson.M{"$exists": false}},
+				{"users_listed_at": bson.M{"$lte": at}},
+			},
+		},
+		bson.M{
+			"$set":         bson.M{"users_listed_at": at, "users_listed_by": ref},
+			"$setOnInsert": bson.M{"operation_id": op, "machine": machine},
+		},
+		options.Update().SetUpsert(true))
+	if mongo.IsDuplicateKeyError(err) {
+		_, err = mc.UpdateOne(ctx,
+			bson.M{"operation_id": op, "machine": machine, "users_listed_at": bson.M{"$lte": at}},
+			bson.M{"$set": bson.M{"users_listed_at": at, "users_listed_by": ref}})
+	}
+	return err
+}
+
+func (r *regEntryRepository) GetMachineMeta(ctx context.Context, op uuid.UUID, machine string) (*models.RegMachineMeta, error) {
+	mc, err := r.machines.RawCollection()
+	if err != nil {
+		return nil, err
+	}
+	var out models.RegMachineMeta
+	err = mc.FindOne(ctx, bson.M{"operation_id": op, "machine": machine}).Decode(&out)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (r *regEntryRepository) ListHKCUScopes(ctx context.Context, op uuid.UUID, machine string) ([]models.RegHKCUScope, error) {
@@ -722,7 +888,7 @@ func hitSortKey(h RegSearchHit) string {
 }
 
 func (r *regEntryRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {
-	for _, coll := range []database.Collection{r.keys, r.values, r.scopes} {
+	for _, coll := range []database.Collection{r.keys, r.values, r.scopes, r.machines} {
 		c, err := coll.RawCollection()
 		if err != nil {
 			return err

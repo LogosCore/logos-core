@@ -63,6 +63,8 @@ func Check(result string, seq uint64, data []byte, first func() []byte) error {
 		_, err = protocol.ReadRegKey(seq, data)
 	case protocol.ResultRegWalk:
 		_, err = protocol.ReadRegWalk(seq, data)
+	case protocol.ResultRegUsers:
+		_, err = protocol.ReadRegUsers(seq, data)
 	}
 	return err
 }
@@ -339,7 +341,7 @@ func joinRegKey(parts []models.MinionTaskPart) (any, error) {
 		}
 		found = true
 		if p.Seq == 0 {
-			joined.Path, joined.Parent, joined.Modified, joined.SID = k.Path, k.Parent, k.Modified, k.SID
+			joined.Path, joined.Parent, joined.Modified, joined.SID, joined.User = k.Path, k.Parent, k.Modified, k.SID, k.User
 		}
 		joined.Subkeys = append(joined.Subkeys, k.Subkeys...)
 		joined.Values = append(joined.Values, k.Values...)
@@ -392,6 +394,9 @@ func regKeyValue(k protocol.RegKey) map[string]any {
 	if k.SID != "" {
 		out["sid"] = k.SID
 	}
+	if k.User != "" {
+		out["user"] = k.User
+	}
 	return out
 }
 
@@ -418,7 +423,7 @@ func RegKeyData(pieces []protocol.RegPiece) []byte {
 			if err != nil {
 				return nil
 			}
-			k.Path, k.Parent, k.Modified, k.SID = p.Path, parent, p.Modified, p.SID
+			k.Path, k.Parent, k.Modified, k.SID, k.User = p.Path, parent, p.Modified, p.SID, p.User
 		}
 		k.Subkeys = append(k.Subkeys, p.Subkeys...)
 		k.Values = append(k.Values, p.Values...)

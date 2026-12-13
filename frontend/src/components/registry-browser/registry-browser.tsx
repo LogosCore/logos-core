@@ -71,6 +71,7 @@ const HIVE_FULL_NAMES: Record<string, string> = {
 }
 
 const REG_LABELS: Record<string, string> = {
+  list_reg_users: "listing users…",
   list_reg_key: "listing…",
   walk_reg: "walking…",
   search_reg: "searching…",
@@ -92,6 +93,7 @@ interface RootHiveItem {
   scopeKey: string
   label: string
   note: string
+  title?: string
 }
 
 type KeyTableItem =
@@ -119,20 +121,22 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
   const [query, setQuery] = useState("")
   const [marked, setMarked] = useState<string | null>(null)
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null)
-  const [newKeyDialog, setNewKeyDialog] = useState<{ parentPath: string; commandId: string } | null>(null)
+  const [newKeyDialog, setNewKeyDialog] = useState<{ parentPath: string; scopeKey?: string; commandId: string } | null>(null)
   const [newKeyName, setNewKeyName] = useState("")
   const [valueDialog, setValueDialog] = useState<{
     keyPath: string
+    scopeKey?: string
     commandId: string
     name: string
     editing: boolean
     jsonText: string
   } | null>(null)
-  const [searchDialog, setSearchDialog] = useState<{ path: string; commandId: string } | null>(null)
+  const [searchDialog, setSearchDialog] = useState<{ path: string; scopeKey?: string; commandId: string } | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [deleteDialog, setDeleteDialog] = useState<{
     kind: "key" | "value"
     path: string
+    scopeKey?: string
     name?: string
     commandId: string
     recursive?: boolean
@@ -165,14 +169,19 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
   }, [state.hkcuScope, scopes, actingUser])
 
   const effectiveScopeForPath = isHKCUPath(state.path) ? currentScopeKey : ""
-  const activeScopeRecord = scopes.find((sc) => sc.scopeKey === currentScopeKey)
-  const hkcuMatchesSession =
-    !isHKCUPath(state.path) ||
-    !activeScopeRecord?.user ||
-    !actingUser ||
-    activeScopeRecord.user.toLowerCase() === actingUser.toLowerCase()
-  const canAct = own?.state !== "CLOSED" && hkcuMatchesSession
+  const canAct = own?.state !== "CLOSED"
 
+  const regUserArg = (targetPath: string, scopeKey?: string): string => {
+    if (!isHKCUPath(targetPath)) return ""
+    const sk = scopeKey ?? currentScopeKey
+    const sc = scopes.find((x) => x.scopeKey === sk)
+    if (!sc) return ""
+    if (sc.sid) return sc.sid
+    if (sc.user && actingUser && sc.user.toLowerCase() === actingUser.toLowerCase()) return ""
+    return sc.user || ""
+  }
+
+  const listUsersCommands = canAct ? commandsFor(commands, "list_reg_users") : []
   const listCommands = canAct ? commandsFor(commands, "list_reg_key") : []
   const walkCommands = canAct ? commandsFor(commands, "walk_reg") : []
   const searchCommands = canAct ? commandsFor(commands, "search_reg") : []
@@ -187,8 +196,13 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
     for (const t of items) {
       if (FINISHED.has(t.state)) continue
       const action = byId.get(t.command)?.action
+      if (!action || !(action in REG_LABELS)) continue
+      if (action === "list_reg_users") {
+        out.push({ path: "", action, label: REG_LABELS[action] })
+        continue
+      }
       const p = (t.args as Record<string, unknown> | null | undefined)?.path
-      if (!action || !(action in REG_LABELS) || typeof p !== "string") continue
+      if (typeof p !== "string") continue
       out.push({ path: p, action, label: REG_LABELS[action] })
     }
     return out
@@ -222,30 +236,41 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
     searchCommands,
     createKeyCommands,
     deleteKeyCommands,
-    onList: (p, id) => run(id, { path: p }, `List ${p}`),
-    onWalk: (p, id) => run(id, { path: p }, `Walk ${p}`),
-    onSearch: (p, id) => {
+    onList: (p, id, sk) => run(id, { path: p, user: regUserArg(p, sk) }, `List ${p}`),
+    onWalk: (p, id, sk) => run(id, { path: p, user: regUserArg(p, sk) }, `Walk ${p}`),
+    onSearch: (p, id, sk) => {
       setSearchQuery(query.trim())
-      setSearchDialog({ path: p, commandId: id })
+      setSearchDialog({ path: p, scopeKey: sk, commandId: id })
     },
-    onCreateKey: (p, id) => {
+    onCreateKey: (p, id, sk) => {
       setNewKeyName("")
-      setNewKeyDialog({ parentPath: p, commandId: id })
+      setNewKeyDialog({ parentPath: p, scopeKey: sk, commandId: id })
     },
-    onDeleteKey: (p, id) => setDeleteDialog({ kind: "key", path: p, commandId: id, recursive: false }),
+    onDeleteKey: (p, id, sk) => setDeleteDialog({ kind: "key", path: p, scopeKey: sk, commandId: id, recursive: false }),
   }
 
   const hkcuRoots = useMemo(() => {
-    const list = scopes.map((sc) => ({
-      scopeKey: sc.scopeKey,
-      label: sc.user ? `HKCU · ${sc.user}` : sc.sid ? `HKCU · ${sc.sid}` : "HKCU",
-      note: [HIVE_FULL_NAMES.HKCU, sc.sid].filter(Boolean).join(" · "),
-    }))
+    const sorted = [...scopes].sort((a, b) => {
+      const aOwn = !!actingUser && !!a.user && a.user.toLowerCase() === actingUser.toLowerCase() ? 0 : 1
+      const bOwn = !!actingUser && !!b.user && b.user.toLowerCase() === actingUser.toLowerCase() ? 0 : 1
+      if (aOwn !== bOwn) return aOwn - bOwn
+      return (a.user || a.sid || a.scopeKey).localeCompare(b.user || b.sid || b.scopeKey, undefined, { sensitivity: "base" })
+    })
+    const list = sorted.map((sc) => {
+      const stateLabel = sc.loaded === true ? "loaded" : sc.loaded === false ? (sc.profilePath ? `offline · ${sc.profilePath}` : "offline") : HIVE_FULL_NAMES.HKCU
+      return {
+        scopeKey: sc.scopeKey,
+        label: sc.user ? `HKCU · ${sc.user}` : sc.sid ? `HKCU · ${sc.sid}` : "HKCU",
+        note: stateLabel,
+        title: [HIVE_FULL_NAMES.HKCU, sc.sid, sc.profilePath].filter(Boolean).join(" · "),
+      }
+    })
     if (list.length === 0) {
       list.push({
         scopeKey: currentScopeKey,
         label: actingUser ? `HKCU · ${actingUser}` : "HKCU",
         note: HIVE_FULL_NAMES.HKCU,
+        title: HIVE_FULL_NAMES.HKCU,
       })
     }
     return list
@@ -257,23 +282,13 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
       scopeKey: r.scopeKey,
       label: r.label,
       note: r.note,
+      title: r.title,
     }))
     for (const h of ["HKCR", "HKLM", "HKU", "HKCC"]) {
-      out.push({ path: h, scopeKey: "", label: h, note: HIVE_FULL_NAMES[h] })
+      out.push({ path: h, scopeKey: "", label: h, note: HIVE_FULL_NAMES[h], title: HIVE_FULL_NAMES[h] })
     }
     return out
   }, [hkcuRoots])
-
-  const matchingSessionForScope = useMemo(() => {
-    if (!activeScopeRecord?.user) return null
-    return (
-      sessions.find(
-        (s) =>
-          s.state === "OPEN" &&
-          (s.actingUser || s.user || "").toLowerCase() === activeScopeRecord.user!.toLowerCase(),
-      ) ?? null
-    )
-  }, [sessions, activeScopeRecord])
 
   const searching = query.trim().length >= 2
 
@@ -342,22 +357,6 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
           Auto-list
         </label>
         <div className="ml-auto flex min-w-0 items-center gap-2">
-          {!hkcuMatchesSession && activeScopeRecord && (
-            <span className="flex items-center gap-1.5 truncate text-amber-600 dark:text-amber-400">
-              <span className="truncate">
-                Read-only HKCU ({activeScopeRecord.user || activeScopeRecord.sid})
-              </span>
-              {matchingSessionForScope && (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={() => workspace?.switchRegistryBrowser(sessionId, matchingSessionForScope.id)}
-                >
-                  Act as #{matchingSessionForScope.number}
-                </Button>
-              )}
-            </span>
-          )}
           <div ref={setToolsSlot} className="contents" />
         </div>
       </div>
@@ -409,6 +408,8 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
                 path={state.path}
                 hkcuScope={effectiveScopeForPath}
                 rootHives={rootHives}
+                usersListedAt={machine?.usersListedAt}
+                usersListedBy={machine?.usersListedBy}
                 filter={{ sort: state.sort, desc: state.desc, search: "", showDeleted: state.showDeleted }}
                 onSort={(sort, desc) => setState({ sort, desc })}
                 marked={marked}
@@ -417,9 +418,17 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
                 toolsSlot={toolsSlot}
                 treeActions={treeActions}
                 onOpen={(p, sc) => open(p, sc)}
-                onRefresh={listCommands[0] && state.path ? (quiet) => run(listCommands[0].id, { path: state.path }, "Refresh", quiet) : undefined}
+                onRefresh={
+                  state.path === null
+                    ? listUsersCommands[0]
+                      ? (quiet) => run(listUsersCommands[0].id, {}, "List user hives", quiet)
+                      : undefined
+                    : listCommands[0]
+                      ? (quiet) => run(listCommands[0].id, { path: state.path, user: regUserArg(state.path!) }, "Refresh", quiet)
+                      : undefined
+                }
                 walkCommands={walkCommands}
-                onWalk={(id) => state.path && run(id, { path: state.path }, `Walk ${state.path}`)}
+                onWalk={(id) => state.path && run(id, { path: state.path, user: regUserArg(state.path) }, `Walk ${state.path}`)}
                 createKeyCommands={createKeyCommands}
                 onNewKey={(id) => {
                   if (!state.path) return
@@ -470,7 +479,7 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
               disabled={!newKeyName.trim()}
               onClick={() => {
                 if (!newKeyDialog) return
-                run(newKeyDialog.commandId, { path: `${newKeyDialog.parentPath}\\${newKeyName.trim()}` }, "New key")
+                run(newKeyDialog.commandId, { path: `${newKeyDialog.parentPath}\\${newKeyName.trim()}`, user: regUserArg(newKeyDialog.parentPath, newKeyDialog.scopeKey) }, "New key")
                 setNewKeyDialog(null)
               }}
             >
@@ -519,7 +528,7 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
                 }
                 run(
                   valueDialog.commandId,
-                  { path: valueDialog.keyPath, name: valueDialog.name, value: parsed },
+                  { path: valueDialog.keyPath, name: valueDialog.name, value: parsed, user: regUserArg(valueDialog.keyPath, valueDialog.scopeKey) },
                   valueDialog.editing ? "Edit value" : "New value",
                 )
                 setValueDialog(null)
@@ -550,7 +559,7 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
               disabled={!searchQuery.trim()}
               onClick={() => {
                 if (!searchDialog) return
-                run(searchDialog.commandId, { path: searchDialog.path, query: searchQuery.trim() }, "Search registry")
+                run(searchDialog.commandId, { path: searchDialog.path, query: searchQuery.trim(), user: regUserArg(searchDialog.path, searchDialog.scopeKey) }, "Search registry")
                 setSearchDialog(null)
               }}
             >
@@ -587,9 +596,9 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
               onClick={() => {
                 if (!deleteDialog) return
                 if (deleteDialog.kind === "key") {
-                  run(deleteDialog.commandId, { path: deleteDialog.path, recursive: !!deleteDialog.recursive }, "Delete key")
+                  run(deleteDialog.commandId, { path: deleteDialog.path, recursive: !!deleteDialog.recursive, user: regUserArg(deleteDialog.path, deleteDialog.scopeKey) }, "Delete key")
                 } else {
-                  run(deleteDialog.commandId, { path: deleteDialog.path, name: deleteDialog.name ?? "" }, "Delete value")
+                  run(deleteDialog.commandId, { path: deleteDialog.path, name: deleteDialog.name ?? "", user: regUserArg(deleteDialog.path, deleteDialog.scopeKey) }, "Delete value")
                 }
                 setDeleteDialog(null)
               }}
@@ -608,6 +617,8 @@ function RegKeyViewPane({
   path,
   hkcuScope,
   rootHives,
+  usersListedAt,
+  usersListedBy,
   filter,
   onSort,
   marked,
@@ -633,6 +644,8 @@ function RegKeyViewPane({
   path: string | null
   hkcuScope: string
   rootHives: readonly RootHiveItem[]
+  usersListedAt?: string | null
+  usersListedBy?: { number: number; user?: string | null } | null
   filter: RegValuesFilter
   onSort: (sort: RegValuesFilter["sort"], desc: boolean) => void
   marked: string | null
@@ -700,17 +713,28 @@ function RegKeyViewPane({
   }, [rootHives, search])
 
   const way = path ? regCrumbs(path) : []
-  const here = path ? running.find((f) => f.path.toLowerCase() === path.toLowerCase()) : undefined
+  const here =
+    path === null
+      ? running.find((f) => f.action === "list_reg_users")
+      : running.find((f) => f.path.toLowerCase() === path.toLowerCase())
 
   const autoListed = useRef(new Set<string>())
   const unlisted = !!path && !valuesQ.isLoading && !valuesQ.isPlaceholderData && !valuesQ.isError && !keyEntry?.listedAt
   useEffect(() => {
-    if (!autoList || !unlisted || !onRefresh || here || !path) return
+    if (!autoList || !onRefresh || here) return
+    if (path === null) {
+      if (usersListedAt) return
+      if (autoListed.current.has("__roots__")) return
+      autoListed.current.add("__roots__")
+      onRefresh(true)
+      return
+    }
+    if (!unlisted) return
     const k = regNodeId(hkcuScope, path)
     if (autoListed.current.has(k)) return
     autoListed.current.add(k)
     onRefresh(true)
-  }, [autoList, unlisted, onRefresh, here, path, hkcuScope])
+  }, [autoList, unlisted, usersListedAt, onRefresh, here, path, hkcuScope])
 
   const sort = { field: filter.sort, direction: filter.desc ? "DESC" : "ASC" } as const
   const parent = path ? parentRegPath(path) : null
@@ -763,6 +787,16 @@ function RegKeyViewPane({
           createPortal(
             <>
               <span className="flex min-w-0 shrink items-center gap-3 px-1 text-xs whitespace-nowrap text-muted-foreground">
+                {path === null &&
+                  (usersListedAt ? (
+                    <span className="truncate" title={formatDateTime(usersListedAt)}>
+                      User hives listed {when(usersListedAt)} by {byWhom(usersListedBy)}
+                    </span>
+                  ) : (
+                    <span className="truncate" title="Refresh discovers user profiles and their HKCU hives">
+                      User hives never listed
+                    </span>
+                  ))}
                 {path !== null &&
                   (keyEntry?.listedAt ? (
                     <span className="truncate" title={formatDateTime(keyEntry.listedAt)}>
@@ -818,16 +852,22 @@ function RegKeyViewPane({
                   onRun={onWalk}
                 />
               )}
-              {path && (
+              {(path !== null || onRefresh) && (
                 <Button
                   variant="ghost"
                   size="icon-xs"
                   aria-label="Refresh"
-                  title={onRefresh ? `List ${path} again on the host` : "No session that can list it"}
+                  title={
+                    !onRefresh
+                      ? "No session that can list it"
+                      : path === null
+                        ? "List user profiles and their HKCU hives on the host"
+                        : `List ${path} again on the host`
+                  }
                   disabled={!onRefresh || !!here}
                   onClick={() => onRefresh?.()}
                 >
-                  <RefreshCwIcon className={cn(here?.action === "list_reg_key" && "animate-spin")} />
+                  <RefreshCwIcon className={cn((here?.action === "list_reg_key" || here?.action === "list_reg_users") && "animate-spin")} />
                 </Button>
               )}
               {workspace && (
@@ -889,7 +929,7 @@ function RegKeyViewPane({
                       />
                     }
                   >
-                    <span className="flex min-w-0 items-baseline gap-1.5" title={`${h.label}\n${h.note}`}>
+                    <span className="flex min-w-0 items-baseline gap-1.5" title={h.title ?? `${h.label}\n${h.note}`}>
                       <KeyRoundIcon className="size-3.5 shrink-0 self-center text-muted-foreground" />
                       <span className="truncate text-foreground">{h.label}</span>
                       <span className="truncate text-xs text-muted-foreground">{h.note}</span>
@@ -909,11 +949,11 @@ function RegKeyViewPane({
                       <FolderOpenIcon />
                       Open
                     </ContextMenuItem>
-                    <ActionItem label="List key" icon={<RefreshCwIcon />} commands={treeActions.listCommands} onRun={(id) => treeActions.onList(h.path, id)} />
-                    <ActionItem label="Walk from here" icon={<ListTreeIcon />} commands={treeActions.walkCommands} onRun={(id) => treeActions.onWalk(h.path, id)} />
-                    <ActionItem label="Search from here…" icon={<FolderSearchIcon />} commands={treeActions.searchCommands} onRun={(id) => treeActions.onSearch(h.path, id)} />
+                    <ActionItem label="List key" icon={<RefreshCwIcon />} commands={treeActions.listCommands} onRun={(id) => treeActions.onList(h.path, id, h.scopeKey)} />
+                    <ActionItem label="Walk from here" icon={<ListTreeIcon />} commands={treeActions.walkCommands} onRun={(id) => treeActions.onWalk(h.path, id, h.scopeKey)} />
+                    <ActionItem label="Search from here…" icon={<FolderSearchIcon />} commands={treeActions.searchCommands} onRun={(id) => treeActions.onSearch(h.path, id, h.scopeKey)} />
                     <ContextMenuSeparator />
-                    <ActionItem label="New key…" icon={<PlusIcon />} commands={treeActions.createKeyCommands} onRun={(id) => treeActions.onCreateKey(h.path, id)} />
+                    <ActionItem label="New key…" icon={<PlusIcon />} commands={treeActions.createKeyCommands} onRun={(id) => treeActions.onCreateKey(h.path, id, h.scopeKey)} />
                     <ContextMenuSeparator />
                     <ContextMenuItem onClick={() => void copyToClipboard(h.path, "key path")}>
                       <CopyIcon />

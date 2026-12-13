@@ -33,3 +33,16 @@ func TestEffectiveUser(t *testing.T) {
 		t.Fatalf("task.As user: %q", got)
 	}
 }
+
+func TestResolveTargetUser(t *testing.T) {
+	taskWithArg := &models.MinionTask{Args: map[string]any{"user": `CORP\alice`}}
+	if u, sid := resolveTargetUser(taskWithArg, `NT AUTHORITY\SYSTEM`, `CORP\bob`, "S-1-5-21-1002"); u != `CORP\bob` || sid != "S-1-5-21-1002" {
+		t.Fatalf("piece user+sid should win: got (%q, %q)", u, sid)
+	}
+	if u, sid := resolveTargetUser(taskWithArg, `NT AUTHORITY\SYSTEM`, "", ""); u != `CORP\alice` || sid != "" {
+		t.Fatalf("task.Args.user should win over fallback: got (%q, %q)", u, sid)
+	}
+	if u, sid := resolveTargetUser(&models.MinionTask{}, `NT AUTHORITY\SYSTEM`, "", ""); u != `NT AUTHORITY\SYSTEM` || sid != "" {
+		t.Fatalf("fallback user expected: got (%q, %q)", u, sid)
+	}
+}

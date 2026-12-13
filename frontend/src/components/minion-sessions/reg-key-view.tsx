@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react"
 import { ArrowUpIcon, CopyIcon, DatabaseIcon, FolderIcon, FolderSearchIcon, RefreshCwIcon, SearchIcon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { commandsFor } from "./action-commands"
 import type { ConsoleCommand } from "./command-bar"
-import { formatRegValueData, regCrumbs, regTypeLabel, type RegKeyData } from "./reg-key"
+import { formatRegValueData, hkcuScopeFor, regCrumbs, regTypeLabel, type RegKeyData } from "./reg-key"
 
 export function RegKeyView({
   keyData,
@@ -21,13 +22,15 @@ export function RegKeyView({
   canRun: boolean
   running: boolean
   onRun: (commandId: string, args: Record<string, unknown>) => void
-  onOpenInRegistryBrowser?: (path: string) => void
+  onOpenInRegistryBrowser?: (path: string, hkcuScope?: string) => void
 }) {
   const [search, setSearch] = useState("")
   const crumbs = useMemo(() => regCrumbs(keyData.path), [keyData.path])
   const listCmds = commandsFor(commands, "list_reg_key", ownCommand?.id)
   const walkCmds = commandsFor(commands, "walk_reg", ownCommand?.id)
   const searchCmds = commandsFor(commands, "search_reg", ownCommand?.id)
+  const targetUser = keyData.sid || keyData.user || ""
+  const targetScope = hkcuScopeFor(keyData.sid, keyData.user)
 
   const q = search.trim().toLowerCase()
   const subkeys = useMemo(
@@ -57,7 +60,7 @@ export function RegKeyView({
           size="icon-xs"
           disabled={!canRun || !keyData.parent || listCmds.length === 0 || running}
           title={keyData.parent ? `Up to ${keyData.parent}` : "At hive root"}
-          onClick={() => keyData.parent && listCmds[0] && onRun(listCmds[0].id, { path: keyData.parent })}
+          onClick={() => keyData.parent && listCmds[0] && onRun(listCmds[0].id, { path: keyData.parent, user: targetUser })}
         >
           <ArrowUpIcon className="size-3.5" />
         </Button>
@@ -68,7 +71,7 @@ export function RegKeyView({
               <button
                 type="button"
                 disabled={!canRun || listCmds.length === 0}
-                onClick={() => listCmds[0] && onRun(listCmds[0].id, { path: c.path })}
+                onClick={() => listCmds[0] && onRun(listCmds[0].id, { path: c.path, user: targetUser })}
                 className="rounded px-1 py-0.5 hover:bg-muted disabled:pointer-events-none"
               >
                 {c.label}
@@ -76,6 +79,11 @@ export function RegKeyView({
             </span>
           ))}
         </div>
+        {(keyData.user || keyData.sid) && (
+          <Badge variant="outline" className="font-mono text-[10px]" title={keyData.sid}>
+            {keyData.user || keyData.sid}
+          </Badge>
+        )}
         <div className="ml-auto flex items-center gap-1">
           <div className="relative">
             <SearchIcon className="pointer-events-none absolute top-1.5 left-2 size-3 text-muted-foreground" />
@@ -91,7 +99,7 @@ export function RegKeyView({
               variant="ghost"
               size="xs"
               disabled={!canRun || running}
-              onClick={() => onRun(listCmds[0].id, { path: keyData.path })}
+              onClick={() => onRun(listCmds[0].id, { path: keyData.path, user: targetUser })}
             >
               <RefreshCwIcon className={running ? "size-3.5 animate-spin" : "size-3.5"} />
               Refresh
@@ -102,7 +110,7 @@ export function RegKeyView({
               variant="ghost"
               size="xs"
               disabled={!canRun || running}
-              onClick={() => onRun(walkCmds[0].id, { path: keyData.path })}
+              onClick={() => onRun(walkCmds[0].id, { path: keyData.path, user: targetUser })}
             >
               <FolderSearchIcon className="size-3.5" />
               Walk from here
@@ -113,7 +121,7 @@ export function RegKeyView({
               variant="ghost"
               size="xs"
               disabled={!canRun || running}
-              onClick={() => onRun(searchCmds[0].id, { path: keyData.path, query: "" })}
+              onClick={() => onRun(searchCmds[0].id, { path: keyData.path, query: "", user: targetUser })}
             >
               <SearchIcon className="size-3.5" />
               Search from here
@@ -124,7 +132,7 @@ export function RegKeyView({
               variant="ghost"
               size="xs"
               title="Open in Registry Browser"
-              onClick={() => onOpenInRegistryBrowser(keyData.path)}
+              onClick={() => onOpenInRegistryBrowser(keyData.path, targetScope)}
             >
               <DatabaseIcon className="size-3.5" />
               Open in Registry Browser
@@ -155,7 +163,7 @@ export function RegKeyView({
                     key={sk.name}
                     type="button"
                     disabled={!canRun || listCmds.length === 0}
-                    onClick={() => listCmds[0] && onRun(listCmds[0].id, { path: childPath })}
+                    onClick={() => listCmds[0] && onRun(listCmds[0].id, { path: childPath, user: targetUser })}
                     className="flex w-full items-center gap-2 px-3 py-1 text-left font-mono text-xs hover:bg-muted/50 disabled:pointer-events-none"
                   >
                     <FolderIcon className="size-3.5 shrink-0 text-amber-500" />

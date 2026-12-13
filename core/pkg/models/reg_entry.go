@@ -82,7 +82,18 @@ type RegHKCUScope struct {
 	User        string    `bson:"user,omitempty" json:"user,omitempty"`
 	UserKey     string    `bson:"user_key,omitempty" json:"-"`
 	SID         string    `bson:"sid,omitempty" json:"sid,omitempty"`
+	ProfilePath string    `bson:"profile_path,omitempty" json:"profile_path,omitempty"`
+	Loaded      *bool     `bson:"loaded,omitempty" json:"loaded,omitempty"`
 	LastSeenAt  time.Time `bson:"last_seen_at" json:"last_seen_at"`
+}
+
+// RegMachineMeta records machine-level registry snapshot metadata (such as
+// when list_reg_users last ran).
+type RegMachineMeta struct {
+	OperationID   uuid.UUID  `bson:"operation_id" json:"operation_id"`
+	Machine       string     `bson:"machine" json:"machine"`
+	UsersListedAt *time.Time `bson:"users_listed_at,omitempty" json:"users_listed_at,omitempty"`
+	UsersListedBy *FsTaskRef `bson:"users_listed_by,omitempty" json:"users_listed_by,omitempty"`
 }
 
 // RegListing tracks a multi-piece registry key listing as its pieces arrive.
@@ -92,6 +103,7 @@ type RegListing struct {
 	Path      string            `bson:"path,omitempty"`
 	Modified  *int64            `bson:"modified,omitempty"`
 	SID       string            `bson:"sid,omitempty"`
+	User      string            `bson:"user,omitempty"`
 	At        time.Time         `bson:"at"`
 	Last      *uint64           `bson:"last,omitempty"`
 	Partial   bool              `bson:"partial,omitempty"`

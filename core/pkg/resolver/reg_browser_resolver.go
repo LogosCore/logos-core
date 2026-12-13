@@ -16,6 +16,7 @@ import (
 // TaskRegBrowser reads Windows registry snapshots (regbrowser.Service).
 type TaskRegBrowser interface {
 	Scopes(ctx context.Context, op uuid.UUID, machine string) ([]models.RegHKCUScope, error)
+	MachineMeta(ctx context.Context, op uuid.UUID, machine string) (*models.RegMachineMeta, error)
 	ResolveHKCUScope(ctx context.Context, op uuid.UUID, machine, user string) (string, error)
 	Key(ctx context.Context, op uuid.UUID, machine, scopeKey, path string) (*models.RegKeyEntry, error)
 	Keys(ctx context.Context, op uuid.UUID, machine, scopeKey, parentPath string, q repository.RegKeyQuery) ([]models.RegKeyEntry, string, error)
@@ -64,6 +65,8 @@ func (r *minionTaskResolver) RegistryBrowser(ctx context.Context, sessionID stri
 		})
 	}
 	var scopesModel []*model.RegHKCUScope
+	var usersListedAt *string
+	var usersListedBy *model.FsTaskRef
 	if opID != uuid.Nil {
 		scopes, err := r.regBrowser.Scopes(ctx, opID, key)
 		if err != nil {
@@ -72,17 +75,29 @@ func (r *minionTaskResolver) RegistryBrowser(ctx context.Context, sessionID stri
 		scopesModel = make([]*model.RegHKCUScope, 0, len(scopes))
 		for _, sc := range scopes {
 			scopesModel = append(scopesModel, &model.RegHKCUScope{
-				ScopeKey:   sc.ScopeKey,
-				User:       strPtr(sc.User),
-				Sid:        strPtr(sc.SID),
-				LastSeenAt: sc.LastSeenAt.UTC().Format(time.RFC3339Nano),
+				ScopeKey:    sc.ScopeKey,
+				User:        strPtr(sc.User),
+				Sid:         strPtr(sc.SID),
+				ProfilePath: strPtr(sc.ProfilePath),
+				Loaded:      sc.Loaded,
+				LastSeenAt:  sc.LastSeenAt.UTC().Format(time.RFC3339Nano),
 			})
+		}
+		meta, err := r.regBrowser.MachineMeta(ctx, opID, key)
+		if err != nil {
+			return nil, err
+		}
+		if meta != nil {
+			usersListedAt = taskTime(meta.UsersListedAt)
+			usersListedBy = fsRefModel(meta.UsersListedBy)
 		}
 	}
 	return &model.RegMachine{
-		Key:      key,
-		Sessions: winSessions,
-		Scopes:   scopesModel,
+		Key:           key,
+		Sessions:      winSessions,
+		Scopes:        scopesModel,
+		UsersListedAt: usersListedAt,
+		UsersListedBy: usersListedBy,
 	}, nil
 }
 

@@ -113,7 +113,8 @@ func (s *Service) piece(ctx context.Context, t *models.MinionTask, machine, user
 		return "", "", err
 	}
 	key.Modified = l.Modified
-	scopeKey, err := s.scopeForHive(ctx, op, machine, key.Hive, user, l.SID, l.At)
+	targetUser, targetSID := resolveTargetUser(t, user, l.User, l.SID)
+	scopeKey, err := s.scopeForHive(ctx, op, machine, key.Hive, targetUser, targetSID, l.At)
 	if err != nil {
 		return "", "", err
 	}
@@ -182,7 +183,8 @@ func (s *Service) TaskEnded(ctx context.Context, t *models.MinionTask) {
 		t.Action == protocol.ActionDeleteRegKey,
 		t.Action == protocol.ActionSetRegValue,
 		t.Action == protocol.ActionDeleteRegValue,
-		t.Result == protocol.ResultRegKey:
+		t.Result == protocol.ResultRegKey,
+		t.Result == protocol.ResultRegUsers:
 	default:
 		return
 	}
@@ -197,18 +199,23 @@ func (s *Service) TaskEnded(ctx context.Context, t *models.MinionTask) {
 	at := *t.DoneAt
 
 	var scopeKey, changedPath string
-	if t.Result == protocol.ResultRegKey && t.Action != protocol.ActionCreateRegKey &&
+	var notifyMachine bool
+	switch {
+	case t.Result == protocol.ResultRegUsers:
+		err = s.takeRegUsers(ctx, t, machine, ref, at)
+		notifyMachine = err == nil
+	case t.Result == protocol.ResultRegKey && t.Action != protocol.ActionCreateRegKey &&
 		t.Action != protocol.ActionDeleteRegKey && t.Action != protocol.ActionSetRegValue &&
-		t.Action != protocol.ActionDeleteRegValue {
+		t.Action != protocol.ActionDeleteRegValue:
 		scopeKey, changedPath, err = s.takeRegKeyResult(ctx, t, machine, user, ref, at)
-	} else {
+	default:
 		scopeKey, changedPath, err = s.takeAction(ctx, t, machine, user, ref, at)
 	}
 	if err != nil {
 		s.logger.Warn("registry browser: task result", zap.String("task_id", t.TaskID.String()), zap.Error(err))
 		return
 	}
-	if changedPath != "" && s.bus != nil {
+	if (changedPath != "" || notifyMachine) && s.bus != nil {
 		s.bus.Publish(eventbus.NewRegBrowserChangedEvent(eventbus.RegBrowserEventPayload{
 			OperationID: t.OperationID.String(),
 			Machine:     machine,
@@ -235,7 +242,7 @@ func (s *Service) takeRegKeyResult(ctx context.Context, t *models.MinionTask, ma
 		}
 		found = true
 		if p.Seq == 0 {
-			joined.Path, joined.Parent, joined.Modified, joined.SID = k.Path, k.Parent, k.Modified, k.SID
+			joined.Path, joined.Parent, joined.Modified, joined.SID, joined.User = k.Path, k.Parent, k.Modified, k.SID, k.User
 		}
 		joined.Subkeys = append(joined.Subkeys, k.Subkeys...)
 		joined.Values = append(joined.Values, k.Values...)
@@ -248,7 +255,8 @@ func (s *Service) takeRegKeyResult(ctx context.Context, t *models.MinionTask, ma
 		return "", "", err
 	}
 	key.Modified = joined.Modified
-	scopeKey, err := s.scopeForHive(ctx, t.OperationID, machine, key.Hive, user, joined.SID, at)
+	targetUser, targetSID := resolveTargetUser(t, user, joined.User, joined.SID)
+	scopeKey, err := s.scopeForHive(ctx, t.OperationID, machine, key.Hive, targetUser, targetSID, at)
 	if err != nil {
 		return "", "", err
 	}
@@ -278,7 +286,8 @@ func (s *Service) takeAction(ctx context.Context, t *models.MinionTask, machine,
 	if err != nil {
 		return "", "", err
 	}
-	scopeKey, err := s.scopeForHive(ctx, t.OperationID, machine, key.Hive, user, "", at)
+	targetUser, _ := resolveTargetUser(t, user, "", "")
+	scopeKey, err := s.scopeForHive(ctx, t.OperationID, machine, key.Hive, targetUser, "", at)
 	if err != nil {
 		return "", "", err
 	}
@@ -334,6 +343,47 @@ func (s *Service) scopeForHive(ctx context.Context, op uuid.UUID, machine, hive,
 // Scopes returns all HKCU scopes seen for the machine.
 func (s *Service) Scopes(ctx context.Context, op uuid.UUID, machine string) ([]models.RegHKCUScope, error) {
 	return s.entries.ListHKCUScopes(ctx, op, machine)
+}
+
+// MachineMeta returns machine-level registry metadata (when user hives were last listed).
+func (s *Service) MachineMeta(ctx context.Context, op uuid.UUID, machine string) (*models.RegMachineMeta, error) {
+	return s.entries.GetMachineMeta(ctx, op, machine)
+}
+
+func (s *Service) takeRegUsers(ctx context.Context, t *models.MinionTask, machine string, ref models.FsTaskRef, at time.Time) error {
+	parts, err := s.tasks.Parts(ctx, t.TaskID)
+	if err != nil {
+		return err
+	}
+	var users []protocol.RegUser
+	found := false
+	for _, p := range parts {
+		if len(p.DataCBOR) == 0 {
+			continue
+		}
+		u, err := protocol.ReadRegUsers(p.Seq, p.DataCBOR)
+		if err != nil {
+			return err
+		}
+		found = true
+		users = append(users, u.Users...)
+	}
+	if !found {
+		return nil
+	}
+	return s.entries.UpsertRegUsers(ctx, t.OperationID, machine, users, at, ref)
+}
+
+func resolveTargetUser(t *models.MinionTask, fallbackUser, pieceUser, pieceSID string) (string, string) {
+	if pieceUser != "" || pieceSID != "" {
+		return pieceUser, pieceSID
+	}
+	if t != nil {
+		if argUser, _ := t.Args["user"].(string); argUser != "" {
+			return argUser, ""
+		}
+	}
+	return fallbackUser, ""
 }
 
 // ResolveHKCUScope resolves (and records if needed) an HKCU scope for a user.

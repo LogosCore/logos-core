@@ -19,6 +19,7 @@ export interface RegKeyData {
   parent?: string
   modified?: number
   sid?: string
+  user?: string
   subkeys: RegSubkeyData[]
   values: RegValueData[]
 }
@@ -31,6 +32,25 @@ export interface RegWalkData {
   unread?: number
   skipped?: number
   current?: string
+  sid?: string
+  user?: string
+}
+
+export interface RegUserEntry {
+  sid: string
+  user?: string
+  profile_path?: string
+  loaded: boolean
+}
+
+export interface RegUsersData {
+  users: RegUserEntry[]
+}
+
+export function hkcuScopeFor(sid?: string, user?: string): string | undefined {
+  if (sid) return `sid:${sid.toUpperCase()}`
+  if (user) return `user:${user.toLowerCase()}`
+  return undefined
 }
 
 export function readRegKey(data: unknown): RegKeyData | null {
@@ -59,6 +79,7 @@ export function readRegKey(data: unknown): RegKeyData | null {
     parent: typeof r.parent === "string" ? r.parent : undefined,
     modified: typeof r.modified === "number" ? r.modified : undefined,
     sid: typeof r.sid === "string" ? r.sid : undefined,
+    user: typeof r.user === "string" ? r.user : undefined,
     subkeys,
     values,
   }
@@ -76,7 +97,28 @@ export function readRegWalk(data: unknown): RegWalkData | null {
     unread: typeof r.unread === "number" ? r.unread : undefined,
     skipped: typeof r.skipped === "number" ? r.skipped : undefined,
     current: typeof r.current === "string" ? r.current : undefined,
+    sid: typeof r.sid === "string" ? r.sid : undefined,
+    user: typeof r.user === "string" ? r.user : undefined,
   }
+}
+
+export function readRegUsers(data: unknown): RegUsersData | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null
+  const r = data as Record<string, unknown>
+  const raw = Array.isArray(r.users) ? r.users : []
+  const users: RegUserEntry[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue
+    const u = item as Record<string, unknown>
+    if (typeof u.sid !== "string" || !u.sid) continue
+    users.push({
+      sid: u.sid,
+      user: typeof u.user === "string" ? u.user : undefined,
+      profile_path: typeof u.profile_path === "string" ? u.profile_path : undefined,
+      loaded: u.loaded === true,
+    })
+  }
+  return { users }
 }
 
 export function regCrumbs(path: string): { label: string; path: string }[] {

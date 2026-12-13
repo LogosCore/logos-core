@@ -4696,6 +4696,8 @@ export type RegChange = {
 
 export type RegHkcuScope = {
   lastSeenAt: Scalars['DateTime']['output'];
+  loaded?: Maybe<Scalars['Boolean']['output']>;
+  profilePath?: Maybe<Scalars['String']['output']>;
   scopeKey: Scalars['String']['output'];
   sid?: Maybe<Scalars['String']['output']>;
   user?: Maybe<Scalars['String']['output']>;
@@ -4731,6 +4733,8 @@ export type RegMachine = {
   key: Scalars['String']['output'];
   scopes: Array<RegHkcuScope>;
   sessions: Array<RegMachineSession>;
+  usersListedAt?: Maybe<Scalars['DateTime']['output']>;
+  usersListedBy?: Maybe<FsTaskRef>;
 };
 
 export type RegMachineSession = {
@@ -7394,7 +7398,7 @@ export type RegistryBrowserQueryVariables = Exact<{
 }>;
 
 
-export type RegistryBrowserQuery = { registryBrowser: { key: string, sessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, actingUser?: string | null, state: string, lastSeenAt?: string | null }>, scopes: Array<{ scopeKey: string, user?: string | null, sid?: string | null, lastSeenAt: string }> } };
+export type RegistryBrowserQuery = { registryBrowser: { key: string, usersListedAt?: string | null, sessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, actingUser?: string | null, state: string, lastSeenAt?: string | null }>, scopes: Array<{ scopeKey: string, user?: string | null, sid?: string | null, profilePath?: string | null, loaded?: boolean | null, lastSeenAt: string }>, usersListedBy?: { taskId: string, sessionId: string, number: number, user?: string | null } | null } };
 
 export type RegistryBrowserKeysQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
@@ -19438,11 +19442,22 @@ export const RegistryBrowserDocument = new TypedDocumentString(`
       scopeKey
       user
       sid
+      profilePath
+      loaded
       lastSeenAt
+    }
+    usersListedAt
+    usersListedBy {
+      ...FsTaskRefFields
     }
   }
 }
-    `) as unknown as TypedDocumentString<RegistryBrowserQuery, RegistryBrowserQueryVariables>;
+    fragment FsTaskRefFields on FsTaskRef {
+  taskId
+  sessionId
+  number
+  user
+}`) as unknown as TypedDocumentString<RegistryBrowserQuery, RegistryBrowserQueryVariables>;
 export const RegistryBrowserKeysDocument = new TypedDocumentString(`
     query RegistryBrowserKeys($sessionId: ID!, $parentPath: String!, $hkcuScope: String, $after: String, $first: Int, $search: String, $showDeleted: Boolean) {
   registryBrowserKeys(

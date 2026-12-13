@@ -7,6 +7,8 @@ type RegMachine {
   key: String!
   sessions: [RegMachineSession!]!
   scopes: [RegHKCUScope!]!
+  usersListedAt: DateTime
+  usersListedBy: FsTaskRef
 }
 
 type RegMachineSession {
@@ -23,6 +25,8 @@ type RegHKCUScope {
   scopeKey: String!
   user: String
   sid: String
+  profilePath: String
+  loaded: Boolean
   lastSeenAt: DateTime!
 }
 

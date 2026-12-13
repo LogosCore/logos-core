@@ -73,7 +73,13 @@ export const RegistryBrowserQuery = graphql(`
         scopeKey
         user
         sid
+        profilePath
+        loaded
         lastSeenAt
+      }
+      usersListedAt
+      usersListedBy {
+        ...FsTaskRefFields
       }
     }
   }

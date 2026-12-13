@@ -62,6 +62,9 @@ func (r *regListingRepository) Piece(ctx context.Context, taskID uuid.UUID, p pr
 		if p.SID != "" {
 			set["sid"] = p.SID
 		}
+		if p.User != "" {
+			set["user"] = p.User
+		}
 		if p.Err != "" {
 			set["err"] = p.Err
 		}

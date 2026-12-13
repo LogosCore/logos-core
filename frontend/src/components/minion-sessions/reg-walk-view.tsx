@@ -1,6 +1,7 @@
 import { DatabaseIcon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import type { RegWalkData } from "./reg-key"
+import { hkcuScopeFor, type RegWalkData } from "./reg-key"
 
 export function RegWalkView({
   walk,
@@ -9,14 +10,20 @@ export function RegWalkView({
 }: {
   walk: RegWalkData
   running: boolean
-  onOpenInRegistryBrowser?: (path: string) => void
+  onOpenInRegistryBrowser?: (path: string, hkcuScope?: string) => void
 }) {
+  const scope = hkcuScopeFor(walk.sid, walk.user)
   return (
     <div className="flex flex-col gap-2 p-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono font-medium">{walk.root}</span>
+        {(walk.user || walk.sid) && (
+          <Badge variant="outline" className="font-mono text-[10px]" title={walk.sid}>
+            {walk.user || walk.sid}
+          </Badge>
+        )}
         {onOpenInRegistryBrowser && (
-          <Button variant="outline" size="xs" className="ml-auto" onClick={() => onOpenInRegistryBrowser(walk.root)}>
+          <Button variant="outline" size="xs" className="ml-auto" onClick={() => onOpenInRegistryBrowser(walk.root, scope)}>
             <DatabaseIcon className="size-3.5" />
             Open in Registry Browser
           </Button>

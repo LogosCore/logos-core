@@ -2409,10 +2409,12 @@ type ComplexityRoot struct {
 	}
 
 	RegHKCUScope struct {
-		LastSeenAt func(childComplexity int) int
-		ScopeKey   func(childComplexity int) int
-		Sid        func(childComplexity int) int
-		User       func(childComplexity int) int
+		LastSeenAt  func(childComplexity int) int
+		Loaded      func(childComplexity int) int
+		ProfilePath func(childComplexity int) int
+		ScopeKey    func(childComplexity int) int
+		Sid         func(childComplexity int) int
+		User        func(childComplexity int) int
 	}
 
 	RegKeyEntry struct {
@@ -2442,9 +2444,11 @@ type ComplexityRoot struct {
 	}
 
 	RegMachine struct {
-		Key      func(childComplexity int) int
-		Scopes   func(childComplexity int) int
-		Sessions func(childComplexity int) int
+		Key           func(childComplexity int) int
+		Scopes        func(childComplexity int) int
+		Sessions      func(childComplexity int) int
+		UsersListedAt func(childComplexity int) int
+		UsersListedBy func(childComplexity int) int
 	}
 
 	RegMachineSession struct {
@@ -15503,6 +15507,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RegHKCUScope.LastSeenAt(childComplexity), true
+	case "RegHKCUScope.loaded":
+		if e.ComplexityRoot.RegHKCUScope.Loaded == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegHKCUScope.Loaded(childComplexity), true
+	case "RegHKCUScope.profilePath":
+		if e.ComplexityRoot.RegHKCUScope.ProfilePath == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegHKCUScope.ProfilePath(childComplexity), true
 	case "RegHKCUScope.scopeKey":
 		if e.ComplexityRoot.RegHKCUScope.ScopeKey == nil {
 			break
@@ -15662,6 +15678,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RegMachine.Sessions(childComplexity), true
+	case "RegMachine.usersListedAt":
+		if e.ComplexityRoot.RegMachine.UsersListedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachine.UsersListedAt(childComplexity), true
+	case "RegMachine.usersListedBy":
+		if e.ComplexityRoot.RegMachine.UsersListedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RegMachine.UsersListedBy(childComplexity), true
 
 	case "RegMachineSession.actingUser":
 		if e.ComplexityRoot.RegMachineSession.ActingUser == nil {
@@ -24528,6 +24556,8 @@ type RegMachine {
   key: String!
   sessions: [RegMachineSession!]!
   scopes: [RegHKCUScope!]!
+  usersListedAt: DateTime
+  usersListedBy: FsTaskRef
 }
 
 type RegMachineSession {
@@ -24544,6 +24574,8 @@ type RegHKCUScope {
   scopeKey: String!
   user: String
   sid: String
+  profilePath: String
+  loaded: Boolean
   lastSeenAt: DateTime!
 }
 
@@ -100245,6 +100277,10 @@ func (ec *executionContext) fieldContext_Query_registryBrowser(ctx context.Conte
 				return ec.fieldContext_RegMachine_sessions(ctx, field)
 			case "scopes":
 				return ec.fieldContext_RegMachine_scopes(ctx, field)
+			case "usersListedAt":
+				return ec.fieldContext_RegMachine_usersListedAt(ctx, field)
+			case "usersListedBy":
+				return ec.fieldContext_RegMachine_usersListedBy(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type RegMachine", field.Name)
 		},
@@ -105332,6 +105368,64 @@ func (ec *executionContext) fieldContext_RegHKCUScope_sid(_ context.Context, fie
 	return fc, nil
 }
 
+func (ec *executionContext) _RegHKCUScope_profilePath(ctx context.Context, field graphql.CollectedField, obj *model.RegHKCUScope) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegHKCUScope_profilePath,
+		func(ctx context.Context) (any, error) {
+			return obj.ProfilePath, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegHKCUScope_profilePath(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegHKCUScope",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegHKCUScope_loaded(ctx context.Context, field graphql.CollectedField, obj *model.RegHKCUScope) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegHKCUScope_loaded,
+		func(ctx context.Context) (any, error) {
+			return obj.Loaded, nil
+		},
+		nil,
+		ec.marshalOBoolean2ᚖbool,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegHKCUScope_loaded(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegHKCUScope",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _RegHKCUScope_lastSeenAt(ctx context.Context, field graphql.CollectedField, obj *model.RegHKCUScope) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -106167,10 +106261,82 @@ func (ec *executionContext) fieldContext_RegMachine_scopes(_ context.Context, fi
 				return ec.fieldContext_RegHKCUScope_user(ctx, field)
 			case "sid":
 				return ec.fieldContext_RegHKCUScope_sid(ctx, field)
+			case "profilePath":
+				return ec.fieldContext_RegHKCUScope_profilePath(ctx, field)
+			case "loaded":
+				return ec.fieldContext_RegHKCUScope_loaded(ctx, field)
 			case "lastSeenAt":
 				return ec.fieldContext_RegHKCUScope_lastSeenAt(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type RegHKCUScope", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachine_usersListedAt(ctx context.Context, field graphql.CollectedField, obj *model.RegMachine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachine_usersListedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.UsersListedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachine_usersListedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RegMachine_usersListedBy(ctx context.Context, field graphql.CollectedField, obj *model.RegMachine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RegMachine_usersListedBy,
+		func(ctx context.Context) (any, error) {
+			return obj.UsersListedBy, nil
+		},
+		nil,
+		ec.marshalOFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_RegMachine_usersListedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RegMachine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "taskId":
+				return ec.fieldContext_FsTaskRef_taskId(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_FsTaskRef_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_FsTaskRef_number(ctx, field)
+			case "user":
+				return ec.fieldContext_FsTaskRef_user(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsTaskRef", field.Name)
 		},
 	}
 	return fc, nil
@@ -147317,6 +147483,10 @@ func (ec *executionContext) _RegHKCUScope(ctx context.Context, sel ast.Selection
 			out.Values[i] = ec._RegHKCUScope_user(ctx, field, obj)
 		case "sid":
 			out.Values[i] = ec._RegHKCUScope_sid(ctx, field, obj)
+		case "profilePath":
+			out.Values[i] = ec._RegHKCUScope_profilePath(ctx, field, obj)
+		case "loaded":
+			out.Values[i] = ec._RegHKCUScope_loaded(ctx, field, obj)
 		case "lastSeenAt":
 			out.Values[i] = ec._RegHKCUScope_lastSeenAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -147500,6 +147670,10 @@ func (ec *executionContext) _RegMachine(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "usersListedAt":
+			out.Values[i] = ec._RegMachine_usersListedAt(ctx, field, obj)
+		case "usersListedBy":
+			out.Values[i] = ec._RegMachine_usersListedBy(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

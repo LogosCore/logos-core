@@ -2190,10 +2190,12 @@ type RegChange struct {
 }
 
 type RegHKCUScope struct {
-	ScopeKey   string  `json:"scopeKey"`
-	User       *string `json:"user,omitempty"`
-	Sid        *string `json:"sid,omitempty"`
-	LastSeenAt string  `json:"lastSeenAt"`
+	ScopeKey    string  `json:"scopeKey"`
+	User        *string `json:"user,omitempty"`
+	Sid         *string `json:"sid,omitempty"`
+	ProfilePath *string `json:"profilePath,omitempty"`
+	Loaded      *bool   `json:"loaded,omitempty"`
+	LastSeenAt  string  `json:"lastSeenAt"`
 }
 
 type RegKeyEntry struct {
@@ -2223,9 +2225,11 @@ type RegKeyPage struct {
 }
 
 type RegMachine struct {
-	Key      string               `json:"key"`
-	Sessions []*RegMachineSession `json:"sessions"`
-	Scopes   []*RegHKCUScope      `json:"scopes"`
+	Key           string               `json:"key"`
+	Sessions      []*RegMachineSession `json:"sessions"`
+	Scopes        []*RegHKCUScope      `json:"scopes"`
+	UsersListedAt *string              `json:"usersListedAt,omitempty"`
+	UsersListedBy *FsTaskRef           `json:"usersListedBy,omitempty"`
 }
 
 type RegMachineSession struct {

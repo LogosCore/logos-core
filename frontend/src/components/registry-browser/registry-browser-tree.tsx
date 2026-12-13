@@ -16,11 +16,11 @@ export interface RegTreeActions {
   searchCommands: readonly MenuCommand[]
   createKeyCommands: readonly MenuCommand[]
   deleteKeyCommands: readonly MenuCommand[]
-  onList: (path: string, commandId: string) => void
-  onWalk: (path: string, commandId: string) => void
-  onSearch: (path: string, commandId: string) => void
-  onCreateKey: (parentPath: string, commandId: string) => void
-  onDeleteKey: (path: string, commandId: string) => void
+  onList: (path: string, commandId: string, scopeKey?: string) => void
+  onWalk: (path: string, commandId: string, scopeKey?: string) => void
+  onSearch: (path: string, commandId: string, scopeKey?: string) => void
+  onCreateKey: (parentPath: string, commandId: string, scopeKey?: string) => void
+  onDeleteKey: (path: string, commandId: string, scopeKey?: string) => void
 }
 
 export function RegKeyTree({
@@ -268,17 +268,17 @@ function RegTreeNode({
           </span>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ActionItem label="List key" commands={actions.listCommands} onRun={(id) => actions.onList(path, id)} />
-          <ActionItem label="Walk from here" commands={actions.walkCommands} onRun={(id) => actions.onWalk(path, id)} />
-          <ActionItem label="Search from here…" commands={actions.searchCommands} onRun={(id) => actions.onSearch(path, id)} />
+          <ActionItem label="List key" commands={actions.listCommands} onRun={(id) => actions.onList(path, id, scopeKey)} />
+          <ActionItem label="Walk from here" commands={actions.walkCommands} onRun={(id) => actions.onWalk(path, id, scopeKey)} />
+          <ActionItem label="Search from here…" commands={actions.searchCommands} onRun={(id) => actions.onSearch(path, id, scopeKey)} />
           <ContextMenuSeparator />
-          <ActionItem label="New key…" commands={actions.createKeyCommands} onRun={(id) => actions.onCreateKey(path, id)} />
+          <ActionItem label="New key…" commands={actions.createKeyCommands} onRun={(id) => actions.onCreateKey(path, id, scopeKey)} />
           {!isHive && !gone && (
             <ActionItem
               label="Delete key…"
               variant="destructive"
               commands={actions.deleteKeyCommands}
-              onRun={(id) => actions.onDeleteKey(path, id)}
+              onRun={(id) => actions.onDeleteKey(path, id, scopeKey)}
             />
           )}
           <ContextMenuSeparator />

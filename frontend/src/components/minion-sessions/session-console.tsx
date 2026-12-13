@@ -279,7 +279,7 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
                   onRefreshProcesses={writable ? (commandId) => refreshProcesses(selected, commandId) : undefined}
                   refreshCommands={commandsFor(commands, "list_processes", selected.command)}
                   onOpenInFileBrowser={workspace ? (path) => workspace.openFileBrowser(sessionId, path) : undefined}
-                  onOpenInRegistryBrowser={workspace ? (path) => workspace.openRegistryBrowser(sessionId, path) : undefined}
+                  onOpenInRegistryBrowser={workspace ? (path, hkcuScope) => workspace.openRegistryBrowser(sessionId, path, hkcuScope) : undefined}
                   onRunAction={writable ? (commandId, args) => runAction(commandId, args) : undefined}
                   findSignal={findSignal}
                   onShowComposite={showComposite}

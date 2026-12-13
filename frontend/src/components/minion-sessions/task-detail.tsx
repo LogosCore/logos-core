@@ -30,8 +30,9 @@ import { lineOf } from "./command-line"
 import type { ConsoleCommand } from "./command-bar"
 import { readDirListing } from "./dir-listing"
 import { readDirWalk } from "./dir-walk"
-import { readRegKey, readRegWalk } from "./reg-key"
+import { readRegKey, readRegUsers, readRegWalk } from "./reg-key"
 import { RegKeyView } from "./reg-key-view"
+import { RegUsersView } from "./reg-users-view"
 import { RegWalkView } from "./reg-walk-view"
 import { WalkView } from "./walk-view"
 import { FeedbackCounts } from "./feedback-parts"
@@ -177,7 +178,7 @@ export function TaskDetail({
   /** Opens a listing's folder in the machine's file browser. */
   onOpenInFileBrowser?: (path: string) => void
   /** Opens a registry key in the machine's registry browser. */
-  onOpenInRegistryBrowser?: (path: string) => void
+  onOpenInRegistryBrowser?: (path: string, hkcuScope?: string) => void
   /** Runs a session command with args from a result view. */
   onRunAction?: (commandId: string, args: Record<string, unknown>) => void
   /** The session's delete_path commands: what Delete offers. */
@@ -281,6 +282,7 @@ export function TaskDetail({
   const volumes = t.result === "volumes" && !t.dataProblem ? readVolumes(data) : null
   const regKey = t.result === "reg_key" && !t.dataProblem ? readRegKey(data) : null
   const regWalk = t.result === "reg_walk" && !t.dataProblem ? readRegWalk(data) : null
+  const regUsers = t.result === "reg_users" && !t.dataProblem ? readRegUsers(data) : null
   // A process list is read from core a page at a time, not from data; so is
   // a table.
   const processList = t.result === "process_list" && !t.dataProblem
@@ -292,7 +294,7 @@ export function TaskDetail({
   const dataNotes = [
     t.dataProblem ? `The data does not fit ${t.result}: ${t.dataProblem}. It shows raw.` : null,
     t.result &&
-    !["dir_listing", "dir_walk", "volumes", "reg_key", "reg_walk", "process_list", "table", "event_sequence", "media_stream", "file_upload", "file_stream"].includes(t.result) &&
+    !["dir_listing", "dir_walk", "volumes", "reg_key", "reg_walk", "reg_users", "process_list", "table", "event_sequence", "media_stream", "file_upload", "file_stream"].includes(t.result) &&
     !isFile
       ? `Its result, ${t.result}, is not one this version shows: the data shows raw.`
       : null,
@@ -443,7 +445,7 @@ export function TaskDetail({
             </Button>
           )}
           {shown === "data" &&
-            (listing || walk || volumes || ((processList || table || events || media) && data) || (isFile && t.file && data) || (isUpload && data) || (isStream && data)) && (
+            (listing || walk || volumes || regKey || regWalk || regUsers || ((processList || table || events || media) && data) || (isFile && t.file && data) || (isUpload && data) || (isStream && data)) && (
             <Button variant={rawData ? "secondary" : "ghost"} size="icon-xs" title={rawData ? "Raw JSON: show it rendered" : "Rendered: show the raw JSON"}
               aria-label="Show the data as raw JSON" aria-pressed={rawData}
               onClick={() => {
@@ -632,6 +634,8 @@ export function TaskDetail({
               onRun={(commandId, args) => onRunAction?.(commandId, args)}
               onOpenInRegistryBrowser={onOpenInRegistryBrowser}
             />
+          ) : regUsers && !rawData ? (
+            <RegUsersView regUsers={regUsers} onOpenInRegistryBrowser={onOpenInRegistryBrowser} />
           ) : volumes && !rawData ? (
             <VolumesView volumes={volumes} onOpenInFileBrowser={onOpenInFileBrowser} />
           ) : table && !rawData ? (
