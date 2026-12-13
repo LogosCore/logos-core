@@ -196,10 +196,11 @@ type delegateTask struct {
 	join   protocol.DelegateJoiner
 	// conns are the connections through it, by n; seq the next number of
 	// each one's frames from core.
-	conns    map[uint64]*delegateConn
-	seq      map[uint64]uint64
-	carried  uint64
-	stopping bool
+	conns         map[uint64]*delegateConn
+	seq           map[uint64]uint64
+	timelinePeers map[uuid.UUID]struct{}
+	carried       uint64
+	stopping      bool
 	// ended: the task ended in core (endDelegateTask). What took it before
 	// then adds nothing to it: no connection, step or frame.
 	ended bool
@@ -405,11 +406,15 @@ func (s *Service) delegateTaskOf(ctx context.Context, session *models.MinionSess
 		steps: map[uint64]*delegateStep{}, closing: map[uint64]*delegateStep{}, conns: map[uint64]*delegateConn{},
 		seq: map[uint64]uint64{}, join: protocol.DelegateJoiner{MaxHeld: delegateHeld}}
 	s.dlg.mu.Lock()
-	defer s.dlg.mu.Unlock()
 	if had := s.dlg.tasks[id]; had != nil {
+		s.dlg.mu.Unlock()
 		return had, nil
 	}
 	s.dlg.holdLocked(dt)
+	s.dlg.mu.Unlock()
+	if s.timeline != nil {
+		s.timeline.OnDelegateStarted(ctx, dt.operation, dt.session, dt.id, delegateSpanKind(dt.action), dt.command, delegateServesNames(dt.serves), now)
+	}
 	return dt, nil
 }
 
@@ -1086,6 +1091,9 @@ func (s *Service) endDelegateTask(ctx context.Context, id uuid.UUID, why string)
 	dt.out, dt.queued = nil, 0
 	dt.join = protocol.DelegateJoiner{MaxHeld: delegateHeld}
 	s.dlg.mu.Unlock()
+	if s.timeline != nil {
+		s.timeline.OnDelegateStopped(ctx, id, why, s.now())
+	}
 	s.logger.Info("delegates: a delegate task ended", zap.String("task_id", id.String()), zap.String("why", why),
 		zap.Int("connections", len(conns)))
 	for _, st := range steps {
@@ -1294,4 +1302,44 @@ func (s *Service) Delegate(id uuid.UUID) (DelegateSummary, bool) {
 		out.Connections = append(out.Connections, c)
 	}
 	return out, true
+}
+
+func (s *Service) noteDelegateTraffic(ctx context.Context, taskID, downstreamSession uuid.UUID, downstreamNumber int64) {
+	if s.timeline == nil || taskID == uuid.Nil || downstreamSession == uuid.Nil {
+		return
+	}
+	s.dlg.mu.Lock()
+	dt := s.dlg.tasks[taskID]
+	if dt == nil {
+		s.dlg.mu.Unlock()
+		return
+	}
+	if dt.timelinePeers == nil {
+		dt.timelinePeers = map[uuid.UUID]struct{}{}
+	}
+	if _, seen := dt.timelinePeers[downstreamSession]; seen {
+		s.dlg.mu.Unlock()
+		return
+	}
+	dt.timelinePeers[downstreamSession] = struct{}{}
+	s.dlg.mu.Unlock()
+	s.timeline.OnDelegateTraffic(ctx, taskID, downstreamSession, downstreamNumber)
+}
+
+func delegateSpanKind(action string) string {
+	if action == protocol.ActionReverseDelegate {
+		return models.SpanKindReverseDelegate
+	}
+	return models.SpanKindDelegate
+}
+
+func delegateServesNames(serves []protocol.ChannelVersions) []string {
+	if len(serves) == 0 {
+		return nil
+	}
+	out := make([]string, len(serves))
+	for i, ch := range serves {
+		out[i] = ch.ModuleName
+	}
+	return out
 }

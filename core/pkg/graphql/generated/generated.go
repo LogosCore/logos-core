@@ -1321,6 +1321,54 @@ type ComplexityRoot struct {
 		Direction func(childComplexity int) int
 	}
 
+	MinionSessionSpan struct {
+		Bind         func(childComplexity int) int
+		Bound        func(childComplexity int) int
+		BuildID      func(childComplexity int) int
+		Channel      func(childComplexity int) int
+		Command      func(childComplexity int) int
+		ConnKind     func(childComplexity int) int
+		ConnPlace    func(childComplexity int) int
+		Down         func(childComplexity int) int
+		Downstream   func(childComplexity int) int
+		EndedAt      func(childComplexity int) int
+		FromPlace    func(childComplexity int) int
+		Host         func(childComplexity int) int
+		ID           func(childComplexity int) int
+		IntervalMs   func(childComplexity int) int
+		Jitter       func(childComplexity int) int
+		Kind         func(childComplexity int) int
+		Lane         func(childComplexity int) int
+		OpenedByName func(childComplexity int) int
+		Pid          func(childComplexity int) int
+		Point        func(childComplexity int) int
+		Port         func(childComplexity int) int
+		Reason       func(childComplexity int) int
+		Routes       func(childComplexity int) int
+		Serves       func(childComplexity int) int
+		StartedAt    func(childComplexity int) int
+		Streams      func(childComplexity int) int
+		TLS          func(childComplexity int) int
+		Target       func(childComplexity int) int
+		TaskID       func(childComplexity int) int
+		UDP          func(childComplexity int) int
+		Up           func(childComplexity int) int
+		Via          func(childComplexity int) int
+	}
+
+	MinionSessionSpanPeer struct {
+		Number    func(childComplexity int) int
+		SessionID func(childComplexity int) int
+	}
+
+	MinionSessionTimeline struct {
+		ServerNow        func(childComplexity int) int
+		SessionClosedAt  func(childComplexity int) int
+		SessionCreatedAt func(childComplexity int) int
+		SessionID        func(childComplexity int) int
+		Spans            func(childComplexity int) int
+	}
+
 	MinionSessionVia struct {
 		Number    func(childComplexity int) int
 		Session   func(childComplexity int) int
@@ -2266,6 +2314,7 @@ type ComplexityRoot struct {
 		MinionSessionCommands              func(childComplexity int, sessionID string) int
 		MinionSessionCount                 func(childComplexity int, operationID string) int
 		MinionSessionFolders               func(childComplexity int, operationID string) int
+		MinionSessionTimeline              func(childComplexity int, sessionID string, from *string, to *string) int
 		MinionSessionValues                func(childComplexity int, operationID string, column string) int
 		MinionSessions                     func(childComplexity int, operationID string, archived *bool, folderID *string, search *string, filters []*model.MinionSessionFilterInput, sortBy *string, sortDirection *model.SortDirection, delegatesFor *model.MinionDelegatesForInput, first *int, after *string, last *int, before *string) int
 		MinionSessionsLayout               func(childComplexity int) int
@@ -3515,6 +3564,7 @@ type QueryResolver interface {
 	MinionSessionCount(ctx context.Context, operationID string) (int, error)
 	MinionFeedback(ctx context.Context, sessionID string, level *string, search *string, after *string, first *int) (*model.MinionFeedbackPage, error)
 	MinionIdentities(ctx context.Context, sessionID string, after *string, first *int) (*model.MinionIdentityPage, error)
+	MinionSessionTimeline(ctx context.Context, sessionID string, from *string, to *string) (*model.MinionSessionTimeline, error)
 	MinionSessions(ctx context.Context, operationID string, archived *bool, folderID *string, search *string, filters []*model.MinionSessionFilterInput, sortBy *string, sortDirection *model.SortDirection, delegatesFor *model.MinionDelegatesForInput, first *int, after *string, last *int, before *string) (*model.MinionSessionConnection, error)
 	MinionSession(ctx context.Context, id string) (*model.MinionSession, error)
 	MinionSessionValues(ctx context.Context, operationID string, column string) ([]string, error)
@@ -8967,6 +9017,243 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MinionSessionSort.Direction(childComplexity), true
 
+	case "MinionSessionSpan.bind":
+		if e.ComplexityRoot.MinionSessionSpan.Bind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Bind(childComplexity), true
+	case "MinionSessionSpan.bound":
+		if e.ComplexityRoot.MinionSessionSpan.Bound == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Bound(childComplexity), true
+	case "MinionSessionSpan.buildId":
+		if e.ComplexityRoot.MinionSessionSpan.BuildID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.BuildID(childComplexity), true
+	case "MinionSessionSpan.channel":
+		if e.ComplexityRoot.MinionSessionSpan.Channel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Channel(childComplexity), true
+	case "MinionSessionSpan.command":
+		if e.ComplexityRoot.MinionSessionSpan.Command == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Command(childComplexity), true
+	case "MinionSessionSpan.connKind":
+		if e.ComplexityRoot.MinionSessionSpan.ConnKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.ConnKind(childComplexity), true
+	case "MinionSessionSpan.connPlace":
+		if e.ComplexityRoot.MinionSessionSpan.ConnPlace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.ConnPlace(childComplexity), true
+	case "MinionSessionSpan.down":
+		if e.ComplexityRoot.MinionSessionSpan.Down == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Down(childComplexity), true
+	case "MinionSessionSpan.downstream":
+		if e.ComplexityRoot.MinionSessionSpan.Downstream == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Downstream(childComplexity), true
+	case "MinionSessionSpan.endedAt":
+		if e.ComplexityRoot.MinionSessionSpan.EndedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.EndedAt(childComplexity), true
+	case "MinionSessionSpan.fromPlace":
+		if e.ComplexityRoot.MinionSessionSpan.FromPlace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.FromPlace(childComplexity), true
+	case "MinionSessionSpan.host":
+		if e.ComplexityRoot.MinionSessionSpan.Host == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Host(childComplexity), true
+	case "MinionSessionSpan.id":
+		if e.ComplexityRoot.MinionSessionSpan.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.ID(childComplexity), true
+	case "MinionSessionSpan.intervalMs":
+		if e.ComplexityRoot.MinionSessionSpan.IntervalMs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.IntervalMs(childComplexity), true
+	case "MinionSessionSpan.jitter":
+		if e.ComplexityRoot.MinionSessionSpan.Jitter == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Jitter(childComplexity), true
+	case "MinionSessionSpan.kind":
+		if e.ComplexityRoot.MinionSessionSpan.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Kind(childComplexity), true
+	case "MinionSessionSpan.lane":
+		if e.ComplexityRoot.MinionSessionSpan.Lane == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Lane(childComplexity), true
+	case "MinionSessionSpan.openedByName":
+		if e.ComplexityRoot.MinionSessionSpan.OpenedByName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.OpenedByName(childComplexity), true
+	case "MinionSessionSpan.pid":
+		if e.ComplexityRoot.MinionSessionSpan.Pid == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Pid(childComplexity), true
+	case "MinionSessionSpan.point":
+		if e.ComplexityRoot.MinionSessionSpan.Point == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Point(childComplexity), true
+	case "MinionSessionSpan.port":
+		if e.ComplexityRoot.MinionSessionSpan.Port == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Port(childComplexity), true
+	case "MinionSessionSpan.reason":
+		if e.ComplexityRoot.MinionSessionSpan.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Reason(childComplexity), true
+	case "MinionSessionSpan.routes":
+		if e.ComplexityRoot.MinionSessionSpan.Routes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Routes(childComplexity), true
+	case "MinionSessionSpan.serves":
+		if e.ComplexityRoot.MinionSessionSpan.Serves == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Serves(childComplexity), true
+	case "MinionSessionSpan.startedAt":
+		if e.ComplexityRoot.MinionSessionSpan.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.StartedAt(childComplexity), true
+	case "MinionSessionSpan.streams":
+		if e.ComplexityRoot.MinionSessionSpan.Streams == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Streams(childComplexity), true
+	case "MinionSessionSpan.tls":
+		if e.ComplexityRoot.MinionSessionSpan.TLS == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.TLS(childComplexity), true
+	case "MinionSessionSpan.target":
+		if e.ComplexityRoot.MinionSessionSpan.Target == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Target(childComplexity), true
+	case "MinionSessionSpan.taskId":
+		if e.ComplexityRoot.MinionSessionSpan.TaskID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.TaskID(childComplexity), true
+	case "MinionSessionSpan.udp":
+		if e.ComplexityRoot.MinionSessionSpan.UDP == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.UDP(childComplexity), true
+	case "MinionSessionSpan.up":
+		if e.ComplexityRoot.MinionSessionSpan.Up == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Up(childComplexity), true
+	case "MinionSessionSpan.via":
+		if e.ComplexityRoot.MinionSessionSpan.Via == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpan.Via(childComplexity), true
+
+	case "MinionSessionSpanPeer.number":
+		if e.ComplexityRoot.MinionSessionSpanPeer.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpanPeer.Number(childComplexity), true
+	case "MinionSessionSpanPeer.sessionId":
+		if e.ComplexityRoot.MinionSessionSpanPeer.SessionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionSpanPeer.SessionID(childComplexity), true
+
+	case "MinionSessionTimeline.serverNow":
+		if e.ComplexityRoot.MinionSessionTimeline.ServerNow == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionTimeline.ServerNow(childComplexity), true
+	case "MinionSessionTimeline.sessionClosedAt":
+		if e.ComplexityRoot.MinionSessionTimeline.SessionClosedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionTimeline.SessionClosedAt(childComplexity), true
+	case "MinionSessionTimeline.sessionCreatedAt":
+		if e.ComplexityRoot.MinionSessionTimeline.SessionCreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionTimeline.SessionCreatedAt(childComplexity), true
+	case "MinionSessionTimeline.sessionId":
+		if e.ComplexityRoot.MinionSessionTimeline.SessionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionTimeline.SessionID(childComplexity), true
+	case "MinionSessionTimeline.spans":
+		if e.ComplexityRoot.MinionSessionTimeline.Spans == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionTimeline.Spans(childComplexity), true
+
 	case "MinionSessionVia.number":
 		if e.ComplexityRoot.MinionSessionVia.Number == nil {
 			break
@@ -14338,6 +14625,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MinionSessionFolders(childComplexity, args["operationId"].(string)), true
+	case "Query.minionSessionTimeline":
+		if e.ComplexityRoot.Query.MinionSessionTimeline == nil {
+			break
+		}
+
+		args, err := ec.field_Query_minionSessionTimeline_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MinionSessionTimeline(childComplexity, args["sessionId"].(string), args["from"].(*string), args["to"].(*string)), true
 	case "Query.minionSessionValues":
 		if e.ComplexityRoot.Query.MinionSessionValues == nil {
 			break
@@ -22299,6 +22597,61 @@ type MinionSessionEvent {
   session: MinionSession
 }
 
+enum MinionSessionSpanLane {
+  STANDING
+  ROUTE
+  TUNNEL
+  DELEGATION
+}
+
+type MinionSessionSpanPeer {
+  sessionId: ID!
+  number: Int!
+}
+
+type MinionSessionSpan {
+  id: ID!
+  lane: MinionSessionSpanLane!
+  kind: String!
+  point: Boolean!
+  startedAt: DateTime!
+  endedAt: DateTime
+  taskId: ID
+  intervalMs: Int
+  jitter: Int
+  pid: Int
+  host: String
+  buildId: ID
+  reason: String
+  connPlace: Int
+  fromPlace: Int
+  channel: String
+  connKind: String
+  via: [MinionSessionVia!]!
+  command: String
+  port: Int
+  bind: String
+  bound: String
+  target: String
+  routes: [String!]!
+  udp: Boolean!
+  tls: Boolean!
+  openedByName: String
+  streams: Int
+  up: Int
+  down: Int
+  serves: [String!]!
+  downstream: [MinionSessionSpanPeer!]!
+}
+
+type MinionSessionTimeline {
+  sessionId: ID!
+  sessionCreatedAt: DateTime!
+  sessionClosedAt: DateTime
+  serverNow: DateTime!
+  spans: [MinionSessionSpan!]!
+}
+
 extend type Query {
   # An operation's folders of sessions, in their order. Needs at least viewer.
   minionSessionFolders(operationId: ID!): [MinionSessionFolder!]!
@@ -22315,6 +22668,11 @@ extend type Query {
   # A session's identity history, newest first, a page at a time (first:
   # 100 by default, 500 at most).
   minionIdentities(sessionId: ID!, after: String, first: Int): MinionIdentityPage!
+    @hasPermission(permission: "operation:member")
+
+  # A session's historical timeline of standing, route, tunnel and
+  # delegation spans overlapping [from, to]. Needs at least viewer.
+  minionSessionTimeline(sessionId: ID!, from: DateTime, to: DateTime): MinionSessionTimeline!
     @hasPermission(permission: "operation:member")
 
   # An operation's sessions, newest first, a page at a time. search is the
@@ -30167,6 +30525,27 @@ func (ec *executionContext) field_Query_minionSessionFolders_args(ctx context.Co
 		return nil, err
 	}
 	args["operationId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_minionSessionTimeline_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "from", ec.unmarshalODateTime2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["from"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "to", ec.unmarshalODateTime2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["to"] = arg2
 	return args, nil
 }
 
@@ -60920,6 +61299,1219 @@ func (ec *executionContext) fieldContext_MinionSessionSort_direction(_ context.C
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type SortDirection does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_id(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_lane(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_lane,
+		func(ctx context.Context) (any, error) {
+			return obj.Lane, nil
+		},
+		nil,
+		ec.marshalNMinionSessionSpanLane2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanLane,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_lane(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type MinionSessionSpanLane does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_kind(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_kind,
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_point(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_point,
+		func(ctx context.Context) (any, error) {
+			return obj.Point, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_point(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_startedAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_startedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_endedAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_endedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.EndedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_endedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_taskId(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_taskId,
+		func(ctx context.Context) (any, error) {
+			return obj.TaskID, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_taskId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_intervalMs(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_intervalMs,
+		func(ctx context.Context) (any, error) {
+			return obj.IntervalMs, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_intervalMs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_jitter(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_jitter,
+		func(ctx context.Context) (any, error) {
+			return obj.Jitter, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_jitter(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_pid(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_pid,
+		func(ctx context.Context) (any, error) {
+			return obj.Pid, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_pid(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_host(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_host,
+		func(ctx context.Context) (any, error) {
+			return obj.Host, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_host(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_buildId(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_buildId,
+		func(ctx context.Context) (any, error) {
+			return obj.BuildID, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_buildId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_reason(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_reason,
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_connPlace(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_connPlace,
+		func(ctx context.Context) (any, error) {
+			return obj.ConnPlace, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_connPlace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_fromPlace(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_fromPlace,
+		func(ctx context.Context) (any, error) {
+			return obj.FromPlace, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_fromPlace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_channel(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_channel,
+		func(ctx context.Context) (any, error) {
+			return obj.Channel, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_channel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_connKind(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_connKind,
+		func(ctx context.Context) (any, error) {
+			return obj.ConnKind, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_connKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_via(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_via,
+		func(ctx context.Context) (any, error) {
+			return obj.Via, nil
+		},
+		nil,
+		ec.marshalNMinionSessionVia2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionViaᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_via(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "sessionId":
+				return ec.fieldContext_MinionSessionVia_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_MinionSessionVia_number(ctx, field)
+			case "taskId":
+				return ec.fieldContext_MinionSessionVia_taskId(ctx, field)
+			case "session":
+				return ec.fieldContext_MinionSessionVia_session(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionSessionVia", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_command(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_command,
+		func(ctx context.Context) (any, error) {
+			return obj.Command, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_command(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_port(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_port,
+		func(ctx context.Context) (any, error) {
+			return obj.Port, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_port(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_bind(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_bind,
+		func(ctx context.Context) (any, error) {
+			return obj.Bind, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_bind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_bound(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_bound,
+		func(ctx context.Context) (any, error) {
+			return obj.Bound, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_bound(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_target(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_target,
+		func(ctx context.Context) (any, error) {
+			return obj.Target, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_target(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_routes(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_routes,
+		func(ctx context.Context) (any, error) {
+			return obj.Routes, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_routes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_udp(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_udp,
+		func(ctx context.Context) (any, error) {
+			return obj.UDP, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_udp(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_tls(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_tls,
+		func(ctx context.Context) (any, error) {
+			return obj.TLS, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_tls(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_openedByName(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_openedByName,
+		func(ctx context.Context) (any, error) {
+			return obj.OpenedByName, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_openedByName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_streams(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_streams,
+		func(ctx context.Context) (any, error) {
+			return obj.Streams, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_streams(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_up(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_up,
+		func(ctx context.Context) (any, error) {
+			return obj.Up, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_up(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_down(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_down,
+		func(ctx context.Context) (any, error) {
+			return obj.Down, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_down(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_serves(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_serves,
+		func(ctx context.Context) (any, error) {
+			return obj.Serves, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_serves(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpan_downstream(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpan) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpan_downstream,
+		func(ctx context.Context) (any, error) {
+			return obj.Downstream, nil
+		},
+		nil,
+		ec.marshalNMinionSessionSpanPeer2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanPeerᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpan_downstream(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpan",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "sessionId":
+				return ec.fieldContext_MinionSessionSpanPeer_sessionId(ctx, field)
+			case "number":
+				return ec.fieldContext_MinionSessionSpanPeer_number(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionSessionSpanPeer", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpanPeer_sessionId(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpanPeer) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpanPeer_sessionId,
+		func(ctx context.Context) (any, error) {
+			return obj.SessionID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpanPeer_sessionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpanPeer",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionSpanPeer_number(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionSpanPeer) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionSpanPeer_number,
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionSpanPeer_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionSpanPeer",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionTimeline_sessionId(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionTimeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionTimeline_sessionId,
+		func(ctx context.Context) (any, error) {
+			return obj.SessionID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionTimeline_sessionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionTimeline_sessionCreatedAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionTimeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionTimeline_sessionCreatedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.SessionCreatedAt, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionTimeline_sessionCreatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionTimeline_sessionClosedAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionTimeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionTimeline_sessionClosedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.SessionClosedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionTimeline_sessionClosedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionTimeline_serverNow(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionTimeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionTimeline_serverNow,
+		func(ctx context.Context) (any, error) {
+			return obj.ServerNow, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionTimeline_serverNow(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionTimeline_spans(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionTimeline) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionTimeline_spans,
+		func(ctx context.Context) (any, error) {
+			return obj.Spans, nil
+		},
+		nil,
+		ec.marshalNMinionSessionSpan2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionTimeline_spans(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionTimeline",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_MinionSessionSpan_id(ctx, field)
+			case "lane":
+				return ec.fieldContext_MinionSessionSpan_lane(ctx, field)
+			case "kind":
+				return ec.fieldContext_MinionSessionSpan_kind(ctx, field)
+			case "point":
+				return ec.fieldContext_MinionSessionSpan_point(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_MinionSessionSpan_startedAt(ctx, field)
+			case "endedAt":
+				return ec.fieldContext_MinionSessionSpan_endedAt(ctx, field)
+			case "taskId":
+				return ec.fieldContext_MinionSessionSpan_taskId(ctx, field)
+			case "intervalMs":
+				return ec.fieldContext_MinionSessionSpan_intervalMs(ctx, field)
+			case "jitter":
+				return ec.fieldContext_MinionSessionSpan_jitter(ctx, field)
+			case "pid":
+				return ec.fieldContext_MinionSessionSpan_pid(ctx, field)
+			case "host":
+				return ec.fieldContext_MinionSessionSpan_host(ctx, field)
+			case "buildId":
+				return ec.fieldContext_MinionSessionSpan_buildId(ctx, field)
+			case "reason":
+				return ec.fieldContext_MinionSessionSpan_reason(ctx, field)
+			case "connPlace":
+				return ec.fieldContext_MinionSessionSpan_connPlace(ctx, field)
+			case "fromPlace":
+				return ec.fieldContext_MinionSessionSpan_fromPlace(ctx, field)
+			case "channel":
+				return ec.fieldContext_MinionSessionSpan_channel(ctx, field)
+			case "connKind":
+				return ec.fieldContext_MinionSessionSpan_connKind(ctx, field)
+			case "via":
+				return ec.fieldContext_MinionSessionSpan_via(ctx, field)
+			case "command":
+				return ec.fieldContext_MinionSessionSpan_command(ctx, field)
+			case "port":
+				return ec.fieldContext_MinionSessionSpan_port(ctx, field)
+			case "bind":
+				return ec.fieldContext_MinionSessionSpan_bind(ctx, field)
+			case "bound":
+				return ec.fieldContext_MinionSessionSpan_bound(ctx, field)
+			case "target":
+				return ec.fieldContext_MinionSessionSpan_target(ctx, field)
+			case "routes":
+				return ec.fieldContext_MinionSessionSpan_routes(ctx, field)
+			case "udp":
+				return ec.fieldContext_MinionSessionSpan_udp(ctx, field)
+			case "tls":
+				return ec.fieldContext_MinionSessionSpan_tls(ctx, field)
+			case "openedByName":
+				return ec.fieldContext_MinionSessionSpan_openedByName(ctx, field)
+			case "streams":
+				return ec.fieldContext_MinionSessionSpan_streams(ctx, field)
+			case "up":
+				return ec.fieldContext_MinionSessionSpan_up(ctx, field)
+			case "down":
+				return ec.fieldContext_MinionSessionSpan_down(ctx, field)
+			case "serves":
+				return ec.fieldContext_MinionSessionSpan_serves(ctx, field)
+			case "downstream":
+				return ec.fieldContext_MinionSessionSpan_downstream(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionSessionSpan", field.Name)
 		},
 	}
 	return fc, nil
@@ -97882,6 +99474,77 @@ func (ec *executionContext) fieldContext_Query_minionIdentities(ctx context.Cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_minionIdentities_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_minionSessionTimeline(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_minionSessionTimeline,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().MinionSessionTimeline(ctx, fc.Args["sessionId"].(string), fc.Args["from"].(*string), fc.Args["to"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MinionSessionTimeline
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MinionSessionTimeline
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMinionSessionTimeline2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionTimeline,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_minionSessionTimeline(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "sessionId":
+				return ec.fieldContext_MinionSessionTimeline_sessionId(ctx, field)
+			case "sessionCreatedAt":
+				return ec.fieldContext_MinionSessionTimeline_sessionCreatedAt(ctx, field)
+			case "sessionClosedAt":
+				return ec.fieldContext_MinionSessionTimeline_sessionClosedAt(ctx, field)
+			case "serverNow":
+				return ec.fieldContext_MinionSessionTimeline_serverNow(ctx, field)
+			case "spans":
+				return ec.fieldContext_MinionSessionTimeline_spans(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionSessionTimeline", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_minionSessionTimeline_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -137681,6 +139344,237 @@ func (ec *executionContext) _MinionSessionSort(ctx context.Context, sel ast.Sele
 	return out
 }
 
+var minionSessionSpanImplementors = []string{"MinionSessionSpan"}
+
+func (ec *executionContext) _MinionSessionSpan(ctx context.Context, sel ast.SelectionSet, obj *model.MinionSessionSpan) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionSessionSpanImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionSessionSpan")
+		case "id":
+			out.Values[i] = ec._MinionSessionSpan_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lane":
+			out.Values[i] = ec._MinionSessionSpan_lane(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._MinionSessionSpan_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "point":
+			out.Values[i] = ec._MinionSessionSpan_point(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._MinionSessionSpan_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "endedAt":
+			out.Values[i] = ec._MinionSessionSpan_endedAt(ctx, field, obj)
+		case "taskId":
+			out.Values[i] = ec._MinionSessionSpan_taskId(ctx, field, obj)
+		case "intervalMs":
+			out.Values[i] = ec._MinionSessionSpan_intervalMs(ctx, field, obj)
+		case "jitter":
+			out.Values[i] = ec._MinionSessionSpan_jitter(ctx, field, obj)
+		case "pid":
+			out.Values[i] = ec._MinionSessionSpan_pid(ctx, field, obj)
+		case "host":
+			out.Values[i] = ec._MinionSessionSpan_host(ctx, field, obj)
+		case "buildId":
+			out.Values[i] = ec._MinionSessionSpan_buildId(ctx, field, obj)
+		case "reason":
+			out.Values[i] = ec._MinionSessionSpan_reason(ctx, field, obj)
+		case "connPlace":
+			out.Values[i] = ec._MinionSessionSpan_connPlace(ctx, field, obj)
+		case "fromPlace":
+			out.Values[i] = ec._MinionSessionSpan_fromPlace(ctx, field, obj)
+		case "channel":
+			out.Values[i] = ec._MinionSessionSpan_channel(ctx, field, obj)
+		case "connKind":
+			out.Values[i] = ec._MinionSessionSpan_connKind(ctx, field, obj)
+		case "via":
+			out.Values[i] = ec._MinionSessionSpan_via(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "command":
+			out.Values[i] = ec._MinionSessionSpan_command(ctx, field, obj)
+		case "port":
+			out.Values[i] = ec._MinionSessionSpan_port(ctx, field, obj)
+		case "bind":
+			out.Values[i] = ec._MinionSessionSpan_bind(ctx, field, obj)
+		case "bound":
+			out.Values[i] = ec._MinionSessionSpan_bound(ctx, field, obj)
+		case "target":
+			out.Values[i] = ec._MinionSessionSpan_target(ctx, field, obj)
+		case "routes":
+			out.Values[i] = ec._MinionSessionSpan_routes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "udp":
+			out.Values[i] = ec._MinionSessionSpan_udp(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tls":
+			out.Values[i] = ec._MinionSessionSpan_tls(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "openedByName":
+			out.Values[i] = ec._MinionSessionSpan_openedByName(ctx, field, obj)
+		case "streams":
+			out.Values[i] = ec._MinionSessionSpan_streams(ctx, field, obj)
+		case "up":
+			out.Values[i] = ec._MinionSessionSpan_up(ctx, field, obj)
+		case "down":
+			out.Values[i] = ec._MinionSessionSpan_down(ctx, field, obj)
+		case "serves":
+			out.Values[i] = ec._MinionSessionSpan_serves(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "downstream":
+			out.Values[i] = ec._MinionSessionSpan_downstream(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var minionSessionSpanPeerImplementors = []string{"MinionSessionSpanPeer"}
+
+func (ec *executionContext) _MinionSessionSpanPeer(ctx context.Context, sel ast.SelectionSet, obj *model.MinionSessionSpanPeer) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionSessionSpanPeerImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionSessionSpanPeer")
+		case "sessionId":
+			out.Values[i] = ec._MinionSessionSpanPeer_sessionId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "number":
+			out.Values[i] = ec._MinionSessionSpanPeer_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var minionSessionTimelineImplementors = []string{"MinionSessionTimeline"}
+
+func (ec *executionContext) _MinionSessionTimeline(ctx context.Context, sel ast.SelectionSet, obj *model.MinionSessionTimeline) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionSessionTimelineImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionSessionTimeline")
+		case "sessionId":
+			out.Values[i] = ec._MinionSessionTimeline_sessionId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sessionCreatedAt":
+			out.Values[i] = ec._MinionSessionTimeline_sessionCreatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sessionClosedAt":
+			out.Values[i] = ec._MinionSessionTimeline_sessionClosedAt(ctx, field, obj)
+		case "serverNow":
+			out.Values[i] = ec._MinionSessionTimeline_serverNow(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "spans":
+			out.Values[i] = ec._MinionSessionTimeline_spans(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var minionSessionViaImplementors = []string{"MinionSessionVia"}
 
 func (ec *executionContext) _MinionSessionVia(ctx context.Context, sel ast.SelectionSet, obj *model.MinionSessionVia) graphql.Marshaler {
@@ -145482,6 +147376,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_minionIdentities(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "minionSessionTimeline":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_minionSessionTimeline(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -158222,6 +160138,68 @@ func (ec *executionContext) marshalNMinionSessionRestart2ᚖgithubᚗcomᚋlogos
 	return ec._MinionSessionRestart(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNMinionSessionSpan2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionSessionSpan) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMinionSessionSpan2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpan(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMinionSessionSpan2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpan(ctx context.Context, sel ast.SelectionSet, v *model.MinionSessionSpan) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionSessionSpan(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMinionSessionSpanLane2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanLane(ctx context.Context, v any) (model.MinionSessionSpanLane, error) {
+	var res model.MinionSessionSpanLane
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMinionSessionSpanLane2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanLane(ctx context.Context, sel ast.SelectionSet, v model.MinionSessionSpanLane) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNMinionSessionSpanPeer2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanPeerᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionSessionSpanPeer) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMinionSessionSpanPeer2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanPeer(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMinionSessionSpanPeer2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionSpanPeer(ctx context.Context, sel ast.SelectionSet, v *model.MinionSessionSpanPeer) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionSessionSpanPeer(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNMinionSessionState2string(ctx context.Context, v any) (string, error) {
 	res, err := graphql.UnmarshalString(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -158236,6 +160214,20 @@ func (ec *executionContext) marshalNMinionSessionState2string(ctx context.Contex
 		}
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNMinionSessionTimeline2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionTimeline(ctx context.Context, sel ast.SelectionSet, v model.MinionSessionTimeline) graphql.Marshaler {
+	return ec._MinionSessionTimeline(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMinionSessionTimeline2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionTimeline(ctx context.Context, sel ast.SelectionSet, v *model.MinionSessionTimeline) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionSessionTimeline(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMinionSessionVia2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionViaᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionSessionVia) graphql.Marshaler {

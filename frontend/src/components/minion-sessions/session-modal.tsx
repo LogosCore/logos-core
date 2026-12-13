@@ -25,7 +25,7 @@ import { useNow } from "@/hooks/use-now"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { useSteadyTitle } from "@/hooks/use-steady-title"
 import { formatJson } from "@/lib/json-edit"
-import { whenIdle } from "@/lib/preloadable"
+import { whenIdle, preloadable, useLoaded } from "@/lib/preloadable"
 import type { RecordModal as RecordModalTarget, SessionTab } from "@/lib/record-modals"
 import { formatAbsolute } from "@/lib/relative-time"
 import { cn } from "@/lib/utils"
@@ -37,6 +37,13 @@ import { FeedbackView } from "./feedback-view"
 import { IdentityView } from "./identity-view"
 import { useInteractWithSession } from "./use-interact"
 import { identityLabel } from "./identity-values"
+
+const timelineCode = preloadable(() => import("./session-timeline-view"))
+
+function TimelinePanel({ s }: { s: Session }) {
+  const code = useLoaded(timelineCode)
+  return code ? <code.SessionTimelineView s={s} /> : null
+}
 
 // One minion session (?session=<id>[&sessionTab=]), over any page, laid out
 // as a build's details are: its header says which session it is (its number,
@@ -82,13 +89,20 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
   const json = useMemo(() => formatJson(s), [s])
   const connections = useMinionSessionConnections(s.id).data?.minionSession?.connections.length ?? 0
   const interact = useInteractWithSession()
-  // Fetched once the modal has settled, so the JSON tab opens at once.
-  useEffect(() => whenIdle(preloadJsonEditor), [])
+  // Fetched once the modal has settled, so the JSON and Timeline tabs open at once.
+  useEffect(() => {
+    const cancelJson = whenIdle(preloadJsonEditor)
+    const cancelTimeline = whenIdle(() => void timelineCode.load().catch(() => {}))
+    return () => {
+      cancelJson()
+      cancelTimeline()
+    }
+  }, [])
   return (
     <Tabs
       value={tab}
       onValueChange={(v) => {
-        if (v === "overview" || v === "connections" || v === "feedback" || v === "identity" || v === "json") {
+        if (v === "overview" || v === "timeline" || v === "connections" || v === "feedback" || v === "identity" || v === "json") {
           open({ kind: "session", id: s.id, tab: v })
         }
       }}
@@ -99,6 +113,9 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
           <TabsList className={RECORD_TABS_LIST}>
             <TabsTrigger value="overview" className={RECORD_TABS_TRIGGER}>
               Overview
+            </TabsTrigger>
+            <TabsTrigger value="timeline" className={RECORD_TABS_TRIGGER}>
+              Timeline
             </TabsTrigger>
             <TabsTrigger value="connections" className={RECORD_TABS_TRIGGER}>
               Connections
@@ -153,6 +170,10 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
             {extras(s).length > 0 && <ExtrasCard s={s} />}
           </CardColumns>
         </RecordModalBody>
+      </TabsContent>
+
+      <TabsContent value="timeline" className="flex min-h-0 flex-col">
+        <TimelinePanel s={s} />
       </TabsContent>
 
       <TabsContent value="connections" className="flex min-h-0 flex-col">

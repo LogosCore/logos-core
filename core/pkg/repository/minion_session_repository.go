@@ -166,6 +166,9 @@ type IMinionSessionRepository interface {
 	// Close closes one session (a tombstone); nothing when it is closed
 	// already or gone.
 	Close(ctx context.Context, sessionID uuid.UUID, reason string, at time.Time) error
+	// FindOverdueScheduled returns open, non-bind-persistent sessions whose
+	// late_at is at or before now.
+	FindOverdueScheduled(ctx context.Context, now time.Time) ([]models.MinionSession, error)
 }
 
 type minionSessionRepository struct{ coll, counters database.Collection }
@@ -179,6 +182,7 @@ func NewMinionSessionRepository(db database.Database) IMinionSessionRepository {
 		{Key: []string{"operation_id", "late_at"}},
 		{Key: []string{"operation_id", "lost_at"}},
 		{Key: []string{"operation_id", "folder_id"}},
+		{Key: []string{"closed_at", "late_at"}},
 		// A session without purge_at (checked in, open) stays.
 		{Key: []string{"purge_at"}, IndexOptions: new(options.IndexOptions).SetExpireAfterSeconds(0)},
 	})
@@ -841,6 +845,19 @@ func (r *minionSessionRepository) ClearConnected(ctx context.Context) (int64, er
 		return 0, err
 	}
 	return res.ModifiedCount, nil
+}
+
+func (r *minionSessionRepository) FindOverdueScheduled(ctx context.Context, now time.Time) ([]models.MinionSession, error) {
+	var out []models.MinionSession
+	err := r.coll.Find(ctx, bson.M{
+		"closed_at": nil,
+		"conn_kind": bson.M{"$ne": protocol.KindBindPersistent},
+		"late_at":   bson.M{"$lte": now},
+	}).All(&out)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Claim is one update inside Mongo: the session's keys move to the front of

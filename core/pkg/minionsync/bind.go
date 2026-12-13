@@ -1082,6 +1082,9 @@ func (s *Service) saveCall(ctx context.Context, t *models.MinionTarget) error {
 	if err := s.targets.SetCallState(ctx, t); err != nil {
 		return fmt.Errorf("store the target's call: %w", err)
 	}
+	if s.timeline != nil && t.SessionID != nil {
+		s.timeline.OnBindTargetState(ctx, t, t.UpdatedAt)
+	}
 	s.bus.Publish(eventbus.NewMinionTargetChangedEvent(eventbus.MinionTargetEventPayload{
 		TargetID: t.TargetID.String(), OperationID: t.OperationID.String()}))
 	if t.SessionID != nil {

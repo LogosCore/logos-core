@@ -89,6 +89,7 @@ export const minionSessionKeys = {
   feedback: (id: string) => [...minionSessionKeys.all, "feedback", id] as const,
   feedbackIgnores: (id: string) => [...minionSessionKeys.all, "feedback-ignores", id] as const,
   identities: (id: string) => [...minionSessionKeys.all, "identities", id] as const,
+  timeline: (id: string) => [...minionSessionKeys.all, "timeline", id] as const,
 }
 
 // How often a list with a filter on the clock ("seen within 5m") refetches:

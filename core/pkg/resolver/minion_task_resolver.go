@@ -1022,7 +1022,7 @@ func (r *minionTaskResolver) openTunnel(ctx context.Context, s *models.MinionSes
 	asked, _ := protocol.ArgInt(wire, protocol.ParamPort)
 	o := miniontunnels.Opening{Task: taskID, Session: s.SessionID, Operation: s.OperationID, By: uid, Port: int(max(min(asked, 65536), -1)),
 		MaxStreams: miniontunnels.DefaultMaxStreams, Timeout: miniontunnels.DefaultConnectTimeout, SessionNumber: int(s.Number),
-		ByName: gqlctx.AuthFromContext(ctx).Username}
+		ByName: gqlctx.AuthFromContext(ctx).Username, Command: cmd.ID}
 	// A forward's destination: core checks it as a stream's. A tunnel's
 	// forward goes to a path instead, a unix socket's or a pipe's, where
 	// its minion opens it.

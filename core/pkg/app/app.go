@@ -48,6 +48,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/regbrowser"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/scheduledtasks"
+	"github.com/logoscore/logos-core/core/pkg/sessiontimeline"
 	"github.com/logoscore/logos-core/core/pkg/skills"
 	"github.com/logoscore/logos-core/core/pkg/storage"
 	"github.com/logoscore/logos-core/core/pkg/taskevents"
@@ -119,6 +120,7 @@ type Repositories struct {
 	RegEntry             repository.IRegEntryRepository
 	MinionFeedback       repository.IMinionFeedbackRepository
 	MinionIdentity       repository.IMinionIdentityRepository
+	MinionSessionSpan    repository.IMinionSessionSpanRepository
 	OperationalPort      repository.IOperationalPortRepository
 	PortMemory           repository.IOperationalPortMemoryRepository
 	MinionListener       repository.IMinionListenerRepository
@@ -225,6 +227,8 @@ type App struct {
 	// minionSync takes minions' messages, through the sync call and
 	// persistent connections, and pushes to the connections.
 	minionSync *minionsync.Service
+	// sessionTimeline records and serves per-session historical timelines.
+	sessionTimeline *sessiontimeline.Service
 	// stopTaskWatch stops minionSync's watch on task changes.
 	stopTaskWatch func()
 	// composites runs composite commands' tasks: their factories' code
@@ -356,16 +360,19 @@ func NewApp() (*App, error) {
 	tunnelsCfg := miniontunnels.DefaultConfig()
 	tunnelsCfg.Ports, tunnelsCfg.Bind, tunnelsCfg.Address = e.OperationalPorts, e.OperationalBind, e.OperationalAddress
 	tunnelsCfg.Desktops = e.Guacd != ""
+	sessionTimeline := sessiontimeline.New(repos.MinionSessionSpan, repos.MinionSession, repos.MinionTask, l.Named("sessiontimeline"))
 	minionTunnels := miniontunnels.New(tunnelsCfg, repos.OperationalPort, repos.MinionTask, bus, l).
 		WithListeners(repos.MinionListener).
 		WithPortMemory(repos.PortMemory).
 		WithVPN(repos.VPNTunnel, repos.VPNKey, vpnRoles{users: repos.User, ops: repos.Operation}).
-		WithTerminalRecordings(terminalRecordings{recordingSvc})
+		WithTerminalRecordings(terminalRecordings{recordingSvc}).
+		WithTimeline(sessionTimeline)
 	minionSync := minionsync.NewService(repos.Build, repos.MinionStaging, repos.MinionSession, repos.MinionReservation, infra.cache, bus, l).
 		WithTasks(repos.MinionTask).WithFiles(minionFiles).WithStreams(minionStreams).WithFileBrowser(fileBrowser).WithRegBrowser(regBrowser).
 		WithFeedback(repos.MinionFeedback).WithIdentities(repos.MinionIdentity).WithCredentials(credentialRefs).
 		WithTunnels(minionTunnels).WithDelegates(repos.ModuleRegistry).
-		WithEvents(taskevents.New(repos.MinionTaskEvent, e.MinionTaskEventsMax))
+		WithEvents(taskevents.New(repos.MinionTaskEvent, e.MinionTaskEventsMax)).
+		WithTimeline(sessionTimeline)
 	// Media streams: their frames to viewers and recordings; a stream no
 	// one watches stops its task, which its minion hears of at once.
 	mediaSvc := media.New(repos.MinionTask, recordingSvc, mediaStopped{sync: minionSync, bus: bus}, media.DefaultConfig(), l)
@@ -509,6 +516,7 @@ func NewApp() (*App, error) {
 		fileBrowser:     fileBrowser,
 		regBrowser:      regBrowser,
 		minionSync:      minionSync,
+		sessionTimeline: sessionTimeline,
 		composites:      compositeSvc,
 		taskProcessing:  processingSvc,
 		factoryTokens:   factoryTokens,
@@ -622,6 +630,7 @@ func (a *App) startLifecycle() {
 	a.minionStreams.Start()
 	a.recordings.Start()
 	a.media.Run()
+	a.sessionTimeline.Start(context.Background())
 	a.minionTunnels.Start(context.Background())
 	a.composites.Start()
 	a.taskProcessing.Start()
@@ -695,6 +704,9 @@ func (a *App) stopLifecycle() {
 	}
 	if a.minionTunnels != nil {
 		a.minionTunnels.Stop()
+	}
+	if a.sessionTimeline != nil {
+		a.sessionTimeline.Stop()
 	}
 	if a.stopTaskWatch != nil {
 		a.stopTaskWatch()

@@ -57,28 +57,29 @@ type IOperationResolver interface {
 }
 
 type operationResolver struct {
-	operationRepo  repository.IOperationRepository
-	userRepo       repository.IUserRepository               // needed for Members field resolver
-	wikiDocRepo    repository.IWikiDocumentRepository       // needed for cascade delete
-	wikiBackupRepo repository.IWikiDocumentBackupRepository // needed for cascade delete
-	credRepo       repository.ICredentialRepository         // needed for cascade delete
-	hostRepo       repository.IHostRepository               // needed for cascade delete
-	endpointRepo   repository.IChannelEndpointRepository    // needed for cascade delete
-	targetRepo     repository.IMinionTargetRepository       // needed for cascade delete
-	buildCleanup   BuildCleanup                             // needed for cascade delete
-	sessionRepo    repository.IMinionSessionRepository      // needed for cascade delete
-	markRepo       repository.IMinionSessionMarkRepository  // needed for cascade delete
-	portMemory     repository.IOperationalPortMemoryRepository
-	folderRepo     repository.IMinionSessionFolderRepository // needed for cascade delete
-	minionTaskRepo repository.IMinionTaskRepository          // needed for cascade delete
-	fsEntryRepo    repository.IFsEntryRepository             // needed for cascade delete
-	regEntryRepo   repository.IRegEntryRepository            // needed for cascade delete
-	feedbackRepo   repository.IMinionFeedbackRepository      // needed for cascade delete
-	identityRepo   repository.IMinionIdentityRepository      // needed for cascade delete
-	minionFiles    MinionFileCleanup                         // needed for cascade delete
-	recordings     RecordingCleanup                          // needed for cascade delete
-	operationFiles OperationFileCleanup                      // needed for cascade delete
-	eventBus       eventbus.IEventBus                        // async event publishing
+	operationRepo   repository.IOperationRepository
+	userRepo        repository.IUserRepository               // needed for Members field resolver
+	wikiDocRepo     repository.IWikiDocumentRepository       // needed for cascade delete
+	wikiBackupRepo  repository.IWikiDocumentBackupRepository // needed for cascade delete
+	credRepo        repository.ICredentialRepository         // needed for cascade delete
+	hostRepo        repository.IHostRepository               // needed for cascade delete
+	endpointRepo    repository.IChannelEndpointRepository    // needed for cascade delete
+	targetRepo      repository.IMinionTargetRepository       // needed for cascade delete
+	buildCleanup    BuildCleanup                             // needed for cascade delete
+	sessionRepo     repository.IMinionSessionRepository      // needed for cascade delete
+	markRepo        repository.IMinionSessionMarkRepository  // needed for cascade delete
+	portMemory      repository.IOperationalPortMemoryRepository
+	folderRepo      repository.IMinionSessionFolderRepository // needed for cascade delete
+	minionTaskRepo  repository.IMinionTaskRepository          // needed for cascade delete
+	fsEntryRepo     repository.IFsEntryRepository             // needed for cascade delete
+	regEntryRepo    repository.IRegEntryRepository            // needed for cascade delete
+	feedbackRepo    repository.IMinionFeedbackRepository      // needed for cascade delete
+	identityRepo    repository.IMinionIdentityRepository      // needed for cascade delete
+	sessionSpanRepo repository.IMinionSessionSpanRepository   // needed for cascade delete
+	minionFiles     MinionFileCleanup                         // needed for cascade delete
+	recordings      RecordingCleanup                          // needed for cascade delete
+	operationFiles  OperationFileCleanup                      // needed for cascade delete
+	eventBus        eventbus.IEventBus                        // async event publishing
 
 	// minionTaskEvents are event sequence tasks' events: deleted with them.
 	minionTaskEvents repository.IMinionTaskEventRepository
@@ -270,6 +271,13 @@ func WithMinionTaskRepo(repo repository.IMinionTaskRepository) OperationResolver
 func WithMinionTaskEventRepo(repo repository.IMinionTaskEventRepository) OperationResolverOption {
 	return func(r *operationResolver) {
 		r.minionTaskEvents = repo
+	}
+}
+
+// WithMinionSessionSpanRepo adds the sessions' timeline spans for cascade delete.
+func WithMinionSessionSpanRepo(repo repository.IMinionSessionSpanRepository) OperationResolverOption {
+	return func(r *operationResolver) {
+		r.sessionSpanRepo = repo
 	}
 }
 
@@ -509,6 +517,11 @@ func (r *operationResolver) DeleteOperation(ctx context.Context, id string) (boo
 	if r.identityRepo != nil {
 		if err := r.identityRepo.DeleteByOperationID(ctx, op.OperationID); err != nil {
 			return false, fmt.Errorf("failed to delete operation's minion identity histories: %w", err)
+		}
+	}
+	if r.sessionSpanRepo != nil {
+		if err := r.sessionSpanRepo.DeleteByOperationID(ctx, op.OperationID); err != nil {
+			return false, fmt.Errorf("failed to delete operation's minion session timeline spans: %w", err)
 		}
 	}
 

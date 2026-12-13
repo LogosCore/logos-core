@@ -1721,10 +1721,64 @@ export type MinionSessionSortInput = {
   direction: SortDirection;
 };
 
+export type MinionSessionSpan = {
+  bind?: Maybe<Scalars['String']['output']>;
+  bound?: Maybe<Scalars['String']['output']>;
+  buildId?: Maybe<Scalars['ID']['output']>;
+  channel?: Maybe<Scalars['String']['output']>;
+  command?: Maybe<Scalars['String']['output']>;
+  connKind?: Maybe<Scalars['String']['output']>;
+  connPlace?: Maybe<Scalars['Int']['output']>;
+  down?: Maybe<Scalars['Int']['output']>;
+  downstream: Array<MinionSessionSpanPeer>;
+  endedAt?: Maybe<Scalars['DateTime']['output']>;
+  fromPlace?: Maybe<Scalars['Int']['output']>;
+  host?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  intervalMs?: Maybe<Scalars['Int']['output']>;
+  jitter?: Maybe<Scalars['Int']['output']>;
+  kind: Scalars['String']['output'];
+  lane: MinionSessionSpanLane;
+  openedByName?: Maybe<Scalars['String']['output']>;
+  pid?: Maybe<Scalars['Int']['output']>;
+  point: Scalars['Boolean']['output'];
+  port?: Maybe<Scalars['Int']['output']>;
+  reason?: Maybe<Scalars['String']['output']>;
+  routes: Array<Scalars['String']['output']>;
+  serves: Array<Scalars['String']['output']>;
+  startedAt: Scalars['DateTime']['output'];
+  streams?: Maybe<Scalars['Int']['output']>;
+  target?: Maybe<Scalars['String']['output']>;
+  taskId?: Maybe<Scalars['ID']['output']>;
+  tls: Scalars['Boolean']['output'];
+  udp: Scalars['Boolean']['output'];
+  up?: Maybe<Scalars['Int']['output']>;
+  via: Array<MinionSessionVia>;
+};
+
+export type MinionSessionSpanLane =
+  | 'DELEGATION'
+  | 'ROUTE'
+  | 'STANDING'
+  | 'TUNNEL';
+
+export type MinionSessionSpanPeer = {
+  number: Scalars['Int']['output'];
+  sessionId: Scalars['ID']['output'];
+};
+
 export type MinionSessionState =
   | 'CLOSED'
   | 'OPEN'
   | 'RESERVED';
+
+export type MinionSessionTimeline = {
+  serverNow: Scalars['DateTime']['output'];
+  sessionClosedAt?: Maybe<Scalars['DateTime']['output']>;
+  sessionCreatedAt: Scalars['DateTime']['output'];
+  sessionId: Scalars['ID']['output'];
+  spans: Array<MinionSessionSpan>;
+};
 
 export type MinionSessionVia = {
   number: Scalars['Int']['output'];
@@ -3696,6 +3750,7 @@ export type Query = {
   minionSessionCommands: Array<BuildCommand>;
   minionSessionCount: Scalars['Int']['output'];
   minionSessionFolders: Array<MinionSessionFolder>;
+  minionSessionTimeline: MinionSessionTimeline;
   minionSessionValues: Array<Scalars['String']['output']>;
   minionSessions: MinionSessionConnection;
   minionSessionsLayout?: Maybe<MinionSessionsLayout>;
@@ -4030,6 +4085,13 @@ export type QueryMinionSessionCountArgs = {
 
 export type QueryMinionSessionFoldersArgs = {
   operationId: Scalars['ID']['input'];
+};
+
+
+export type QueryMinionSessionTimelineArgs = {
+  from?: InputMaybe<Scalars['DateTime']['input']>;
+  sessionId: Scalars['ID']['input'];
+  to?: InputMaybe<Scalars['DateTime']['input']>;
 };
 
 
@@ -6433,6 +6495,15 @@ export type MinionIdentitiesQueryVariables = Exact<{
 
 
 export type MinionIdentitiesQuery = { minionIdentities: { entries: Array<{ id: string, at: string, scope: string, user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null }>, pageInfo: { endCursor?: string | null } } };
+
+export type MinionSessionTimelineQueryVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+  from?: InputMaybe<Scalars['DateTime']['input']>;
+  to?: InputMaybe<Scalars['DateTime']['input']>;
+}>;
+
+
+export type MinionSessionTimelineQuery = { minionSessionTimeline: { sessionId: string, sessionCreatedAt: string, sessionClosedAt?: string | null, serverNow: string, spans: Array<{ id: string, lane: MinionSessionSpanLane, kind: string, point: boolean, startedAt: string, endedAt?: string | null, taskId?: string | null, intervalMs?: number | null, jitter?: number | null, pid?: number | null, host?: string | null, buildId?: string | null, reason?: string | null, connPlace?: number | null, fromPlace?: number | null, channel?: string | null, connKind?: string | null, command?: string | null, port?: number | null, bind?: string | null, bound?: string | null, target?: string | null, routes: Array<string>, udp: boolean, tls: boolean, openedByName?: string | null, streams?: number | null, up?: number | null, down?: number | null, serves: Array<string>, via: Array<{ sessionId: string, number: number, taskId: string }>, downstream: Array<{ sessionId: string, number: number }> }> } };
 
 export type MarkMinionFeedbackReadMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -13356,6 +13427,57 @@ export const MinionIdentitiesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<MinionIdentitiesQuery, MinionIdentitiesQueryVariables>;
+export const MinionSessionTimelineDocument = new TypedDocumentString(`
+    query MinionSessionTimeline($sessionId: ID!, $from: DateTime, $to: DateTime) {
+  minionSessionTimeline(sessionId: $sessionId, from: $from, to: $to) {
+    sessionId
+    sessionCreatedAt
+    sessionClosedAt
+    serverNow
+    spans {
+      id
+      lane
+      kind
+      point
+      startedAt
+      endedAt
+      taskId
+      intervalMs
+      jitter
+      pid
+      host
+      buildId
+      reason
+      connPlace
+      fromPlace
+      channel
+      connKind
+      via {
+        sessionId
+        number
+        taskId
+      }
+      command
+      port
+      bind
+      bound
+      target
+      routes
+      udp
+      tls
+      openedByName
+      streams
+      up
+      down
+      serves
+      downstream {
+        sessionId
+        number
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<MinionSessionTimelineQuery, MinionSessionTimelineQueryVariables>;
 export const MarkMinionFeedbackReadDocument = new TypedDocumentString(`
     mutation MarkMinionFeedbackRead($id: ID!) {
   markMinionFeedbackRead(id: $id) {

@@ -152,6 +152,58 @@ export const MinionIdentitiesQuery = graphql(`
   }
 `)
 
+export const MinionSessionTimelineQuery = graphql(`
+  query MinionSessionTimeline($sessionId: ID!, $from: DateTime, $to: DateTime) {
+    minionSessionTimeline(sessionId: $sessionId, from: $from, to: $to) {
+      sessionId
+      sessionCreatedAt
+      sessionClosedAt
+      serverNow
+      spans {
+        id
+        lane
+        kind
+        point
+        startedAt
+        endedAt
+        taskId
+        intervalMs
+        jitter
+        pid
+        host
+        buildId
+        reason
+        connPlace
+        fromPlace
+        channel
+        connKind
+        via {
+          sessionId
+          number
+          taskId
+        }
+        command
+        port
+        bind
+        bound
+        target
+        routes
+        udp
+        tls
+        openedByName
+        streams
+        up
+        down
+        serves
+        downstream {
+          sessionId
+          number
+        }
+      }
+    }
+  }
+`)
+
 export const MarkMinionFeedbackReadMutation = graphql(`
   mutation MarkMinionFeedbackRead($id: ID!) {
     markMinionFeedbackRead(id: $id) {

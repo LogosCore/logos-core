@@ -107,6 +107,9 @@ func (s *Service) OpenVPN(ctx context.Context, o Opening) error {
 	}
 	s.takeUpVPN(rec, false)
 	s.vpnChanged(o.Task, o.Operation, true, false)
+	if s.timeline != nil {
+		s.timeline.OnVPNOpened(ctx, rec, o.Command)
+	}
 	return nil
 }
 
@@ -196,7 +199,17 @@ func (s *Service) reopenVPN(ctx context.Context, rec *models.VPNTunnel) {
 	switch {
 	case repository.IsNotFound(err) || (err == nil && (task.Finished() || task.CancelRequestedAt != nil)):
 		if err == nil {
-			s.keepTotals(ctx, rec.TaskID, models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down})
+			totals := models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down}
+			s.keepTotals(ctx, rec.TaskID, totals)
+			if s.timeline != nil {
+				ended := s.now()
+				if task.DoneAt != nil {
+					ended = *task.DoneAt
+				}
+				s.timeline.OnTunnelClosed(ctx, rec.TaskID, totals, task.CancelReason, ended)
+			}
+		} else if s.timeline != nil {
+			s.timeline.OnTunnelClosed(ctx, rec.TaskID, models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down}, "", s.now())
 		}
 		s.releaseVPN(ctx, rec.TaskID)
 		return

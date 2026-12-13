@@ -160,10 +160,27 @@ type Service struct {
 	// recordings records the terminals' sessions
 	// (WithTerminalRecordings): none, and none is.
 	recordings TerminalRecordings
+	// timeline records historical tunnel spans for the session timeline.
+	timeline TunnelTimeline
 
 	unsubscribe func()
 	stop        chan struct{}
 	done        sync.WaitGroup
+}
+
+// TunnelTimeline records tunnel lifecycle events for the session timeline.
+type TunnelTimeline interface {
+	OnTunnelOpened(ctx context.Context, rec *models.OperationalPort, command string)
+	OnReverseOpened(ctx context.Context, rec *models.MinionListener, command string)
+	OnVPNOpened(ctx context.Context, rec *models.VPNTunnel, command string)
+	OnReverseBound(ctx context.Context, taskID uuid.UUID, bound string)
+	OnTunnelClosed(ctx context.Context, taskID uuid.UUID, totals models.MinionTaskTunnel, reason string, at time.Time)
+}
+
+// WithTimeline gives the service a session timeline recorder.
+func (s *Service) WithTimeline(tl TunnelTimeline) *Service {
+	s.timeline = tl
+	return s
 }
 
 // New is the service; Start opens the ports of tunnels still running.
@@ -201,6 +218,7 @@ type Opening struct {
 	// and of who opened it.
 	SessionNumber int
 	ByName        string
+	Command       string
 	// Purpose is what core puts in front of the port, the task's front: a
 	// SOCKS proxy (models.OperationalPurposeSOCKS, the default), an HTTP
 	// proxy (OperationalPurposeHTTP) or a port forward to Host:HostPort
@@ -292,6 +310,9 @@ func (s *Service) Open(ctx context.Context, o Opening) (int, error) {
 		}
 		s.portChanged(o.Task, o.Operation, true, false)
 		s.remember(ctx, rec)
+		if s.timeline != nil {
+			s.timeline.OnTunnelOpened(ctx, rec, o.Command)
+		}
 		return port, nil
 	}
 	if o.Port != 0 {
@@ -365,6 +386,9 @@ func (s *Service) Close(ctx context.Context, task uuid.UUID) {
 		// without them.
 		if err := s.tasks.SetTunnel(ctx, task, totals); err != nil {
 			s.logger.Warn("tunnels: keep a tunnel's totals", zap.String("task_id", task.String()), zap.Error(err))
+		}
+		if s.timeline != nil {
+			s.timeline.OnTunnelClosed(ctx, task, totals, "", s.now())
 		}
 		s.mu.Lock()
 		delete(s.tunnels, task)
@@ -483,7 +507,17 @@ func (s *Service) reopen(ctx context.Context, rec *models.OperationalPort) {
 		if err == nil {
 			// It ended while core was down: what it came to, as its port
 			// last kept it.
-			s.keepTotals(ctx, rec.TaskID, models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down})
+			totals := models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down}
+			s.keepTotals(ctx, rec.TaskID, totals)
+			if s.timeline != nil {
+				ended := s.now()
+				if t.DoneAt != nil {
+					ended = *t.DoneAt
+				}
+				s.timeline.OnTunnelClosed(ctx, rec.TaskID, totals, t.CancelReason, ended)
+			}
+		} else if s.timeline != nil {
+			s.timeline.OnTunnelClosed(ctx, rec.TaskID, models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down}, "", s.now())
 		}
 		if err := s.ports.Release(ctx, rec.TaskID); err != nil {
 			s.logger.Warn("tunnels: give back an ended task's port", zap.Error(err))
@@ -498,7 +532,11 @@ func (s *Service) reopen(ctx context.Context, rec *models.OperationalPort) {
 		s.logger.Warn("tunnels: a running tunnel's port does not open again, its task ends", zap.Int("port", rec.Port),
 			zap.String("task_id", rec.TaskID.String()), zap.Error(err))
 		s.cancel(ctx, rec.TaskID, fmt.Sprintf("stopped by core: its port %d did not open again after core restarted", rec.Port))
-		s.keepTotals(ctx, rec.TaskID, models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down})
+		totals := models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down}
+		s.keepTotals(ctx, rec.TaskID, totals)
+		if s.timeline != nil {
+			s.timeline.OnTunnelClosed(ctx, rec.TaskID, totals, "port did not reopen after core restarted", s.now())
+		}
 		_ = s.ports.Release(ctx, rec.TaskID)
 		s.portChanged(rec.TaskID, rec.OperationID, false, true)
 		return

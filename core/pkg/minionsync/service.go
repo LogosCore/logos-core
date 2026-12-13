@@ -221,6 +221,30 @@ type Service struct {
 	// checkInWrites are the sessions' check-ins written lately
 	// (checkin_writes.go).
 	checkInWrites *checkInWrites
+	// timeline records historical session spans (standing, route, tunnels,
+	// delegations); nil records none.
+	timeline TimelineRecorder
+}
+
+// TimelineRecorder is what minionsync tells of session, route, and
+// delegation lifecycle transitions for the session timeline.
+type TimelineRecorder interface {
+	OnSessionOpened(ctx context.Context, sess *models.MinionSession, channel string)
+	OnSessionClaimed(ctx context.Context, prev *models.MinionSession, buildID uuid.UUID, hello protocol.HelloItem, sleep *models.MinionSessionSleep, conn models.MinionSessionConn, channel string, at time.Time)
+	OnCheckIn(ctx context.Context, prev *models.MinionSession, c repository.MinionSessionCheckIn)
+	OnConnChanged(ctx context.Context, sess *models.MinionSession, conn models.MinionSessionConn, channel string, change *models.MinionSessionConnChange, at time.Time)
+	OnConnectedChanged(ctx context.Context, sess *models.MinionSession, connected bool, at time.Time)
+	OnBindTargetState(ctx context.Context, t *models.MinionTarget, at time.Time)
+	OnCodecDown(ctx context.Context, operationID, sessionID uuid.UUID, since *time.Time, now time.Time)
+	OnDelegateStarted(ctx context.Context, operationID, sessionID, taskID uuid.UUID, kind, command string, serves []string, at time.Time)
+	OnDelegateTraffic(ctx context.Context, taskID, downstreamSessionID uuid.UUID, downstreamNumber int64)
+	OnDelegateStopped(ctx context.Context, taskID uuid.UUID, reason string, at time.Time)
+}
+
+// WithTimeline gives the service a session timeline recorder.
+func (s *Service) WithTimeline(tl TimelineRecorder) *Service {
+	s.timeline = tl
+	return s
 }
 
 // Composites is what a reply asks of the composite commands' tasks
@@ -869,6 +893,12 @@ func (s *Service) newSession(ctx context.Context, from *sender, peer string, hel
 		zap.String("build_id", b.BuildID.String()), zap.Bool("staged", session.Staged),
 		zap.String("host", hello.Host), zap.Uint64("pid", hello.PID))
 	s.processIdentity(ctx, session, nil)
+	if s.timeline != nil {
+		s.timeline.OnSessionOpened(ctx, session, connChannelOf(b, own, conn.Place))
+		for _, hop := range session.Via {
+			s.noteDelegateTraffic(ctx, hop.TaskID, session.SessionID, session.Number)
+		}
+	}
 	s.bus.Publish(eventbus.NewMinionSessionCreatedEvent(sessionPayload(session)))
 	return helloResponse(session.SessionID)
 }
@@ -934,16 +964,27 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	// one that carried it when only one fits; a place past the new
 	// connections (the earlier process's) goes.
 	c := helloPlace(hello, from, own)
+	var claimedConn models.MinionSessionConn
 	if c > 0 || sess.Conn > count {
-		conn := connOf(b, own, c)
-		if err := s.sessions.SetConn(ctx, sid, conn, nil); err != nil {
+		claimedConn = connOf(b, own, c)
+		if err := s.sessions.SetConn(ctx, sid, claimedConn, nil); err != nil {
 			return nil, false, fmt.Errorf("claim the session: %w", err)
 		}
-		sess.ConnKind = conn.Kind
+		sess.ConnKind = claimedConn.Kind
+	} else {
+		claimedConn = models.MinionSessionConn{Place: sess.Conn, Kind: sess.ConnKind, MaxMessage: sess.ConnMaxMessage}
 	}
 	// The claim's own message is the session's check-in, from where it came.
-	if err := s.sessions.CheckIn(ctx, sid, s.withPath(ctx, checkIn(now, peer, sleepOf(hello), sleepOf(hello), sess.ConnKind), sess)); err != nil {
+	claimCheckIn := s.withPath(ctx, checkIn(now, peer, sleepOf(hello), sleepOf(hello), sess.ConnKind), sess)
+	if err := s.sessions.CheckIn(ctx, sid, claimCheckIn); err != nil {
 		return nil, false, fmt.Errorf("check in: %w", err)
+	}
+	if s.timeline != nil {
+		s.timeline.OnSessionClaimed(ctx, sess, b.BuildID, hello, sleepOf(hello), claimedConn, connChannelOf(b, own, claimedConn.Place), now)
+		s.timeline.OnCheckIn(ctx, sess, claimCheckIn)
+		for _, hop := range claimCheckIn.Via {
+			s.noteDelegateTraffic(ctx, hop.TaskID, sess.SessionID, sess.Number)
+		}
 	}
 	s.logger.Info("minion claimed its persisted session", zap.Int64("number", sess.Number), zap.String("session_id", sid.String()),
 		zap.String("build_id", b.BuildID.String()), zap.String("host", hello.Host), zap.Uint64("pid", hello.PID))
@@ -1029,6 +1070,12 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 			s.checkInWrites.forget(session.SessionID)
 			return nil, fmt.Errorf("check in: %w", err)
 		}
+		if s.timeline != nil {
+			s.timeline.OnCheckIn(ctx, session, c)
+			for _, hop := range c.Via {
+				s.noteDelegateTraffic(ctx, hop.TaskID, session.SessionID, session.Number)
+			}
+		}
 	}
 	var items []cbor.RawMessage
 	var wantTasks bool
@@ -1102,6 +1149,9 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 				if err = s.sessions.SetConn(ctx, session.SessionID, conn, nil); err != nil {
 					return nil, fmt.Errorf("rehello: %w", err)
 				}
+				if s.timeline != nil {
+					s.timeline.OnConnChanged(ctx, session, conn, s.sessionConnChannel(ctx, session, c), nil, s.now())
+				}
 				session.Conn, session.ConnKind, session.ConnMaxMessage = c, conn.Kind, conn.MaxMessage
 			}
 			s.logger.Info("minion rehello", zap.String("session_id", session.SessionID.String()))
@@ -1135,6 +1185,9 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 			conn := s.sessionConn(ctx, session, to)
 			if err = s.sessions.SetConn(ctx, session.SessionID, conn, change); err != nil {
 				return nil, fmt.Errorf("record a conn_update: %w", err)
+			}
+			if s.timeline != nil {
+				s.timeline.OnConnChanged(ctx, session, conn, s.sessionConnChannel(ctx, session, to), change, change.At)
 			}
 			s.logger.Info("minion moved to another connection", zap.String("session_id", session.SessionID.String()),
 				zap.Int("from", session.Conn), zap.Int("to", to), zap.String("reason", u.Reason))
@@ -1426,6 +1479,30 @@ func connOf(b *models.Build, own []models.MinionSessionConnSpec, place int) mode
 		c.Kind, c.MaxMessage = e.kind, e.maxMessage
 	}
 	return c
+}
+
+func connChannelOf(b *models.Build, own []models.MinionSessionConnSpec, place int) string {
+	if conns := connsOf(b, own); place >= 1 && place <= len(conns) {
+		return conns[place-1].module
+	}
+	return ""
+}
+
+func (s *Service) sessionConnChannel(ctx context.Context, session *models.MinionSession, place int) string {
+	if place < 1 {
+		return ""
+	}
+	if session.Connections != nil {
+		return connChannelOf(nil, session.Connections, place)
+	}
+	if b := session.AsBuild(); b != nil {
+		return connChannelOf(b, nil, place)
+	}
+	b, err := s.builds.FindByBuildID(ctx, session.BuildID)
+	if err != nil || b == nil {
+		return ""
+	}
+	return connChannelOf(b, nil, place)
 }
 
 // helloPlace is the connection a hello came through: the one it names,

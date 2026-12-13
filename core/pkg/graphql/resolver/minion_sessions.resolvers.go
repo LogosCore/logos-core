@@ -156,6 +156,11 @@ func (r *queryResolver) MinionIdentities(ctx context.Context, sessionID string, 
 	return r.MinionSessionResolver.MinionIdentities(ctx, sessionID, after, first)
 }
 
+// MinionSessionTimeline is the resolver for the minionSessionTimeline field.
+func (r *queryResolver) MinionSessionTimeline(ctx context.Context, sessionID string, from *string, to *string) (*model.MinionSessionTimeline, error) {
+	return r.MinionSessionResolver.MinionSessionTimeline(ctx, sessionID, from, to)
+}
+
 // MinionSessions is the resolver for the minionSessions field.
 func (r *queryResolver) MinionSessions(ctx context.Context, operationID string, archived *bool, folderID *string, search *string, filters []*model.MinionSessionFilterInput, sortBy *string, sortDirection *model.SortDirection, delegatesFor *model.MinionDelegatesForInput, first *int, after *string, last *int, before *string) (*model.MinionSessionConnection, error) {
 	var sort *model.MinionSessionSortInput

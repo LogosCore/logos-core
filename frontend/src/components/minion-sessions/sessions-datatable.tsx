@@ -25,6 +25,7 @@ import {
   ArrowRightIcon,
   ArrowUpIcon,
   CableIcon,
+  ChartNoAxesGanttIcon,
   Columns3Icon,
   CrosshairIcon,
   EyeOffIcon,
@@ -1242,6 +1243,10 @@ function SessionMenu({
           <ContextMenuItem onClick={() => modals.open({ kind: "session", id: s.id })}>
             <MonitorDotIcon />
             Session details
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => modals.open({ kind: "session", id: s.id, tab: "timeline" })}>
+            <ChartNoAxesGanttIcon />
+            Timeline
           </ContextMenuItem>
           {/* The session's details on their tabs, in the tabs' order:
               Connections (how many after), then Feedback (its unread

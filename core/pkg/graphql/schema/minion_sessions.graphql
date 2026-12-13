@@ -529,6 +529,61 @@ type MinionSessionEvent {
   session: MinionSession
 }
 
+enum MinionSessionSpanLane {
+  STANDING
+  ROUTE
+  TUNNEL
+  DELEGATION
+}
+
+type MinionSessionSpanPeer {
+  sessionId: ID!
+  number: Int!
+}
+
+type MinionSessionSpan {
+  id: ID!
+  lane: MinionSessionSpanLane!
+  kind: String!
+  point: Boolean!
+  startedAt: DateTime!
+  endedAt: DateTime
+  taskId: ID
+  intervalMs: Int
+  jitter: Int
+  pid: Int
+  host: String
+  buildId: ID
+  reason: String
+  connPlace: Int
+  fromPlace: Int
+  channel: String
+  connKind: String
+  via: [MinionSessionVia!]!
+  command: String
+  port: Int
+  bind: String
+  bound: String
+  target: String
+  routes: [String!]!
+  udp: Boolean!
+  tls: Boolean!
+  openedByName: String
+  streams: Int
+  up: Int
+  down: Int
+  serves: [String!]!
+  downstream: [MinionSessionSpanPeer!]!
+}
+
+type MinionSessionTimeline {
+  sessionId: ID!
+  sessionCreatedAt: DateTime!
+  sessionClosedAt: DateTime
+  serverNow: DateTime!
+  spans: [MinionSessionSpan!]!
+}
+
 extend type Query {
   # An operation's folders of sessions, in their order. Needs at least viewer.
   minionSessionFolders(operationId: ID!): [MinionSessionFolder!]!
@@ -545,6 +600,11 @@ extend type Query {
   # A session's identity history, newest first, a page at a time (first:
   # 100 by default, 500 at most).
   minionIdentities(sessionId: ID!, after: String, first: Int): MinionIdentityPage!
+    @hasPermission(permission: "operation:member")
+
+  # A session's historical timeline of standing, route, tunnel and
+  # delegation spans overlapping [from, to]. Needs at least viewer.
+  minionSessionTimeline(sessionId: ID!, from: DateTime, to: DateTime): MinionSessionTimeline!
     @hasPermission(permission: "operation:member")
 
   # An operation's sessions, newest first, a page at a time. search is the

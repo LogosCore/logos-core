@@ -666,6 +666,12 @@ func (s *Service) setConnected(ctx context.Context, session uuid.UUID) {
 	if err := s.sessions.SetConnected(ctx, session, connected); err != nil {
 		s.logger.Warn("minion connection: record the session connected", zap.String("session_id", session.String()),
 			zap.Bool("connected", connected), zap.Error(err))
+		return
+	}
+	if s.timeline != nil {
+		if sess, err := s.sessions.FindBySessionID(ctx, session); err == nil && sess != nil {
+			s.timeline.OnConnectedChanged(ctx, sess, connected, s.now())
+		}
 	}
 }
 
@@ -798,8 +804,13 @@ func (s *Service) checkInBy(ctx context.Context, from *sender, peer string) {
 	if session.Closed(s.now()) {
 		return
 	}
-	if err := s.sessions.CheckIn(ctx, session.SessionID, checkIn(s.now(), peer, nil, session.Sleep, session.ConnKind)); err != nil {
+	ci := checkIn(s.now(), peer, nil, session.Sleep, session.ConnKind)
+	if err := s.sessions.CheckIn(ctx, session.SessionID, ci); err != nil {
 		s.logger.Warn("minion connection: check the session in", zap.String("session_id", session.SessionID.String()), zap.Error(err))
+		return
+	}
+	if s.timeline != nil {
+		s.timeline.OnCheckIn(ctx, session, ci)
 	}
 }
 

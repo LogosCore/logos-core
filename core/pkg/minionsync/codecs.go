@@ -331,6 +331,9 @@ func (s *Service) codecAnswers(ctx context.Context, session *models.MinionSessio
 		return
 	}
 	session.CodecDownSince = since
+	if s.timeline != nil {
+		s.timeline.OnCodecDown(ctx, session.OperationID, session.SessionID, since, s.now())
+	}
 	if !answers {
 		s.logger.Warn("minion codec: the session's factory does not answer", zap.String("session_id", session.SessionID.String()),
 			zap.String("module", session.ModuleName))

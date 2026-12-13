@@ -18,6 +18,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/pagination"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-core/core/pkg/sessiontimeline"
 	"github.com/logoscore/logos-core/core/pkg/textenc"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
@@ -48,6 +49,7 @@ type IMinionSessionResolver interface {
 	// MarkMinionFeedbackRead marks it read for everyone.
 	MinionFeedback(ctx context.Context, sessionID string, level, search, after *string, first *int) (*model.MinionFeedbackPage, error)
 	MinionIdentities(ctx context.Context, sessionID string, after *string, first *int) (*model.MinionIdentityPage, error)
+	MinionSessionTimeline(ctx context.Context, sessionID string, from, to *string) (*model.MinionSessionTimeline, error)
 	MarkMinionFeedbackRead(ctx context.Context, id string) (*model.MinionSession, error)
 	// SetMinionFeedbackIgnored ignores the kind of a feedback entry in its
 	// session, for everyone, or stops; RemoveMinionFeedbackIgnore takes a
@@ -105,7 +107,8 @@ type minionSessionResolver struct {
 	identities    repository.IMinionIdentityRepository
 	// schemas are the factories' build schemas: which builds' minions can
 	// be delegates; nil, none can.
-	schemas SessionSchemas
+	schemas  SessionSchemas
+	timeline *sessiontimeline.Service
 }
 
 // SessionSchemas are the factories' build schemas (the module registry):
@@ -432,6 +435,9 @@ func (r *minionSessionResolver) SetMinionSessionArchived(ctx context.Context, id
 		return nil, fmt.Errorf("archive the session: %w", err)
 	}
 	s.Archived = archived
+	if r.timeline != nil {
+		r.timeline.OnArchived(ctx, s.OperationID, s.SessionID, archived, time.Now().UTC())
+	}
 	r.bus.Publish(eventbus.NewMinionSessionUpdatedEvent(eventbus.MinionSessionEventPayload{
 		SessionID: s.SessionID.String(), OperationID: s.OperationID.String(),
 	}))

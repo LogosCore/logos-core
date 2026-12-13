@@ -214,6 +214,18 @@ func (f *fakeSessions) ClearConnected(context.Context) (int64, error) {
 	return n, nil
 }
 
+func (f *fakeSessions) FindOverdueScheduled(_ context.Context, now time.Time) ([]models.MinionSession, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []models.MinionSession
+	for _, s := range f.rows {
+		if s.ClosedAt == nil && s.ConnKind != protocol.KindBindPersistent && s.LateAt != nil && !s.LateAt.After(now) {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeSessions) SetPersisted(_ context.Context, id uuid.UUID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

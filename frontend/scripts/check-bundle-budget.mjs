@@ -82,7 +82,9 @@ import zlib from "node:zlib"
 // gzip starting over). Room for ordinary feature work kept.
 // Raised to 930 at 925.2 / 256.2 with the Registry Browser: CSS classes and
 // icons for the new browser and task views.
-const BUDGET_RAW_KB = 930
+// Raised to 935 at 932.2 / 257.1 with the Session Timeline tab: CSS utility
+// classes and icons for the lazy-loaded Timeline view and menu item.
+const BUDGET_RAW_KB = 935
 const BUDGET_SERVED_KB = 260
 
 const dist = path.resolve(import.meta.dirname, "..", "dist")

@@ -1382,6 +1382,54 @@ type MinionSessionSortInput struct {
 	Direction SortDirection `json:"direction"`
 }
 
+type MinionSessionSpan struct {
+	ID           string                   `json:"id"`
+	Lane         MinionSessionSpanLane    `json:"lane"`
+	Kind         string                   `json:"kind"`
+	Point        bool                     `json:"point"`
+	StartedAt    string                   `json:"startedAt"`
+	EndedAt      *string                  `json:"endedAt,omitempty"`
+	TaskID       *string                  `json:"taskId,omitempty"`
+	IntervalMs   *int                     `json:"intervalMs,omitempty"`
+	Jitter       *int                     `json:"jitter,omitempty"`
+	Pid          *int                     `json:"pid,omitempty"`
+	Host         *string                  `json:"host,omitempty"`
+	BuildID      *string                  `json:"buildId,omitempty"`
+	Reason       *string                  `json:"reason,omitempty"`
+	ConnPlace    *int                     `json:"connPlace,omitempty"`
+	FromPlace    *int                     `json:"fromPlace,omitempty"`
+	Channel      *string                  `json:"channel,omitempty"`
+	ConnKind     *string                  `json:"connKind,omitempty"`
+	Via          []*MinionSessionVia      `json:"via"`
+	Command      *string                  `json:"command,omitempty"`
+	Port         *int                     `json:"port,omitempty"`
+	Bind         *string                  `json:"bind,omitempty"`
+	Bound        *string                  `json:"bound,omitempty"`
+	Target       *string                  `json:"target,omitempty"`
+	Routes       []string                 `json:"routes"`
+	UDP          bool                     `json:"udp"`
+	TLS          bool                     `json:"tls"`
+	OpenedByName *string                  `json:"openedByName,omitempty"`
+	Streams      *int                     `json:"streams,omitempty"`
+	Up           *int                     `json:"up,omitempty"`
+	Down         *int                     `json:"down,omitempty"`
+	Serves       []string                 `json:"serves"`
+	Downstream   []*MinionSessionSpanPeer `json:"downstream"`
+}
+
+type MinionSessionSpanPeer struct {
+	SessionID string `json:"sessionId"`
+	Number    int    `json:"number"`
+}
+
+type MinionSessionTimeline struct {
+	SessionID        string               `json:"sessionId"`
+	SessionCreatedAt string               `json:"sessionCreatedAt"`
+	SessionClosedAt  *string              `json:"sessionClosedAt,omitempty"`
+	ServerNow        string               `json:"serverNow"`
+	Spans            []*MinionSessionSpan `json:"spans"`
+}
+
 type MinionSessionVia struct {
 	SessionID string         `json:"sessionId"`
 	Number    int            `json:"number"`
@@ -3906,6 +3954,65 @@ func (e *MinionSessionFilterOp) UnmarshalJSON(b []byte) error {
 }
 
 func (e MinionSessionFilterOp) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type MinionSessionSpanLane string
+
+const (
+	MinionSessionSpanLaneStanding   MinionSessionSpanLane = "STANDING"
+	MinionSessionSpanLaneRoute      MinionSessionSpanLane = "ROUTE"
+	MinionSessionSpanLaneTunnel     MinionSessionSpanLane = "TUNNEL"
+	MinionSessionSpanLaneDelegation MinionSessionSpanLane = "DELEGATION"
+)
+
+var AllMinionSessionSpanLane = []MinionSessionSpanLane{
+	MinionSessionSpanLaneStanding,
+	MinionSessionSpanLaneRoute,
+	MinionSessionSpanLaneTunnel,
+	MinionSessionSpanLaneDelegation,
+}
+
+func (e MinionSessionSpanLane) IsValid() bool {
+	switch e {
+	case MinionSessionSpanLaneStanding, MinionSessionSpanLaneRoute, MinionSessionSpanLaneTunnel, MinionSessionSpanLaneDelegation:
+		return true
+	}
+	return false
+}
+
+func (e MinionSessionSpanLane) String() string {
+	return string(e)
+}
+
+func (e *MinionSessionSpanLane) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MinionSessionSpanLane(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MinionSessionSpanLane", str)
+	}
+	return nil
+}
+
+func (e MinionSessionSpanLane) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MinionSessionSpanLane) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MinionSessionSpanLane) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

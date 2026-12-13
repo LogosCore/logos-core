@@ -64,6 +64,9 @@ func (s *Service) OpenReverse(ctx context.Context, o Opening) error {
 	}
 	s.takeUp(rec)
 	s.listenerChanged(o.Task, o.Operation, true, false)
+	if s.timeline != nil {
+		s.timeline.OnReverseOpened(ctx, rec, o.Command)
+	}
 	return nil
 }
 
@@ -92,7 +95,17 @@ func (s *Service) reopenReverse(ctx context.Context, rec *models.MinionListener)
 	switch {
 	case repository.IsNotFound(err) || (err == nil && (task.Finished() || task.CancelRequestedAt != nil)):
 		if err == nil {
-			s.keepTotals(ctx, rec.TaskID, models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down})
+			totals := models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down}
+			s.keepTotals(ctx, rec.TaskID, totals)
+			if s.timeline != nil {
+				ended := s.now()
+				if task.DoneAt != nil {
+					ended = *task.DoneAt
+				}
+				s.timeline.OnTunnelClosed(ctx, rec.TaskID, totals, task.CancelReason, ended)
+			}
+		} else if s.timeline != nil {
+			s.timeline.OnTunnelClosed(ctx, rec.TaskID, models.MinionTaskTunnel{Streams: rec.Opened, Up: rec.Up, Down: rec.Down}, "", s.now())
 		}
 		if err := s.listeners.Release(ctx, rec.TaskID); err != nil {
 			s.logger.Warn("tunnels: forget an ended task's reverse port forward", zap.Error(err))
@@ -144,6 +157,8 @@ func (s *Service) takeListen(ctx context.Context, session uuid.UUID, l protocol.
 	s.mu.Unlock()
 	if err := s.listeners.SetBound(ctx, id, l.Bound); err != nil {
 		s.logger.Warn("tunnels: keep where a minion listens", zap.String("task_id", id.String()), zap.Error(err))
+	} else if s.timeline != nil {
+		s.timeline.OnReverseBound(ctx, id, l.Bound)
 	}
 	s.logger.Info("tunnels: the minion listens", zap.String("task_id", id.String()), zap.String("bound", l.Bound))
 	s.listenerChanged(id, operation, false, false)
