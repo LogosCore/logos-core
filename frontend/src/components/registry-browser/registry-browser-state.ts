@@ -1,5 +1,15 @@
 import { useCallback, useSyncExternalStore } from "react"
 
+export function regNodeId(scopeKey: string, path: string): string {
+  return `${scopeKey}\0${path.toLowerCase()}`
+}
+
+export function isHKCUPath(path: string | null): boolean {
+  if (!path) return false
+  const u = path.toUpperCase()
+  return u === "HKCU" || u.startsWith("HKCU\\")
+}
+
 export interface RegistryBrowserState {
   /** Selected key path; null shows the hives overview. */
   path: string | null

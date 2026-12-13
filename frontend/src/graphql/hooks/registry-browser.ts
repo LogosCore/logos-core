@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
 import { useSubscription } from "@/hooks/use-subscription"
@@ -118,15 +119,29 @@ export function useRegistryBrowserSearch(
   })
 }
 
+const CHANGE_BATCH_MS = 1000
+
 export function useRegistryBrowserChanges(sessionId: string) {
   const qc = useQueryClient()
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+      timer.current = null
+    },
+    [sessionId],
+  )
   useSubscription(
     RegistryBrowserChangedDocument,
     { sessionId },
     {
       enabled: sessionId !== "",
       onData: () => {
-        void qc.invalidateQueries({ queryKey: regBrowserKeys.session(sessionId) })
+        if (timer.current) return
+        timer.current = setTimeout(() => {
+          timer.current = null
+          void qc.invalidateQueries({ queryKey: regBrowserKeys.session(sessionId) })
+        }, CHANGE_BATCH_MS)
       },
     },
   )
