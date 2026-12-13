@@ -42,6 +42,8 @@ export const MinionTaskFields = graphql(`
     state
     queuedAt
     scheduledAt
+    stopAt
+    runFor
     approvalUntil
     decidedBy
     decidedByName
@@ -425,6 +427,7 @@ export const MinionSessionCommandsQuery = graphql(`
       uses
       factory
       schedulable
+      stoppable
       params {
         ...ModuleFieldDefFields
       }
@@ -442,8 +445,15 @@ export const MinionDesktopSettingsQuery = graphql(`
 `)
 
 export const QueueMinionTaskMutation = graphql(`
-  mutation QueueMinionTask($sessionId: ID!, $command: String!, $args: JSON, $at: DateTime) {
-    queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at) {
+  mutation QueueMinionTask(
+    $sessionId: ID!
+    $command: String!
+    $args: JSON
+    $at: DateTime
+    $stopAt: DateTime
+    $runFor: String
+  ) {
+    queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at, stopAt: $stopAt, runFor: $runFor) {
       ...MinionTaskFields
     }
   }
@@ -479,6 +489,15 @@ export const RunMinionTaskNowMutation = graphql(`
 export const CancelMinionTaskMutation = graphql(`
   mutation CancelMinionTask($id: ID!) {
     cancelMinionTask(id: $id) {
+      ...MinionTaskFields
+    }
+  }
+`)
+
+// Sets, updates, or clears an open task's scheduled stop.
+export const SetMinionTaskStopMutation = graphql(`
+  mutation SetMinionTaskStop($id: ID!, $stopAt: DateTime, $runFor: String) {
+    setMinionTaskStop(id: $id, stopAt: $stopAt, runFor: $runFor) {
       ...MinionTaskFields
     }
   }

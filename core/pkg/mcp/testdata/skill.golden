@@ -3,7 +3,7 @@
 name: logos
 description: Work an operation in Logos through its MCP tools: the wiki, tasks, hosts, credentials, hashes and the timeline, and the house rules for all of it. Use when connected to a Logos MCP endpoint or when the user mentions an operation; logos-minions and logos-builds cover minions and builds.
 metadata:
-  version: "62"
+  version: "63"
 ---
 
 # Logos
@@ -789,7 +789,7 @@ earlier one, though its owner can remove the whole skill.
 name: logos-minions
 description: Work a Logos operation's minions through its MCP tools: sessions, their commands and results, files from targets, the file browser, recordings and tunnels. Use when the user asks to run something on a target, read a command's output, fetch a file from one, or open a proxy.
 metadata:
-  version: "62"
+  version: "63"
 ---
 
 # Logos: minions
@@ -863,6 +863,7 @@ A session's tasks and their results; with a key that allows commands, giving one
 - `set_task_important` **(write)**
 - `queue_minion_task` **(write)**
 - `cancel_minion_task` **(write)**
+- `set_minion_task_stop` **(write)**
 
 ## Files from minions
 
@@ -961,7 +962,8 @@ only for what the operator asked. Close it when done.
 Prefer commands that read (processes, a listing, a screenshot) to ones that
 change the machine. Never kill a process, delete a file, change a
 connection or a minion's settings unless the operator asked for exactly
-that. A task that runs too long: `cancel_minion_task`.
+that. A task that runs too long: `cancel_minion_task`, or set `stop_at` /
+`run_for` when queueing (and `set_minion_task_stop` later).
 
 Every task you give is the operator's, through you: the console shows
 "<agent> (via <operator>)", and the activity rail each call.
@@ -970,7 +972,7 @@ Every task you give is the operator's, through you: the console shows
 name: logos-builds
 description: Prepare minions in a Logos operation through its MCP tools: channel endpoints, builds and their artifacts, the targets core calls, and the files the operation keeps and hands out by distribution strategies. Use when the user asks to build a minion, add or call a target, or serve a file.
 metadata:
-  version: "62"
+  version: "63"
 ---
 
 # Logos: builds, targets and kept files

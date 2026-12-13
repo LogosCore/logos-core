@@ -76,15 +76,26 @@ export function StateIcon({ t, className, held }: { t: Task; className?: string;
   const s = stateStyle(t)
   const Icon = s.icon
   const why = heldWhy(t, held)
+  const scheduledStop = t.state === "RUNNING" && !t.cancelRequestedAt && !!(t.stopAt || t.runFor)
   // The reason counts the minutes the target has been out: held while
   // hovered (useSteadyTitle).
-  const hover = useSteadyTitle(why ? `Waiting: ${why}` : t.state === "AWAITING_APPROVAL" ? "Awaits an operator's approval" : undefined)
+  const hover = useSteadyTitle(
+    why
+      ? `Waiting: ${why}`
+      : t.state === "AWAITING_APPROVAL"
+        ? "Awaits an operator's approval"
+        : scheduledStop
+          ? t.stopAt
+            ? `Stops at ${formatAbsolute(t.stopAt)}`
+            : `Runs for ${t.runFor}`
+          : undefined,
+  )
   return (
     <Icon
       aria-label={t.state.toLowerCase()}
       className={cn(
         "size-3.5 shrink-0",
-        why ? HELD : s.className,
+        why ? HELD : scheduledStop ? STAR : s.className,
         s.spin && "animate-spin",
         factoryStands(t)?.phase === "running" && "animate-pulse",
         className,
@@ -265,6 +276,7 @@ export function TaskTimes({ t }: { t: Task }) {
     [decisionWord(t), t.decidedAt],
     // The time it was queued with, kept once it went on.
     [t.state === "SCHEDULED" ? "scheduled for" : "scheduled", t.scheduledAt],
+    ["stops at", t.stopAt],
     ["sent", t.sentAt],
     ["started", t.startedAt],
     ["ended", t.doneAt],
@@ -276,6 +288,11 @@ export function TaskTimes({ t }: { t: Task }) {
           {what} <span className="font-mono tabular-nums">{clock(at)}</span>
         </span>
       ))}
+      {!t.stopAt && t.runFor && (
+        <span title="Runs for this duration once execution begins">
+          run for <span className="font-mono tabular-nums">{t.runFor}</span>
+        </span>
+      )}
     </span>
   )
 }

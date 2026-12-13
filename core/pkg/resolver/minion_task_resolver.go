@@ -45,8 +45,10 @@ type IMinionTaskResolver interface {
 	// factory's latest schema says.
 	DelegateServes(ctx context.Context, t *model.MinionTask) ([]protocol.ChannelVersions, error)
 	// QueueMinionTask queues a command's task; with at (RFC 3339), one that
-	// waits SCHEDULED until then.
-	QueueMinionTask(ctx context.Context, sessionID, command string, args any, at *string) (*model.MinionTask, error)
+	// waits SCHEDULED until then; with stopAt or runFor, one that stops on schedule.
+	QueueMinionTask(ctx context.Context, sessionID, command string, args any, at, stopAt, runFor *string) (*model.MinionTask, error)
+	// SetMinionTaskStop sets, changes, or clears an open task's scheduled stop.
+	SetMinionTaskStop(ctx context.Context, id string, stopAt, runFor *string) (*model.MinionTask, error)
 	// RunMinionTaskNow takes a SCHEDULED task on at once, its time dropped.
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
 	ApproveMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
@@ -602,12 +604,17 @@ func (r *minionTaskResolver) MinionDesktopSettings(_ context.Context, front stri
 	return out, nil
 }
 
-func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, command string, args any, at *string) (*model.MinionTask, error) {
+func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, command string, args any, at, stopAt, runFor *string) (*model.MinionTask, error) {
 	s, err := r.agentSession(ctx, sessionID, models.OperationRoleOperator, mayCommand)
 	if err != nil {
 		return nil, err
 	}
-	schedule, err := scheduleOf(ctx, at, time.Now().UTC())
+	now := time.Now().UTC()
+	schedule, err := scheduleOf(ctx, at, now)
+	if err != nil {
+		return nil, err
+	}
+	stopTime, runForMs, err := stopScheduleOf(ctx, stopAt, runFor, schedule, now)
 	if err != nil {
 		return nil, err
 	}
@@ -648,18 +655,15 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 				fmt.Sprintf("%s opens its port as it is queued: it cannot wait for approval", command))
 		}
 	}
-	// Core runs its own commands at once; a tunnel's port opens as it is
-	// queued, so neither waits for a time (docs: Scheduled tasks).
-	if schedule != nil {
-		switch {
-		case models.IsCoreCommand(command):
-			return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("core runs %s itself, at once: it takes no time", command))
-		case protocol.IsTunnelAction(commands[i].Action):
-			return nil, moduleGQLError(ctx, errCodeBadUserInput,
-				fmt.Sprintf("%s opens its port as it is queued: it takes no time", command))
+	// Core runs its own commands at once, so they take no scheduled time (docs: Scheduled tasks).
+	if schedule != nil && models.IsCoreCommand(command) {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("core runs %s itself, at once: it takes no time", command))
+	}
+	if stopTime != nil || runForMs > 0 {
+		if models.IsCoreCommand(command) {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("core runs %s itself, at once: it takes no scheduled stop", command))
 		}
 	}
-	// A factory command's args go to its factory as JSON values, checked
 	// when it is queued (queueFactory); the minion's go in their CBOR forms.
 	fc, isFactory := factoryCommandOf(schema, command)
 	var wire map[string]any
@@ -692,7 +696,7 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	if isFactory {
 		// Its factory runs it: it waits in core for an instance to take it
 		// (docs: Factory Commands).
-		t, err := r.queueFactory(ctx, s, fc, values, uid, schedule)
+		t, err := r.queueFactory(ctx, s, fc, values, uid, schedule, stopTime, runForMs)
 		if err != nil {
 			return nil, err
 		}
@@ -709,7 +713,7 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	if (commands[i].Preprocess || commands[i].Postprocess) && r.processing == nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("%s uses factory task processing: core runs none here", command))
 	}
-	t, err := r.queue(ctx, s, commands[i], values, wire, queueing{by: uid, files: r.taskFile, at: schedule})
+	t, err := r.queue(ctx, s, commands[i], values, wire, queueing{by: uid, files: r.taskFile, at: schedule, stopAt: stopTime, runForMs: runForMs})
 	if err != nil {
 		return nil, err
 	}
@@ -735,7 +739,9 @@ type queueing struct {
 	parent *models.MinionTask
 	sub    *models.MinionSubtask
 	// at is an operator's time for it: it waits SCHEDULED until then.
-	at *time.Time
+	at       *time.Time
+	stopAt   *time.Time
+	runForMs int64
 }
 
 // fileLookup finds the file a file param's value names, in an operation.
@@ -789,6 +795,12 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 		if q.at != nil {
 			t.State, t.ScheduledAt = models.MinionTaskScheduled, q.at
 		}
+		if q.stopAt != nil {
+			t.StopAt = q.stopAt
+		}
+		if q.runForMs > 0 {
+			t.RunForMs = q.runForMs
+		}
 		holdForApproval(ctx, t)
 		t.LineJSON = lineJSON(cmd.Params, t.Args)
 		t.ConnectionText = r.connectionText(ctx, s, cmd.Params, t.Args)
@@ -819,47 +831,17 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 	}
 	tunnel := protocol.IsTunnelAction(cmd.Action)
 	if tunnel {
-		port, front, err := r.openTunnel(ctx, s, uid, taskID, cmd, wire)
+		o, front, err := r.prepareTunnel(ctx, s, uid, taskID, cmd, wire)
 		if err != nil {
 			return nil, err
 		}
-		if cmd.Action == protocol.ActionReverseTunnel {
-			// Where the minion listens, as core checked it (its port its
-			// own: no operational port).
-			values["bind"] = wire["bind"]
-		} else {
-			// What core puts in front, as it took it, and the port it
-			// serves on (a VPN's none: its routes). A reverse tunnel's one
-			// front no param names.
-			values[protocol.ParamFront] = front
-			if front == protocol.FrontVPN {
-				values[protocol.ParamRoutes] = wire[protocol.ParamRoutes]
-			} else {
-				values[protocol.ParamPort] = port
+		port := max(o.Port, 0)
+		if q.at == nil {
+			if port, err = r.activateTunnel(ctx, cmd, o, wire); err != nil {
+				return nil, err
 			}
 		}
-		for _, key := range []string{protocol.ParamHost, protocol.ParamPath, protocol.ParamSource} {
-			// As core read them: trimmed, a source as an address.
-			if v, ok := wire[key]; ok && v != "" && (front == protocol.FrontForward || protocol.IsDesktopFront(front) || key == protocol.ParamSource) {
-				values[key] = v
-			}
-		}
-		if protocol.IsDesktopFront(front) {
-			// Its server's port, the protocol's when none was given (how a
-			// session draws it, each says as it opens: pkg/desktops).
-			values[protocol.ParamTo] = wire[protocol.ParamTo]
-		}
-		if front == protocol.FrontTerminal {
-			for _, key := range []string{protocol.ParamProgram, protocol.ParamArgs, protocol.ParamRows, protocol.ParamCols} {
-				if v, ok := wire[key]; ok && v != "" {
-					values[key] = v
-				}
-			}
-		}
-		// And when core stops it: a command line that leaves stop_idle out
-		// runs by core's default for the action, as the form (which sends
-		// every field) does.
-		withDefault(values, cmd.Params, protocol.ParamStopIdle)
+		applyTunnelValues(values, wire, cmd, front, port)
 	}
 	if protocol.IsDelegateAction(cmd.Action) || cmd.Result == protocol.ResultMediaStream {
 		// When core stops it, as for a tunnel.
@@ -869,7 +851,7 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 	var wireBytes []byte
 	if numbered := protocol.WireArgs(cmd.Params, wire); len(numbered) > 0 {
 		if wireBytes, err = protocol.MarshalCBOR(numbered); err != nil {
-			if tunnel {
+			if tunnel && q.at == nil {
 				r.tunnels.Close(ctx, taskID)
 			}
 			return nil, fmt.Errorf("encode the args: %w", err)
@@ -900,11 +882,21 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 		// (StartState: COMPOSING for a composite's, else QUEUED).
 		t.State, t.ScheduledAt = models.MinionTaskScheduled, q.at
 	}
+	if q.stopAt != nil {
+		t.StopAt = q.stopAt
+	}
+	if q.runForMs > 0 {
+		t.RunForMs = q.runForMs
+		if t.State == models.MinionTaskComposing && t.StopAt == nil {
+			stop := t.QueuedAt.Add(time.Duration(q.runForMs) * time.Millisecond)
+			t.StopAt = &stop
+		}
+	}
 	holdForApproval(ctx, t)
 	t.LineJSON = lineJSON(cmd.Params, t.Args)
 	t.ConnectionText = r.connectionText(ctx, s, cmd.Params, t.Args)
 	if err := r.tasks.Insert(ctx, t); err != nil {
-		if tunnel {
+		if tunnel && q.at == nil {
 			r.tunnels.Close(ctx, taskID)
 		}
 		if q.sub != nil && mongo.IsDuplicateKeyError(err) {
@@ -1000,15 +992,25 @@ func withDefault(values map[string]any, params []protocol.FieldSpec, key string)
 	}
 }
 
-// openTunnel opens what a tunnel task about to be queued needs, by its
-// front (its front param, its action's first when none): an operational
-// port (its port arg: 0 for any free one) with core's SOCKS proxy, HTTP
-// proxy or a forward to the task's host and to in front of it; or, for a
-// reverse tunnel, the listener core keeps while the minion listens. It
-// says the port (0 for a reverse tunnel) and the front.
+// openTunnel validates, builds, and immediately opens a tunnel.
 func (r *minionTaskResolver) openTunnel(ctx context.Context, s *models.MinionSession, uid, taskID uuid.UUID, cmd protocol.BuildCommand, wire map[string]any) (int, string, error) {
+	o, front, err := r.prepareTunnel(ctx, s, uid, taskID, cmd, wire)
+	if err != nil {
+		return 0, "", err
+	}
+	port, err := r.activateTunnel(ctx, cmd, o, wire)
+	if err != nil {
+		return 0, "", err
+	}
+	return port, front, nil
+}
+
+// prepareTunnel validates and normalizes a tunnel task's arguments and builds
+// the Opening without binding any Core port/listener/VPN yet.
+func (r *minionTaskResolver) prepareTunnel(ctx context.Context, s *models.MinionSession, uid, taskID uuid.UUID, cmd protocol.BuildCommand, wire map[string]any) (miniontunnels.Opening, string, error) {
+	var zero miniontunnels.Opening
 	if r.tunnels == nil {
-		return 0, "", moduleGQLError(ctx, errCodeBadUserInput, "core opens no tunnels")
+		return zero, "", moduleGQLError(ctx, errCodeBadUserInput, "core opens no tunnels")
 	}
 	fronts := protocol.TunnelFronts(cmd.Action)
 	front, _ := protocol.ArgString(wire, protocol.ParamFront)
@@ -1016,7 +1018,7 @@ func (r *minionTaskResolver) openTunnel(ctx context.Context, s *models.MinionSes
 		front = fronts[0]
 	}
 	if !slices.Contains(fronts, front) {
-		return 0, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("front: one of %s", strings.Join(fronts, ", ")))
+		return zero, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("front: one of %s", strings.Join(fronts, ", ")))
 	}
 	wire[protocol.ParamFront] = front
 	asked, _ := protocol.ArgInt(wire, protocol.ParamPort)
@@ -1074,26 +1076,20 @@ func (r *minionTaskResolver) openTunnel(ctx context.Context, s *models.MinionSes
 		listen, _ := protocol.ArgInt(wire, "listen")
 		bind = strings.TrimSpace(bind)
 		if err := protocol.TunnelListen(bind, listen); err != nil {
-			return 0, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("where the minion listens: %v", err))
+			return zero, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("where the minion listens: %v", err))
 		}
 		udp, _ := protocol.ArgBool(wire, "udp")
 		switch {
 		case udp && !cmd.CanOpen(protocol.OpenUDP):
-			return 0, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("%s's minion listens for TCP alone (its opens)", cmd.ID))
+			return zero, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("%s's minion listens for TCP alone (its opens)", cmd.ID))
 		}
 		// Its one front: a forward to host:to.
 		if err := destination(); err != nil {
-			return 0, "", err
+			return zero, "", err
 		}
 		o.Purpose, o.Front, o.Bind, o.Listen, o.UDP, o.Port = models.OperationalPurposeReverse, front, bind, int(listen), udp, 0
 		wire["bind"] = bind
-		if err := r.tunnels.OpenReverse(ctx, o); err != nil {
-			if errors.Is(err, miniontunnels.ErrNoListeners) {
-				return 0, "", moduleGQLError(ctx, errCodeBadUserInput, err.Error())
-			}
-			return 0, "", err
-		}
-		return 0, front, nil
+		return o, front, nil
 	}
 	// Where its TCP streams go from, and TLS to a forward's destination,
 	// where the minion opens them. Each param applies by the front
@@ -1105,24 +1101,35 @@ func (r *minionTaskResolver) openTunnel(ctx context.Context, s *models.MinionSes
 		ip := net.ParseIP(source)
 		switch {
 		case !cmd.CanOpen(protocol.OpenSource):
-			return 0, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("source: %s's minion takes no source address", cmd.ID))
+			return zero, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("source: %s's minion takes no source address", cmd.ID))
 		case ip == nil:
-			return 0, "", moduleGQLError(ctx, errCodeBadUserInput, "source: an address of the minion's host, an IP")
+			return zero, "", moduleGQLError(ctx, errCodeBadUserInput, "source: an address of the minion's host, an IP")
 		case path != "":
-			return 0, "", moduleGQLError(ctx, errCodeBadUserInput, "source: a TCP connection's, not a path's")
+			return zero, "", moduleGQLError(ctx, errCodeBadUserInput, "source: a TCP connection's, not a path's")
 		}
 		o.Source = ip.String()
 		wire[protocol.ParamSource] = o.Source
 	}
 	switch {
 	case useTLS && path != "":
-		return 0, "", moduleGQLError(ctx, errCodeBadUserInput, "tls: a forward's to a host and a port, not a path's")
+		return zero, "", moduleGQLError(ctx, errCodeBadUserInput, "tls: a forward's to a host and a port, not a path's")
 	case useTLS && !cmd.CanOpen(protocol.OpenTLS):
-		return 0, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("tls: %s's minion speaks no TLS to a destination", cmd.ID))
+		return zero, "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("tls: %s's minion speaks no TLS to a destination", cmd.ID))
 	}
 	o.TLS = useTLS
 	if front == protocol.FrontVPN {
-		return r.openVPN(ctx, cmd, o, wire)
+		routes, err := protocol.TunnelRoutes(argStrings(wire[protocol.ParamRoutes]))
+		if err != nil {
+			return zero, "", moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+		}
+		o.Routes = make([]string, len(routes))
+		for i, p := range routes {
+			o.Routes[i] = p.String()
+		}
+		wire[protocol.ParamRoutes] = o.Routes
+		o.Purpose, o.Port = models.OperationalPurposeVPN, 0
+		o.UDP, o.ICMP = cmd.CanOpen(protocol.OpenUDP), cmd.CanOpen(protocol.OpenICMP)
+		return o, protocol.FrontVPN, nil
 	}
 	program, _ := protocol.ArgString(wire, protocol.ParamProgram)
 	argsLine, _ := protocol.ArgString(wire, protocol.ParamArgs)
@@ -1130,7 +1137,7 @@ func (r *minionTaskResolver) openTunnel(ctx context.Context, s *models.MinionSes
 	switch front {
 	case protocol.FrontTerminal:
 		if err := terminal(&o, cmd, wire, program, argsLine); err != nil {
-			return 0, "", moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+			return zero, "", moduleGQLError(ctx, errCodeBadUserInput, err.Error())
 		}
 	case protocol.FrontSOCKS:
 		// Its UDP ASSOCIATE, when the minion opens udp; BIND, accept.
@@ -1139,56 +1146,85 @@ func (r *minionTaskResolver) openTunnel(ctx context.Context, s *models.MinionSes
 		o.Purpose = models.OperationalPurposeHTTP
 	case protocol.FrontForward:
 		if err := destination(); err != nil {
-			return 0, "", err
+			return zero, "", err
 		}
 		o.Purpose = models.OperationalPurposeForward
 	case protocol.FrontRDP, protocol.FrontVNC, protocol.FrontSSH, protocol.FrontTelnet:
 		// A forward to the protocol's server, at its port when the task
 		// names none; guacd draws it (MinionDesktopController).
 		if !r.tunnels.Desktops() {
-			return 0, "", moduleGQLError(ctx, errCodeBadUserInput, "core draws no desktops: it has no guacd (GUACD_ADDRESS)")
+			return zero, "", moduleGQLError(ctx, errCodeBadUserInput, "core draws no desktops: it has no guacd (GUACD_ADDRESS)")
 		}
 		if to, _ := protocol.ArgInt(wire, protocol.ParamTo); to == 0 {
 			wire[protocol.ParamTo] = int64(protocol.DesktopPort(front))
 		}
 		if err := destination(); err != nil {
-			return 0, "", err
+			return zero, "", err
 		}
 		o.Purpose = front
 	}
-	port, err := r.tunnels.Open(ctx, o)
-	if errors.Is(err, miniontunnels.ErrNoPort) {
-		return 0, "", moduleGQLError(ctx, errCodeBadUserInput, err.Error())
-	}
-	if err != nil {
-		return 0, "", err
-	}
-	wire[protocol.ParamPort] = int64(port)
-	return port, front, nil
+	return o, front, nil
 }
 
-// openVPN keeps a VPN tunnel for the task (docs: contracts/vpn-front): its
-// routes, checked and written as networks, and what its clients may open
-// besides TCP, as its command opens udp and icmp. No operational port.
-func (r *minionTaskResolver) openVPN(ctx context.Context, cmd protocol.BuildCommand, o miniontunnels.Opening, wire map[string]any) (int, string, error) {
-	routes, err := protocol.TunnelRoutes(argStrings(wire[protocol.ParamRoutes]))
-	if err != nil {
-		return 0, "", moduleGQLError(ctx, errCodeBadUserInput, err.Error())
-	}
-	o.Routes = make([]string, len(routes))
-	for i, p := range routes {
-		o.Routes[i] = p.String()
-	}
-	wire[protocol.ParamRoutes] = o.Routes
-	o.Purpose, o.Port = models.OperationalPurposeVPN, 0
-	o.UDP, o.ICMP = cmd.CanOpen(protocol.OpenUDP), cmd.CanOpen(protocol.OpenICMP)
-	if err := r.tunnels.OpenVPN(ctx, o); err != nil {
-		if errors.Is(err, miniontunnels.ErrNoVPN) {
-			return 0, "", moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+// activateTunnel opens the Core-side listener, proxy, or VPN for a prepared tunnel.
+func (r *minionTaskResolver) activateTunnel(ctx context.Context, cmd protocol.BuildCommand, o miniontunnels.Opening, wire map[string]any) (int, error) {
+	switch {
+	case cmd.Action == protocol.ActionReverseTunnel:
+		if err := r.tunnels.OpenReverse(ctx, o); err != nil {
+			if errors.Is(err, miniontunnels.ErrNoListeners) {
+				return 0, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+			}
+			return 0, err
 		}
-		return 0, "", err
+		return 0, nil
+	case o.Purpose == models.OperationalPurposeVPN:
+		if err := r.tunnels.OpenVPN(ctx, o); err != nil {
+			if errors.Is(err, miniontunnels.ErrNoVPN) {
+				return 0, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+			}
+			return 0, err
+		}
+		return 0, nil
+	default:
+		port, err := r.tunnels.Open(ctx, o)
+		if errors.Is(err, miniontunnels.ErrNoPort) {
+			return 0, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+		}
+		if err != nil {
+			return 0, err
+		}
+		wire[protocol.ParamPort] = int64(port)
+		return port, nil
 	}
-	return 0, protocol.FrontVPN, nil
+}
+
+func applyTunnelValues(values, wire map[string]any, cmd protocol.BuildCommand, front string, port int) {
+	if cmd.Action == protocol.ActionReverseTunnel {
+		values["bind"] = wire["bind"]
+	} else {
+		values[protocol.ParamFront] = front
+		if front == protocol.FrontVPN {
+			values[protocol.ParamRoutes] = wire[protocol.ParamRoutes]
+		} else {
+			values[protocol.ParamPort] = port
+		}
+	}
+	for _, key := range []string{protocol.ParamHost, protocol.ParamPath, protocol.ParamSource} {
+		if v, ok := wire[key]; ok && v != "" && (front == protocol.FrontForward || protocol.IsDesktopFront(front) || key == protocol.ParamSource) {
+			values[key] = v
+		}
+	}
+	if protocol.IsDesktopFront(front) {
+		values[protocol.ParamTo] = wire[protocol.ParamTo]
+	}
+	if front == protocol.FrontTerminal {
+		for _, key := range []string{protocol.ParamProgram, protocol.ParamArgs, protocol.ParamRows, protocol.ParamCols} {
+			if v, ok := wire[key]; ok && v != "" {
+				values[key] = v
+			}
+		}
+	}
+	withDefault(values, cmd.Params, protocol.ParamStopIdle)
 }
 
 // argStrings is a list arg's strings (a string_list's, as JSON or Go has
@@ -1412,18 +1448,27 @@ func (r *minionTaskResolver) CancelMinionTask(ctx context.Context, id string) (*
 	if models.IsCoreCommand(t.Command) && !t.Finished() {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("core runs %s itself: it ends on its own", t.Command))
 	}
+	after, err := r.stopTask(ctx, t, "", time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	return r.toModel(ctx, after, r.names(ctx, []models.MinionTask{*after}))
+}
+
+func (r *minionTaskResolver) stopTask(ctx context.Context, t *models.MinionTask, reason string, now time.Time) (*models.MinionTask, error) {
 	if t.Held() {
 		// Nothing of it went anywhere: cancelled at once, whatever its
 		// command (docs: Scheduled tasks).
 		held := t.State == models.MinionTaskAwaitingApproval
-		if t, err = r.tasks.RequestCancel(ctx, tid, time.Now().UTC()); err != nil {
+		var err error
+		if t, err = r.tasks.RequestCancelWhy(ctx, t.TaskID, now, reason); err != nil {
 			return nil, fmt.Errorf("cancel the task: %w", err)
 		}
 		r.publish(t)
 		if held {
 			r.publishSession(t)
 		}
-		return r.toModel(ctx, t, r.names(ctx, []models.MinionTask{*t}))
+		return t, nil
 	}
 	if t.InFactory() && r.factory != nil {
 		// It ends cancelled at once; the instance it runs on is told to stop
@@ -1432,7 +1477,13 @@ func (r *minionTaskResolver) CancelMinionTask(ctx context.Context, id string) (*
 		if err != nil {
 			return nil, fmt.Errorf("stop the task: %w", err)
 		}
-		return r.toModel(ctx, after, r.names(ctx, []models.MinionTask{*after}))
+		if reason != "" {
+			if stamped, sErr := r.tasks.StampCancelReason(ctx, t.TaskID, reason); sErr == nil {
+				after = stamped
+				r.publish(after)
+			}
+		}
+		return after, nil
 	}
 	if t.Composing() && r.composites != nil {
 		// Its factory hears of it, and may clean up (docs: Task
@@ -1441,20 +1492,33 @@ func (r *minionTaskResolver) CancelMinionTask(ctx context.Context, id string) (*
 		if err != nil {
 			return nil, fmt.Errorf("stop the task: %w", err)
 		}
-		return r.toModel(ctx, after, r.names(ctx, []models.MinionTask{*after}))
+		if reason != "" {
+			if stamped, sErr := r.tasks.StampCancelReason(ctx, t.TaskID, reason); sErr == nil {
+				after = stamped
+				r.publish(after)
+			}
+		}
+		return after, nil
 	}
 	if t.ProcessingHook() && r.processing != nil {
 		after, err := r.processing.StopTask(ctx, t)
 		if err != nil {
 			return nil, fmt.Errorf("stop the task: %w", err)
 		}
-		return r.toModel(ctx, after, r.names(ctx, []models.MinionTask{*after}))
+		if reason != "" {
+			if stamped, sErr := r.tasks.StampCancelReason(ctx, t.TaskID, reason); sErr == nil {
+				after = stamped
+				r.publish(after)
+			}
+		}
+		return after, nil
 	}
-	if t, err = r.tasks.RequestCancel(ctx, tid, time.Now().UTC()); err != nil {
+	after, err := r.tasks.RequestCancelWhy(ctx, t.TaskID, now, reason)
+	if err != nil {
 		return nil, fmt.Errorf("cancel the task: %w", err)
 	}
-	r.publish(t)
-	return r.toModel(ctx, t, r.names(ctx, []models.MinionTask{*t}))
+	r.publish(after)
+	return after, nil
 }
 
 func (r *minionTaskResolver) MinionTaskImportantCount(ctx context.Context, sessionID string) (int, error) {
@@ -1784,7 +1848,8 @@ func (r *minionTaskResolver) toModel(ctx context.Context, t *models.MinionTask, 
 		ID: t.TaskID.String(), Rev: int(t.Rev), SessionID: t.SessionID.String(), OperationID: t.OperationID.String(), Command: t.Command,
 		Line:     models.MinionTaskSearchText(t),
 		IssuedBy: t.IssuedBy.String(), State: t.State, QueuedAt: t.QueuedAt.UTC().Format(time.RFC3339Nano),
-		ScheduledAt: taskTime(t.ScheduledAt), SentAt: taskTime(t.SentAt), SendCount: t.SendCount, AckedAt: taskTime(t.AckedAt), StartedAt: taskTime(t.StartedAt),
+		ScheduledAt: taskTime(t.ScheduledAt), StopAt: taskTime(t.StopAt), RunFor: runForString(t.RunForMs),
+		SentAt: taskTime(t.SentAt), SendCount: t.SendCount, AckedAt: taskTime(t.AckedAt), StartedAt: taskTime(t.StartedAt),
 		DoneAt: taskTime(t.DoneAt), CancelRequestedAt: taskTime(t.CancelRequestedAt), CancelReason: strPtr(t.CancelReason), Ok: t.OK, Err: strPtr(t.Err),
 		OutputSize: int(t.OutSize), OutputTruncated: t.OutTruncated, Parts: t.Parts, DataParts: t.DataParts,
 		Result: strPtr(t.Result), Action: strPtr(t.Action), DataSize: int(t.DataSize), DataTruncated: t.DataTruncated,

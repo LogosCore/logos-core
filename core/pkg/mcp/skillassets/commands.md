@@ -60,7 +60,8 @@ only for what the operator asked. Close it when done.
 Prefer commands that read (processes, a listing, a screenshot) to ones that
 change the machine. Never kill a process, delete a file, change a
 connection or a minion's settings unless the operator asked for exactly
-that. A task that runs too long: `cancel_minion_task`.
+that. A task that runs too long: `cancel_minion_task`, or set `stop_at` /
+`run_for` when queueing (and `set_minion_task_stop` later).
 
 Every task you give is the operator's, through you: the console shows
 "<agent> (via <operator>)", and the activity rail each call.

@@ -42,10 +42,26 @@ func (f *fakeTasks) ApprovalsExpired(_ context.Context, now time.Time, limit int
 	return out, nil
 }
 
+func (f *fakeTasks) StopsDue(_ context.Context, now time.Time, limit int) ([]models.MinionTask, error) {
+	var out []models.MinionTask
+	for _, t := range f.rows {
+		if !t.Finished() && t.StopAt != nil && !t.StopAt.After(now) && !t.StopFired && t.CancelRequestedAt == nil && len(out) < limit {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 type fakeStarter struct {
 	started []uuid.UUID
 	expired []uuid.UUID
+	stopped []uuid.UUID
 	fail    uuid.UUID
+}
+
+func (f *fakeStarter) StopScheduled(_ context.Context, t *models.MinionTask) error {
+	f.stopped = append(f.stopped, t.TaskID)
+	return nil
 }
 
 func (f *fakeStarter) ExpireApproval(_ context.Context, t *models.MinionTask) error {
@@ -121,4 +137,23 @@ func TestStartStop(t *testing.T) {
 		t.Fatalf("started %v", starter.started)
 	}
 	s.Stop() // a second Stop is none
+}
+
+func TestLookStopsDue(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) *time.Time { x := now.Add(d); return &x }
+	due, fired, later, done := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	tasks := &fakeTasks{rows: []models.MinionTask{
+		{TaskID: due, State: models.MinionTaskRunning, StopAt: at(-time.Second)},
+		{TaskID: fired, State: models.MinionTaskComposing, StopAt: at(-time.Second), StopFired: true},
+		{TaskID: later, State: models.MinionTaskRunning, StopAt: at(time.Minute)},
+		{TaskID: done, State: models.MinionTaskDone, StopAt: at(-time.Second)},
+	}}
+	starter := &fakeStarter{}
+	s := New(tasks, zap.NewNop()).WithStarter(starter)
+	s.now = func() time.Time { return now }
+	s.Look(context.Background())
+	if !slices.Equal(starter.stopped, []uuid.UUID{due}) {
+		t.Fatalf("stopped = %v, want [%s]", starter.stopped, due)
+	}
 }

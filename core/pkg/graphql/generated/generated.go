@@ -276,6 +276,7 @@ type ComplexityRoot struct {
 		Result      func(childComplexity int) int
 		Schedulable func(childComplexity int) int
 		Serves      func(childComplexity int) int
+		Stoppable   func(childComplexity int) int
 		Targets     func(childComplexity int) int
 		Uses        func(childComplexity int) int
 		WireParams  func(childComplexity int) int
@@ -1519,12 +1520,14 @@ type ComplexityRoot struct {
 		Result            func(childComplexity int) int
 		ResultOf          func(childComplexity int) int
 		Rev               func(childComplexity int) int
+		RunFor            func(childComplexity int) int
 		ScheduledAt       func(childComplexity int) int
 		SendCount         func(childComplexity int) int
 		SentAt            func(childComplexity int) int
 		SessionID         func(childComplexity int) int
 		StartedAt         func(childComplexity int) int
 		State             func(childComplexity int) int
+		StopAt            func(childComplexity int) int
 		Stream            func(childComplexity int) int
 		SubtaskAs         func(childComplexity int) int
 		Tunnel            func(childComplexity int) int
@@ -1993,7 +1996,7 @@ type ComplexityRoot struct {
 		PermanentlyDeleteWikiDocument   func(childComplexity int, id string) int
 		PublishOperatorFocus            func(childComplexity int, input model.OperatorFocusInput) int
 		PurgeTask                       func(childComplexity int, id string) int
-		QueueMinionTask                 func(childComplexity int, sessionID string, command string, args interface{}, at *string) int
+		QueueMinionTask                 func(childComplexity int, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) int
 		QueueMinionTasks                func(childComplexity int, sessionIds []string, command string, args interface{}, at *string) int
 		ReclaimStorage                  func(childComplexity int) int
 		RecordIconUse                   func(childComplexity int, name string) int
@@ -2031,6 +2034,7 @@ type ComplexityRoot struct {
 		SetMinionSessionsLayout         func(childComplexity int, layout *model.MinionSessionsLayoutInput) int
 		SetMinionSessionsMark           func(childComplexity int, operationID string, ids []string, matching *model.MinionSessionMatchInput, mark *model.MinionSessionMarkInput) int
 		SetMinionTaskImportant          func(childComplexity int, id string, important bool) int
+		SetMinionTaskStop               func(childComplexity int, id string, stopAt *string, runFor *string) int
 		SetMinionTunnelCap              func(childComplexity int, taskID string, cap int) int
 		SetMinionTunnelRoutes           func(childComplexity int, taskID string, routes []string) int
 		SetMyAPIKeyEnabled              func(childComplexity int, enabled bool) int
@@ -3420,7 +3424,8 @@ type MutationResolver interface {
 	ConnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	DisconnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	RemoveMinionTarget(ctx context.Context, id string) (bool, error)
-	QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string) (*model.MinionTask, error)
+	QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) (*model.MinionTask, error)
+	SetMinionTaskStop(ctx context.Context, id string, stopAt *string, runFor *string) (*model.MinionTask, error)
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
 	ApproveMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
 	RejectMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
@@ -4662,6 +4667,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildCommand.Serves(childComplexity), true
+	case "BuildCommand.stoppable":
+		if e.ComplexityRoot.BuildCommand.Stoppable == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildCommand.Stoppable(childComplexity), true
 	case "BuildCommand.targets":
 		if e.ComplexityRoot.BuildCommand.Targets == nil {
 			break
@@ -9978,6 +9989,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionTask.Rev(childComplexity), true
+	case "MinionTask.runFor":
+		if e.ComplexityRoot.MinionTask.RunFor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTask.RunFor(childComplexity), true
 	case "MinionTask.scheduledAt":
 		if e.ComplexityRoot.MinionTask.ScheduledAt == nil {
 			break
@@ -10014,6 +10031,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionTask.State(childComplexity), true
+	case "MinionTask.stopAt":
+		if e.ComplexityRoot.MinionTask.StopAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTask.StopAt(childComplexity), true
 	case "MinionTask.stream":
 		if e.ComplexityRoot.MinionTask.Stream == nil {
 			break
@@ -12635,7 +12658,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.QueueMinionTask(childComplexity, args["sessionId"].(string), args["command"].(string), args["args"].(interface{}), args["at"].(*string)), true
+		return e.ComplexityRoot.Mutation.QueueMinionTask(childComplexity, args["sessionId"].(string), args["command"].(string), args["args"].(interface{}), args["at"].(*string), args["stopAt"].(*string), args["runFor"].(*string)), true
 	case "Mutation.queueMinionTasks":
 		if e.ComplexityRoot.Mutation.QueueMinionTasks == nil {
 			break
@@ -13033,6 +13056,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetMinionTaskImportant(childComplexity, args["id"].(string), args["important"].(bool)), true
+	case "Mutation.setMinionTaskStop":
+		if e.ComplexityRoot.Mutation.SetMinionTaskStop == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setMinionTaskStop_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetMinionTaskStop(childComplexity, args["id"].(string), args["stopAt"].(*string), args["runFor"].(*string)), true
 	case "Mutation.setMinionTunnelCap":
 		if e.ComplexityRoot.Mutation.SetMinionTunnelCap == nil {
 			break
@@ -19469,6 +19503,9 @@ type BuildCommand {
   # command's but core's own, which run at once, and a tunnel's, whose port
   # opens as it is queued (docs: Tasks and Results, Scheduled tasks).
   schedulable: Boolean!
+  # Whether a task of it takes a scheduled stop (queueMinionTask's stopAt /
+  # runFor, setMinionTaskStop): every command except core's own.
+  stoppable: Boolean!
   # Picked in a new build until the operator unpicks it, and what a build
   # that names no commands gets, with the required ones: on its platforms.
   default: Boolean!
@@ -23105,6 +23142,12 @@ type MinionTask {
   # When a task queued with a time goes on (queueMinionTask's at): SCHEDULED
   # until then. Kept once it went on; Run now drops it.
   scheduledAt: DateTime
+  # When core automatically stops the task (set directly, or computed once
+  # runFor begins). Kept after it fires.
+  stopAt: DateTime
+  # Relative run duration given for the task (e.g. "30m", "2h"), counted from
+  # when execution starts.
+  runFor: String
   # Until when a task AWAITING_APPROVAL waits for an operator (30 minutes
   # after it was queued): cancelled then, nobody having decided.
   approvalUntil: DateTime
@@ -23874,7 +23917,14 @@ extend type Mutation {
   # it gone anywhere (docs: Tasks and Results, Scheduled tasks); core's own
   # commands and tunnels take none. Needs operator; an agent key (through
   # MCP) when it allows commands, and lists this one if it lists any.
-  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime): MinionTask!
+  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime, stopAt: DateTime, runFor: String): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Sets, changes or clears when an open task automatically stops: give
+  # stopAt (RFC 3339) or runFor (Go duration, e.g. "30m"; counted from now if
+  # already running, else from when execution starts), or neither to clear a
+  # scheduled stop. Needs operator (or an agent key that may stop the task).
+  setMinionTaskStop(id: ID!, stopAt: DateTime, runFor: String): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Takes a SCHEDULED task on at once, its time dropped: it goes on as one
@@ -28654,6 +28704,16 @@ func (ec *executionContext) field_Mutation_queueMinionTask_args(ctx context.Cont
 		return nil, err
 	}
 	args["at"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "stopAt", ec.unmarshalODateTime2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["stopAt"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "runFor", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["runFor"] = arg5
 	return args, nil
 }
 
@@ -29189,6 +29249,27 @@ func (ec *executionContext) field_Mutation_setMinionTaskImportant_args(ctx conte
 		return nil, err
 	}
 	args["important"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setMinionTaskStop_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "stopAt", ec.unmarshalODateTime2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["stopAt"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "runFor", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["runFor"] = arg2
 	return args, nil
 }
 
@@ -36812,6 +36893,35 @@ func (ec *executionContext) fieldContext_BuildCommand_schedulable(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildCommand_stoppable(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildCommand_stoppable,
+		func(ctx context.Context) (any, error) {
+			return obj.Stoppable, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildCommand_stoppable(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildCommand_default(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39046,6 +39156,8 @@ func (ec *executionContext) fieldContext_BuildSchema_commands(_ context.Context,
 				return ec.fieldContext_BuildCommand_platforms(ctx, field)
 			case "schedulable":
 				return ec.fieldContext_BuildCommand_schedulable(ctx, field)
+			case "stoppable":
+				return ec.fieldContext_BuildCommand_stoppable(ctx, field)
 			case "default":
 				return ec.fieldContext_BuildCommand_default(ctx, field)
 			case "required":
@@ -39121,6 +39233,8 @@ func (ec *executionContext) fieldContext_BuildSchema_factoryCommands(_ context.C
 				return ec.fieldContext_BuildCommand_platforms(ctx, field)
 			case "schedulable":
 				return ec.fieldContext_BuildCommand_schedulable(ctx, field)
+			case "stoppable":
+				return ec.fieldContext_BuildCommand_stoppable(ctx, field)
 			case "default":
 				return ec.fieldContext_BuildCommand_default(ctx, field)
 			case "required":
@@ -65749,6 +65863,64 @@ func (ec *executionContext) fieldContext_MinionTask_scheduledAt(_ context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionTask_stopAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTask_stopAt,
+		func(ctx context.Context) (any, error) {
+			return obj.StopAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTask_stopAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTask",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTask_runFor(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTask_runFor,
+		func(ctx context.Context) (any, error) {
+			return obj.RunFor, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTask_runFor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTask",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionTask_approvalUntil(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -68235,6 +68407,10 @@ func (ec *executionContext) fieldContext_MinionTaskPage_nodes(_ context.Context,
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -69360,6 +69536,10 @@ func (ec *executionContext) fieldContext_MinionTasksQueued_tasks(_ context.Conte
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -84580,7 +84760,7 @@ func (ec *executionContext) _Mutation_queueMinionTask(ctx context.Context, field
 						return nil
 					}
 					return fc.Args["args"].(any)
-				}(), fc.Args["at"].(*string))
+				}(), fc.Args["at"].(*string), fc.Args["stopAt"].(*string), fc.Args["runFor"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -84661,6 +84841,10 @@ func (ec *executionContext) fieldContext_Mutation_queueMinionTask(ctx context.Co
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -84763,6 +84947,201 @@ func (ec *executionContext) fieldContext_Mutation_queueMinionTask(ctx context.Co
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setMinionTaskStop(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_setMinionTaskStop,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetMinionTaskStop(ctx, fc.Args["id"].(string), fc.Args["stopAt"].(*string), fc.Args["runFor"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMinionTask2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTask,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_setMinionTaskStop(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_MinionTask_id(ctx, field)
+			case "feedback":
+				return ec.fieldContext_MinionTask_feedback(ctx, field)
+			case "feedbackErrors":
+				return ec.fieldContext_MinionTask_feedbackErrors(ctx, field)
+			case "feedbackWarnings":
+				return ec.fieldContext_MinionTask_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionTask_feedbackInfos(ctx, field)
+			case "feedbackIgnored":
+				return ec.fieldContext_MinionTask_feedbackIgnored(ctx, field)
+			case "recordings":
+				return ec.fieldContext_MinionTask_recordings(ctx, field)
+			case "rev":
+				return ec.fieldContext_MinionTask_rev(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_MinionTask_sessionId(ctx, field)
+			case "operationId":
+				return ec.fieldContext_MinionTask_operationId(ctx, field)
+			case "command":
+				return ec.fieldContext_MinionTask_command(ctx, field)
+			case "line":
+				return ec.fieldContext_MinionTask_line(ctx, field)
+			case "args":
+				return ec.fieldContext_MinionTask_args(ctx, field)
+			case "as":
+				return ec.fieldContext_MinionTask_as(ctx, field)
+			case "issuedBy":
+				return ec.fieldContext_MinionTask_issuedBy(ctx, field)
+			case "issuedByName":
+				return ec.fieldContext_MinionTask_issuedByName(ctx, field)
+			case "issuedByAgent":
+				return ec.fieldContext_MinionTask_issuedByAgent(ctx, field)
+			case "importantAt":
+				return ec.fieldContext_MinionTask_importantAt(ctx, field)
+			case "importantBy":
+				return ec.fieldContext_MinionTask_importantBy(ctx, field)
+			case "importantByName":
+				return ec.fieldContext_MinionTask_importantByName(ctx, field)
+			case "state":
+				return ec.fieldContext_MinionTask_state(ctx, field)
+			case "queuedAt":
+				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
+			case "scheduledAt":
+				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
+			case "approvalUntil":
+				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
+			case "decidedBy":
+				return ec.fieldContext_MinionTask_decidedBy(ctx, field)
+			case "decidedByName":
+				return ec.fieldContext_MinionTask_decidedByName(ctx, field)
+			case "decidedAt":
+				return ec.fieldContext_MinionTask_decidedAt(ctx, field)
+			case "sentAt":
+				return ec.fieldContext_MinionTask_sentAt(ctx, field)
+			case "sendCount":
+				return ec.fieldContext_MinionTask_sendCount(ctx, field)
+			case "ackedAt":
+				return ec.fieldContext_MinionTask_ackedAt(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_MinionTask_startedAt(ctx, field)
+			case "doneAt":
+				return ec.fieldContext_MinionTask_doneAt(ctx, field)
+			case "cancelReason":
+				return ec.fieldContext_MinionTask_cancelReason(ctx, field)
+			case "cancelRequestedAt":
+				return ec.fieldContext_MinionTask_cancelRequestedAt(ctx, field)
+			case "ok":
+				return ec.fieldContext_MinionTask_ok(ctx, field)
+			case "exit":
+				return ec.fieldContext_MinionTask_exit(ctx, field)
+			case "err":
+				return ec.fieldContext_MinionTask_err(ctx, field)
+			case "output":
+				return ec.fieldContext_MinionTask_output(ctx, field)
+			case "outputSize":
+				return ec.fieldContext_MinionTask_outputSize(ctx, field)
+			case "outputUtf8":
+				return ec.fieldContext_MinionTask_outputUtf8(ctx, field)
+			case "outputDecodings":
+				return ec.fieldContext_MinionTask_outputDecodings(ctx, field)
+			case "outputTruncated":
+				return ec.fieldContext_MinionTask_outputTruncated(ctx, field)
+			case "parts":
+				return ec.fieldContext_MinionTask_parts(ctx, field)
+			case "dataParts":
+				return ec.fieldContext_MinionTask_dataParts(ctx, field)
+			case "result":
+				return ec.fieldContext_MinionTask_result(ctx, field)
+			case "action":
+				return ec.fieldContext_MinionTask_action(ctx, field)
+			case "tunnel":
+				return ec.fieldContext_MinionTask_tunnel(ctx, field)
+			case "data":
+				return ec.fieldContext_MinionTask_data(ctx, field)
+			case "dataSize":
+				return ec.fieldContext_MinionTask_dataSize(ctx, field)
+			case "dataTruncated":
+				return ec.fieldContext_MinionTask_dataTruncated(ctx, field)
+			case "dataProblem":
+				return ec.fieldContext_MinionTask_dataProblem(ctx, field)
+			case "missingParts":
+				return ec.fieldContext_MinionTask_missingParts(ctx, field)
+			case "file":
+				return ec.fieldContext_MinionTask_file(ctx, field)
+			case "files":
+				return ec.fieldContext_MinionTask_files(ctx, field)
+			case "upload":
+				return ec.fieldContext_MinionTask_upload(ctx, field)
+			case "stream":
+				return ec.fieldContext_MinionTask_stream(ctx, field)
+			case "document":
+				return ec.fieldContext_MinionTask_document(ctx, field)
+			case "composite":
+				return ec.fieldContext_MinionTask_composite(ctx, field)
+			case "parentId":
+				return ec.fieldContext_MinionTask_parentId(ctx, field)
+			case "subtaskAs":
+				return ec.fieldContext_MinionTask_subtaskAs(ctx, field)
+			case "connectionText":
+				return ec.fieldContext_MinionTask_connectionText(ctx, field)
+			case "cleanup":
+				return ec.fieldContext_MinionTask_cleanup(ctx, field)
+			case "resultOf":
+				return ec.fieldContext_MinionTask_resultOf(ctx, field)
+			case "factory":
+				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "delegate":
+				return ec.fieldContext_MinionTask_delegate(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTask", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setMinionTaskStop_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_runMinionTaskNow(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -84852,6 +85231,10 @@ func (ec *executionContext) fieldContext_Mutation_runMinionTaskNow(ctx context.C
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -85043,6 +85426,10 @@ func (ec *executionContext) fieldContext_Mutation_approveMinionTask(ctx context.
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -85234,6 +85621,10 @@ func (ec *executionContext) fieldContext_Mutation_rejectMinionTask(ctx context.C
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -85425,6 +85816,10 @@ func (ec *executionContext) fieldContext_Mutation_cancelMinionTask(ctx context.C
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -85675,6 +86070,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTaskImportant(ctx con
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -86004,6 +86403,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTunnelCap(ctx context
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -86195,6 +86598,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTunnelRoutes(ctx cont
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -86451,6 +86858,10 @@ func (ec *executionContext) fieldContext_Mutation_disconnectMinionVPNClient(ctx 
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -100225,6 +100636,10 @@ func (ec *executionContext) fieldContext_Query_minionTask(ctx context.Context, f
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -100638,6 +101053,8 @@ func (ec *executionContext) fieldContext_Query_minionSessionCommands(ctx context
 				return ec.fieldContext_BuildCommand_platforms(ctx, field)
 			case "schedulable":
 				return ec.fieldContext_BuildCommand_schedulable(ctx, field)
+			case "stoppable":
+				return ec.fieldContext_BuildCommand_stoppable(ctx, field)
 			case "default":
 				return ec.fieldContext_BuildCommand_default(ctx, field)
 			case "required":
@@ -115462,6 +115879,10 @@ func (ec *executionContext) fieldContext_Subscription_minionTaskChanged(ctx cont
 				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
 			case "scheduledAt":
 				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
 			case "approvalUntil":
 				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
 			case "decidedBy":
@@ -130927,6 +131348,11 @@ func (ec *executionContext) _BuildCommand(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "stoppable":
+			out.Values[i] = ec._BuildCommand_stoppable(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "default":
 			out.Values[i] = ec._BuildCommand_default(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -140430,6 +140856,10 @@ func (ec *executionContext) _MinionTask(ctx context.Context, sel ast.SelectionSe
 			}
 		case "scheduledAt":
 			out.Values[i] = ec._MinionTask_scheduledAt(ctx, field, obj)
+		case "stopAt":
+			out.Values[i] = ec._MinionTask_stopAt(ctx, field, obj)
+		case "runFor":
+			out.Values[i] = ec._MinionTask_runFor(ctx, field, obj)
 		case "approvalUntil":
 			out.Values[i] = ec._MinionTask_approvalUntil(ctx, field, obj)
 		case "decidedBy":
@@ -144089,6 +144519,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "queueMinionTask":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_queueMinionTask(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setMinionTaskStop":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setMinionTaskStop(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

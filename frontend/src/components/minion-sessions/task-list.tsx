@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import {
   ArrowDownIcon,
   CheckIcon,
@@ -12,6 +12,7 @@ import {
   StarIcon,
   StarOffIcon,
   TerminalIcon,
+  TimerIcon,
   WorkflowIcon,
   XIcon,
 } from "lucide-react"
@@ -22,10 +23,13 @@ import type { MinionTaskFilter } from "@/graphql/hooks/minion-tasks"
 import { useNow } from "@/hooks/use-now"
 import { useSteadyTitle } from "@/hooks/use-steady-title"
 import { dayGroup, formatAbsolute } from "@/lib/relative-time"
+import { formatDateTime } from "@/lib/date-format"
 import { cn } from "@/lib/utils"
 import { fromWithin } from "@/lib/portal-events"
 import { lineOf, type CommandDef } from "./command-line"
-import { clock, markedBy, useTaskActions, useToggleImportant, type Task } from "./task-actions"
+import { clock, FINISHED, markedBy, useTaskActions, useToggleImportant, type Task } from "./task-actions"
+import { LazyScheduleStopDialog } from "./lazy-schedule-stop-dialog"
+import { preloadScheduleStopDialog } from "./schedule-stop-dialog-code"
 import { emptyListText } from "./task-filter"
 import { ImportantIcon, StateIcon } from "./task-state"
 import { FeedbackLevelIcon } from "./feedback-parts"
@@ -120,6 +124,7 @@ export function TaskList({
   const list = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const marks = useToggleImportant()
+  const [stopTarget, setStopTarget] = useState<Task | null>(null)
   // Today and Yesterday move on at midnight.
   const now = new Date(useNow(60_000))
 
@@ -275,6 +280,10 @@ export function TaskList({
                 canMark={canMark}
                 onUnmark={() => marks.toggle(t)}
                 onShowComposite={onShowComposite}
+                onScheduleStop={(task) => {
+                  preloadScheduleStopDialog()
+                  setStopTarget(task)
+                }}
               />
             </Fragment>
           )
@@ -293,6 +302,7 @@ export function TaskList({
           <code className="min-w-0 truncate font-mono">{lineOf(moved.task.command, moved.task.args as Record<string, unknown> | null)}</code>
         </button>
       )}
+      <LazyScheduleStopDialog open={stopTarget !== null} onClose={() => setStopTarget(null)} task={stopTarget} />
     </div>
   )
 }
@@ -375,6 +385,7 @@ function TaskRow({
   canMark,
   onUnmark,
   onShowComposite,
+  onScheduleStop,
 }: {
   task: Task
   /** Its place in the tree: its lines, a subtask's indent. */
@@ -387,6 +398,7 @@ function TaskRow({
   canMark: boolean
   onUnmark: () => void
   onShowComposite?: (id: string, pick?: string) => void
+  onScheduleStop?: (t: Task) => void
 }) {
   const held = useTaskWaiting(t.sessionId)
   const line = lineOf(t.command, t.args as Record<string, unknown> | null, command)
@@ -396,9 +408,16 @@ function TaskRow({
   const sub = subtaskText(t)
   const note = [sub, t.connectionText].filter(Boolean).join(" · ")
   const status = t.composite?.status
+  const scheduledStop = !FINISHED.has(t.state) && !t.cancelRequestedAt && (t.stopAt || t.runFor)
+  const stopTooltip = t.stopAt ? `Stops at ${formatAbsolute(t.stopAt)}` : t.runFor ? `Runs for ${t.runFor} once execution begins` : ""
+  const stopLabel = t.stopAt
+    ? new Date(t.stopAt).toDateString() === new Date(t.queuedAt).toDateString()
+      ? clock(t.stopAt)
+      : formatDateTime(t.stopAt)
+    : (t.runFor ?? "")
   // The status changes as the factory's code goes: held while hovered (useSteadyTitle).
   const hover = useSteadyTitle(
-    `${line}${t.connectionText ? `\nConnection ${t.connectionText}` : ""}${t.parentId ? `\nA subtask of a composite task${sub ? `: ${sub}` : ""}` : ""}${status ? `\n${status}` : ""}\n${issuerOf(t)} · queued ${formatAbsolute(t.queuedAt)}${t.state === "SCHEDULED" && t.scheduledAt ? `\nScheduled for ${formatAbsolute(t.scheduledAt)}` : ""}${t.importantAt ? `\nMarked important by ${markedBy(t)}` : ""}`,
+    `${line}${t.connectionText ? `\nConnection ${t.connectionText}` : ""}${t.parentId ? `\nA subtask of a composite task${sub ? `: ${sub}` : ""}` : ""}${status ? `\n${status}` : ""}\n${issuerOf(t)} · queued ${formatAbsolute(t.queuedAt)}${t.state === "SCHEDULED" && t.scheduledAt ? `\nScheduled for ${formatAbsolute(t.scheduledAt)}` : ""}${scheduledStop ? `\n${stopTooltip}` : ""}${t.importantAt ? `\nMarked important by ${markedBy(t)}` : ""}`,
   )
   return (
     <ContextMenu>
@@ -439,6 +458,15 @@ function TaskRow({
           <StateIcon t={t} held={held} className="self-center" />
         )}
         <span className="shrink-0 font-mono text-muted-foreground tabular-nums">{clock(t.queuedAt)}</span>
+        {scheduledStop && (
+          <span
+            className="inline-flex shrink-0 items-center gap-0.5 self-center font-mono text-yellow-600 tabular-nums dark:text-yellow-400"
+            title={stopTooltip}
+          >
+            <TimerIcon className="size-3 shrink-0" aria-hidden />
+            {stopLabel}
+          </span>
+        )}
         <span className="relative flex-1" style={place.sub ? { paddingLeft: INDENT } : undefined}>
           <TaskTreeLines place={place} />
           {t.parentId && <span className="sr-only">A subtask: </span>}
@@ -453,7 +481,15 @@ function TaskRow({
         )}
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <TaskMenu task={t} line={line} canWrite={canWrite} canMark={canMark} onQueued={onQueued} onShowComposite={onShowComposite} />
+        <TaskMenu
+          task={t}
+          line={line}
+          canWrite={canWrite}
+          canMark={canMark}
+          onQueued={onQueued}
+          onShowComposite={onShowComposite}
+          onScheduleStop={onScheduleStop}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -467,6 +503,7 @@ function TaskMenu({
   canMark,
   onQueued,
   onShowComposite,
+  onScheduleStop,
 }: {
   task: Task
   line: string
@@ -474,6 +511,7 @@ function TaskMenu({
   canMark: boolean
   onQueued: (t: Task) => void
   onShowComposite?: (id: string, pick?: string) => void
+  onScheduleStop?: (t: Task) => void
 }) {
   const actions = useTaskActions(t, line, { canWrite, canMark, onQueued })
   // A composite task's subtasks, and a subtask's composite task, in the list.
@@ -490,6 +528,12 @@ function TaskMenu({
         <SquareIcon />
         {actions.stopLabel}
       </ContextMenuItem>
+      {onScheduleStop && (
+        <ContextMenuItem disabled={!actions.canScheduleStop} onClick={() => onScheduleStop(t)}>
+          <TimerIcon />
+          {actions.hasScheduledStop ? "Edit scheduled stop" : "Schedule stop"}
+        </ContextMenuItem>
+      )}
       {actions.canDecide && (
         <>
           <ContextMenuItem disabled={actions.deciding} onClick={actions.approve}>

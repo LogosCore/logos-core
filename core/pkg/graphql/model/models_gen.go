@@ -146,6 +146,7 @@ type BuildCommand struct {
 	Targets     []string       `json:"targets"`
 	Platforms   []string       `json:"platforms"`
 	Schedulable bool           `json:"schedulable"`
+	Stoppable   bool           `json:"stoppable"`
 	Default     bool           `json:"default"`
 	Required    bool           `json:"required"`
 	Legacy      bool           `json:"legacy"`
@@ -1569,6 +1570,8 @@ type MinionTask struct {
 	State             string                  `json:"state"`
 	QueuedAt          string                  `json:"queuedAt"`
 	ScheduledAt       *string                 `json:"scheduledAt,omitempty"`
+	StopAt            *string                 `json:"stopAt,omitempty"`
+	RunFor            *string                 `json:"runFor,omitempty"`
 	ApprovalUntil     *string                 `json:"approvalUntil,omitempty"`
 	DecidedBy         *string                 `json:"decidedBy,omitempty"`
 	DecidedByName     *string                 `json:"decidedByName,omitempty"`

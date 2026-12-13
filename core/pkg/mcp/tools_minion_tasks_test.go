@@ -126,7 +126,7 @@ func (w *taskWorld) MinionSessionCommands(context.Context, string) ([]*model.Bui
 	return w.commands, nil
 }
 
-func (w *taskWorld) QueueMinionTask(_ context.Context, _, command string, args any, _ *string) (*model.MinionTask, error) {
+func (w *taskWorld) QueueMinionTask(_ context.Context, _, command string, args any, _, _, _ *string) (*model.MinionTask, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.queueErr != nil {
@@ -146,6 +146,13 @@ func (w *taskWorld) QueueMinionTask(_ context.Context, _, command string, args a
 func (w *taskWorld) CancelMinionTask(_ context.Context, id string) (*model.MinionTask, error) {
 	t := *w.tasks[id]
 	t.State = "CANCELLED"
+	return &t, nil
+}
+
+func (w *taskWorld) SetMinionTaskStop(_ context.Context, id string, stopAt, runFor *string) (*model.MinionTask, error) {
+	t := *w.tasks[id]
+	t.StopAt = stopAt
+	t.RunFor = runFor
 	return &t, nil
 }
 
@@ -452,5 +459,21 @@ func TestMayGiveMatchesTheResolver(t *testing.T) {
 		if got := mayGive(agent, delegate); got != c.wantDele {
 			t.Errorf("%s: delegate allowed = %v, want %v", c.name, got, c.wantDele)
 		}
+	}
+}
+
+func TestSetMinionTaskStop(t *testing.T) {
+	s, tw, _, ctx, _ := newTaskWorld(t, models.OperationRoleOperator, func(a *gqlctx.AgentInfo) {
+		a.AllowCommands = true
+	})
+	task := firstTask(tw)
+	task.State = "RUNNING"
+	res, err := handleSetMinionTaskStop(ctx, s, setMinionTaskStopArgs{TaskID: task.ID, RunFor: "15m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := mustJSON(t, res.Payload)
+	if !strings.Contains(got, `"runFor":"15m"`) {
+		t.Fatalf("expected runFor in payload: %s", got)
 	}
 }

@@ -114,8 +114,13 @@ func (r *minionTaskEventConnectionResolver) Nodes(ctx context.Context, obj *mode
 }
 
 // QueueMinionTask is the resolver for the queueMinionTask field.
-func (r *mutationResolver) QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string) (*model.MinionTask, error) {
-	return r.MinionTaskResolver.QueueMinionTask(ctx, sessionID, command, args, at)
+func (r *mutationResolver) QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.QueueMinionTask(ctx, sessionID, command, args, at, stopAt, runFor)
+}
+
+// SetMinionTaskStop is the resolver for the setMinionTaskStop field.
+func (r *mutationResolver) SetMinionTaskStop(ctx context.Context, id string, stopAt *string, runFor *string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.SetMinionTaskStop(ctx, id, stopAt, runFor)
 }
 
 // RunMinionTaskNow is the resolver for the runMinionTaskNow field.

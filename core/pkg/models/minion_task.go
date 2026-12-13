@@ -96,6 +96,17 @@ type MinionTask struct {
 	// contracts/minion-messages/tasks-and-results, Scheduled tasks): it
 	// waits SCHEDULED until then. Kept once it went on; Run now drops it.
 	ScheduledAt *time.Time `bson:"scheduled_at,omitempty" json:"scheduled_at,omitempty"`
+	// StopAt is when core automatically stops the task: given directly by an
+	// operator/agent, or set to start + RunForMs once execution begins. Kept
+	// after it fires; cleared when an operator removes the scheduled stop.
+	StopAt *time.Time `bson:"stop_at,omitempty" json:"stop_at,omitempty"`
+	// RunForMs is how long (in milliseconds) the task may run once execution
+	// begins before core stops it; 0 when none was set.
+	RunForMs int64 `bson:"run_for_ms,omitempty" json:"run_for_ms,omitempty"`
+	// StopFired marks that core's scheduled stop has already triggered on
+	// this task, so a composing task in cleanup is not force-killed on the
+	// next tick.
+	StopFired bool `bson:"stop_fired,omitempty" json:"-"`
 	// ApprovalUntil: an agent whose key needs approval gave it, and it waits
 	// AWAITING_APPROVAL for an operator until then (ApprovalWait after it was
 	// queued), cancelled when nobody decided. DecidedBy and DecidedAt: who
@@ -649,6 +660,23 @@ func (t MinionTask) OwnOpEnded() bool {
 func (t MinionTask) Composing() bool {
 	return t.Composite != nil && !t.Finished()
 }
+
+// ExecutionStarted reports whether t has begun running (so a relative
+// RunForMs duration counts from now rather than waiting for start).
+func (t MinionTask) ExecutionStarted() bool {
+	switch {
+	case t.Composite != nil:
+		return t.State == MinionTaskComposing || t.OwnOpOut() || t.OwnOpEnded()
+	case t.Factory != nil:
+		return t.Factory.AcceptedAt != nil || t.StartedAt != nil
+	default:
+		return t.AckedAt != nil || t.StartedAt != nil || t.State == MinionTaskRunning
+	}
+}
+
+// CancelReasonScheduledStop is the CancelReason recorded when core's
+// scheduled stop timer stops a task.
+const CancelReasonScheduledStop = "scheduled stop"
 
 // MaxMinionTaskOutput is the output and data core keeps of one task,
 // together: the rest is dropped (OutTruncated, DataTruncated).

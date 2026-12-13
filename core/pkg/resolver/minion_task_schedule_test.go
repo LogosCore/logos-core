@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/miniontunnels"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
 // StartScheduled as the repository does it: a SCHEDULED task on in state,
@@ -31,20 +33,88 @@ func (f *compositeTasks) StartScheduled(_ context.Context, id uuid.UUID, state s
 
 // RequestCancel as the repository does it for a task nothing of which went
 // out: cancelled now.
-func (f *compositeTasks) RequestCancel(_ context.Context, id uuid.UUID, at time.Time) (*models.MinionTask, error) {
+func (f *compositeTasks) RequestCancel(ctx context.Context, id uuid.UUID, at time.Time) (*models.MinionTask, error) {
+	return f.RequestCancelWhy(ctx, id, at, "")
+}
+
+func (f *compositeTasks) RequestCancelWhy(_ context.Context, id uuid.UUID, at time.Time, reason string) (*models.MinionTask, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t, ok := f.rows[id]
 	if !ok || (t.State != models.MinionTaskScheduled && t.State != models.MinionTaskQueued) {
 		return nil, repository.ErrNotFound
 	}
-	t.State, t.DoneAt, t.CancelRequestedAt = models.MinionTaskCancelled, &at, &at
+	t.State, t.DoneAt, t.CancelRequestedAt, t.CancelReason = models.MinionTaskCancelled, &at, &at, reason
 	c := *t
 	return &c, nil
 }
 
 // CountOpenSubtasks: a composite task's model counts them; these have none.
 func (f *compositeTasks) CountOpenSubtasks(context.Context, uuid.UUID) (int, error) { return 0, nil }
+
+func (f *compositeTasks) ClaimScheduledStop(_ context.Context, id uuid.UUID, _ time.Time) (*models.MinionTask, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.rows[id]
+	if !ok || t.StopFired || t.StopAt == nil || t.Finished() {
+		return nil, repository.ErrNotFound
+	}
+	t.StopFired = true
+	c := *t
+	return &c, nil
+}
+
+func (f *compositeTasks) SetStopSchedule(_ context.Context, id uuid.UUID, stopAt *time.Time, runForMs int64) (*models.MinionTask, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.rows[id]
+	if !ok || t.Finished() {
+		return nil, repository.ErrNotFound
+	}
+	t.StopAt = stopAt
+	t.RunForMs = runForMs
+	t.StopFired = false
+	c := *t
+	return &c, nil
+}
+
+func (f *compositeTasks) StampCancelReason(_ context.Context, id uuid.UUID, reason string) (*models.MinionTask, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.rows[id]
+	if !ok {
+		return nil, repository.ErrNotFound
+	}
+	t.CancelReason = reason
+	c := *t
+	return &c, nil
+}
+
+func (f *compositeTasks) SetArg(_ context.Context, id uuid.UUID, key string, value any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.rows[id]
+	if !ok {
+		return repository.ErrNotFound
+	}
+	if t.Args == nil {
+		t.Args = map[string]any{}
+	}
+	t.Args[key] = value
+	return nil
+}
+
+func (f *compositeTasks) FailScheduled(_ context.Context, id uuid.UUID, why string, at time.Time) (*models.MinionTask, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, ok := f.rows[id]
+	if !ok || t.State != models.MinionTaskQueued {
+		return nil, repository.ErrNotFound
+	}
+	t.State, t.Err, t.DoneAt = models.MinionTaskFailed, why, &at
+	c := *t
+	return &c, nil
+}
 
 // fakeComposites records the composite tasks started.
 type fakeComposites struct{ started []uuid.UUID }
@@ -75,7 +145,7 @@ func TestScheduledTasks(t *testing.T) {
 		"whois":   {"address": "203.0.113.7"},
 		"archive": {"path": "/x"},
 	} {
-		m, err := g.r.QueueMinionTask(ctx, session, command, args, &when)
+		m, err := g.r.QueueMinionTask(ctx, session, command, args, &when, nil, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", command, err)
 		}
@@ -124,7 +194,7 @@ func TestScheduledTasks(t *testing.T) {
 func TestStopScheduledTask(t *testing.T) {
 	g, runner := newFactoryRig(t)
 	when := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-	m, err := g.r.QueueMinionTask(factoryAdminCtx(), g.session.SessionID.String(), "whois", map[string]any{"address": "x"}, &when)
+	m, err := g.r.QueueMinionTask(factoryAdminCtx(), g.session.SessionID.String(), "whois", map[string]any{"address": "x"}, &when, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,13 +219,123 @@ func TestScheduleRefused(t *testing.T) {
 		{"ls", "tomorrow at ten", "RFC 3339"},
 		{"help", later, "core runs help itself, at once"},
 	} {
-		if _, err := g.r.QueueMinionTask(ctx, session, c.command, map[string]any{}, &c.at); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := g.r.QueueMinionTask(ctx, session, c.command, map[string]any{}, &c.at, nil, nil); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s at %q: %v, want %q", c.command, c.at, err, c.want)
 		}
 	}
 	blank := " "
-	m, err := g.r.QueueMinionTask(ctx, session, "ls", map[string]any{"path": "/"}, &blank)
+	m, err := g.r.QueueMinionTask(ctx, session, "ls", map[string]any{"path": "/"}, &blank, nil, nil)
 	if err != nil || m.State != models.MinionTaskQueued || m.ScheduledAt != nil {
 		t.Fatalf("a blank time is none: %+v %v", m, err)
+	}
+}
+
+func TestScheduledStopValidationAndEdit(t *testing.T) {
+	g, _ := newFactoryRig(t)
+	ctx, session := factoryAdminCtx(), g.session.SessionID.String()
+	start := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	stopAfter := start.Add(30 * time.Minute).Format(time.RFC3339)
+	stopBefore := start.Add(-10 * time.Minute).Format(time.RFC3339)
+	past := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
+	startStr := start.Format(time.RFC3339)
+	runFor := "30m"
+	zero := "0s"
+	bad := "forever"
+
+	for _, c := range []struct {
+		cmd            string
+		at, stop, rfor *string
+		want           string
+	}{
+		{"ls", nil, &stopAfter, &runFor, "give stopAt or runFor, not both"},
+		{"ls", nil, &past, nil, "has passed"},
+		{"ls", &startStr, &stopBefore, nil, "after the scheduled start"},
+		{"ls", nil, nil, &zero, "from 1s to 8760h"},
+		{"ls", nil, nil, &bad, "duration"},
+		{"help", nil, &stopAfter, nil, "core runs help itself"},
+		{"help", nil, nil, &runFor, "core runs help itself"},
+	} {
+		if _, err := g.r.QueueMinionTask(ctx, session, c.cmd, map[string]any{"path": "/"}, c.at, c.stop, c.rfor); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s at=%v stop=%v runFor=%v: got %v, want %q", c.cmd, c.at, c.stop, c.rfor, err, c.want)
+		}
+	}
+
+	m, err := g.r.QueueMinionTask(ctx, session, "ls", map[string]any{"path": "/"}, &startStr, nil, &runFor)
+	if err != nil || m.RunFor == nil || *m.RunFor != "30m0s" {
+		t.Fatalf("queue with runFor: %+v %v", m, err)
+	}
+
+	// Edit to stopAt, then clear both.
+	m, err = g.r.SetMinionTaskStop(ctx, m.ID, &stopAfter, nil)
+	if err != nil || m.StopAt == nil || *m.StopAt != stopAfter || m.RunFor != nil {
+		t.Fatalf("set stopAt: %+v %v", m, err)
+	}
+	m, err = g.r.SetMinionTaskStop(ctx, m.ID, nil, nil)
+	if err != nil || m.StopAt != nil || m.RunFor != nil {
+		t.Fatalf("clear stop: %+v %v", m, err)
+	}
+
+	// StopScheduled claims and cancels once with CancelReasonScheduledStop.
+	m, err = g.r.SetMinionTaskStop(ctx, m.ID, &stopAfter, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := g.tasks.rows[uuid.MustParse(m.ID)]
+	if err := g.r.StopScheduled(context.Background(), task); err != nil {
+		t.Fatal(err)
+	}
+	if task.State != models.MinionTaskCancelled || task.CancelReason != models.CancelReasonScheduledStop {
+		t.Fatalf("after StopScheduled: state=%s reason=%q", task.State, task.CancelReason)
+	}
+	if err := g.r.StopScheduled(context.Background(), task); err != nil {
+		t.Fatalf("second StopScheduled should be a no-op: %v", err)
+	}
+}
+
+func TestScheduledTunnel(t *testing.T) {
+	g := newCompositeRig(t, "socks")
+	sc := compositeSchema()
+	sc.Commands = append(sc.Commands, protocol.BuildCommand{
+		ID:     "socks",
+		Label:  "SOCKS",
+		Action: protocol.ActionTunnel,
+		Opens:  []string{protocol.OpenTCP},
+	})
+	g.r.schemas = compositeSchemas{sc: sc}
+	g.r.operationRepo = factoryOps{op: models.Operation{OperationID: g.session.OperationID}}
+	tunnels := &fakeTaskTunnels{}
+	g.r.tunnels = tunnels
+
+	ctx, session := factoryAdminCtx(), g.session.SessionID.String()
+	when := time.Now().UTC().Add(time.Hour).Truncate(time.Second).Format(time.RFC3339)
+
+	m, err := g.r.QueueMinionTask(ctx, session, "socks", map[string]any{}, &when, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.State != models.MinionTaskScheduled || len(tunnels.opened) != 0 {
+		t.Fatalf("expected SCHEDULED with no open port yet: state=%s opened=%d", m.State, len(tunnels.opened))
+	}
+
+	task := g.tasks.rows[uuid.MustParse(m.ID)]
+	if err := g.r.StartScheduled(context.Background(), task); err != nil {
+		t.Fatal(err)
+	}
+	if task.State != models.MinionTaskQueued || len(tunnels.opened) != 1 || task.Args[protocol.ParamPort] != 41000 {
+		t.Fatalf("after StartScheduled: state=%s opened=%d args=%v", task.State, len(tunnels.opened), task.Args)
+	}
+
+	// If opening fails at start time, the task ends FAILED.
+	m2, err := g.r.QueueMinionTask(ctx, session, "socks", map[string]any{}, &when, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tunnels.err = miniontunnels.ErrNoPort
+	task2 := g.tasks.rows[uuid.MustParse(m2.ID)]
+	if err := g.r.StartScheduled(context.Background(), task2); err == nil {
+		t.Fatal("expected StartScheduled error when ErrNoPort")
+	}
+	if task2.State != models.MinionTaskFailed || !strings.Contains(task2.Err, miniontunnels.ErrNoPort.Error()) {
+		t.Fatalf("expected FAILED with ErrNoPort: state=%s err=%q", task2.State, task2.Err)
 	}
 }

@@ -498,7 +498,7 @@ func toBuildCommandModel(s protocol.BuildSchema, c protocol.BuildCommand) *model
 		Result: strPtr(c.Result), Action: strPtr(c.Action), Kinds: append([]string{}, c.Kinds...),
 		Serves: []*model.BuildServe{}, Composite: c.Composite, Uses: append([]string{}, c.Uses...),
 		Preprocess: c.Preprocess, Postprocess: c.Postprocess, WireParams: toBuildFieldModels(c.WireParams),
-		APIScopes: orEmpty(c.APIScopes), Schedulable: schedulable(c),
+		APIScopes: orEmpty(c.APIScopes), Schedulable: schedulable(c), Stoppable: !models.IsCoreCommand(c.ID),
 	}
 	for _, sv := range c.Serves {
 		mc.Serves = append(mc.Serves, &model.BuildServe{ModuleName: sv.ModuleName, Versions: append([]int{}, sv.Versions...),
@@ -620,8 +620,8 @@ func timePtr(t *time.Time) *string {
 }
 
 // schedulable reports whether a task of c can be queued with a time (docs:
-// Tasks and Results, Scheduled tasks): not one of core's own commands,
-// which run at once, nor a tunnel, whose port opens as it is queued.
+// Tasks and Results, Scheduled tasks): anything except core's own commands,
+// which run at once.
 func schedulable(c protocol.BuildCommand) bool {
-	return !models.IsCoreCommand(c.ID) && !protocol.IsTunnelAction(c.Action)
+	return !models.IsCoreCommand(c.ID)
 }

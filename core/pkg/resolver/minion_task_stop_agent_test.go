@@ -15,9 +15,13 @@ import (
 // stoppableTasks lets a held task be stopped, as the repository does.
 type stoppableTasks struct{ *heldTasks }
 
-func (s stoppableTasks) RequestCancel(_ context.Context, id uuid.UUID, at time.Time) (*models.MinionTask, error) {
+func (s stoppableTasks) RequestCancel(ctx context.Context, id uuid.UUID, at time.Time) (*models.MinionTask, error) {
+	return s.RequestCancelWhy(ctx, id, at, "")
+}
+
+func (s stoppableTasks) RequestCancelWhy(_ context.Context, id uuid.UUID, at time.Time, reason string) (*models.MinionTask, error) {
 	t := s.byID[id]
-	t.State, t.CancelRequestedAt, t.DoneAt = models.MinionTaskCancelled, &at, &at
+	t.State, t.CancelRequestedAt, t.DoneAt, t.CancelReason = models.MinionTaskCancelled, &at, &at, reason
 	c := *t
 	return &c, nil
 }

@@ -544,6 +544,13 @@ var releases = []Release{
 			"A fenced `mermaid` block in a wiki page now shows as its diagram. drawings.md says when to use one rather than a drawing.",
 		},
 	},
+	{
+		Version: 63,
+		Date:    "2026-12-13",
+		Notes: []string{
+			"Scheduled task stop: queue_minion_task now takes stop_at (RFC 3339) or run_for (duration like 30m, 2h, counted once execution begins), and set_minion_task_stop sets, changes, or clears the scheduled stop on an open task.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

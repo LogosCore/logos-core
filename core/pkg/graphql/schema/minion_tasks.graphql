@@ -61,6 +61,12 @@ type MinionTask {
   # When a task queued with a time goes on (queueMinionTask's at): SCHEDULED
   # until then. Kept once it went on; Run now drops it.
   scheduledAt: DateTime
+  # When core automatically stops the task (set directly, or computed once
+  # runFor begins). Kept after it fires.
+  stopAt: DateTime
+  # Relative run duration given for the task (e.g. "30m", "2h"), counted from
+  # when execution starts.
+  runFor: String
   # Until when a task AWAITING_APPROVAL waits for an operator (30 minutes
   # after it was queued): cancelled then, nobody having decided.
   approvalUntil: DateTime
@@ -830,7 +836,14 @@ extend type Mutation {
   # it gone anywhere (docs: Tasks and Results, Scheduled tasks); core's own
   # commands and tunnels take none. Needs operator; an agent key (through
   # MCP) when it allows commands, and lists this one if it lists any.
-  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime): MinionTask!
+  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime, stopAt: DateTime, runFor: String): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Sets, changes or clears when an open task automatically stops: give
+  # stopAt (RFC 3339) or runFor (Go duration, e.g. "30m"; counted from now if
+  # already running, else from when execution starts), or neither to clear a
+  # scheduled stop. Needs operator (or an agent key that may stop the task).
+  setMinionTaskStop(id: ID!, stopAt: DateTime, runFor: String): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Takes a SCHEDULED task on at once, its time dropped: it goes on as one

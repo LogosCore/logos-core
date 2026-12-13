@@ -72,12 +72,21 @@ type queueMinionTaskArgs struct {
 	Command     string         `json:"command"                jsonschema:"A command id from list_session_commands."`
 	Args        map[string]any `json:"args,omitempty"         jsonschema:"Its params' values by key, as list_session_commands gives them."`
 	At          string         `json:"at,omitempty"           jsonschema:"Run it at this time (RFC 3339, after now) instead of at the next check-in."`
+	StopAt      string         `json:"stop_at,omitempty"      jsonschema:"Automatically stop it at this time (RFC 3339, after now and after at). Mutually exclusive with run_for."`
+	RunFor      string         `json:"run_for,omitempty"      jsonschema:"Automatically stop it after it has run this long (duration like 30s, 15m, 2h). Mutually exclusive with stop_at."`
 	WaitSeconds int            `json:"wait_seconds,omitempty" jsonschema:"Wait up to this long (max 60) for it to end, and answer with its result."`
 }
 
 type cancelMinionTaskArgs struct {
 	IdempotencyKey
 	TaskID string `json:"task_id" jsonschema:"Task id."`
+}
+
+type setMinionTaskStopArgs struct {
+	IdempotencyKey
+	TaskID string `json:"task_id"           jsonschema:"Task id."`
+	StopAt string `json:"stop_at,omitempty" jsonschema:"Stop at this time (RFC 3339, after now). Omit both stop_at and run_for to clear."`
+	RunFor string `json:"run_for,omitempty" jsonschema:"Stop after running this long (duration like 30s, 15m, 2h; counted from now if already running). Omit both to clear."`
 }
 
 func registerMinionTaskTools(s *Server) {
@@ -112,6 +121,12 @@ func registerMinionTaskTools(s *Server) {
 		Name:        "cancel_minion_task",
 		Description: "Stop a task: one not sent yet is cancelled at once, one running is asked to stop. Only a task this key could give.",
 	}, commandTool, handleCancelMinionTask)
+
+	register(s, &mcp.Tool{
+		Name: "set_minion_task_stop",
+		Description: "Set, change, or clear a scheduled stop on an open task (stop_at RFC 3339 or run_for duration, or neither to clear). " +
+			"Only a task this key could stop.",
+	}, commandTool, handleSetMinionTaskStop)
 }
 
 // taskRowView is a task as a session's task list shows it.
@@ -123,6 +138,8 @@ type taskRowView struct {
 	Exit      *int   `json:"exit,omitempty"`
 	IssuedBy  string `json:"issuedBy,omitempty"`
 	QueuedAt  string `json:"queuedAt"`
+	StopAt    string `json:"stopAt,omitempty"`
+	RunFor    string `json:"runFor,omitempty"`
 	DoneAt    string `json:"doneAt,omitempty"`
 	Output    int    `json:"outputBytes,omitempty"`
 	Result    string `json:"result,omitempty"`
@@ -132,7 +149,8 @@ type taskRowView struct {
 
 func toTaskRowView(t *model.MinionTask) taskRowView {
 	v := taskRowView{ID: t.ID, Line: t.Line, State: t.State, OK: t.Ok, Exit: t.Exit, IssuedBy: issuerOf(t),
-		QueuedAt: t.QueuedAt, DoneAt: deref(t.DoneAt), Output: t.OutputSize, Result: deref(t.Result),
+		QueuedAt: t.QueuedAt, StopAt: deref(t.StopAt), RunFor: deref(t.RunFor), DoneAt: deref(t.DoneAt),
+		Output: t.OutputSize, Result: deref(t.Result),
 		Important: t.ImportantAt != nil, ParentID: deref(t.ParentID)}
 	return v
 }
@@ -769,7 +787,7 @@ func handleQueueMinionTask(ctx context.Context, s *Server, args queueMinionTaskA
 	if args.Args != nil {
 		argsValue = args.Args
 	}
-	t, err := s.deps.MinionTasks.QueueMinionTask(ctx, sess.ID, command, argsValue, optionalString(args.At))
+	t, err := s.deps.MinionTasks.QueueMinionTask(ctx, sess.ID, command, argsValue, optionalString(args.At), optionalString(args.StopAt), optionalString(args.RunFor))
 	if err != nil {
 		// What the resolver refuses (a tunnel the key may not open, args
 		// that do not fit the command) is a refusal, as the checks above.
@@ -835,6 +853,38 @@ func handleCancelMinionTask(ctx context.Context, s *Server, args cancelMinionTas
 		Payload:     toTaskRowView(t),
 		OperationID: &opID,
 		Summary:     fmt.Sprintf("stopped task %s", t.Line),
+	}, nil
+}
+
+func handleSetMinionTaskStop(ctx context.Context, s *Server, args setMinionTaskStopArgs) (toolResult, error) {
+	if strings.TrimSpace(args.TaskID) == "" {
+		return toolResult{}, refuse("give task_id")
+	}
+	t, err := s.loadMinionTask(ctx, args.TaskID)
+	if err != nil {
+		return toolResult{}, err
+	}
+	opID, _ := uuid.Parse(t.OperationID)
+	if _, err := s.authorizeOperation(ctx, opID, models.OperationRoleOperator); err != nil {
+		return toolResult{}, err
+	}
+	if taskEnded(t) {
+		return toolResult{}, refuse("the task already ended (%s)", t.State)
+	}
+	t, err = s.deps.MinionTasks.SetMinionTaskStop(ctx, t.ID, optionalString(args.StopAt), optionalString(args.RunFor))
+	if err != nil {
+		return toolResult{}, toolError("failed to update scheduled stop", err)
+	}
+	summary := fmt.Sprintf("cleared scheduled stop on %s", t.Line)
+	if t.StopAt != nil {
+		summary = fmt.Sprintf("scheduled stop for %s at %s", t.Line, *t.StopAt)
+	} else if t.RunFor != nil {
+		summary = fmt.Sprintf("scheduled stop for %s after %s", t.Line, *t.RunFor)
+	}
+	return toolResult{
+		Payload:     toTaskRowView(t),
+		OperationID: &opID,
+		Summary:     summary,
 	}, nil
 }
 

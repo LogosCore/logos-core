@@ -28,6 +28,8 @@ type Tasks interface {
 	ScheduledDue(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error)
 	// ApprovalsExpired: the tasks awaiting approval past their wait.
 	ApprovalsExpired(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error)
+	// StopsDue: the open tasks whose scheduled stop time came.
+	StopsDue(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error)
 }
 
 // Starter takes a SCHEDULED task on as queued now: the task resolver, which
@@ -39,6 +41,8 @@ type Starter interface {
 	// ExpireApproval cancels a task whose wait for approval is over; one
 	// decided meanwhile it leaves alone.
 	ExpireApproval(ctx context.Context, t *models.MinionTask) error
+	// StopScheduled stops an open task whose scheduled stop time came.
+	StopScheduled(ctx context.Context, t *models.MinionTask) error
 }
 
 // Service looks for the tasks whose time came, once a Tick.
@@ -120,6 +124,16 @@ func (s *Service) Look(ctx context.Context) {
 	for i := range expired {
 		if err := st.ExpireApproval(ctx, &expired[i]); err != nil {
 			s.logger.Error("scheduled tasks: cancel a task not approved", zap.String("task_id", expired[i].TaskID.String()), zap.Error(err))
+		}
+	}
+	stops, err := s.tasks.StopsDue(ctx, s.now(), batch)
+	if err != nil {
+		s.logger.Error("scheduled tasks: the tasks whose stop time came", zap.Error(err))
+		return
+	}
+	for i := range stops {
+		if err := st.StopScheduled(ctx, &stops[i]); err != nil {
+			s.logger.Error("scheduled tasks: stop a task on schedule", zap.String("task_id", stops[i].TaskID.String()), zap.Error(err))
 		}
 	}
 }

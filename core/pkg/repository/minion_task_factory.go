@@ -123,6 +123,7 @@ func (r *minionTaskRepository) AcceptFactory(ctx context.Context, taskID uuid.UU
 	if err != nil {
 		return nil, err
 	}
+	r.activateRunForOnFactory(ctx, &after, at)
 	return &after, nil
 }
 
@@ -196,6 +197,9 @@ func (r *minionTaskRepository) FactoryOutput(ctx context.Context, taskID uuid.UU
 	}
 	if err != nil {
 		return nil, false, err
+	}
+	if t.Factory != nil && t.Factory.AcceptedAt == nil {
+		r.activateRunForOnFactory(ctx, &after, at)
 	}
 	return &after, true, nil
 }

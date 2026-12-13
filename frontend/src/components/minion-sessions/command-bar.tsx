@@ -13,7 +13,7 @@ import { useWorkspaceActions } from "./workspace-tabs"
 import { actionCommands } from "./action-commands"
 import { TaskFilesProvider } from "./task-files"
 import { commandOf, lineTexts, paramApplies, parseCommandLine, usage, valueCompletion, words, type CommandDef } from "./command-line"
-import { SCHEDULE_KEY, takeSchedule } from "./task-schedule"
+import { RUN_FOR_KEY, SCHEDULE_KEY, STOP_AT_KEY, takeSchedule } from "./task-schedule"
 import { choiceDetail, choiceTitle, connectionText, isConnectionPlace, withConnection, type ConnectionChoice } from "./connection-choices"
 import { ConnectionChoicesProvider } from "./session-connection-choices"
 import { useSessionConnectionChoices } from "./use-connection-choices"
@@ -69,6 +69,8 @@ export interface ConsoleCommand extends CommandDef {
   legacy?: boolean
   /** Its task can be queued with a time (--at=, the form's Schedule): not core's own, nor a tunnel. */
   schedulable?: boolean
+  /** Its task can be given a scheduled stop (--stop-at=, Stop at / Run for): not core's own. */
+  stoppable?: boolean
 }
 
 export function CommandBar({
@@ -265,19 +267,25 @@ export function CommandBar({
           if (input.current) fx?.refused(input.current)
           return
         }
-        queueParsed(p.command.id, r.args, schedule.at)
+        queueParsed(p.command.id, r.args, schedule.at, schedule.stopAt, schedule.runFor)
       }, (err: unknown) => setError(errorMessage(err, "Could not look the credential up")))
       return
     }
-    queueParsed(p.command.id, p.args, schedule.at)
+    queueParsed(p.command.id, p.args, schedule.at, schedule.stopAt, schedule.runFor)
   }
 
-  const queueParsed = (command: string, args: Record<string, unknown>, at: string | null) => {
+  const queueParsed = (
+    command: string,
+    args: Record<string, unknown>,
+    at: string | null,
+    stopAt: string | null,
+    runFor: string | null,
+  ) => {
     const el = input.current
     setError(null)
     if (el) fx?.ran(el)
     queue.mutate(
-      { sessionId, command, args: Object.keys(args).length > 0 ? args : null, at },
+      { sessionId, command, args: Object.keys(args).length > 0 ? args : null, at, stopAt, runFor },
       {
         onSuccess: (data) => {
           onQueued?.(data.queueMinionTask)
@@ -340,6 +348,16 @@ export function CommandBar({
     let drafts = draftsFromTexts(c.fields, lt.texts)
     if (schedule.text !== null) {
       drafts = { ...drafts, [SCHEDULE_KEY]: { kind: "text", text: schedule.at ? rfc3339ToLocalInput(schedule.at) : schedule.text } }
+    }
+    if (schedule.stopText !== null) {
+      if (schedule.runFor) {
+        drafts = { ...drafts, [RUN_FOR_KEY]: { kind: "text", text: schedule.runFor } }
+      } else {
+        drafts = {
+          ...drafts,
+          [STOP_AT_KEY]: { kind: "text", text: schedule.stopAt ? rfc3339ToLocalInput(schedule.stopAt) : schedule.stopText },
+        }
+      }
     }
     // A connection named (edit_connection's conn): the params that take it
     // whole start as it, to edit, unless typed.

@@ -14,6 +14,7 @@ import {
   SquareIcon,
   SquareTerminalIcon,
   StarIcon,
+  TimerIcon,
   WrapTextIcon,
   XIcon,
 } from "lucide-react"
@@ -60,6 +61,8 @@ import { TabButton } from "./tab-button"
 import type { MenuCommand } from "./action-menu"
 import { findMatches, MAX_MATCHES, segments } from "./output-find"
 import { FINISHED, markedBy, useTaskActions, type Task } from "./task-actions"
+import { LazyScheduleStopDialog } from "./lazy-schedule-stop-dialog"
+import { preloadScheduleStopDialog } from "./schedule-stop-dialog-code"
 import { desktopName, isDesktopFront } from "./desktop-values"
 import { STAR, StateLabel, TaskTimes } from "./task-state"
 import { useTaskWaiting } from "@/components/targets/use-task-waiting"
@@ -209,6 +212,7 @@ export function TaskDetail({
   showingComposite?: string
 }) {
   const held = useTaskWaiting(t.sessionId, { live: true })
+  const [stopDialogOpen, setStopDialogOpen] = useState(false)
   const line = lineOf(t.command, t.args as Record<string, unknown> | null, command)
   const actions = useTaskActions(t, line, { canWrite, canMark, onQueued })
   // Read again when they change: more output, a part with data, its end.
@@ -526,6 +530,18 @@ export function TaskDetail({
               <RotateCcwIcon />
             </Button>
           )}
+          {actions.canScheduleStop && (
+            <Button
+              variant={actions.hasScheduledStop ? "secondary" : "ghost"}
+              size="icon-xs"
+              title={actions.hasScheduledStop ? "Edit scheduled stop" : "Schedule stop"}
+              aria-label={actions.hasScheduledStop ? "Edit scheduled stop" : "Schedule stop"}
+              onMouseEnter={preloadScheduleStopDialog}
+              onClick={() => setStopDialogOpen(true)}
+            >
+              <TimerIcon />
+            </Button>
+          )}
           {actions.canStop && (
             <Button variant="ghost" size="icon-xs" title={actions.stopTitle} aria-label={actions.stopLabel === "Stop" ? "Stop the task" : "Stop the task now"}
               disabled={actions.stopping} onClick={actions.stop}>
@@ -534,6 +550,7 @@ export function TaskDetail({
           )}
         </div>
       </div>
+      <LazyScheduleStopDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} task={t} />
       <OutputEncodingDialog
         open={encodingsOpen}
         onClose={() => setEncodingsOpen(false)}

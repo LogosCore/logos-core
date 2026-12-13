@@ -123,6 +123,9 @@ type BuildCommand {
   # command's but core's own, which run at once, and a tunnel's, whose port
   # opens as it is queued (docs: Tasks and Results, Scheduled tasks).
   schedulable: Boolean!
+  # Whether a task of it takes a scheduled stop (queueMinionTask's stopAt /
+  # runFor, setMinionTaskStop): every command except core's own.
+  stoppable: Boolean!
   # Picked in a new build until the operator unpicks it, and what a build
   # that names no commands gets, with the required ones: on its platforms.
   default: Boolean!

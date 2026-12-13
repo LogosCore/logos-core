@@ -21,6 +21,7 @@ export function useConsoleCommands(sessionId: string) {
         uses: c.uses,
         factory: c.factory,
         schedulable: c.schedulable,
+        stoppable: c.stoppable,
         fields: c.params,
         // In the form's order: the order words fill them in.
         params: [...c.params].sort(compareFormOrder).map((p) => ({

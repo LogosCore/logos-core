@@ -110,6 +110,9 @@ type IMinionTaskRepository interface {
 	// its time dropped when drop (Run now). IsNotFound when it is not
 	// SCHEDULED any more: stopped, or gone on already.
 	StartScheduled(ctx context.Context, taskID uuid.UUID, state string, drop bool) (*models.MinionTask, error)
+	// FailScheduled ends a QUEUED task failed with why when starting a
+	// scheduled task (such as opening a scheduled tunnel) fails.
+	FailScheduled(ctx context.Context, taskID uuid.UUID, why string, at time.Time) (*models.MinionTask, error)
 	// Approve takes an AWAITING_APPROVAL task on in state (its StartState,
 	// its time dropped when drop, or SCHEDULED), saying who decided.
 	// IsNotFound when it is not awaiting approval any more.
@@ -220,6 +223,17 @@ type IMinionTaskRepository interface {
 	// OutParts are the parts with output, in seq order, their output only.
 	OutParts(ctx context.Context, taskID uuid.UUID) ([]models.MinionTaskPart, error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
+	// StopsDue returns open, non-cancelling tasks whose StopAt <= now and
+	// whose scheduled stop has not fired yet.
+	StopsDue(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error)
+	// ClaimScheduledStop atomically marks StopFired on an open,
+	// non-cancelling task whose StopAt <= now.
+	ClaimScheduledStop(ctx context.Context, taskID uuid.UUID, now time.Time) (*models.MinionTask, error)
+	// SetStopSchedule sets or clears StopAt and RunForMs on an open,
+	// non-cancelling task.
+	SetStopSchedule(ctx context.Context, taskID uuid.UUID, stopAt *time.Time, runForMs int64) (*models.MinionTask, error)
+	// StampCancelReason sets cancel_reason on a task when empty.
+	StampCancelReason(ctx context.Context, taskID uuid.UUID, reason string) (*models.MinionTask, error)
 	// FindByUploadXfer is the session's task whose file goes in transfer
 	// xfer.
 	FindByUploadXfer(ctx context.Context, sessionID uuid.UUID, xfer []byte) (*models.MinionTask, error)
@@ -343,6 +357,9 @@ func NewMinionTaskRepository(db database.Database) IMinionTaskRepository {
 		// queued with a time alone.
 		{Key: []string{"state", "scheduled_at"}, IndexOptions: new(options.IndexOptions).
 			SetPartialFilterExpression(bson.M{"scheduled_at": bson.M{"$exists": true}})},
+		{Key: []string{"stop_at"}, IndexOptions: new(options.IndexOptions).
+			SetName("stop_at_1_scheduled").
+			SetPartialFilterExpression(bson.M{"stop_at": bson.M{"$exists": true}})},
 		// The tasks whose wait for approval is over (ApprovalsExpired): the
 		// tasks ever held for approval alone.
 		{Key: []string{"state", "approval_until"}, IndexOptions: new(options.IndexOptions).
@@ -471,6 +488,20 @@ func (r *minionTaskRepository) StartScheduled(ctx context.Context, taskID uuid.U
 	if err != nil {
 		return nil, err
 	}
+	r.activateRunForOnComposing(ctx, &after, time.Now().UTC())
+	return &after, nil
+}
+
+func (r *minionTaskRepository) FailScheduled(ctx context.Context, taskID uuid.UUID, why string, at time.Time) (*models.MinionTask, error) {
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{"task_id": taskID, "state": models.MinionTaskQueued}).
+		Apply(qmgo.Change{
+			Update:    bson.M{"$set": bson.M{"state": models.MinionTaskFailed, "err": why, "done_at": at}, "$inc": bumpRev},
+			ReturnNew: true,
+		}, &after)
+	if err != nil {
+		return nil, err
+	}
 	return &after, nil
 }
 
@@ -485,6 +516,7 @@ func (r *minionTaskRepository) Approve(ctx context.Context, taskID uuid.UUID, st
 	if err != nil {
 		return nil, err
 	}
+	r.activateRunForOnComposing(ctx, &after, at)
 	return &after, nil
 }
 
@@ -619,6 +651,16 @@ func (r *minionTaskRepository) Ack(ctx context.Context, sessionID uuid.UUID, tas
 		}
 	}
 	_, err := r.tasks.UpdateAll(ctx, filter, bson.M{"$set": bson.M{"acked_at": at}, "$inc": bumpRev})
+	if err != nil {
+		return err
+	}
+	_, err = r.tasks.UpdateAll(ctx,
+		bson.M{"session_id": sessionID, "task_id": bson.M{"$in": uuidsIn(taskIDs)}, "run_for_ms": bson.M{"$gt": 0}, "stop_at": bson.M{"$exists": false}},
+		bson.A{bson.M{"$set": bson.M{
+			"stop_at": bson.M{"$add": bson.A{at, "$run_for_ms"}},
+			"rev":     bson.M{"$add": bson.A{"$rev", 1}},
+		}}},
+	)
 	return err
 }
 
@@ -751,6 +793,9 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 		}
 		if t.StartedAt == nil {
 			set["started_at"] = res.At
+		}
+		if t.RunForMs > 0 && t.StopAt == nil && !res.Done {
+			set["stop_at"] = res.At.Add(time.Duration(t.RunForMs) * time.Millisecond)
 		}
 		set["state"] = models.MinionTaskRunning
 	}
@@ -1475,4 +1520,118 @@ func (r *minionTaskRepository) UploadDetach(ctx context.Context, taskID uuid.UUI
 		return nil
 	}
 	return err
+}
+
+func (r *minionTaskRepository) StopsDue(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error) {
+	var out []models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{
+		"state":               bson.M{"$in": openStatesA()},
+		"stop_at":             bson.M{"$lte": now},
+		"stop_fired":          bson.M{"$ne": true},
+		"cancel_requested_at": bson.M{"$exists": false},
+	}).Sort("stop_at").Limit(int64(limit)).All(&out)
+	return out, err
+}
+
+func (r *minionTaskRepository) ClaimScheduledStop(ctx context.Context, taskID uuid.UUID, now time.Time) (*models.MinionTask, error) {
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{
+		"task_id":             taskID,
+		"state":               bson.M{"$in": openStatesA()},
+		"stop_at":             bson.M{"$lte": now},
+		"stop_fired":          bson.M{"$ne": true},
+		"cancel_requested_at": bson.M{"$exists": false},
+	}).Apply(qmgo.Change{
+		Update:    bson.M{"$set": bson.M{"stop_fired": true}, "$inc": bumpRev},
+		ReturnNew: true,
+	}, &after)
+	if err != nil {
+		return nil, err
+	}
+	return &after, nil
+}
+
+func (r *minionTaskRepository) SetStopSchedule(ctx context.Context, taskID uuid.UUID, stopAt *time.Time, runForMs int64) (*models.MinionTask, error) {
+	set := bson.M{}
+	unset := bson.M{"stop_fired": ""}
+	if stopAt != nil {
+		set["stop_at"] = *stopAt
+	} else {
+		unset["stop_at"] = ""
+	}
+	if runForMs > 0 {
+		set["run_for_ms"] = runForMs
+	} else {
+		unset["run_for_ms"] = ""
+	}
+	update := bson.M{"$unset": unset, "$inc": bumpRev}
+	if len(set) > 0 {
+		update["$set"] = set
+	}
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{
+		"task_id":              taskID,
+		"state":                bson.M{"$in": openStatesA()},
+		"cancel_requested_at":  bson.M{"$exists": false},
+		"composite.stopped_at": bson.M{"$exists": false},
+	}).Apply(qmgo.Change{Update: update, ReturnNew: true}, &after)
+	if err != nil {
+		return nil, err
+	}
+	return &after, nil
+}
+
+func (r *minionTaskRepository) StampCancelReason(ctx context.Context, taskID uuid.UUID, reason string) (*models.MinionTask, error) {
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{
+		"task_id": taskID,
+		"$or":     bson.A{bson.M{"cancel_reason": bson.M{"$exists": false}}, bson.M{"cancel_reason": ""}},
+	}).Apply(qmgo.Change{
+		Update:    bson.M{"$set": bson.M{"cancel_reason": reason}, "$inc": bumpRev},
+		ReturnNew: true,
+	}, &after)
+	if err != nil {
+		return nil, err
+	}
+	return &after, nil
+}
+
+func (r *minionTaskRepository) activateRunForOnComposing(ctx context.Context, t *models.MinionTask, at time.Time) {
+	if t == nil || t.State != models.MinionTaskComposing || t.RunForMs <= 0 || t.StopAt != nil {
+		return
+	}
+	stop := at.Add(time.Duration(t.RunForMs) * time.Millisecond)
+	var after models.MinionTask
+	if err := r.tasks.Find(ctx, bson.M{
+		"task_id": t.TaskID,
+		"state":   models.MinionTaskComposing,
+		"stop_at": bson.M{"$exists": false},
+	}).Apply(qmgo.Change{
+		Update:    bson.M{"$set": bson.M{"stop_at": stop}, "$inc": bumpRev},
+		ReturnNew: true,
+	}, &after); err == nil {
+		*t = after
+	}
+}
+
+func (r *minionTaskRepository) activateRunForOnFactory(ctx context.Context, t *models.MinionTask, at time.Time) {
+	if t == nil || t.RunForMs <= 0 || t.StopAt != nil {
+		return
+	}
+	anchor := at
+	if t.Factory != nil && t.Factory.AcceptedAt != nil {
+		anchor = *t.Factory.AcceptedAt
+	}
+	stop := anchor.Add(time.Duration(t.RunForMs) * time.Millisecond)
+	var after models.MinionTask
+	if err := r.tasks.Find(ctx, bson.M{
+		"task_id": t.TaskID,
+		"state":   models.MinionTaskFactory,
+		"stop_at": bson.M{"$exists": false},
+	}).Apply(qmgo.Change{
+		Update:    bson.M{"$set": bson.M{"stop_at": stop}, "$inc": bumpRev},
+		ReturnNew: true,
+	}, &after); err == nil {
+		*t = after
+	}
 }

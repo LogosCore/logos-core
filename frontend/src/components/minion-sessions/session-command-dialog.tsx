@@ -10,7 +10,7 @@ import { commandKindsNote } from "./command-kinds"
 import { lineOf, usage } from "./command-line"
 import { isConnectionPlace, withConnection, type ConnectionChoice } from "./connection-choices"
 import { SessionFormContext } from "./session-form-context"
-import { atOption, SCHEDULE_FIELD, splitSchedule } from "./task-schedule"
+import { atOption, RUN_FOR_FIELD, SCHEDULE_FIELD, splitSchedule, STOP_AT_FIELD } from "./task-schedule"
 
 // A session's command as a form, wherever it opens: the console's
 // Shift+Enter and form button, and the views that run one of the session's
@@ -58,11 +58,11 @@ export function SessionCommandDialog({
   // task waits SCHEDULED until then (task-schedule.ts).
   // Its bound is now: a time past is dimmed in the calendar, and the form
   // says so before core does.
-  const fields = command
-    ? command.schedulable
-      ? [...command.fields, { ...SCHEDULE_FIELD, min: new Date().toISOString() }]
-      : command.fields
-    : []
+  const fields = [
+    ...(command?.fields ?? []),
+    ...(command?.schedulable ? [{ ...SCHEDULE_FIELD, min: new Date().toISOString() }] : []),
+    ...(command?.stoppable ? [{ ...STOP_AT_FIELD, min: new Date().toISOString() }, RUN_FOR_FIELD] : []),
+  ]
   // The params' values as a line, the time as its option.
   const sameAs = (values: Record<string, unknown>) => {
     const { args, at } = splitSchedule(values)
@@ -102,8 +102,16 @@ export function SessionCommandDialog({
       }
       onSubmit={async (values, drafts) => {
         if (!command) throw new Error("Pick a command first.")
-        const { args, at } = splitSchedule(values)
-        const data = await queue.mutateAsync({ sessionId, command: command.id, args: Object.keys(args).length > 0 ? args : null, at })
+        const { args, at, stopAt, runFor } = splitSchedule(values)
+        if (stopAt && runFor) throw new Error("Give Stop at or Run for, not both.")
+        const data = await queue.mutateAsync({
+          sessionId,
+          command: command.id,
+          args: Object.keys(args).length > 0 ? args : null,
+          at,
+          stopAt,
+          runFor,
+        })
         // A stream picked here goes now, as the task waits for it.
         for (const d of Object.values(drafts)) {
           if (d.kind === "stream" && d.file) startStreamUpload(data.queueMinionTask.id, d.file)

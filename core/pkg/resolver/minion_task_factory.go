@@ -80,7 +80,7 @@ func toFactoryCommandModel(sc protocol.BuildSchema, fc protocol.FactoryCommand) 
 // until then, offered to none. A check that fails is a GraphQL error with
 // the reason; the task is not published.
 func (r *minionTaskResolver) queueFactory(ctx context.Context, s *models.MinionSession, fc protocol.FactoryCommand, values map[string]any,
-	uid uuid.UUID, at *time.Time) (*models.MinionTask, error) {
+	uid uuid.UUID, at, stopAt *time.Time, runForMs int64) (*models.MinionTask, error) {
 	b, err := r.builds.FindByBuildID(ctx, s.BuildID)
 	if err != nil {
 		if repository.IsNotFound(err) {
@@ -107,6 +107,12 @@ func (r *minionTaskResolver) queueFactory(ctx context.Context, s *models.MinionS
 	if at != nil {
 		// Offered once its time comes (its offer due then: StartState).
 		t.State, t.ScheduledAt = models.MinionTaskScheduled, at
+	}
+	if stopAt != nil {
+		t.StopAt = stopAt
+	}
+	if runForMs > 0 {
+		t.RunForMs = runForMs
 	}
 	holdForApproval(ctx, t)
 	t.LineJSON = lineJSON(fc.Params, t.Args)

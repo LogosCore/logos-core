@@ -40,6 +40,7 @@ import {
   MinionTasksDocument,
   MinionTunnelStreamsDocument,
   QueueMinionTaskDocument,
+  SetMinionTaskStopDocument,
   SetMinionTaskImportantDocument,
   SetMinionTunnelCapDocument,
   type RecordingsQuery,
@@ -559,8 +560,15 @@ export function useQueueMinionTask() {
   const queryClient = useQueryClient()
   return useMutation({
     // at: a time for it (RFC 3339): it waits SCHEDULED until then.
-    mutationFn: (vars: { sessionId: string; command: string; args: Record<string, unknown> | null; at?: string | null }) =>
-      graphqlClient(QueueMinionTaskDocument, vars),
+    // stopAt / runFor: scheduled stop at a wall-clock time or after a duration.
+    mutationFn: (vars: {
+      sessionId: string
+      command: string
+      args: Record<string, unknown> | null
+      at?: string | null
+      stopAt?: string | null
+      runFor?: string | null
+    }) => graphqlClient(QueueMinionTaskDocument, vars),
     onSuccess: (data) => upsertMinionTask(queryClient, data.queueMinionTask),
   })
 }
@@ -606,6 +614,16 @@ export function useCancelMinionTask() {
   return useMutation({
     mutationFn: (id: string) => graphqlClient(CancelMinionTaskDocument, { id }),
     onSuccess: (data) => upsertMinionTask(queryClient, data.cancelMinionTask),
+  })
+}
+
+/** Sets, updates, or clears an open task's scheduled stop. */
+export function useSetMinionTaskStop() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { id: string; stopAt?: string | null; runFor?: string | null }) =>
+      graphqlClient(SetMinionTaskStopDocument, vars),
+    onSuccess: (data) => upsertMinionTask(queryClient, data.setMinionTaskStop),
   })
 }
 

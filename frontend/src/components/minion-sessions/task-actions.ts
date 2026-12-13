@@ -81,6 +81,8 @@ export function useTaskActions(
     marking: important.pending,
     toggleImportant: () => important.toggle(t),
     canStop: canWrite && !finished && (t.composite != null || !t.cancelRequestedAt),
+    canScheduleStop: canWrite && !finished && !t.cancelRequestedAt,
+    hasScheduledStop: !!(t.stopAt || t.runFor),
     /** The stop's words: a composite task's second ends it at once. */
     stopLabel: atOnce ? "Stop now" : "Stop",
     stopTitle: atOnce

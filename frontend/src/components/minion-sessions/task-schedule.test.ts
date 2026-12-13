@@ -1,23 +1,34 @@
 import { describe, expect, it } from "vitest"
-import { atOption, parseScheduleText, SCHEDULE_KEY, splitSchedule, takeSchedule } from "./task-schedule"
+import {
+  atOption,
+  parseScheduleText,
+  parseStopText,
+  RUN_FOR_KEY,
+  SCHEDULE_KEY,
+  splitSchedule,
+  STOP_AT_KEY,
+  takeSchedule,
+} from "./task-schedule"
 import type { CommandDef } from "./command-line"
 
 const now = new Date(2026, 10, 23, 12, 0, 0) // 2026.11.23 12:00 here
 const local = (y: number, mo: number, d: number, h: number, mi: number, s = 0) => new Date(y, mo - 1, d, h, mi, s).toISOString()
 
-const ls: CommandDef & { schedulable: boolean } = {
+const ls: CommandDef & { schedulable: boolean; stoppable: boolean } = {
   id: "ls",
   label: "List",
   params: [{ key: "path", type: "string", label: "Path", required: false, default: "." }],
   schedulable: true,
+  stoppable: true,
 }
-const shell: CommandDef & { schedulable: boolean } = {
+const shell: CommandDef & { schedulable: boolean; stoppable: boolean } = {
   id: "shell",
   label: "Shell",
   params: [{ key: "command", type: "string", label: "Command", required: true }],
   schedulable: true,
+  stoppable: true,
 }
-const sleep: CommandDef & { schedulable: boolean } = {
+const sleep: CommandDef & { schedulable: boolean; stoppable: boolean } = {
   id: "sleep",
   label: "Sleep",
   params: [
@@ -25,13 +36,15 @@ const sleep: CommandDef & { schedulable: boolean } = {
     { key: "jitter", type: "int", label: "Jitter", required: false, default: 10 },
   ],
   schedulable: true,
+  stoppable: true,
 }
-const help: CommandDef & { schedulable: boolean } = { id: "help", label: "Help", params: [], schedulable: false }
-const remind: CommandDef & { schedulable: boolean } = {
+const help: CommandDef & { schedulable: boolean; stoppable: boolean } = { id: "help", label: "Help", params: [], schedulable: false, stoppable: false }
+const remind: CommandDef & { schedulable: boolean; stoppable: boolean } = {
   id: "remind",
   label: "Remind",
   params: [{ key: "at", type: "datetime", label: "At", required: true }],
   schedulable: true,
+  stoppable: true,
 }
 const commands = [ls, shell, sleep, help, remind]
 
@@ -60,10 +73,32 @@ describe("takeSchedule", () => {
       line: "ls /tmp",
       at: local(2026, 11, 24, 10, 0),
       text: "2026.11.24 10:00",
+      stopAt: null,
+      runFor: null,
+      stopText: null,
       error: null,
     })
     // sleep has no param that takes the rest of the line: --at goes anywhere.
     expect(takeSchedule("sleep --at 2026-11-24T10:00 30s", commands, now)).toMatchObject({ line: "sleep 30s", at: local(2026, 11, 24, 10, 0) })
+  })
+
+  it("takes --stop-at= as either a datetime or a duration, and supports both --at and --stop-at", () => {
+    expect(takeSchedule("ls /tmp --stop-at=30m", commands, now)).toMatchObject({
+      line: "ls /tmp",
+      stopAt: null,
+      runFor: "30m",
+      stopText: "30m",
+      error: null,
+    })
+    expect(takeSchedule("shell ls -la --at=2026-11-24T10:00 --stop-at=2026-11-24T11:00", commands, now)).toMatchObject({
+      line: "shell ls -la",
+      at: local(2026, 11, 24, 10, 0),
+      stopAt: local(2026, 11, 24, 11, 0),
+      error: null,
+    })
+    expect(takeSchedule("ls --at=2026-11-24T11:00 --stop-at=2026-11-24T10:00", commands, now).error).toContain("after --at")
+    expect(parseStopText("0s", now).ok).toBe(false)
+    expect(parseStopText("2h", now)).toEqual({ ok: true, stopAt: null, runFor: "2h" })
   })
 
   it("takes it at the end alone after a param that takes the rest of the line", () => {
@@ -84,8 +119,19 @@ describe("takeSchedule", () => {
 
 describe("the command form's time", () => {
   it("splits from the params' values, and says itself as the line's option", () => {
-    expect(splitSchedule({ path: "/tmp", [SCHEDULE_KEY]: "2026-11-24T09:00:00Z" })).toEqual({ args: { path: "/tmp" }, at: "2026-11-24T09:00:00Z" })
-    expect(splitSchedule({ path: "/tmp" })).toEqual({ args: { path: "/tmp" }, at: null })
+    expect(splitSchedule({ path: "/tmp", [SCHEDULE_KEY]: "2026-11-24T09:00:00Z", [RUN_FOR_KEY]: "30m" })).toEqual({
+      args: { path: "/tmp" },
+      at: "2026-11-24T09:00:00Z",
+      stopAt: null,
+      runFor: "30m",
+    })
+    expect(splitSchedule({ path: "/tmp", [STOP_AT_KEY]: "2026-11-24T10:00:00Z" })).toEqual({
+      args: { path: "/tmp" },
+      at: null,
+      stopAt: "2026-11-24T10:00:00Z",
+      runFor: null,
+    })
+    expect(splitSchedule({ path: "/tmp" })).toEqual({ args: { path: "/tmp" }, at: null, stopAt: null, runFor: null })
     expect(atOption(local(2026, 11, 24, 10, 0))).toBe('--at="2026.11.24 10:00:00"')
   })
 })

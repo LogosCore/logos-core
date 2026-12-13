@@ -43,11 +43,11 @@ func TestQueueTaskTakesACommandingAgent(t *testing.T) {
 	agentCtx := func(a *gqlctx.AgentInfo) context.Context {
 		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: uuid.NewString(), Agent: a})
 	}
-	if _, err := r.QueueMinionTask(agentCtx(&gqlctx.AgentInfo{AllowWrites: true}), id, "shell", nil, nil); err == nil ||
+	if _, err := r.QueueMinionTask(agentCtx(&gqlctx.AgentInfo{AllowWrites: true}), id, "shell", nil, nil, nil, nil); err == nil ||
 		!strings.Contains(err.Error(), "forbidden") {
 		t.Fatalf("writes alone: %v", err)
 	}
-	if _, err := r.QueueMinionTask(agentCtx(&gqlctx.AgentInfo{AllowCommands: true}), id, "shell", nil, nil); err == nil ||
+	if _, err := r.QueueMinionTask(agentCtx(&gqlctx.AgentInfo{AllowCommands: true}), id, "shell", nil, nil, nil, nil); err == nil ||
 		!strings.Contains(err.Error(), "not found") {
 		t.Fatalf("commands allowed: %v", err)
 	}
