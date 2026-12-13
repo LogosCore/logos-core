@@ -1,11 +1,90 @@
 import { useMemo, useState } from "react"
-import { ArrowUpIcon, CopyIcon, DatabaseIcon, FolderIcon, FolderSearchIcon, RefreshCwIcon, SearchIcon } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { TableVirtuoso, type TableComponents } from "react-virtuoso"
+import {
+  ArrowUpIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  DatabaseIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  FootprintsIcon,
+  KeyRoundIcon,
+  RefreshCwIcon,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
+import { SearchInput } from "@/components/ui/search-input"
+import { copyToClipboard } from "@/lib/copy-to-clipboard"
+import { formatBytes } from "@/lib/format-bytes"
+import { formatDateTime } from "@/lib/date-format"
+import { cn } from "@/lib/utils"
+import { ActionButton } from "./action-button"
 import { commandsFor } from "./action-commands"
+import { ActionItem, type MenuCommand } from "./action-menu"
 import type { ConsoleCommand } from "./command-bar"
-import { formatRegValueData, hkcuScopeFor, regCrumbs, regTypeLabel, type RegKeyData } from "./reg-key"
+import {
+  formatRegValueData,
+  hkcuScopeFor,
+  regCrumbs,
+  regTypeLabel,
+  type RegKeyData,
+  type RegSubkeyData,
+  type RegValueData,
+} from "./reg-key"
+
+// A reg_key task's view: mirrors DirListingView — path crumbs, up, inline
+// filter, compact icon actions, and a single virtualized table (subkeys first,
+// then (Default) and values) with a context menu on every row.
+
+type RegRow =
+  | { kind: "subkey"; id: string; subkey: RegSubkeyData; path: string }
+  | { kind: "value"; id: string; value: RegValueData }
+
+interface RegRowContext {
+  menuFor: string | null
+  setMenuFor: (id: string | null) => void
+  canRun: boolean
+  targetUser: string
+  listCommands: readonly MenuCommand[]
+  walkCommands: readonly MenuCommand[]
+  onRun: (commandId: string, args: Record<string, unknown>) => void
+}
+
+const REG_TABLE: TableComponents<RegRow, RegRowContext> = {
+  Table: (props) => <table {...props} className="w-full text-sm" />,
+  TableRow: ({ item: row, context, children, ...props }) => (
+    <ContextMenu onOpenChange={(open) => context.setMenuFor(open ? row.id : null)}>
+      <ContextMenuTrigger
+        render={
+          <tr
+            {...props}
+            className={cn(
+              "border-b last:border-b-0 hover:bg-muted/40",
+              row.kind === "subkey" && context.canRun && context.listCommands.length > 0 && "cursor-pointer",
+              context.menuFor === row.id && "bg-muted",
+            )}
+            onDoubleClick={() => {
+              if (row.kind === "subkey" && context.canRun && context.listCommands.length > 0) {
+                context.onRun(context.listCommands[0].id, { path: row.path, user: context.targetUser })
+              }
+            }}
+          />
+        }
+      >
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <RegRowMenu row={row} c={context} />
+      </ContextMenuContent>
+    </ContextMenu>
+  ),
+}
 
 export function RegKeyView({
   keyData,
@@ -25,191 +104,286 @@ export function RegKeyView({
   onOpenInRegistryBrowser?: (path: string, hkcuScope?: string) => void
 }) {
   const [search, setSearch] = useState("")
+  const [menuFor, setMenuFor] = useState<string | null>(null)
   const crumbs = useMemo(() => regCrumbs(keyData.path), [keyData.path])
-  const listCmds = commandsFor(commands, "list_reg_key", ownCommand?.id)
-  const walkCmds = commandsFor(commands, "walk_reg", ownCommand?.id)
-  const searchCmds = commandsFor(commands, "search_reg", ownCommand?.id)
+  const listCommands = commandsFor(commands, "list_reg_key", ownCommand?.id)
+  const walkCommands = commandsFor(commands, "walk_reg", ownCommand?.id)
   const targetUser = keyData.sid || keyData.user || ""
   const targetScope = hkcuScopeFor(keyData.sid, keyData.user)
 
+  const allRows = useMemo<RegRow[]>(() => {
+    const subkeys = [...keyData.subkeys]
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }))
+      .map<RegRow>((sk) => ({
+        kind: "subkey",
+        id: `k:${sk.name.toLowerCase()}`,
+        subkey: sk,
+        path: `${keyData.path}\\${sk.name}`,
+      }))
+    const values = [...keyData.values]
+      .sort((a, b) => {
+        if (a.name === "" && b.name !== "") return -1
+        if (a.name !== "" && b.name === "") return 1
+        return a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
+      })
+      .map<RegRow>((v) => ({
+        kind: "value",
+        id: `v:${v.name.toLowerCase()}`,
+        value: v,
+      }))
+    return [...subkeys, ...values]
+  }, [keyData.path, keyData.subkeys, keyData.values])
+
   const q = search.trim().toLowerCase()
-  const subkeys = useMemo(
-    () =>
-      [...keyData.subkeys]
-        .filter((sk) => !q || sk.name.toLowerCase().includes(q))
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
-    [keyData.subkeys, q],
-  )
-  const values = useMemo(
-    () =>
-      [...keyData.values]
-        .filter((v) => !q || (v.name || "(default)").toLowerCase().includes(q) || formatRegValueData(v.type, v.data).toLowerCase().includes(q))
-        .sort((a, b) => {
-          if (a.name === "" && b.name !== "") return -1
-          if (a.name !== "" && b.name === "") return 1
-          return a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-        }),
-    [keyData.values, q],
-  )
+  const rows = useMemo(() => {
+    if (!q) return allRows
+    return allRows.filter((row) => {
+      if (row.kind === "subkey") return row.subkey.name.toLowerCase().includes(q)
+      const v = row.value
+      return (
+        (v.name || "(default)").toLowerCase().includes(q) ||
+        regTypeLabel(v.type, v.raw_type).toLowerCase().includes(q) ||
+        formatRegValueData(v.type, v.data).toLowerCase().includes(q)
+      )
+    })
+  }, [allRows, q])
+
+  const context: RegRowContext = {
+    menuFor,
+    setMenuFor,
+    canRun,
+    targetUser,
+    listCommands,
+    walkCommands,
+    onRun,
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-1.5 border-b px-2.5 py-1.5 text-xs">
+      <div className="flex items-center gap-1 border-b px-2 py-1">
         <Button
           variant="ghost"
           size="icon-xs"
-          disabled={!canRun || !keyData.parent || listCmds.length === 0 || running}
-          title={keyData.parent ? `Up to ${keyData.parent}` : "At hive root"}
-          onClick={() => keyData.parent && listCmds[0] && onRun(listCmds[0].id, { path: keyData.parent, user: targetUser })}
+          title={keyData.parent ? `Up: ${keyData.parent}` : "At the hive root"}
+          aria-label="Up"
+          disabled={!canRun || !keyData.parent || listCommands.length === 0 || running}
+          onClick={() => keyData.parent && listCommands[0] && onRun(listCommands[0].id, { path: keyData.parent, user: targetUser })}
         >
-          <ArrowUpIcon className="size-3.5" />
+          <ArrowUpIcon />
         </Button>
-        <div className="flex min-w-0 flex-wrap items-center gap-0.5 font-mono">
+        <nav
+          aria-label="Key path"
+          className="flex min-w-0 flex-1 items-center overflow-x-auto font-mono text-xs [scrollbar-width:thin]"
+        >
           {crumbs.map((c, i) => (
-            <span key={c.path} className="inline-flex items-center gap-0.5">
-              {i > 0 && <span className="text-muted-foreground">\</span>}
-              <button
-                type="button"
-                disabled={!canRun || listCmds.length === 0}
-                onClick={() => listCmds[0] && onRun(listCmds[0].id, { path: c.path, user: targetUser })}
-                className="rounded px-1 py-0.5 hover:bg-muted disabled:pointer-events-none"
-              >
-                {c.label}
-              </button>
+            <span key={c.path} className="flex shrink-0 items-center">
+              {i > 0 && <ChevronRightIcon className="size-3 text-muted-foreground" />}
+              {i === crumbs.length - 1 || !canRun || listCommands.length === 0 ? (
+                <span className={cn("px-1 py-0.5", i === crumbs.length - 1 && "font-semibold")}>{c.label}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="cursor-pointer rounded px-1 py-0.5 hover:bg-muted"
+                  title={`Open ${c.path}`}
+                  onClick={() => onRun(listCommands[0].id, { path: c.path, user: targetUser })}
+                >
+                  {c.label}
+                </button>
+              )}
             </span>
           ))}
-        </div>
+        </nav>
         {(keyData.user || keyData.sid) && (
-          <Badge variant="outline" className="font-mono text-[10px]" title={keyData.sid}>
+          <span
+            className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
+            title={keyData.sid}
+          >
             {keyData.user || keyData.sid}
-          </Badge>
+          </span>
         )}
-        <div className="ml-auto flex items-center gap-1">
-          <div className="relative">
-            <SearchIcon className="pointer-events-none absolute top-1.5 left-2 size-3 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter…"
-              className="h-6 w-36 pl-6 text-xs"
-            />
-          </div>
-          {listCmds.length > 0 && (
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={!canRun || running}
-              onClick={() => onRun(listCmds[0].id, { path: keyData.path, user: targetUser })}
-            >
-              <RefreshCwIcon className={running ? "size-3.5 animate-spin" : "size-3.5"} />
-              Refresh
-            </Button>
-          )}
-          {walkCmds.length > 0 && (
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={!canRun || running}
-              onClick={() => onRun(walkCmds[0].id, { path: keyData.path, user: targetUser })}
-            >
-              <FolderSearchIcon className="size-3.5" />
-              Walk from here
-            </Button>
-          )}
-          {searchCmds.length > 0 && (
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={!canRun || running}
-              onClick={() => onRun(searchCmds[0].id, { path: keyData.path, query: "", user: targetUser })}
-            >
-              <SearchIcon className="size-3.5" />
-              Search from here
-            </Button>
-          )}
-          {onOpenInRegistryBrowser && (
-            <Button
-              variant="ghost"
-              size="xs"
-              title="Open in Registry Browser"
-              onClick={() => onOpenInRegistryBrowser(keyData.path, targetScope)}
-            >
-              <DatabaseIcon className="size-3.5" />
-              Open in Registry Browser
-            </Button>
-          )}
+        <span className="shrink-0 px-1 text-xs text-muted-foreground tabular-nums">
+          {q
+            ? `${rows.length} of ${allRows.length}`
+            : `${allRows.length} ${allRows.length === 1 ? "entry" : "entries"}`}
+        </span>
+        <SearchInput
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Filter"
+          title="Filter subkeys and values in this listing"
+          className="relative w-36"
+          inputClassName={cn("h-6 pl-8 text-xs", search && "pr-7")}
+        />
+        {canRun && walkCommands.length > 0 && (
+          <ActionButton
+            icon={<FootprintsIcon />}
+            label="Walk from here"
+            title={`Walk ${keyData.path} and keys under it into the snapshot`}
+            commands={walkCommands}
+            disabled={running}
+            onRun={(id) => onRun(id, { path: keyData.path, user: targetUser })}
+          />
+        )}
+        {canRun && listCommands.length > 0 && (
           <Button
             variant="ghost"
             size="icon-xs"
-            title="Copy key path"
-            onClick={() => void navigator.clipboard.writeText(keyData.path)}
+            title={`Refresh ${keyData.path}`}
+            aria-label="Refresh"
+            disabled={running}
+            onClick={() => onRun(listCommands[0].id, { path: keyData.path, user: targetUser })}
           >
-            <CopyIcon className="size-3.5" />
+            <RefreshCwIcon className={cn(running && "animate-spin")} />
           </Button>
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto">
-        {subkeys.length > 0 && (
-          <div className="border-b">
-            <div className="bg-muted/40 px-3 py-1 text-[11px] font-medium text-muted-foreground">
-              Subkeys ({subkeys.length})
-            </div>
-            <div className="divide-y">
-              {subkeys.map((sk) => {
-                const childPath = `${keyData.path}\\${sk.name}`
-                return (
-                  <button
-                    key={sk.name}
-                    type="button"
-                    disabled={!canRun || listCmds.length === 0}
-                    onClick={() => listCmds[0] && onRun(listCmds[0].id, { path: childPath, user: targetUser })}
-                    className="flex w-full items-center gap-2 px-3 py-1 text-left font-mono text-xs hover:bg-muted/50 disabled:pointer-events-none"
-                  >
-                    <FolderIcon className="size-3.5 shrink-0 text-amber-500" />
-                    <span className="truncate">{sk.name}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
         )}
-
-        <div>
-          <div className="bg-muted/40 px-3 py-1 text-[11px] font-medium text-muted-foreground">
-            Values ({values.length})
-          </div>
-          {values.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-muted-foreground">No values.</p>
-          ) : (
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-b text-left text-muted-foreground">
-                  <th className="px-3 py-1 font-medium">Name</th>
-                  <th className="px-3 py-1 font-medium">Type</th>
-                  <th className="px-3 py-1 font-medium">Data</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y font-mono">
-                {values.map((v) => (
-                  <tr key={v.name || "__default__"} className="hover:bg-muted/40">
-                    <td className="px-3 py-1 align-top">{v.name === "" ? <span className="text-muted-foreground italic">(Default)</span> : v.name}</td>
-                    <td className="px-3 py-1 align-top text-muted-foreground">{regTypeLabel(v.type, v.raw_type)}</td>
-                    <td className="px-3 py-1 align-top break-all">
-                      {formatRegValueData(v.type, v.data)}
-                      {v.truncated && (
-                        <span className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
-                          truncated ({v.size ?? "?"} B)
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+        {onOpenInRegistryBrowser && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title="Open in Registry Browser: the machine's registry, as its sessions have seen it"
+            aria-label="Open in Registry Browser"
+            onClick={() => onOpenInRegistryBrowser(keyData.path, targetScope)}
+          >
+            <DatabaseIcon />
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          title="Copy key path"
+          aria-label="Copy key path"
+          onClick={() => void copyToClipboard(keyData.path, "key path")}
+        >
+          <CopyIcon />
+        </Button>
       </div>
+
+      {rows.length === 0 ? (
+        <p className="px-3 py-2 text-sm text-muted-foreground">
+          {allRows.length === 0 ? "The key has no subkeys or values." : "Nothing matches that filter."}
+        </p>
+      ) : (
+        <TableVirtuoso
+          className="min-h-0 flex-1"
+          style={{ height: "100%" }}
+          data={rows}
+          context={context}
+          components={REG_TABLE}
+          computeItemKey={(_, row) => row.id}
+          fixedHeaderContent={() => (
+            <tr className="border-b bg-background text-left text-xs text-muted-foreground">
+              <th className="px-3 py-1 font-medium">Name</th>
+              <th className="px-3 py-1 font-medium">Type</th>
+              <th className="px-3 py-1 font-medium">Data</th>
+              <th className="px-3 py-1 text-right font-medium">Size</th>
+            </tr>
+          )}
+          itemContent={(_, row) => <RegRowCells row={row} />}
+        />
+      )}
     </div>
+  )
+}
+
+function RegRowCells({ row }: { row: RegRow }) {
+  if (row.kind === "subkey") {
+    return (
+      <>
+        <td className="max-w-0 min-w-44 truncate px-3 py-1">
+          <span className="inline-flex max-w-full items-baseline gap-1.5">
+            <FolderIcon className="size-3.5 shrink-0 self-center text-amber-600 dark:text-amber-400" />
+            <span className="truncate" title={row.subkey.name}>
+              {row.subkey.name}
+            </span>
+          </span>
+        </td>
+        <td className="px-3 py-1 font-mono text-xs whitespace-nowrap text-muted-foreground">Key</td>
+        <td className="px-3 py-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+          {row.subkey.modified !== undefined ? formatDateTime(row.subkey.modified * 1000) : ""}
+        </td>
+        <td className="px-3 py-1 text-right whitespace-nowrap text-muted-foreground" />
+      </>
+    )
+  }
+  const v = row.value
+  const formatted = formatRegValueData(v.type, v.data)
+  return (
+    <>
+      <td className="max-w-0 min-w-44 truncate px-3 py-1">
+        <span className="inline-flex max-w-full items-baseline gap-1.5">
+          <KeyRoundIcon className="size-3.5 shrink-0 self-center text-muted-foreground" />
+          <span
+            className={cn("truncate", v.name === "" && "text-muted-foreground italic")}
+            title={v.name || "(Default)"}
+          >
+            {v.name === "" ? "(Default)" : v.name}
+          </span>
+        </span>
+      </td>
+      <td className="px-3 py-1 font-mono text-xs whitespace-nowrap text-muted-foreground">
+        {regTypeLabel(v.type, v.raw_type)}
+      </td>
+      <td className="w-full max-w-0 truncate px-3 py-1 font-mono text-xs" title={formatted}>
+        {formatted}
+        {v.truncated && (
+          <span className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+            truncated
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-1 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+        {v.size !== undefined ? formatBytes(v.size) : ""}
+      </td>
+    </>
+  )
+}
+
+function RegRowMenu({ row, c }: { row: RegRow; c: RegRowContext }) {
+  if (row.kind === "subkey") {
+    return (
+      <>
+        {c.canRun && c.listCommands.length > 0 && (
+          <ActionItem
+            label="List key"
+            icon={<FolderOpenIcon />}
+            commands={c.listCommands}
+            onRun={(id) => c.onRun(id, { path: row.path, user: c.targetUser })}
+          />
+        )}
+        {c.canRun && c.walkCommands.length > 0 && (
+          <ActionItem
+            label="Walk from here"
+            icon={<FootprintsIcon />}
+            commands={c.walkCommands}
+            onRun={(id) => c.onRun(id, { path: row.path, user: c.targetUser })}
+          />
+        )}
+        {c.canRun && (c.listCommands.length > 0 || c.walkCommands.length > 0) && <ContextMenuSeparator />}
+        <ContextMenuItem onClick={() => void copyToClipboard(row.path, "key path")}>
+          <CopyIcon />
+          Copy key path
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => void copyToClipboard(row.subkey.name, "key name")}>
+          <CopyIcon />
+          Copy name
+        </ContextMenuItem>
+      </>
+    )
+  }
+  const v = row.value
+  const formatted = formatRegValueData(v.type, v.data)
+  return (
+    <>
+      <ContextMenuItem onClick={() => void copyToClipboard(v.name || "(Default)", "value name")}>
+        <CopyIcon />
+        Copy name
+      </ContextMenuItem>
+      {formatted !== "" && (
+        <ContextMenuItem onClick={() => void copyToClipboard(formatted, "value data")}>
+          <CopyIcon />
+          Copy data
+        </ContextMenuItem>
+      )}
+    </>
   )
 }

@@ -623,7 +623,7 @@ export function TaskDetail({
           ) : walk && !rawData ? (
             <WalkView task={t} walk={walk} onOpenInFileBrowser={onOpenInFileBrowser} />
           ) : regWalk && !rawData ? (
-            <RegWalkView walk={regWalk} running={!FINISHED.has(t.state)} onOpenInRegistryBrowser={onOpenInRegistryBrowser} />
+            <RegWalkView task={t} walk={regWalk} onOpenInRegistryBrowser={onOpenInRegistryBrowser} />
           ) : regKey && !rawData ? (
             <RegKeyView
               keyData={regKey}

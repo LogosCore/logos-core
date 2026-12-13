@@ -10,9 +10,10 @@ import {
   FolderIcon,
   FolderOpenIcon,
   FolderTreeIcon,
-  ListTreeIcon,
+  FootprintsIcon,
   Link2Icon,
   RadioTowerIcon,
+  RefreshCwIcon,
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
@@ -24,6 +25,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { SearchInput } from "@/components/ui/search-input";
 import { copyToClipboard } from "@/lib/copy-to-clipboard";
 import { formatBytes } from "@/lib/format-bytes";
 import { formatDateTime } from "@/lib/date-format";
@@ -105,8 +107,18 @@ export function DirListingView({
 }) {
   // The entry whose menu is open, marked while it is.
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   // Sorted once per listing, not per render.
   const sorted = useMemo(() => sortEntries(listing.entries), [listing.entries]);
+  const q = search.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!q) return sorted;
+    return sorted.filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        (e.target?.toLowerCase().includes(q) ?? false),
+    );
+  }, [sorted, q]);
   const path = crumbs(listing.path, listing.sep);
   const uploads = !!onUploadHere && uploadCommands.length > 0;
   // What a row and its menu need, through the table's context: the row
@@ -174,10 +186,30 @@ export function DirListingView({
             </span>
           ))}
         </nav>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {listing.entries.length}{" "}
-          {listing.entries.length === 1 ? "entry" : "entries"}
+        <span className="shrink-0 px-1 text-xs text-muted-foreground tabular-nums">
+          {q
+            ? `${filtered.length} of ${listing.entries.length}`
+            : `${listing.entries.length} ${listing.entries.length === 1 ? "entry" : "entries"}`}
         </span>
+        <SearchInput
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Filter"
+          title="Filter entries in this listing"
+          className="relative w-36"
+          inputClassName={cn("h-6 pl-8 text-xs", search && "pr-7")}
+        />
+        {onOpen && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title={`Refresh ${listing.path}`}
+            aria-label="Refresh"
+            onClick={() => onOpen(listing.path)}
+          >
+            <RefreshCwIcon />
+          </Button>
+        )}
         {onOpenInFileBrowser && (
           <Button
             variant="ghost"
@@ -189,6 +221,15 @@ export function DirListingView({
             <FolderTreeIcon />
           </Button>
         )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          title="Copy path"
+          aria-label="Copy path"
+          onClick={() => void copyToClipboard(listing.path, "path")}
+        >
+          <CopyIcon />
+        </Button>
         {onUploadHere && (
           <UploadHereButton
             folder={listing.path}
@@ -206,9 +247,11 @@ export function DirListingView({
           />
         )}
       </div>
-      {listing.entries.length === 0 ? (
+      {filtered.length === 0 ? (
         <p className="px-3 py-2 text-sm text-muted-foreground">
-          The directory is empty.
+          {listing.entries.length === 0
+            ? "The directory is empty."
+            : "Nothing matches that filter."}
         </p>
       ) : (
         // Only the rows in view render: a listing of thousands (C:\Windows)
@@ -216,7 +259,7 @@ export function DirListingView({
         <TableVirtuoso
           className="min-h-0 flex-1"
           style={{ height: "100%" }}
-          data={sorted}
+          data={filtered}
           context={context}
           components={LISTING_TABLE}
           computeItemKey={(_, e) => e.name}
@@ -361,7 +404,7 @@ function EntryMenu({ e, c }: { e: DirEntry; c: RowContext }) {
         <>
           <ActionItem
             label="Walk from here"
-            icon={<ListTreeIcon />}
+            icon={<FootprintsIcon />}
             commands={walkCommands}
             onRun={(id) => onWalk(path, id)}
           />

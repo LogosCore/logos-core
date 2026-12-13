@@ -13,9 +13,9 @@ import {
   FolderIcon,
   FolderLockIcon,
   FolderOpenIcon,
+  FootprintsIcon,
   HardDriveIcon,
   Link2Icon,
-  ListTreeIcon,
   LoaderIcon,
   RadioTowerIcon,
   RefreshCwIcon,
@@ -518,7 +518,7 @@ function FolderView({
               {path && <UploadHereButton folder={path} commands={actions.uploadCommands} onRun={(id) => actions.upload(path, id, names)} />}
               {path && (
                 <ActionButton
-                  icon={<ListTreeIcon className={cn(here?.action === "walk_dir" && "animate-pulse")} />}
+                  icon={<FootprintsIcon className={cn(here?.action === "walk_dir" && "animate-pulse")} />}
                   label="Walk from here"
                   title={`List ${path} and the folders under it, into the browser as it goes`}
                   commands={actions.walkCommands}
@@ -907,7 +907,7 @@ function EntryRow({
           <ActionItem label="List directory" icon={<RefreshCwIcon />} commands={actions.listCommands} onRun={(id) => actions.list!(e, id)} />
         )}
         {(isDir || !e.parent) && !gone && (
-          <ActionItem label="Walk from here" icon={<ListTreeIcon />} commands={actions.walkCommands} onRun={(id) => actions.walk(e.path, id)} />
+          <ActionItem label="Walk from here" icon={<FootprintsIcon />} commands={actions.walkCommands} onRun={(id) => actions.walk(e.path, id)} />
         )}
         {(isDir || e.type === "link" || !e.parent) && <ContextMenuSeparator />}
         {kept && (

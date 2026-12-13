@@ -11,8 +11,8 @@ import {
   FolderLockIcon,
   FolderOpenIcon,
   FolderSearchIcon,
+  FootprintsIcon,
   KeyRoundIcon,
-  ListTreeIcon,
   LoaderIcon,
   PencilIcon,
   PlusIcon,
@@ -844,7 +844,7 @@ function RegKeyViewPane({
               )}
               {path && (
                 <ActionButton
-                  icon={<ListTreeIcon className={cn(here?.action === "walk_reg" && "animate-pulse")} />}
+                  icon={<FootprintsIcon className={cn(here?.action === "walk_reg" && "animate-pulse")} />}
                   label="Walk from here"
                   title={`Walk ${path} and keys under it into the snapshot`}
                   commands={walkCommands}
@@ -950,7 +950,7 @@ function RegKeyViewPane({
                       Open
                     </ContextMenuItem>
                     <ActionItem label="List key" icon={<RefreshCwIcon />} commands={treeActions.listCommands} onRun={(id) => treeActions.onList(h.path, id, h.scopeKey)} />
-                    <ActionItem label="Walk from here" icon={<ListTreeIcon />} commands={treeActions.walkCommands} onRun={(id) => treeActions.onWalk(h.path, id, h.scopeKey)} />
+                    <ActionItem label="Walk from here" icon={<FootprintsIcon />} commands={treeActions.walkCommands} onRun={(id) => treeActions.onWalk(h.path, id, h.scopeKey)} />
                     <ActionItem label="Search from here…" icon={<FolderSearchIcon />} commands={treeActions.searchCommands} onRun={(id) => treeActions.onSearch(h.path, id, h.scopeKey)} />
                     <ContextMenuSeparator />
                     <ActionItem label="New key…" icon={<PlusIcon />} commands={treeActions.createKeyCommands} onRun={(id) => treeActions.onCreateKey(h.path, id, h.scopeKey)} />
@@ -1066,7 +1066,7 @@ function RegKeyViewPane({
                       Open
                     </ContextMenuItem>
                     <ActionItem label="List key" icon={<RefreshCwIcon />} commands={treeActions.listCommands} onRun={(id) => treeActions.onList(k.path, id)} />
-                    <ActionItem label="Walk from here" icon={<ListTreeIcon />} commands={treeActions.walkCommands} onRun={(id) => treeActions.onWalk(k.path, id)} />
+                    <ActionItem label="Walk from here" icon={<FootprintsIcon />} commands={treeActions.walkCommands} onRun={(id) => treeActions.onWalk(k.path, id)} />
                     <ActionItem label="Search from here…" icon={<FolderSearchIcon />} commands={treeActions.searchCommands} onRun={(id) => treeActions.onSearch(k.path, id)} />
                     <ContextMenuSeparator />
                     <ActionItem label="New key…" icon={<PlusIcon />} commands={treeActions.createKeyCommands} onRun={(id) => treeActions.onCreateKey(k.path, id)} />
