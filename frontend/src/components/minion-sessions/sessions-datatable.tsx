@@ -1212,16 +1212,24 @@ function SessionMenu({
         <SquareTerminalIcon />
         Interact
       </ContextMenuItem>
-      <ContextMenuItem onClick={onFileBrowser}>
-        <FolderTreeIcon />
-        File Browser
-      </ContextMenuItem>
-      {s.os === "windows" && (
-        <ContextMenuItem onClick={onRegistryBrowser}>
-          <DatabaseIcon />
-          Registry Browser
-        </ContextMenuItem>
-      )}
+      <ContextMenuSub>
+        <ContextMenuSubTrigger>
+          <FolderTreeIcon />
+          Browsers
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent>
+          <ContextMenuItem onClick={onFileBrowser}>
+            <FolderTreeIcon />
+            File Browser
+          </ContextMenuItem>
+          {s.os === "windows" && (
+            <ContextMenuItem onClick={onRegistryBrowser}>
+              <DatabaseIcon />
+              Registry Browser
+            </ContextMenuItem>
+          )}
+        </ContextMenuSubContent>
+      </ContextMenuSub>
       <ConnectTargetMenu s={s} canWrite={canWrite} onInteract={onInteract} />
       <SwitchConnectionMenu s={s} canWrite={canWrite} />
       {/* The session's own record, and the build its minion came from. */}
