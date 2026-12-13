@@ -465,3 +465,64 @@ func TestTunnelAndDelegationSpans(t *testing.T) {
 		t.Fatalf("unexpected delegation span: %+v", res.Spans[1])
 	}
 }
+
+type memTaskRepo struct {
+	repository.IMinionTaskRepository
+	tasks []models.MinionTask
+}
+
+func (m *memTaskRepo) ListBySession(_ context.Context, sessionID uuid.UUID, _ repository.MinionTaskFilter, _ *repository.MinionTaskCursor, _ int64) ([]models.MinionTask, error) {
+	var out []models.MinionTask
+	for _, t := range m.tasks {
+		if t.SessionID == sessionID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+func TestActivitySpansFromTasks(t *testing.T) {
+	ctx := context.Background()
+	t0 := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	now := t0.Add(30 * time.Minute)
+	opID, sessID := uuid.New(), uuid.New()
+	sess := models.MinionSession{SessionID: sessID, OperationID: opID, BuildID: uuid.New(), CreatedAt: t0}
+
+	shortStart := t0.Add(time.Minute)
+	shortDone := shortStart.Add(5 * time.Second)
+	evStart := t0.Add(2 * time.Minute)
+	evDone := evStart.Add(20 * time.Second) // short event_sequence still included
+	longStart := t0.Add(5 * time.Minute)
+	longDone := longStart.Add(3 * time.Minute)
+	tunStart := t0.Add(6 * time.Minute)
+
+	tasks := &memTaskRepo{tasks: []models.MinionTask{
+		{TaskID: uuid.New(), OperationID: opID, SessionID: sessID, Command: "whoami", QueuedAt: shortStart, StartedAt: &shortStart, DoneAt: &shortDone},
+		{TaskID: uuid.New(), OperationID: opID, SessionID: sessID, Command: "keylog", Result: protocol.ResultEventSequence, QueuedAt: evStart, StartedAt: &evStart, DoneAt: &evDone, Events: &models.MinionTaskEvents{Title: "Keystrokes"}},
+		{TaskID: uuid.New(), OperationID: opID, SessionID: sessID, Command: "walk_dir", Action: protocol.ActionWalkDir, Args: models.JSONMap{"path": "C:\\Users"}, QueuedAt: longStart, StartedAt: &longStart, DoneAt: &longDone},
+		{TaskID: uuid.New(), OperationID: opID, SessionID: sessID, Command: "socks", Action: protocol.ActionTunnel, QueuedAt: tunStart, StartedAt: &tunStart},
+	}}
+	spans := &memSpanRepo{}
+	svc := New(spans, nil, tasks, zap.NewNop()).WithNow(func() time.Time { return now })
+	svc.OnSessionOpened(ctx, &sess, "http")
+
+	res, err := svc.Timeline(ctx, &sess, nil, nil)
+	if err != nil {
+		t.Fatalf("Timeline: %v", err)
+	}
+	var acts []models.MinionSessionSpan
+	for _, sp := range res.Spans {
+		if sp.Lane == models.SpanLaneActivity {
+			acts = append(acts, sp)
+		}
+	}
+	if len(acts) != 2 {
+		t.Fatalf("got %d activity spans, want 2: %+v", len(acts), acts)
+	}
+	if acts[0].Kind != models.SpanKindEventSequence || acts[0].Meta.Target != "Keystrokes" {
+		t.Fatalf("unexpected event_sequence span: %+v", acts[0])
+	}
+	if acts[1].Kind != models.SpanKindWalk || acts[1].Meta.Target != "C:\\Users" {
+		t.Fatalf("unexpected walk span: %+v", acts[1])
+	}
+}

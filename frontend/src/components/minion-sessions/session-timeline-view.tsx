@@ -46,7 +46,7 @@ import {
 } from "./session-timeline-model"
 
 type Session = MinionSessionFieldsFragment
-type LaneFilter = "ALL" | "STANDING" | "ROUTE" | "TUNNEL" | "DELEGATION"
+type LaneFilter = "ALL" | "STANDING" | "ROUTE" | "TUNNEL" | "DELEGATION" | "ACTIVITY"
 
 const LANE_LABEL_WIDTH = 164
 const MIN_ZOOM_MS = 60_000
@@ -57,6 +57,7 @@ const LANE_FILTERS: readonly { id: LaneFilter; label: string }[] = [
   { id: "ROUTE", label: "Route" },
   { id: "TUNNEL", label: "Tunnels" },
   { id: "DELEGATION", label: "Delegations" },
+  { id: "ACTIVITY", label: "Tasks" },
 ]
 
 // Restrained tinted fills + subtle borders matching SessionModal's STANDING palette.
@@ -99,6 +100,9 @@ function spanBadgeClass(sp: TimelineSpan): string {
   if (sp.lane === "DELEGATION") {
     return "border-violet-600/40 text-violet-700 dark:text-violet-300"
   }
+  if (sp.lane === "ACTIVITY") {
+    return "border-teal-600/40 text-teal-700 dark:text-teal-300"
+  }
   return "text-muted-foreground"
 }
 
@@ -111,6 +115,22 @@ function spanBadgeLabel(sp: TimelineSpan): string {
   }
   if (sp.lane === "DELEGATION") {
     return sp.kind === "reverse_delegate" ? "Reverse delegate" : "Delegate"
+  }
+  if (sp.lane === "ACTIVITY") {
+    switch (sp.kind) {
+      case "event_sequence":
+        return "Event stream"
+      case "media_stream":
+        return "Media stream"
+      case "file_stream":
+        return "File stream"
+      case "file_transfer":
+        return "Transfer"
+      case "walk":
+        return "Walk"
+      default:
+        return "Task"
+    }
   }
   return sp.kind
 }
@@ -219,6 +239,10 @@ export function SessionTimelineView({ s }: { s: Session }) {
   )
   const delegationPacked = useMemo(
     () => packConcurrentRows(spans.filter((sp) => sp.lane === "DELEGATION"), viewFrom, viewTo),
+    [spans, viewFrom, viewTo],
+  )
+  const activityPacked = useMemo(
+    () => packConcurrentRows(spans.filter((sp) => sp.lane === "ACTIVITY"), viewFrom, viewTo),
     [spans, viewFrom, viewTo],
   )
 
@@ -538,7 +562,7 @@ export function SessionTimelineView({ s }: { s: Session }) {
                     )}
                     style={{ left: `${left}%`, width: `${width}%` }}
                   >
-                    {width > 6 && <span className="truncate px-1">{standingLabel(sp.kind)}</span>}
+                    {(width / 100) * trackWidth >= 28 && <span className="truncate px-1">{standingLabel(sp.kind)}</span>}
                   </button>
                 )
               })}
@@ -570,7 +594,7 @@ export function SessionTimelineView({ s }: { s: Session }) {
                     )}
                     style={{ left: `${left}%`, width: `${width}%` }}
                   >
-                    {width > 5 && <span className="truncate">{label}</span>}
+                    {(width / 100) * trackWidth >= 24 && <span className="truncate">{label}</span>}
                   </button>
                 )
               })}
@@ -598,7 +622,7 @@ export function SessionTimelineView({ s }: { s: Session }) {
                     )}
                     style={{ left: `${left}%`, width: `${width}%` }}
                   >
-                    {width > 5 && <span className="truncate">{label}</span>}
+                    {(width / 100) * trackWidth >= 24 && <span className="truncate">{label}</span>}
                   </button>
                 )
               })}
@@ -640,7 +664,7 @@ export function SessionTimelineView({ s }: { s: Session }) {
                       )}
                       style={{ left: `${left}%`, width: `${width}%`, top: row * 24 + 2 }}
                     >
-                      {width > 4 && <span className="truncate">{label}</span>}
+                      {(width / 100) * trackWidth >= 24 && <span className="truncate">{label}</span>}
                     </button>
                   )
                 })}
@@ -680,7 +704,47 @@ export function SessionTimelineView({ s }: { s: Session }) {
                       )}
                       style={{ left: `${left}%`, width: `${width}%`, top: row * 24 + 2 }}
                     >
-                      {width > 4 && <span className="truncate">{label}</span>}
+                      {(width / 100) * trackWidth >= 24 && <span className="truncate">{label}</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </LaneRow>
+
+          {/* Lane 5: Long-running tasks & streams */}
+          <LaneRow
+            label="Tasks"
+            icon={<SquareTerminalIcon className="size-3.5" />}
+            height={Math.max(38, activityPacked.rowCount * 24 + 12)}
+          >
+            {activityPacked.rows.length === 0 ? (
+              <div className="flex h-5 items-center text-xs text-muted-foreground/60">No long-running tasks in this window</div>
+            ) : (
+              <div className="relative w-full" style={{ height: activityPacked.rowCount * 24 }}>
+                {activityPacked.rows.map(({ span: sp, startMs, endMs, row }) => {
+                  const sMs = Math.max(viewFrom, startMs)
+                  const eMs = Math.min(viewTo, endMs)
+                  const left = xPct(sMs)
+                  const width = Math.max(0.5, xPct(eMs) - left)
+                  const label = spanLabel(sp)
+                  return (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        selectSpan(sp)
+                      }}
+                      title={`${spanBadgeLabel(sp)} · ${label} · ${formatDurationMs(endMs - startMs)}`}
+                      className={cn(
+                        "absolute flex h-5 items-center overflow-hidden rounded-sm border border-teal-600/35 bg-teal-500/12 px-1.5 text-[11px] font-medium text-teal-700 hover:bg-teal-500/20 dark:text-teal-300",
+                        !sp.endedAt && "border-r-2 border-r-teal-500",
+                        selectedId === sp.id && "ring-1 ring-foreground/60",
+                      )}
+                      style={{ left: `${left}%`, width: `${width}%`, top: row * 24 + 2 }}
+                    >
+                      {(width / 100) * trackWidth >= 24 && <span className="truncate">{label}</span>}
                     </button>
                   )
                 })}

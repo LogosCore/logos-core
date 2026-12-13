@@ -13,6 +13,7 @@ const (
 	SpanLaneRoute      = "route"
 	SpanLaneTunnel     = "tunnel"
 	SpanLaneDelegation = "delegation"
+	SpanLaneActivity   = "activity"
 )
 
 // Span kinds within each lane.
@@ -54,6 +55,14 @@ const (
 	// Delegation spans.
 	SpanKindDelegate        = "delegate"
 	SpanKindReverseDelegate = "reverse_delegate"
+
+	// Activity spans (streaming, monitoring, and long-running tasks).
+	SpanKindEventSequence = "event_sequence"
+	SpanKindMediaStream   = "media_stream"
+	SpanKindFileStream    = "file_stream"
+	SpanKindFileTransfer  = "file_transfer"
+	SpanKindWalk          = "walk"
+	SpanKindTask          = "task"
 )
 
 // MinionSessionSpanPeer identifies a downstream session that passed traffic

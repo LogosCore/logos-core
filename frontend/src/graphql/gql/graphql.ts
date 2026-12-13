@@ -1757,6 +1757,7 @@ export type MinionSessionSpan = {
 };
 
 export type MinionSessionSpanLane =
+  | 'ACTIVITY'
   | 'DELEGATION'
   | 'ROUTE'
   | 'STANDING'

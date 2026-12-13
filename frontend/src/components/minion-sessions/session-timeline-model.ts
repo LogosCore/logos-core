@@ -303,5 +303,8 @@ export function spanLabel(sp: TimelineSpan): string {
     const peers = sp.downstream.length > 0 ? sp.downstream.map((p) => `#${p.number}`).join(", ") : ""
     return [base, serves, peers].filter(Boolean).join(" · ")
   }
+  if (sp.lane === "ACTIVITY") {
+    return [sp.command, sp.target].filter(Boolean).join(" · ") || sp.kind
+  }
   return sp.kind
 }

@@ -63,6 +63,12 @@ func (s *Service) Timeline(ctx context.Context, sess *models.MinionSession, from
 		spans = projectLiveOverdue(sess, spans, now)
 	}
 
+	// Project streaming, monitoring (event_sequence, media_stream, stream_file)
+	// and long-running tasks (>= 1m) directly from MinionTask records.
+	if actSpans := s.activitySpansFromTasks(ctx, sess, qFrom, qTo, endBound); len(actSpans) > 0 {
+		spans = append(spans, actSpans...)
+	}
+
 	if s.spans != nil {
 		winFrom := qFrom
 		if sess.CreatedAt.After(winFrom) {
@@ -323,4 +329,117 @@ func synthesizeTaskSpan(t *models.MinionTask) (models.MinionSessionSpan, bool) {
 	default:
 		return models.MinionSessionSpan{}, false
 	}
+}
+
+// LongRunningTaskThreshold is the minimum execution duration for a general
+// task (other than streaming/monitoring tasks, which are always shown) to
+// appear on the Activity lane.
+const LongRunningTaskThreshold = time.Minute
+
+func (s *Service) activitySpansFromTasks(ctx context.Context, sess *models.MinionSession, from, to, endBound time.Time) []models.MinionSessionSpan {
+	if s.tasks == nil {
+		return nil
+	}
+	tasks, err := s.tasks.ListBySession(ctx, sess.SessionID, repository.MinionTaskFilter{}, nil, 500)
+	if err != nil {
+		return nil
+	}
+	var out []models.MinionSessionSpan
+	for i := range tasks {
+		sp, ok := activitySpanOf(&tasks[i], endBound)
+		if !ok {
+			continue
+		}
+		if sp.StartedAt.After(to) {
+			continue
+		}
+		if sp.EndedAt != nil && sp.EndedAt.Before(from) {
+			continue
+		}
+		out = append(out, sp)
+	}
+	return out
+}
+
+func activitySpanOf(t *models.MinionTask, endBound time.Time) (models.MinionSessionSpan, bool) {
+	// Tunnels and delegations already have dedicated lanes; subtasks are covered
+	// by their parent composite task.
+	if t.ParentID != nil {
+		return models.MinionSessionSpan{}, false
+	}
+	switch t.Action {
+	case protocol.ActionTunnel, protocol.ActionReverseTunnel, protocol.ActionDelegate, protocol.ActionReverseDelegate:
+		return models.MinionSessionSpan{}, false
+	}
+	// Only include tasks that actually started executing.
+	if t.StartedAt == nil && t.AckedAt == nil && t.State != models.MinionTaskRunning && t.DoneAt == nil {
+		return models.MinionSessionSpan{}, false
+	}
+	start := t.QueuedAt
+	if t.StartedAt != nil {
+		start = *t.StartedAt
+	} else if t.AckedAt != nil {
+		start = *t.AckedAt
+	}
+	end := t.DoneAt
+	effectiveEnd := endBound
+	if end != nil {
+		effectiveEnd = *end
+	}
+	dur := effectiveEnd.Sub(start)
+
+	var kind string
+	var alwaysInclude bool
+	switch {
+	case t.Result == protocol.ResultEventSequence:
+		kind = models.SpanKindEventSequence
+		alwaysInclude = true
+	case t.Result == protocol.ResultMediaStream:
+		kind = models.SpanKindMediaStream
+		alwaysInclude = true
+	case t.Action == protocol.ActionStreamFile:
+		kind = models.SpanKindFileStream
+		alwaysInclude = true
+	case t.Action == protocol.ActionDownloadFile || t.Action == protocol.ActionUploadFile:
+		kind = models.SpanKindFileTransfer
+	case t.Action == protocol.ActionWalkDir || t.Action == protocol.ActionWalkReg || t.Action == protocol.ActionSearchReg:
+		kind = models.SpanKindWalk
+	default:
+		kind = models.SpanKindTask
+	}
+	if !alwaysInclude && dur < LongRunningTaskThreshold {
+		return models.MinionSessionSpan{}, false
+	}
+
+	target := ""
+	switch {
+	case t.Events != nil && t.Events.Title != "":
+		target = t.Events.Title
+	case t.Stream != nil && t.Stream.Name != "":
+		target = t.Stream.Name
+	default:
+		if p, ok := t.Args["path"].(string); ok {
+			target = p
+		}
+	}
+	reason := t.CancelReason
+	if reason == "" {
+		reason = t.Err
+	}
+	tid := t.TaskID
+	return models.MinionSessionSpan{
+		SpanID:      t.TaskID,
+		OperationID: t.OperationID,
+		SessionID:   t.SessionID,
+		Lane:        models.SpanLaneActivity,
+		Kind:        kind,
+		StartedAt:   start,
+		EndedAt:     end,
+		TaskID:      &tid,
+		Meta: models.MinionSessionSpanMeta{
+			Command: t.Command,
+			Target:  target,
+			Reason:  reason,
+		},
+	}, true
 }

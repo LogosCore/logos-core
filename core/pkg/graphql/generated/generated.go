@@ -22602,6 +22602,7 @@ enum MinionSessionSpanLane {
   ROUTE
   TUNNEL
   DELEGATION
+  ACTIVITY
 }
 
 type MinionSessionSpanPeer {

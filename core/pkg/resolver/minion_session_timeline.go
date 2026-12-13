@@ -86,6 +86,8 @@ func toSpanModel(sp *models.MinionSessionSpan) *model.MinionSessionSpan {
 		lane = model.MinionSessionSpanLaneTunnel
 	case models.SpanLaneDelegation:
 		lane = model.MinionSessionSpanLaneDelegation
+	case models.SpanLaneActivity:
+		lane = model.MinionSessionSpanLaneActivity
 	}
 	via := make([]*model.MinionSessionVia, 0, len(sp.Meta.Via))
 	for _, v := range sp.Meta.Via {

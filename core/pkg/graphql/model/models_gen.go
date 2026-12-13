@@ -3966,6 +3966,7 @@ const (
 	MinionSessionSpanLaneRoute      MinionSessionSpanLane = "ROUTE"
 	MinionSessionSpanLaneTunnel     MinionSessionSpanLane = "TUNNEL"
 	MinionSessionSpanLaneDelegation MinionSessionSpanLane = "DELEGATION"
+	MinionSessionSpanLaneActivity   MinionSessionSpanLane = "ACTIVITY"
 )
 
 var AllMinionSessionSpanLane = []MinionSessionSpanLane{
@@ -3973,11 +3974,12 @@ var AllMinionSessionSpanLane = []MinionSessionSpanLane{
 	MinionSessionSpanLaneRoute,
 	MinionSessionSpanLaneTunnel,
 	MinionSessionSpanLaneDelegation,
+	MinionSessionSpanLaneActivity,
 }
 
 func (e MinionSessionSpanLane) IsValid() bool {
 	switch e {
-	case MinionSessionSpanLaneStanding, MinionSessionSpanLaneRoute, MinionSessionSpanLaneTunnel, MinionSessionSpanLaneDelegation:
+	case MinionSessionSpanLaneStanding, MinionSessionSpanLaneRoute, MinionSessionSpanLaneTunnel, MinionSessionSpanLaneDelegation, MinionSessionSpanLaneActivity:
 		return true
 	}
 	return false
