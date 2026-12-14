@@ -98,7 +98,7 @@ interface RootHiveItem {
 
 type KeyTableItem =
   | { kind: "subkey"; id: string; key: RegKeyEntryFieldsFragment }
-  | { kind: "value"; id: string; value: RegValueEntryFieldsFragment }
+  | { kind: "value"; id: string; value: RegValueEntryFieldsFragment; synthetic?: boolean }
 
 function sessionLabel(s: { number: number; host?: string | null; user?: string | null; actingUser?: string | null; state: string }): string {
   const who = [s.actingUser || s.user, s.host].filter(Boolean).join("@")
@@ -700,11 +700,39 @@ function RegKeyViewPane({
 
   const items = useMemo<KeyTableItem[]>(() => {
     const out: KeyTableItem[] = subkeys.map((k) => ({ kind: "subkey", id: `k:${k.path.toLowerCase()}`, key: k }))
+    const hasDefault = values.some((v) => v.name === "")
+    const q = search.trim().toLowerCase()
+    const matchesSynthetic =
+      !q || "(default)".includes(q) || "(value not set)".includes(q) || "reg_sz".includes(q)
+    if (path !== null && keyEntry?.listedAt && !keyEntry.goneAt && !valuesQ.isLoading && !hasDefault && matchesSynthetic) {
+      out.push({
+        kind: "value",
+        id: "v:",
+        synthetic: true,
+        value: {
+          scopeKey: keyEntry.scopeKey,
+          keyPath: path,
+          name: "",
+          type: "sz",
+          rawType: null,
+          size: null,
+          data: null,
+          truncated: false,
+          seenAt: keyEntry.listedAt,
+          seenBy: keyEntry.listedBy,
+          writtenAt: null,
+          writtenBy: null,
+          goneAt: null,
+          goneHow: null,
+          goneBy: null,
+        },
+      })
+    }
     for (const v of values) {
       out.push({ kind: "value", id: `v:${v.name.toLowerCase()}`, value: v })
     }
     return out
-  }, [subkeys, values])
+  }, [subkeys, values, search, path, keyEntry, valuesQ.isLoading])
 
   const filteredHives = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -1095,6 +1123,7 @@ function RegKeyViewPane({
             return (
               <RegValueRow
                 v={it.value}
+                synthetic={it.synthetic}
                 height={rowH}
                 marked={isMarked}
                 setValueCommands={setValueCommands}
@@ -1122,6 +1151,7 @@ function RegKeyViewPane({
 
 function RegValueRow({
   v,
+  synthetic,
   height,
   marked,
   setValueCommands,
@@ -1132,6 +1162,7 @@ function RegValueRow({
   onDelete,
 }: {
   v: RegValueEntryFieldsFragment
+  synthetic?: boolean
   height: number
   marked: boolean
   setValueCommands: readonly { id: string; label: string }[]
@@ -1142,7 +1173,7 @@ function RegValueRow({
   onDelete: (commandId: string) => void
 }) {
   const gone = !!v.goneAt
-  const formatted = formatRegValueData(v.type, v.data)
+  const formatted = synthetic ? "" : formatRegValueData(v.type, v.data)
   const title = [
     `${v.keyPath}\\${v.name || "(Default)"}`,
     gone ? regGoneSays(v.goneAt, v.goneHow, v.goneBy) : null,
@@ -1194,7 +1225,11 @@ function RegValueRow({
         </span>
         <span className="truncate font-mono text-xs text-muted-foreground">{regTypeLabel(v.type, v.rawType)}</span>
         <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs">
-          <span className={cn("truncate", gone && "text-muted-foreground line-through")}>{formatted}</span>
+          {synthetic ? (
+            <span className="truncate text-muted-foreground italic">(value not set)</span>
+          ) : (
+            <span className={cn("truncate", gone && "text-muted-foreground line-through")}>{formatted}</span>
+          )}
           {v.truncated && (
             <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
               truncated
@@ -1209,7 +1244,7 @@ function RegValueRow({
         {!gone && !v.truncated && (
           <ActionItem label="Edit value…" icon={<PencilIcon />} commands={setValueCommands} onRun={onEdit} />
         )}
-        {!gone && (
+        {!gone && !synthetic && (
           <ActionItem
             label="Delete value…"
             icon={<Trash2Icon />}

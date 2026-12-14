@@ -44,7 +44,7 @@ import {
 
 type RegRow =
   | { kind: "subkey"; id: string; subkey: RegSubkeyData; path: string }
-  | { kind: "value"; id: string; value: RegValueData }
+  | { kind: "value"; id: string; value: RegValueData; synthetic?: boolean }
 
 interface RegRowContext {
   menuFor: string | null
@@ -131,6 +131,14 @@ export function RegKeyView({
         id: `v:${v.name.toLowerCase()}`,
         value: v,
       }))
+    if (!keyData.values.some((v) => v.name === "")) {
+      values.unshift({
+        kind: "value",
+        id: "v:",
+        value: { name: "", type: "sz" },
+        synthetic: true,
+      })
+    }
     return [...subkeys, ...values]
   }, [keyData.path, keyData.subkeys, keyData.values])
 
@@ -143,7 +151,7 @@ export function RegKeyView({
       return (
         (v.name || "(default)").toLowerCase().includes(q) ||
         regTypeLabel(v.type, v.raw_type).toLowerCase().includes(q) ||
-        formatRegValueData(v.type, v.data).toLowerCase().includes(q)
+        (row.synthetic ? "(value not set)" : formatRegValueData(v.type, v.data)).toLowerCase().includes(q)
       )
     })
   }, [allRows, q])
@@ -306,7 +314,7 @@ function RegRowCells({ row }: { row: RegRow }) {
     )
   }
   const v = row.value
-  const formatted = formatRegValueData(v.type, v.data)
+  const formatted = row.synthetic ? "" : formatRegValueData(v.type, v.data)
   return (
     <>
       <td className="max-w-0 min-w-44 truncate px-3 py-1">
@@ -323,8 +331,8 @@ function RegRowCells({ row }: { row: RegRow }) {
       <td className="px-3 py-1 font-mono text-xs whitespace-nowrap text-muted-foreground">
         {regTypeLabel(v.type, v.raw_type)}
       </td>
-      <td className="w-full max-w-0 truncate px-3 py-1 font-mono text-xs" title={formatted}>
-        {formatted}
+      <td className="w-full max-w-0 truncate px-3 py-1 font-mono text-xs" title={row.synthetic ? "(value not set)" : formatted}>
+        {row.synthetic ? <span className="text-muted-foreground italic">(value not set)</span> : formatted}
         {v.truncated && (
           <span className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
             truncated
