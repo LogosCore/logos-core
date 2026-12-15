@@ -422,6 +422,133 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+// Zero-window probes, early data before the stream is opened, and partial
+// acks advertising zero room must not pollute the session's round trip with
+// destination connect or backpressure stall time.
+func TestRoundTripIgnoresProbeZeroRoomAndEarly(t *testing.T) {
+	cfg := DefaultConfig()
+	s := New(cfg, &fakePorts{recs: map[uuid.UUID]*models.OperationalPort{}}, &fakeTasks{tasks: map[uuid.UUID]models.MinionTask{}}, nil, zap.NewNop())
+	session := uuid.New()
+	taskID := uuid.New()
+	now := time.Unix(2000, 0)
+	s.now = func() time.Time { return now }
+
+	s.mu.Lock()
+	tun := &tunnel{
+		task:    taskID,
+		session: session,
+		acked:   true,
+		streams: map[uint64]*stream{},
+	}
+	s.tunnels[taskID] = tun
+
+	// 1. Early stream (not yet opened): data sent before open reply must not arm rttAt.
+	earlySt := &stream{
+		t:        tun,
+		id:       1,
+		early:    true,
+		openSent: now,
+		up:       []byte("hello"),
+		upLimit:  1024,
+		upSignal: make(chan struct{}, 1),
+	}
+	tun.addStream(earlySt)
+	s.mu.Unlock()
+
+	var sentItems []cbor.RawMessage
+	s.Fill(context.Background(), session, 64<<10, 32, func(raw cbor.RawMessage) bool {
+		sentItems = append(sentItems, raw)
+		return true
+	})
+	if len(sentItems) == 0 {
+		t.Fatal("expected early data item to be sent")
+	}
+	s.mu.Lock()
+	if !earlySt.rttAt.IsZero() {
+		t.Fatalf("early data before open armed rttAt: %v", earlySt.rttAt)
+	}
+	delete(tun.streams, 1)
+	tun.list = nil
+
+	// 2. Zero-window probe: upBase == upSent == upLimit, quiet >= resend.
+	probeSt := &stream{
+		t:        tun,
+		id:       2,
+		opened:   true,
+		up:       []byte("payload"),
+		upBase:   100,
+		upSent:   100,
+		upLimit:  100,
+		upSentAt: now.Add(-cfg.ResendAfter - time.Second),
+		upSignal: make(chan struct{}, 1),
+	}
+	tun.addStream(probeSt)
+	s.mu.Unlock()
+
+	sentItems = nil
+	s.Fill(context.Background(), session, 64<<10, 32, func(raw cbor.RawMessage) bool {
+		sentItems = append(sentItems, raw)
+		return true
+	})
+	if len(sentItems) == 0 {
+		t.Fatal("expected zero-window probe item to be sent")
+	}
+	s.mu.Lock()
+	if !probeSt.rttAt.IsZero() {
+		t.Fatalf("zero-window probe armed rttAt: %v", probeSt.rttAt)
+	}
+	if probeSt.rec.Probes != 1 {
+		t.Fatalf("expected Probes=1, got %d", probeSt.rec.Probes)
+	}
+
+	// 3. Normal send followed by a partial ack with Room == 0 must clear rttAt
+	// so waiting 13 s for the destination to drain does not sample 13 s as RTT.
+	backSt := &stream{
+		t:        tun,
+		id:       3,
+		opened:   true,
+		up:       bytes.Repeat([]byte("a"), 200),
+		upBase:   0,
+		upSent:   0,
+		upLimit:  200,
+		upSignal: make(chan struct{}, 1),
+	}
+	delete(tun.streams, 2)
+	tun.list = nil
+	tun.addStream(backSt)
+	s.mu.Unlock()
+
+	s.Fill(context.Background(), session, 64<<10, 32, func(raw cbor.RawMessage) bool { return true })
+	s.mu.Lock()
+	if backSt.rttAt.IsZero() || backSt.rttEnd != 200 {
+		t.Fatalf("normal send should arm rttAt for 200, got rttAt=%v rttEnd=%d", backSt.rttAt, backSt.rttEnd)
+	}
+	s.mu.Unlock()
+
+	zeroRoom := uint64(0)
+	now = now.Add(50 * time.Millisecond)
+	if _, err := s.takeAck(session, protocol.TunnelAckItem{Task: taskID[:], Stream: 3, Next: 100, Room: &zeroRoom}); err != nil {
+		t.Fatalf("takeAck(room=0): %v", err)
+	}
+	s.mu.Lock()
+	if !backSt.rttAt.IsZero() {
+		t.Fatalf("partial ack with Room=0 kept rttAt armed: %v", backSt.rttAt)
+	}
+	s.mu.Unlock()
+
+	// 13 seconds later, buffer drains and acks 200: must not record a 13 s RTT.
+	openRoom := uint64(4096)
+	now = now.Add(13 * time.Second)
+	if _, err := s.takeAck(session, protocol.TunnelAckItem{Task: taskID[:], Stream: 3, Next: 200, Room: &openRoom}); err != nil {
+		t.Fatalf("takeAck(200): %v", err)
+	}
+	s.mu.Lock()
+	if r := s.rtt[session]; r != nil && r.have {
+		t.Fatalf("destination backpressure polluted session RTT: %v", r.srtt)
+	}
+	s.mu.Unlock()
+}
+
 // windowRig is a stream of a session whose round trip is rtt, on a clock
 // the test moves (s.now), its service locked: the state grow reads.
 func windowRig(t *testing.T, rtt time.Duration) (s *Service, st *stream, now *time.Time) {

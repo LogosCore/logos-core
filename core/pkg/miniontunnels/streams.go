@@ -1041,7 +1041,13 @@ func (s *Service) fill(session uuid.UUID, room, most int) (items []cbor.RawMessa
 				if !f.put(*d) {
 					break
 				}
-				st.measure(d.End(), d.Off < st.upSent, now)
+				// Do not measure RTT on zero-window probes (which wait on the
+				// destination to drain its buffer) or early data sent before
+				// the minion has connected the stream.
+				probe := len(d.Data) > 0 && d.Off >= st.upLimit
+				if st.opened {
+					st.measure(d.End(), d.Off < st.upSent || probe, now)
+				}
 				st.sent(*d, now)
 				t.sentOut(len(d.Data))
 				moved, work = true, true
@@ -1558,6 +1564,12 @@ func (s *Service) takeAck(session uuid.UUID, a protocol.TunnelAckItem) ([]cbor.R
 	end := st.upBase + uint64(len(st.up))
 	if !(st.opened || st.early) || st.upDone || a.Next < st.upBase || a.Next > end+1 || (a.Next == end+1 && !st.upEOF) {
 		return nil, nil
+	}
+	if !st.rttAt.IsZero() && a.Next < st.rttEnd && a.Room != nil && *a.Room == 0 {
+		// The minion's receive buffer is full before covering rttEnd:
+		// waiting for it to drain would measure destination backpressure
+		// rather than link round trip.
+		st.rttAt = time.Time{}
 	}
 	s.measured(st, a.Next)
 	room := st.upLimit - min(st.upLimit, st.upBase)
