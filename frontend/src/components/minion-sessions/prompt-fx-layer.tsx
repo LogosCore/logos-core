@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { lightning, type FxEngine } from "./prompt-fx-engine"
 import { inferno } from "./prompt-fx-inferno"
+import { matrix } from "./prompt-fx-matrix"
 import { PromptFxContext, promptFxHandle, useReducedMotion } from "./prompt-fx"
 import type { PromptFxName } from "./prompt-fx-model"
 
 /** Each effect's engine, on a canvas. */
-const ENGINES: Record<PromptFxName, (canvas: HTMLCanvasElement) => FxEngine> = { lightning, inferno }
+const ENGINES: Record<PromptFxName, (canvas: HTMLCanvasElement) => FxEngine> = { lightning, inferno, matrix }
 
 /**
  * A console's prompt effect (its operator's /fx): a canvas over the console,

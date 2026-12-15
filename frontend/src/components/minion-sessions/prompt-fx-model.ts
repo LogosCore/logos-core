@@ -11,12 +11,13 @@
 // runs is struck from the top of the console, and one that does not read
 // fizzles. Inferno, the second, is fire (prompt-fx-inferno-model.ts).
 
-export type PromptFxName = "lightning" | "inferno"
+export type PromptFxName = "lightning" | "inferno" | "matrix"
 
 /** The effects, as /fx offers them. */
 export const PROMPT_FX: readonly { name: PromptFxName; description: string }[] = [
   { name: "lightning", description: "a bolt as a key is typed, a strike as a line runs" },
   { name: "inferno", description: "a flame as a key is typed, a wall of fire as a line runs: the faster you type, the hotter" },
+  { name: "matrix", description: "digital rain as keys are typed, a data surge as a line runs" },
 ]
 
 /** A stored effect as the console shows it: one this version does not know shows none. */
