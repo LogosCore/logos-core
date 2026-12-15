@@ -1,10 +1,12 @@
 package taskdata
 
 import (
+	"encoding/base64"
 	"testing"
 
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 func TestRegKeyDataAndJoin(t *testing.T) {
@@ -61,5 +63,36 @@ func TestRegWalkLatest(t *testing.T) {
 	}
 	if err := Check(protocol.ResultRegWalk, 0, w, nil); err != nil {
 		t.Fatalf("Check reg_walk: %v", err)
+	}
+}
+
+func TestValueBSONPrimitives(t *testing.T) {
+	raw := []byte{0x98, 0xef, 0xa8, 0x62}
+	wantB64 := base64.StdEncoding.EncodeToString(raw)
+
+	got := Value(primitive.Binary{Subtype: 0, Data: raw})
+	m, ok := got.(map[string]any)
+	if !ok || m["$bytes"] != wantB64 {
+		t.Fatalf("primitive.Binary: got %#v, want $bytes=%q", got, wantB64)
+	}
+
+	gotArr := Value(primitive.A{"one", primitive.Binary{Data: raw}})
+	arr, ok := gotArr.([]any)
+	if !ok || len(arr) != 2 || arr[0] != "one" {
+		t.Fatalf("primitive.A: got %#v", gotArr)
+	}
+	inner, ok := arr[1].(map[string]any)
+	if !ok || inner["$bytes"] != wantB64 {
+		t.Fatalf("primitive.A binary element: got %#v", arr[1])
+	}
+
+	gotDoc := Value(primitive.D{{Key: "bin", Value: primitive.Binary{Data: raw}}})
+	doc, ok := gotDoc.(map[string]any)
+	if !ok {
+		t.Fatalf("primitive.D: got %#v", gotDoc)
+	}
+	innerDoc, ok := doc["bin"].(map[string]any)
+	if !ok || innerDoc["$bytes"] != wantB64 {
+		t.Fatalf("primitive.D binary element: got %#v", doc["bin"])
 	}
 }

@@ -153,31 +153,154 @@ export function regTypeLabel(type: string, rawType?: number | null): string {
   return type
 }
 
+export interface RegBinaryData {
+  bytes: Uint8Array
+  base64: string
+}
+
+const PREVIEW_HEX_BYTES = 64
+
+export function extractRegValueBytes(data: unknown): RegBinaryData | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null
+  const obj = data as Record<string, unknown>
+  let b64: string | null = null
+  if (typeof obj.$bytes === "string") {
+    b64 = obj.$bytes
+  } else if (typeof obj.Data === "string" && (obj.Subtype === undefined || typeof obj.Subtype === "number")) {
+    // Defensive fallback if raw BSON primitive.Binary ever reaches the client.
+    b64 = obj.Data
+  }
+  if (b64 === null) return null
+  try {
+    const bin = atob(b64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i)
+    }
+    return { bytes, base64: b64 }
+  } catch {
+    return null
+  }
+}
+
+export function bytesToHex(bytes: Uint8Array, sep = " "): string {
+  if (bytes.length === 0) return ""
+  const parts = new Array<string>(bytes.length)
+  for (let i = 0; i < bytes.length; i++) {
+    parts[i] = bytes[i].toString(16).padStart(2, "0")
+  }
+  return parts.join(sep)
+}
+
+export function formatRegIntParts(type: string, data: unknown): { hex: string; dec: string } | null {
+  if (type !== "dword" && type !== "dword_be" && type !== "qword") return null
+  if (data === null || data === undefined) return null
+  try {
+    const n = BigInt(String(data))
+    const pad = type === "qword" ? 16 : 8
+    return {
+      hex: `0x${n.toString(16).padStart(pad, "0")}`,
+      dec: n.toString(10),
+    }
+  } catch {
+    return null
+  }
+}
+
+// Single-line preview for table cells (binary values are capped to PREVIEW_HEX_BYTES
+// so large blobs don't stall DOM rendering). Never use this for clipboard copy.
 export function formatRegValueData(type: string, data: unknown): string {
   if (data === null || data === undefined) return ""
-  if (type === "dword" || type === "dword_be" || type === "qword") {
-    try {
-      const n = BigInt(String(data))
-      const pad = type === "qword" ? 16 : 8
-      return `0x${n.toString(16).padStart(pad, "0")} (${n.toString(10)})`
-    } catch {
-      return String(data)
-    }
+  const intParts = formatRegIntParts(type, data)
+  if (intParts) {
+    return `${intParts.hex} (${intParts.dec})`
   }
   if (type === "multi_sz" && Array.isArray(data)) {
     return data.map(String).join(" · ")
   }
-  if (typeof data === "object" && data !== null && "$bytes" in data && typeof (data as { $bytes?: unknown }).$bytes === "string") {
-    try {
-      const bin = atob((data as { $bytes: string }).$bytes)
-      const bytes = Array.from(bin, (c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
-      return bytes.slice(0, 64).join(" ") + (bytes.length > 64 ? " …" : "")
-    } catch {
-      return String((data as { $bytes: string }).$bytes)
-    }
+  const bin = extractRegValueBytes(data)
+  if (bin) {
+    const slice = bin.bytes.length > PREVIEW_HEX_BYTES ? bin.bytes.subarray(0, PREVIEW_HEX_BYTES) : bin.bytes
+    return bytesToHex(slice, " ") + (bin.bytes.length > PREVIEW_HEX_BYTES ? " …" : "")
   }
   if (Array.isArray(data)) return data.map(String).join(" · ")
+  if (typeof data === "object") {
+    try {
+      return JSON.stringify(data)
+    } catch {
+      return String(data)
+    }
+  }
   return String(data)
+}
+
+// Lossless full representation for clipboard copy — never truncates.
+export function formatRegValueCopy(type: string, data: unknown): string {
+  if (data === null || data === undefined) return ""
+  const intParts = formatRegIntParts(type, data)
+  if (intParts) {
+    return intParts.dec
+  }
+  if (type === "multi_sz" && Array.isArray(data)) {
+    return data.map(String).join("\n")
+  }
+  const bin = extractRegValueBytes(data)
+  if (bin) {
+    return bytesToHex(bin.bytes, " ")
+  }
+  if (Array.isArray(data)) return data.map(String).join("\n")
+  if (typeof data === "object") {
+    try {
+      return JSON.stringify(data)
+    } catch {
+      return String(data)
+    }
+  }
+  return String(data)
+}
+
+export function formatHexDump(bytes: Uint8Array, limit?: number): { text: string; shown: number; total: number } {
+  const total = bytes.length
+  const shown = limit !== undefined && limit < total ? limit : total
+  if (shown === 0) return { text: "", shown: 0, total }
+  const lines: string[] = []
+  for (let offset = 0; offset < shown; offset += 16) {
+    const end = Math.min(offset + 16, shown)
+    const addr = offset.toString(16).padStart(8, "0")
+    let hexLeft = ""
+    let hexRight = ""
+    let ascii = ""
+    for (let i = 0; i < 16; i++) {
+      const idx = offset + i
+      if (idx < end) {
+        const b = bytes[idx]
+        const h = b.toString(16).padStart(2, "0")
+        if (i < 8) hexLeft += (i === 0 ? "" : " ") + h
+        else hexRight += (i === 8 ? "" : " ") + h
+        ascii += b >= 0x20 && b <= 0x7e ? String.fromCharCode(b) : "."
+      } else {
+        if (i < 8) hexLeft += (i === 0 ? "" : " ") + "  "
+        else hexRight += (i === 8 ? "" : " ") + "  "
+      }
+    }
+    lines.push(`${addr}  ${hexLeft}  ${hexRight}  |${ascii}|`)
+  }
+  return { text: lines.join("\n"), shown, total }
+}
+
+export function downloadRegValueBytes(name: string, bytes: Uint8Array): void {
+  const safe = (name || "default").replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "value"
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  const blob = new Blob([copy], { type: "application/octet-stream" })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = `${safe}.bin`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
 }
 
 export function regValueToEditable(type: string, data: unknown): { type: string; data?: unknown } {
@@ -192,14 +315,9 @@ export function regValueToEditable(type: string, data: unknown): { type: string;
   if (nextType === "dword" || nextType === "dword_be" || nextType === "qword") {
     return { type: nextType, data: data !== undefined && data !== null ? String(data) : "0" }
   }
-  if (typeof data === "object" && data !== null && "$bytes" in data && typeof (data as { $bytes?: unknown }).$bytes === "string") {
-    try {
-      const bin = atob((data as { $bytes: string }).$bytes)
-      const hex = Array.from(bin, (c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("")
-      return { type: nextType, data: hex }
-    } catch {
-      return { type: nextType, data: "" }
-    }
+  const bin = extractRegValueBytes(data)
+  if (bin) {
+    return { type: nextType, data: bytesToHex(bin.bytes, "") }
   }
   return { type: nextType, data: typeof data === "string" ? data : "" }
 }

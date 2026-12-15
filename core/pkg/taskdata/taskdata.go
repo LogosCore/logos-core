@@ -17,6 +17,7 @@ import (
 
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
 // Check checks one part's data against its task's result, as the part
@@ -245,6 +246,26 @@ func Value(v any) any {
 		return out
 	case []byte:
 		return map[string]any{"$bytes": base64.StdEncoding.EncodeToString(x)}
+	case primitive.Binary:
+		return map[string]any{"$bytes": base64.StdEncoding.EncodeToString(x.Data)}
+	case primitive.A:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = Value(e)
+		}
+		return out
+	case primitive.M:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = Value(e)
+		}
+		return out
+	case primitive.D:
+		out := make(map[string]any, len(x))
+		for _, e := range x {
+			out[e.Key] = Value(e.Value)
+		}
+		return out
 	case uint64:
 		if x > maxSafeInt {
 			return strconv.FormatUint(x, 10)

@@ -37,6 +37,7 @@ import {
   type RegSubkeyData,
   type RegValueData,
 } from "./reg-key"
+import { RegValueDataCell, RegValueDialog, RegValueMenuItems, type RegValueSummary } from "./reg-value-view"
 
 // A reg_key task's view: mirrors DirListingView — path crumbs, up, inline
 // filter, compact icon actions, and a single virtualized table (subkeys first,
@@ -47,6 +48,7 @@ type RegRow =
   | { kind: "value"; id: string; value: RegValueData; synthetic?: boolean }
 
 interface RegRowContext {
+  keyPath: string
   menuFor: string | null
   setMenuFor: (id: string | null) => void
   canRun: boolean
@@ -54,6 +56,21 @@ interface RegRowContext {
   listCommands: readonly MenuCommand[]
   walkCommands: readonly MenuCommand[]
   onRun: (commandId: string, args: Record<string, unknown>) => void
+  onViewValue: (value: RegValueSummary) => void
+}
+
+function toValueSummary(keyPath: string, row: Extract<RegRow, { kind: "value" }>): RegValueSummary {
+  const v = row.value
+  return {
+    keyPath,
+    name: v.name,
+    type: v.type,
+    rawType: v.raw_type,
+    size: v.size,
+    data: v.data,
+    truncated: v.truncated,
+    synthetic: row.synthetic,
+  }
 }
 
 const REG_TABLE: TableComponents<RegRow, RegRowContext> = {
@@ -66,12 +83,16 @@ const REG_TABLE: TableComponents<RegRow, RegRowContext> = {
             {...props}
             className={cn(
               "border-b last:border-b-0 hover:bg-muted/40",
-              row.kind === "subkey" && context.canRun && context.listCommands.length > 0 && "cursor-pointer",
+              ((row.kind === "subkey" && context.canRun && context.listCommands.length > 0) ||
+                (row.kind === "value" && !row.synthetic)) &&
+                "cursor-pointer",
               context.menuFor === row.id && "bg-muted",
             )}
             onDoubleClick={() => {
               if (row.kind === "subkey" && context.canRun && context.listCommands.length > 0) {
                 context.onRun(context.listCommands[0].id, { path: row.path, user: context.targetUser })
+              } else if (row.kind === "value" && !row.synthetic) {
+                context.onViewValue(toValueSummary(context.keyPath, row))
               }
             }}
           />
@@ -105,6 +126,7 @@ export function RegKeyView({
 }) {
   const [search, setSearch] = useState("")
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [viewingValue, setViewingValue] = useState<RegValueSummary | null>(null)
   const crumbs = useMemo(() => regCrumbs(keyData.path), [keyData.path])
   const listCommands = commandsFor(commands, "list_reg_key", ownCommand?.id)
   const walkCommands = commandsFor(commands, "walk_reg", ownCommand?.id)
@@ -157,6 +179,7 @@ export function RegKeyView({
   }, [allRows, q])
 
   const context: RegRowContext = {
+    keyPath: keyData.path,
     menuFor,
     setMenuFor,
     canRun,
@@ -164,6 +187,7 @@ export function RegKeyView({
     listCommands,
     walkCommands,
     onRun,
+    onViewValue: setViewingValue,
   }
 
   return (
@@ -286,14 +310,16 @@ export function RegKeyView({
               <th className="px-3 py-1 text-right font-medium">Size</th>
             </tr>
           )}
-          itemContent={(_, row) => <RegRowCells row={row} />}
+          itemContent={(_, row) => <RegRowCells keyPath={keyData.path} row={row} />}
         />
       )}
+
+      <RegValueDialog value={viewingValue} onClose={() => setViewingValue(null)} />
     </div>
   )
 }
 
-function RegRowCells({ row }: { row: RegRow }) {
+function RegRowCells({ keyPath, row }: { keyPath: string; row: RegRow }) {
   if (row.kind === "subkey") {
     return (
       <>
@@ -314,7 +340,7 @@ function RegRowCells({ row }: { row: RegRow }) {
     )
   }
   const v = row.value
-  const formatted = row.synthetic ? "" : formatRegValueData(v.type, v.data)
+  const summary = toValueSummary(keyPath, row)
   return (
     <>
       <td className="max-w-0 min-w-44 truncate px-3 py-1">
@@ -331,13 +357,8 @@ function RegRowCells({ row }: { row: RegRow }) {
       <td className="px-3 py-1 font-mono text-xs whitespace-nowrap text-muted-foreground">
         {regTypeLabel(v.type, v.raw_type)}
       </td>
-      <td className="w-full max-w-0 truncate px-3 py-1 font-mono text-xs" title={row.synthetic ? "(value not set)" : formatted}>
-        {row.synthetic ? <span className="text-muted-foreground italic">(value not set)</span> : formatted}
-        {v.truncated && (
-          <span className="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
-            truncated
-          </span>
-        )}
+      <td className="w-full max-w-0 px-3 py-1">
+        <RegValueDataCell value={summary} />
       </td>
       <td className="px-3 py-1 text-right whitespace-nowrap text-muted-foreground tabular-nums">
         {v.size !== undefined ? formatBytes(v.size) : ""}
@@ -378,20 +399,6 @@ function RegRowMenu({ row, c }: { row: RegRow; c: RegRowContext }) {
       </>
     )
   }
-  const v = row.value
-  const formatted = formatRegValueData(v.type, v.data)
-  return (
-    <>
-      <ContextMenuItem onClick={() => void copyToClipboard(v.name || "(Default)", "value name")}>
-        <CopyIcon />
-        Copy name
-      </ContextMenuItem>
-      {formatted !== "" && (
-        <ContextMenuItem onClick={() => void copyToClipboard(formatted, "value data")}>
-          <CopyIcon />
-          Copy data
-        </ContextMenuItem>
-      )}
-    </>
-  )
+  const summary = toValueSummary(c.keyPath, row)
+  return <RegValueMenuItems value={summary} onView={() => c.onViewValue(summary)} />
 }

@@ -54,7 +54,8 @@ import { useConsoleCommands } from "@/components/minion-sessions/console-command
 import { usePaneRow } from "@/components/minion-sessions/pane-text"
 import { DEFAULT_FILES_SPLIT, MIN_SPLIT } from "@/components/minion-sessions/sessions-layout"
 import { useWorkspaceActions } from "@/components/minion-sessions/workspace-tabs"
-import { formatRegValueData, regCrumbs, regTypeLabel, regValueToEditable } from "@/components/minion-sessions/reg-key"
+import { regCrumbs, regTypeLabel, regValueToEditable } from "@/components/minion-sessions/reg-key"
+import { RegValueDataCell, RegValueDialog, RegValueMenuItems, type RegValueSummary } from "@/components/minion-sessions/reg-value-view"
 import RegValueField from "@/components/minion-sessions/reg-value-field"
 import { byWhom, LISTED_FOLDER, listedSays, UNLISTED_FOLDER, UNREADABLE_FOLDER, when } from "@/components/file-browser/file-browser-model"
 import { RegKeyTree, type RegTreeActions } from "./registry-browser-tree"
@@ -141,6 +142,7 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
     commandId: string
     recursive?: boolean
   } | null>(null)
+  const [viewingValue, setViewingValue] = useState<{ summary: RegValueSummary; entry?: RegValueEntryFieldsFragment } | null>(null)
 
   const workspace = useWorkspaceActions()
   const { layout, setLayout } = useMinionSessionsLayout()
@@ -446,6 +448,21 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
                     jsonText: JSON.stringify({ type: "sz", data: "" }, null, 2),
                   })
                 }
+                onViewValue={(v, synthetic) =>
+                  setViewingValue({
+                    summary: {
+                      keyPath: v.keyPath,
+                      name: v.name,
+                      type: v.type,
+                      rawType: v.rawType,
+                      size: v.size,
+                      data: v.data,
+                      truncated: v.truncated,
+                      synthetic,
+                    },
+                    entry: v,
+                  })
+                }
                 onEditValue={(v, id) =>
                   setValueDialog({
                     keyPath: v.keyPath,
@@ -569,6 +586,28 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
         </DialogContent>
       </Dialog>
 
+      {/* View Value Dialog */}
+      <RegValueDialog
+        value={viewingValue?.summary ?? null}
+        onClose={() => setViewingValue(null)}
+        onEdit={
+          viewingValue?.entry && !viewingValue.entry.goneAt && !viewingValue.entry.truncated && setValueCommands[0]
+            ? () => {
+                const entry = viewingValue.entry!
+                const cmdId = setValueCommands[0].id
+                setViewingValue(null)
+                setValueDialog({
+                  keyPath: entry.keyPath,
+                  commandId: cmdId,
+                  name: entry.name,
+                  editing: true,
+                  jsonText: JSON.stringify(regValueToEditable(entry.type, entry.data), null, 2),
+                })
+              }
+            : undefined
+        }
+      />
+
       {/* Delete Key / Value Dialog */}
       <Dialog open={!!deleteDialog} onOpenChange={(o) => !o && setDeleteDialog(null)}>
         <DialogContent>
@@ -634,6 +673,7 @@ function RegKeyViewPane({
   onNewKey,
   setValueCommands,
   onNewValue,
+  onViewValue,
   onEditValue,
   deleteKeyCommands,
   onDeleteKey,
@@ -661,6 +701,7 @@ function RegKeyViewPane({
   onNewKey: (id: string) => void
   setValueCommands: readonly { id: string; label: string }[]
   onNewValue: (id: string) => void
+  onViewValue: (v: RegValueEntryFieldsFragment, synthetic?: boolean) => void
   onEditValue: (v: RegValueEntryFieldsFragment, id: string) => void
   deleteKeyCommands: readonly { id: string; label: string }[]
   onDeleteKey: (id: string) => void
@@ -1130,6 +1171,7 @@ function RegKeyViewPane({
                 deleteValueCommands={deleteValueCommands}
                 onMenu={(o) => setMenuFor(o ? it.id : null)}
                 onPick={() => setPicked(it.id)}
+                onView={() => onViewValue(it.value, it.synthetic)}
                 onEdit={(id) => onEditValue(it.value, id)}
                 onDelete={(id) => onDeleteValue(it.value, id)}
               />
@@ -1158,6 +1200,7 @@ function RegValueRow({
   deleteValueCommands,
   onMenu,
   onPick,
+  onView,
   onEdit,
   onDelete,
 }: {
@@ -1169,11 +1212,21 @@ function RegValueRow({
   deleteValueCommands: readonly { id: string; label: string }[]
   onMenu: (open: boolean) => void
   onPick: () => void
+  onView: () => void
   onEdit: (commandId: string) => void
   onDelete: (commandId: string) => void
 }) {
   const gone = !!v.goneAt
-  const formatted = synthetic ? "" : formatRegValueData(v.type, v.data)
+  const summary: RegValueSummary = {
+    keyPath: v.keyPath,
+    name: v.name,
+    type: v.type,
+    rawType: v.rawType,
+    size: v.size,
+    data: v.data,
+    truncated: v.truncated,
+    synthetic,
+  }
   const title = [
     `${v.keyPath}\\${v.name || "(Default)"}`,
     gone ? regGoneSays(v.goneAt, v.goneHow, v.goneBy) : null,
@@ -1195,7 +1248,11 @@ function RegValueRow({
             style={{ height }}
             onClick={onPick}
             onDoubleClick={() => {
-              if (!gone && !v.truncated && setValueCommands[0]) onEdit(setValueCommands[0].id)
+              if (!synthetic) {
+                onView()
+              } else if (!gone && !v.truncated && setValueCommands[0]) {
+                onEdit(setValueCommands[0].id)
+              }
             }}
             onMouseDown={(ev) => {
               if (ev.detail > 1) ev.preventDefault()
@@ -1224,18 +1281,7 @@ function RegValueRow({
           )}
         </span>
         <span className="truncate font-mono text-xs text-muted-foreground">{regTypeLabel(v.type, v.rawType)}</span>
-        <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs">
-          {synthetic ? (
-            <span className="truncate text-muted-foreground italic">(value not set)</span>
-          ) : (
-            <span className={cn("truncate", gone && "text-muted-foreground line-through")}>{formatted}</span>
-          )}
-          {v.truncated && (
-            <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
-              truncated
-            </span>
-          )}
-        </span>
+        <RegValueDataCell value={summary} gone={gone} />
         <span className="text-right whitespace-nowrap text-muted-foreground tabular-nums">
           {v.size != null ? formatBytes(v.size) : ""}
         </span>
@@ -1254,14 +1300,7 @@ function RegValueRow({
           />
         )}
         {(setValueCommands.length > 0 || deleteValueCommands.length > 0) && <ContextMenuSeparator />}
-        <ContextMenuItem onClick={() => void copyToClipboard(v.name || "(Default)", "name")}>
-          <CopyIcon />
-          Copy name
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => void copyToClipboard(formatted, "data")}>
-          <CopyIcon />
-          Copy data
-        </ContextMenuItem>
+        <RegValueMenuItems value={summary} onView={onView} />
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -1363,9 +1402,18 @@ function RegSearchResults({
                     </span>
                   </span>
                   <span className="truncate font-mono text-xs text-muted-foreground">{regTypeLabel(v.type, v.rawType)}</span>
-                  <span className="truncate font-mono text-xs text-muted-foreground">
-                    {formatRegValueData(v.type, v.data)}
-                  </span>
+                  <RegValueDataCell
+                    value={{
+                      keyPath: v.keyPath,
+                      name: v.name,
+                      type: v.type,
+                      rawType: v.rawType,
+                      size: v.size,
+                      data: v.data,
+                      truncated: v.truncated,
+                    }}
+                    gone={!!v.goneAt}
+                  />
                   <span className="text-right whitespace-nowrap text-muted-foreground tabular-nums">
                     {v.size != null ? formatBytes(v.size) : ""}
                   </span>
