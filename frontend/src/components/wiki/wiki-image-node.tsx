@@ -7,6 +7,7 @@ import Fullscreen from "yet-another-react-lightbox/plugins/fullscreen"
 import Counter from "yet-another-react-lightbox/plugins/counter"
 import { usePrintMode } from "@/hooks/use-print-mode"
 import { useFocusRestoreWithoutScroll } from "@/hooks/use-focus-restore-without-scroll"
+import { normalizeWikiImageSrc } from "@/components/wiki/wiki-absolute-urls"
 import "yet-another-react-lightbox/styles.css"
 import "yet-another-react-lightbox/plugins/counter.css"
 
@@ -30,7 +31,7 @@ export function WikiImageNode({ node, editor, getPos }: ReactNodeViewProps) {
     captureFocusTarget()
     setIsOpen(true)
   }
-  const src: string = node.attrs.src ?? ""
+  const src: string = normalizeWikiImageSrc(node.attrs.src ?? "")
   const alt: string = node.attrs.alt ?? ""
 
   // Tracks which src failed to load. The common cause is a deleted blob: the

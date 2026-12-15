@@ -44,6 +44,9 @@ type NoticeVariant = (typeof NOTICE_VARIANTS)[number];
 export const FILE_HREF_PATTERN =
   /^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+)?\/api\/v1\/wiki\/files\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
+const IMAGE_SRC_PATTERN =
+  /^(?:[a-z][a-z0-9+.-]*:\/\/[^/]+)?(\/api\/v1\/wiki\/images\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:[/?#].*)?)$/i;
+
 // markdown-it core rule: walk the block-level token stream and replace any
 // paragraph whose inline children are images and whitespace only with one
 // synthetic `image_block` token per image. The image node in our schema
@@ -307,7 +310,9 @@ function buildTokenizer(): MarkdownIt {
 // Outline emits images as `![](url " =WxH")` where the title is the literal
 // string ` =WxH`. We extract numeric width and height and clear the title.
 function parseImageAttrs(token: { attrGet: (name: string) => string | null; children: Array<{ content: string }> | null }): Attrs {
-  const src = token.attrGet("src");
+  const rawSrc = token.attrGet("src");
+  const m = rawSrc ? IMAGE_SRC_PATTERN.exec(rawSrc) : null;
+  const src = m ? m[1] : rawSrc;
   const rawTitle = token.attrGet("title") ?? "";
   const alt = token.children && token.children[0] ? token.children[0].content : null;
 

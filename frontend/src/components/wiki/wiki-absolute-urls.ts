@@ -25,6 +25,20 @@ const WIKI_LINK = new RegExp(
   `\\]\\(((?:/api/v1/wiki/(?:images|files)|/wiki)/${UUID})\\)`,
   "gi",
 )
+const ABSOLUTE_WIKI_IMAGE = new RegExp(
+  `^[a-z][a-z0-9+.-]*://[^/]+(/api/v1/wiki/images/${UUID}(?:[/?#].*)?)$`,
+  "i",
+)
+
+/**
+ * Strip a deployment origin from an absolute wiki image URL so it always
+ * resolves against the current origin (domain or IP). External image URLs
+ * without `/api/v1/wiki/images/<uuid>` are returned unchanged.
+ */
+export function normalizeWikiImageSrc(src: string): string {
+  const m = ABSOLUTE_WIKI_IMAGE.exec(src)
+  return m ? m[1] : src
+}
 
 /**
  * Prefix every wiki media and page link in `markdown` with `origin`.

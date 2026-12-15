@@ -14,6 +14,7 @@ import { WikiCodeBlock } from "@/components/wiki/wiki-code-block"
 import { createIncrementalLowlightPlugin } from "@/components/wiki/wiki-code-block-highlight-plugin"
 import { WikiHorizontalRuleNode } from "@/components/wiki/wiki-horizontal-rule-node"
 import { WikiImageNode } from "@/components/wiki/wiki-image-node"
+import { normalizeWikiImageSrc } from "@/components/wiki/wiki-absolute-urls"
 import { WikiFileExtension } from "@/components/wiki/wiki-file-node"
 import { WikiCredentialReferenceExtension } from "@/components/wiki/wiki-credential-reference-node"
 import { WikiHashReferenceExtension } from "@/components/wiki/wiki-hash-reference-node"
@@ -206,6 +207,13 @@ export function wikiContentExtensions(): AnyExtension[] {
       addAttributes() {
         return {
           ...this.parent?.(),
+          src: {
+            default: null,
+            parseHTML: (el) => {
+              const raw = el.getAttribute("src")
+              return raw ? normalizeWikiImageSrc(raw) : null
+            },
+          },
           width: {
             default: null,
             parseHTML: (el) => {

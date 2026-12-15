@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { absolutizeWikiMedia } from "@/components/wiki/wiki-absolute-urls"
+import { absolutizeWikiMedia, normalizeWikiImageSrc } from "@/components/wiki/wiki-absolute-urls"
 
 const ORIGIN = "https://logos.example.com"
 const ID = "18d944b2-19b4-41a4-92a9-62f357a5cd68"
@@ -73,5 +73,20 @@ describe("absolutizeWikiMedia", () => {
   it("returns the input unchanged when there is no origin", () => {
     const md = `[x](/api/v1/wiki/files/${ID})`
     expect(absolutizeWikiMedia(md, "")).toBe(md)
+  })
+})
+
+describe("normalizeWikiImageSrc", () => {
+  it("strips the origin from absolute wiki image URLs", () => {
+    expect(normalizeWikiImageSrc(`${ORIGIN}/api/v1/wiki/images/${ID}`)).toBe(`/api/v1/wiki/images/${ID}`)
+    expect(normalizeWikiImageSrc(`http://10.0.0.5:8080/api/v1/wiki/images/${ID}?v=1`)).toBe(
+      `/api/v1/wiki/images/${ID}?v=1`,
+    )
+  })
+
+  it("leaves relative wiki image URLs and external URLs unchanged", () => {
+    expect(normalizeWikiImageSrc(`/api/v1/wiki/images/${ID}`)).toBe(`/api/v1/wiki/images/${ID}`)
+    expect(normalizeWikiImageSrc("https://example.com/logo.png")).toBe("https://example.com/logo.png")
+    expect(normalizeWikiImageSrc("")).toBe("")
   })
 })

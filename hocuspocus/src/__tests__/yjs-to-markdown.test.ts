@@ -132,6 +132,15 @@ test("an absolute attachment link still lifts to a file node", () => {
   assert.match(out, /\(\/api\/v1\/wiki\/files\/12345678-1234-1234-1234-123456789012\)/);
 });
 
+test("an absolute wiki image URL normalises back to the canonical relative form", () => {
+  const md =
+    '![diagram](https://logos.example.com/api/v1/wiki/images/12345678-1234-1234-1234-123456789012 " =640x480")';
+  const doc = parseOutlineMarkdown(md);
+  const out = serializeWikiDocument(doc);
+  assert.match(out, /\(\/api\/v1\/wiki\/images\/12345678-1234-1234-1234-123456789012 " =640x480"\)/);
+  assert.ok(!out.includes("logos.example.com"), `origin leaked: ${out}`);
+});
+
 test("bold + italic + strikethrough round-trip", () => {
   const md = "This **is bold** and *italic* and ~~struck~~.";
   assert.ok(structurallyEqual(md, roundTripDirect(md)));
