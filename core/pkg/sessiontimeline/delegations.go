@@ -56,7 +56,8 @@ func (s *Service) OnDelegateTraffic(ctx context.Context, taskID, downstreamSessi
 	}
 }
 
-// OnDelegateStopped closes a delegation task span.
+// OnDelegateStopped closes a delegation task span and any downstream Via route
+// spans routed through that delegate task.
 func (s *Service) OnDelegateStopped(ctx context.Context, taskID uuid.UUID, reason string, at time.Time) {
 	if s == nil || s.spans == nil {
 		return
@@ -65,5 +66,8 @@ func (s *Service) OnDelegateStopped(ctx context.Context, taskID uuid.UUID, reaso
 		Reason: reason,
 	}); err != nil {
 		s.logger.Warn("sessiontimeline: close delegate span", zap.String("task_id", taskID.String()), zap.Error(err))
+	}
+	if err := s.spans.CloseViaByDelegateTaskID(ctx, taskID, at); err != nil {
+		s.logger.Warn("sessiontimeline: close downstream via spans", zap.String("task_id", taskID.String()), zap.Error(err))
 	}
 }

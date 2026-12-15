@@ -40,6 +40,7 @@ type IMinionSessionSpanRepository interface {
 	HasAnyForSession(ctx context.Context, sessionID uuid.UUID) (bool, error)
 	CloseOpen(ctx context.Context, sessionID uuid.UUID, lane string, kinds []string, endedAt time.Time) (int64, error)
 	CloseByTaskID(ctx context.Context, taskID uuid.UUID, endedAt time.Time, meta SpanTaskCloseMeta) error
+	CloseViaByDelegateTaskID(ctx context.Context, taskID uuid.UUID, endedAt time.Time) error
 	AddDownstreamPeer(ctx context.Context, taskID uuid.UUID, peer models.MinionSessionSpanPeer) error
 	UpdateBoundByTaskID(ctx context.Context, taskID uuid.UUID, bound string) error
 	CloseAllBySession(ctx context.Context, sessionID uuid.UUID, endedAt time.Time) error
@@ -205,6 +206,17 @@ func (r *minionSessionSpanRepository) CloseByTaskID(ctx context.Context, taskID 
 		"point":    bson.M{"$ne": true},
 		"ended_at": nil,
 	}, bson.M{"$set": set})
+	return err
+}
+
+func (r *minionSessionSpanRepository) CloseViaByDelegateTaskID(ctx context.Context, taskID uuid.UUID, endedAt time.Time) error {
+	_, err := r.spans.UpdateAll(ctx, bson.M{
+		"lane":             models.SpanLaneRoute,
+		"kind":             models.SpanKindVia,
+		"point":            bson.M{"$ne": true},
+		"ended_at":         nil,
+		"meta.via.task_id": taskID,
+	}, bson.M{"$set": bson.M{"ended_at": endedAt}})
 	return err
 }
 

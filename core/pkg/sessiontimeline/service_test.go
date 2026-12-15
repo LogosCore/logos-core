@@ -147,6 +147,24 @@ func (m *memSpanRepo) CloseByTaskID(_ context.Context, taskID uuid.UUID, endedAt
 	return nil
 }
 
+func (m *memSpanRepo) CloseViaByDelegateTaskID(_ context.Context, taskID uuid.UUID, endedAt time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.spans {
+		s := &m.spans[i]
+		if s.Lane == models.SpanLaneRoute && s.Kind == models.SpanKindVia && !s.Point && s.EndedAt == nil {
+			for _, hop := range s.Meta.Via {
+				if hop.TaskID == taskID {
+					t := endedAt
+					s.EndedAt = &t
+					break
+				}
+			}
+		}
+	}
+	return nil
+}
+
 func (m *memSpanRepo) AddDownstreamPeer(_ context.Context, taskID uuid.UUID, peer models.MinionSessionSpanPeer) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -448,7 +466,15 @@ func TestTunnelAndDelegationSpans(t *testing.T) {
 	svc.OnDelegateStarted(ctx, opID, sessID, dlgTask, models.SpanKindDelegate, "delegate", []string{"tcp"}, t0.Add(time.Minute))
 	svc.OnDelegateTraffic(ctx, dlgTask, childID, 18)
 	svc.OnDelegateTraffic(ctx, dlgTask, childID, 18) // duplicate ignored
-	svc.OnDelegateStopped(ctx, dlgTask, "idle", t0.Add(10*time.Minute))
+	// Record an open downstream Via span routed through dlgTask; stopping the
+	// delegate must close it so it does not stretch across subsequent outages.
+	if err := spans.Insert(ctx, newSpan(opID, childID, models.SpanLaneRoute, models.SpanKindVia, t0.Add(2*time.Minute), nil, nil, models.MinionSessionSpanMeta{
+		Via: []models.MinionSessionVia{{SessionID: sessID, Number: 19, TaskID: dlgTask}},
+	})); err != nil {
+		t.Fatalf("insert via: %v", err)
+	}
+	stoppedAt := t0.Add(10 * time.Minute)
+	svc.OnDelegateStopped(ctx, dlgTask, "idle", stoppedAt)
 
 	now = t0.Add(15 * time.Minute)
 	res, err := svc.Timeline(ctx, &sess, nil, nil)
@@ -463,6 +489,10 @@ func TestTunnelAndDelegationSpans(t *testing.T) {
 	}
 	if res.Spans[1].Kind != models.SpanKindDelegate || len(res.Spans[1].Meta.Downstream) != 1 || res.Spans[1].Meta.Downstream[0].Number != 18 {
 		t.Fatalf("unexpected delegation span: %+v", res.Spans[1])
+	}
+	childOpen, err := spans.FindOpenBySession(ctx, childID, models.SpanLaneRoute)
+	if err != nil || len(childOpen) != 0 {
+		t.Fatalf("expected downstream via span closed, got open=%+v err=%v", childOpen, err)
 	}
 }
 
