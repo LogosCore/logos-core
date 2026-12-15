@@ -70,6 +70,19 @@ describe("session-timeline-model", () => {
     expect(out[1].count).toBe(1)
   })
 
+  it("drops spans that end at or before fromMs or start at or after toMs", () => {
+    const from = Date.parse("2026-12-13T10:00:00.000Z")
+    const to = Date.parse("2026-12-13T12:00:00.000Z")
+    const spans: TimelineSpan[] = [
+      makeSpan({ id: "old", kind: "late", startedAt: "2026-12-13T08:00:00.000Z", endedAt: "2026-12-13T09:00:00.000Z" }),
+      makeSpan({ id: "edge-left", kind: "lost", startedAt: "2026-12-13T09:00:00.000Z", endedAt: "2026-12-13T10:00:00.000Z" }),
+      makeSpan({ id: "inside", kind: "live", startedAt: "2026-12-13T10:00:00.000Z", endedAt: "2026-12-13T12:00:00.000Z" }),
+      makeSpan({ id: "edge-right", kind: "late", startedAt: "2026-12-13T12:00:00.000Z", endedAt: "2026-12-13T13:00:00.000Z" }),
+    ]
+    const out = coalesceSpans(spans, from, to, 800)
+    expect(out.map((c) => c.id)).toEqual(["inside"])
+  })
+
   it("packs concurrent tunnels into non-overlapping sub-rows", () => {
     const from = Date.parse("2026-12-13T10:00:00.000Z")
     const to = Date.parse("2026-12-13T12:00:00.000Z")

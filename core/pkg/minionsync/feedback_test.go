@@ -227,6 +227,9 @@ func TestRestartFeedback(t *testing.T) {
 	if want := "The minion restarted: process 777 on web01-new took over the session from process 4242 on web01."; e.Msg != want {
 		t.Fatalf("said %q", e.Msg)
 	}
+	if got := restartMsg(models.MinionHello{PID: 1028, Host: "wsrv"}, protocol.HelloItem{PID: 1028, Host: "wsrv"}); got != "The minion re-staged and reclaimed the session (process 1028 on wsrv)." {
+		t.Fatalf("same process reclaim said %q", got)
+	}
 	row, _ := r.sessions.FindBySessionID(context.Background(), sid)
 	if row.FeedbackInfos != 1 || row.FeedbackAt == nil {
 		t.Fatalf("session: %d infos", row.FeedbackInfos)

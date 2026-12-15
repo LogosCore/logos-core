@@ -993,11 +993,15 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	s.coreFeedback(ctx, sess, protocol.FeedbackInfo, models.FeedbackCodeRestart, restartMsg(sess.Hello, hello),
 		fmt.Sprintf("restart:%d", sess.RestartCount+1))
 	s.bus.Publish(eventbus.NewMinionSessionUpdatedEvent(sessionPayload(sess)))
-	// A new process: the tasks the one before ran may be gone with it. Not
-	// a bind-call minion's: core holds where its tasks stand, and its calls
-	// carry them on (resume).
+	// A new process (or a re-stage after backstop): the tasks the earlier
+	// runner held may be gone with it. Not a bind-call minion's: core holds
+	// where its tasks stand, and its calls carry them on (resume).
 	if sess.ConnKind != protocol.KindBindCall {
-		s.askTasks(ctx, sid, "a new process claimed its session")
+		reason := "a new process claimed its session"
+		if sameProcess(sess.Hello, hello) {
+			reason = "the minion re-staged and reclaimed its session"
+		}
+		s.askTasks(ctx, sid, reason)
 	}
 	// Its hello answers an operator's rehello (the claim forgot the ask).
 	was := sess.Hello

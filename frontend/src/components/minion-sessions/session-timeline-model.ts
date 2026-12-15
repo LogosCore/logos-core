@@ -88,9 +88,10 @@ export function coalesceSpans(spans: readonly TimelineSpan[], fromMs: number, to
   for (const sp of sorted) {
     const sMs = Date.parse(sp.startedAt)
     const eMs = sp.endedAt ? Date.parse(sp.endedAt) : toMs
+    if (eMs <= fromMs || sMs >= toMs) continue
     const cs = Math.max(fromMs, sMs)
-    const ce = Math.min(toMs, Math.max(cs, eMs))
-    if (ce < fromMs || cs > toMs) continue
+    const ce = Math.min(toMs, eMs)
+    if (ce <= cs) continue
 
     const prev = out[out.length - 1]
     if (

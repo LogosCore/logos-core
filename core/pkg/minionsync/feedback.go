@@ -147,14 +147,29 @@ func (s *Service) takeFeedback(ctx context.Context, session *models.MinionSessio
 	return true, nil
 }
 
+// sameProcess reports whether a claiming hello comes from the same host
+// process that already held the session (e.g. after a 24h backstop re-stage).
+func sameProcess(was models.MinionHello, now protocol.HelloItem) bool {
+	if now.PID == 0 || now.PID != was.PID || now.Host != was.Host {
+		return false
+	}
+	if nowMid := now.MachineID(); was.MachineID != "" && nowMid != "" && was.MachineID != nowMid {
+		return false
+	}
+	return true
+}
+
 // restartMsg says a restart: the process that claimed the session, and the
-// one it took over from.
+// one it took over from (or a re-stage when the same process reclaimed it).
 func restartMsg(was models.MinionHello, now protocol.HelloItem) string {
 	process := func(pid uint64, host string) string {
 		if host == "" {
 			return fmt.Sprintf("process %d", pid)
 		}
 		return fmt.Sprintf("process %d on %s", pid, host)
+	}
+	if sameProcess(was, now) {
+		return fmt.Sprintf("The minion re-staged and reclaimed the session (%s).", process(now.PID, now.Host))
 	}
 	return fmt.Sprintf("The minion restarted: %s took over the session from %s.", process(now.PID, now.Host), process(was.PID, was.Host))
 }

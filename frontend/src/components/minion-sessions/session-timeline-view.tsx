@@ -61,6 +61,7 @@ const LANE_FILTERS: readonly { id: LaneFilter; label: string }[] = [
 ]
 
 // Restrained tinted fills + subtle borders matching SessionModal's STANDING palette.
+// Rendered over an opaque bg-background button so overlapping short spans never alpha-blend.
 const STANDING_BAR: Record<string, string> = {
   live: "bg-emerald-500/25 border-y border-emerald-600/40 dark:bg-emerald-500/20",
   connected: "bg-emerald-500/30 border-y border-emerald-600/45 dark:bg-emerald-500/25",
@@ -70,6 +71,18 @@ const STANDING_BAR: Record<string, string> = {
   unreachable: "bg-destructive/25 border-y border-destructive/60 dark:bg-destructive/30",
   codec_down: "bg-orange-500/25 border-y border-orange-600/50",
   core_offline: "bg-muted/80 border-y border-dashed border-muted-foreground/40",
+}
+
+// Higher-severity outages render on top when zoomed out so short lost/late
+// spans stay crisp instead of being covered by adjacent live spans.
+const STANDING_Z: Record<string, string> = {
+  lost: "z-[4]",
+  unreachable: "z-[4]",
+  codec_down: "z-[3]",
+  late: "z-[2]",
+  connected: "z-[1]",
+  live: "z-[1]",
+  idle: "z-[1]",
 }
 
 function spanBadgeClass(sp: TimelineSpan): string {
@@ -514,9 +527,19 @@ export function SessionTimelineView({ s }: { s: Session }) {
               ))}
             </div>
             <div className="relative h-5 w-full overflow-hidden rounded-sm bg-muted/25">
-              {standingPrimary.map((c: CoalescedSpan) => {
-                const left = xPct(c.startMs)
-                const width = Math.max(0.35, xPct(c.endMs) - left)
+              {standingPrimary.map((c: CoalescedSpan, idx: number) => {
+                // LaneRow adds px-2 (16px total) around the bar relative to trackRef.
+                const barWidth = Math.max(1, trackWidth - 16)
+                const leftPx = Math.floor((xPct(c.startMs) / 100) * barWidth)
+                let rightPx = Math.ceil((xPct(c.endMs) / 100) * barWidth)
+                const next = standingPrimary[idx + 1]
+                if (next) {
+                  const nextLeftPx = Math.floor((xPct(next.startMs) / 100) * barWidth)
+                  if (Math.abs(nextLeftPx - rightPx) <= 1) {
+                    rightPx = nextLeftPx
+                  }
+                }
+                const widthPx = Math.max(2, rightPx - leftPx)
                 const title =
                   c.count > 1
                     ? `${standingLabel(c.kind)} (${c.count}× · total ${formatDurationMs(c.totalMs)})`
@@ -532,12 +555,14 @@ export function SessionTimelineView({ s }: { s: Session }) {
                     }}
                     title={title}
                     className={cn(
-                      "absolute top-0 bottom-0 transition-opacity hover:brightness-95 dark:hover:brightness-110",
-                      STANDING_BAR[c.kind] ?? "bg-muted-foreground/30",
-                      isSel && "ring-1 ring-inset ring-foreground/60",
+                      "absolute top-0 bottom-0 bg-background transition-opacity hover:brightness-95 dark:hover:brightness-110",
+                      STANDING_Z[c.kind] ?? "z-[1]",
+                      isSel && "z-[6] ring-1 ring-inset ring-foreground/60",
                     )}
-                    style={{ left: `${left}%`, width: `${width}%` }}
-                  />
+                    style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                  >
+                    <span className={cn("block h-full w-full", STANDING_BAR[c.kind] ?? "bg-muted-foreground/30")} />
+                  </button>
                 )
               })}
               {standingOverlays.map((sp) => {
@@ -556,9 +581,9 @@ export function SessionTimelineView({ s }: { s: Session }) {
                     }}
                     title={`${standingLabel(sp.kind)} · ${formatDurationMs(eMs - sMs)}`}
                     className={cn(
-                      "absolute top-0 bottom-0 flex items-center justify-center overflow-hidden text-[10px] font-medium text-muted-foreground",
+                      "absolute top-0 bottom-0 z-[5] flex items-center justify-center overflow-hidden text-[10px] font-medium text-muted-foreground",
                       STANDING_BAR[sp.kind] ?? "bg-muted",
-                      selectedId === sp.id && "ring-1 ring-inset ring-foreground/60",
+                      selectedId === sp.id && "z-[6] ring-1 ring-inset ring-foreground/60",
                     )}
                     style={{ left: `${left}%`, width: `${width}%` }}
                   >

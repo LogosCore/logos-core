@@ -55,7 +55,7 @@ func (r *minionSessionResolver) MinionSessionTimeline(ctx context.Context, sessi
 		return &model.MinionSessionTimeline{
 			SessionID:        s.SessionID.String(),
 			SessionCreatedAt: s.CreatedAt.UTC().Format(time.RFC3339Nano),
-			SessionClosedAt:  timePtr(s.ClosedAt),
+			SessionClosedAt:  timeNanoPtr(s.ClosedAt),
 			ServerNow:        now.Format(time.RFC3339Nano),
 			Spans:            []*model.MinionSessionSpan{},
 		}, nil
@@ -71,7 +71,7 @@ func (r *minionSessionResolver) MinionSessionTimeline(ctx context.Context, sessi
 	return &model.MinionSessionTimeline{
 		SessionID:        res.SessionID.String(),
 		SessionCreatedAt: res.SessionCreatedAt.UTC().Format(time.RFC3339Nano),
-		SessionClosedAt:  timePtr(res.SessionClosedAt),
+		SessionClosedAt:  timeNanoPtr(res.SessionClosedAt),
 		ServerNow:        res.ServerNow.UTC().Format(time.RFC3339Nano),
 		Spans:            spans,
 	}, nil
@@ -118,7 +118,7 @@ func toSpanModel(sp *models.MinionSessionSpan) *model.MinionSessionSpan {
 		Kind:         sp.Kind,
 		Point:        sp.Point,
 		StartedAt:    sp.StartedAt.UTC().Format(time.RFC3339Nano),
-		EndedAt:      timePtr(sp.EndedAt),
+		EndedAt:      timeNanoPtr(sp.EndedAt),
 		TaskID:       idPtr(sp.TaskID),
 		IntervalMs:   int64PtrIfNonZero(sp.Meta.IntervalMs),
 		Jitter:       int64PtrIfNonZero(sp.Meta.Jitter),
@@ -169,4 +169,12 @@ func uint64PtrIfNonZero(v uint64) *int {
 	}
 	n := int(v) //nolint:gosec // bounded counts/PIDs
 	return &n
+}
+
+func timeNanoPtr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.UTC().Format(time.RFC3339Nano)
+	return &s
 }
