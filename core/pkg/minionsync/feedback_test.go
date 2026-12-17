@@ -253,3 +253,114 @@ func TestRestartFeedback(t *testing.T) {
 		t.Fatalf("ignored, counted: %d infos", row.FeedbackInfos)
 	}
 }
+
+func TestMachineIDChanged(t *testing.T) {
+	stableA := protocol.MachineID(protocol.MachineLinuxMachineID, "aaa")
+	ephemA := protocol.MachineID(protocol.MachineEphemeral, "e1")
+
+	cases := []struct {
+		name      string
+		was       string
+		nowSource int
+		nowValue  string
+		want      bool
+	}{
+		{"different stable ids", stableA, protocol.MachineLinuxMachineID, "bbb", true},
+		{"same stable id", stableA, protocol.MachineLinuxMachineID, "aaa", false},
+		{"empty was", "", protocol.MachineLinuxMachineID, "bbb", false},
+		{"empty now", stableA, 0, "", false},
+		{"ephemeral was", ephemA, protocol.MachineLinuxMachineID, "bbb", false},
+		{"ephemeral now", stableA, protocol.MachineEphemeral, "e2", false},
+		{"both ephemeral", ephemA, protocol.MachineEphemeral, "e2", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := machineIDChanged(models.MinionHello{MachineID: tc.was}, protocol.HelloItem{MachineSource: tc.nowSource, MachineValue: tc.nowValue})
+			if got != tc.want {
+				t.Fatalf("machineIDChanged(%q, %d:%q) = %v, want %v", tc.was, tc.nowSource, tc.nowValue, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMachineIDChangedFeedback(t *testing.T) {
+	r := newRig(t)
+	feedback := &fakeFeedback{}
+	r.svc.WithFeedback(feedback)
+
+	// Open a session with stable machine ID A.
+	h := hello("web01")
+	h.MachineSource, h.MachineValue = protocol.MachineLinuxMachineID, "machine-aaa"
+	reply, err := r.send(t, protocol.NewMessageID(), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := sessionID(t, r.open(t, reply))
+	row, _ := r.sessions.FindBySessionID(context.Background(), sid)
+	if row.Hello.MachineID != "linux-machine-id:machine-aaa" {
+		t.Fatalf("initial machine id: %q", row.Hello.MachineID)
+	}
+
+	// Ignore core.restart on this session to verify core.machine_id_changed still alerts.
+	r.sessions.mu.Lock()
+	for i := range r.sessions.rows {
+		if r.sessions.rows[i].SessionID == sid {
+			r.sessions.rows[i].FeedbackIgnores = []models.FeedbackIgnore{{ID: uuid.New(), Code: models.FeedbackCodeRestart}}
+		}
+	}
+	r.sessions.mu.Unlock()
+
+	// Claim persisted session from a different stable machine ID B.
+	b2, keys2 := r.persistedBuild(t, sid)
+	claim := claimHello("web02", sid)
+	claim.MachineSource, claim.MachineValue = protocol.MachineLinuxMachineID, "machine-bbb"
+	if _, err := r.sendUnder(t, b2.BuildID, keys2, protocol.NewMessageID(), claim); err != nil {
+		t.Fatal(err)
+	}
+	if len(feedback.rows) != 2 {
+		t.Fatalf("expected restart + machine_id_changed feedback, got %+v", feedback.rows)
+	}
+	warn := feedback.rows[1]
+	if warn.Source != models.FeedbackFromCore || warn.Code != models.FeedbackCodeMachineIDChanged ||
+		warn.Level != models.FeedbackWarning || string(warn.MinionID) != "core:machine_id_changed:restart:1" || warn.Ignored {
+		t.Fatalf("unexpected claim warning: %+v", warn)
+	}
+	row, _ = r.sessions.FindBySessionID(context.Background(), sid)
+	if row.FeedbackWarnings != 1 || row.FeedbackInfos != 0 {
+		t.Fatalf("session counts: warnings=%d infos=%d", row.FeedbackWarnings, row.FeedbackInfos)
+	}
+	if len(row.Restarts) != 1 || row.Restarts[0].MachineID != "linux-machine-id:machine-bbb" {
+		t.Fatalf("restart record missing machine_id: %+v", row.Restarts)
+	}
+
+	// Unsolicited rehello on the active session with a third stable machine ID C.
+	rehello := hello("web02")
+	rehello.PID = 777
+	rehello.MachineSource, rehello.MachineValue = protocol.MachineLinuxMachineID, "machine-ccc"
+	if _, err := r.sendUnder(t, sid, keys2, protocol.NewMessageID(), rehello); err != nil {
+		t.Fatal(err)
+	}
+	if len(feedback.rows) != 3 {
+		t.Fatalf("expected 3 feedback rows after rehello, got %+v", feedback.rows)
+	}
+	rehelloWarn := feedback.rows[2]
+	if rehelloWarn.Source != models.FeedbackFromCore || rehelloWarn.Code != models.FeedbackCodeMachineIDChanged ||
+		rehelloWarn.Level != models.FeedbackWarning || rehelloWarn.Ignored {
+		t.Fatalf("unexpected rehello warning: %+v", rehelloWarn)
+	}
+	row, _ = r.sessions.FindBySessionID(context.Background(), sid)
+	if row.FeedbackWarnings != 2 {
+		t.Fatalf("session warnings after rehello: %d", row.FeedbackWarnings)
+	}
+
+	// Rehello with an ephemeral machine ID should not emit a warning.
+	ephemRehello := hello("web02")
+	ephemRehello.PID = 777
+	ephemRehello.MachineSource, ephemRehello.MachineValue = protocol.MachineEphemeral, "tmp-123"
+	if _, err := r.sendUnder(t, sid, keys2, protocol.NewMessageID(), ephemRehello); err != nil {
+		t.Fatal(err)
+	}
+	if len(feedback.rows) != 3 {
+		t.Fatalf("ephemeral machine_id should not emit warning, got %+v", feedback.rows)
+	}
+}

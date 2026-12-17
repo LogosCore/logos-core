@@ -231,11 +231,16 @@ type ComplexityRoot struct {
 	}
 
 	BuildArtifact struct {
-		Deleted   func(childComplexity int) int
-		Filename  func(childComplexity int) int
-		MediaType func(childComplexity int) int
-		Sha256    func(childComplexity int) int
-		Size      func(childComplexity int) int
+		Deleted        func(childComplexity int) int
+		Filename       func(childComplexity int) int
+		Format         func(childComplexity int) int
+		MediaType      func(childComplexity int) int
+		Metadata       func(childComplexity int) int
+		MetadataFields func(childComplexity int) int
+		Platform       func(childComplexity int) int
+		Sha256         func(childComplexity int) int
+		Size           func(childComplexity int) int
+		Traits         func(childComplexity int) int
 	}
 
 	BuildChannel struct {
@@ -363,6 +368,7 @@ type ComplexityRoot struct {
 		Failover           func(childComplexity int) int
 		Fields             func(childComplexity int) int
 		MaxTasks           func(childComplexity int) int
+		Metadata           func(childComplexity int) int
 		PersistedSessions  func(childComplexity int) int
 		Targets            func(childComplexity int) int
 		Version            func(childComplexity int) int
@@ -385,15 +391,18 @@ type ComplexityRoot struct {
 	}
 
 	BuildTarget struct {
-		Channels    func(childComplexity int) int
-		Crypto      func(childComplexity int) int
-		Description func(childComplexity int) int
-		Envelope    func(childComplexity int) int
-		Fields      func(childComplexity int) int
-		Format      func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Label       func(childComplexity int) int
-		Platforms   func(childComplexity int) int
+		Channels       func(childComplexity int) int
+		Crypto         func(childComplexity int) int
+		Description    func(childComplexity int) int
+		Envelope       func(childComplexity int) int
+		Fields         func(childComplexity int) int
+		Format         func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Label          func(childComplexity int) int
+		Metadata       func(childComplexity int) int
+		OptionalTraits func(childComplexity int) int
+		Platforms      func(childComplexity int) int
+		Traits         func(childComplexity int) int
 	}
 
 	BulkDeleted struct {
@@ -1311,10 +1320,11 @@ type ComplexityRoot struct {
 	}
 
 	MinionSessionRestart struct {
-		At      func(childComplexity int) int
-		BuildID func(childComplexity int) int
-		Host    func(childComplexity int) int
-		Pid     func(childComplexity int) int
+		At        func(childComplexity int) int
+		BuildID   func(childComplexity int) int
+		Host      func(childComplexity int) int
+		MachineID func(childComplexity int) int
+		Pid       func(childComplexity int) int
 	}
 
 	MinionSessionSort struct {
@@ -4477,12 +4487,36 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildArtifact.Filename(childComplexity), true
+	case "BuildArtifact.format":
+		if e.ComplexityRoot.BuildArtifact.Format == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifact.Format(childComplexity), true
 	case "BuildArtifact.mediaType":
 		if e.ComplexityRoot.BuildArtifact.MediaType == nil {
 			break
 		}
 
 		return e.ComplexityRoot.BuildArtifact.MediaType(childComplexity), true
+	case "BuildArtifact.metadata":
+		if e.ComplexityRoot.BuildArtifact.Metadata == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifact.Metadata(childComplexity), true
+	case "BuildArtifact.metadataFields":
+		if e.ComplexityRoot.BuildArtifact.MetadataFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifact.MetadataFields(childComplexity), true
+	case "BuildArtifact.platform":
+		if e.ComplexityRoot.BuildArtifact.Platform == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifact.Platform(childComplexity), true
 	case "BuildArtifact.sha256":
 		if e.ComplexityRoot.BuildArtifact.Sha256 == nil {
 			break
@@ -4495,6 +4529,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildArtifact.Size(childComplexity), true
+	case "BuildArtifact.traits":
+		if e.ComplexityRoot.BuildArtifact.Traits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifact.Traits(childComplexity), true
 
 	case "BuildChannel.kinds":
 		if e.ComplexityRoot.BuildChannel.Kinds == nil {
@@ -5002,6 +5042,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildSchema.MaxTasks(childComplexity), true
+	case "BuildSchema.metadata":
+		if e.ComplexityRoot.BuildSchema.Metadata == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSchema.Metadata(childComplexity), true
 	case "BuildSchema.persistedSessions":
 		if e.ComplexityRoot.BuildSchema.PersistedSessions == nil {
 			break
@@ -5131,12 +5177,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTarget.Label(childComplexity), true
+	case "BuildTarget.metadata":
+		if e.ComplexityRoot.BuildTarget.Metadata == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.Metadata(childComplexity), true
+	case "BuildTarget.optionalTraits":
+		if e.ComplexityRoot.BuildTarget.OptionalTraits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.OptionalTraits(childComplexity), true
 	case "BuildTarget.platforms":
 		if e.ComplexityRoot.BuildTarget.Platforms == nil {
 			break
 		}
 
 		return e.ComplexityRoot.BuildTarget.Platforms(childComplexity), true
+	case "BuildTarget.traits":
+		if e.ComplexityRoot.BuildTarget.Traits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.Traits(childComplexity), true
 
 	case "BulkDeleted.deleted":
 		if e.ComplexityRoot.BulkDeleted.Deleted == nil {
@@ -9008,6 +9072,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionSessionRestart.Host(childComplexity), true
+	case "MinionSessionRestart.machineId":
+		if e.ComplexityRoot.MinionSessionRestart.MachineID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionRestart.MachineID(childComplexity), true
 	case "MinionSessionRestart.pid":
 		if e.ComplexityRoot.MinionSessionRestart.Pid == nil {
 			break
@@ -19420,6 +19490,8 @@ type BuildSchema {
   crypto: String
   # Build parameters every target shares.
   fields: [ModuleField!]!
+  # Output metadata fields every target's artifacts share.
+  metadata: [ModuleField!]!
   targets: [BuildTarget!]!
   # What the minions can do, in the factory's order. A build picks its from
   # its target's.
@@ -19598,8 +19670,14 @@ type BuildTarget {
   format: String!
   # os/arch pairs, Go names; "any" stands for either half.
   platforms: [String!]!
+  # Capability and ABI traits guaranteed on every artifact of this target.
+  traits: [String!]!
+  # Traits an artifact of this target may add at build time.
+  optionalTraits: [String!]!
   # The target's own fields; BuildSchema.fields come first.
   fields: [ModuleField!]!
+  # The target's own artifact metadata fields; BuildSchema.metadata come first.
+  metadata: [ModuleField!]!
   # The channel kinds this target can connect through.
   channels: [BuildChannelVersions!]!
   # The target's codec (docs: Codecs): its payload crypto suite (null for
@@ -19766,6 +19844,19 @@ type BuildArtifact {
   size: Int!
   sha256: String!
   mediaType: String
+  # What the artifact is: exe, dll, elf, bin, ps1, php, js, ...
+  format: String!
+  # Where the artifact runs, as os/arch (e.g. windows/amd64, any/any).
+  platform: String!
+  # Capability and ABI traits of this artifact (target static traits plus
+  # build-time optional traits).
+  traits: [String!]!
+  # Structured output metadata produced during the build, validated against
+  # metadataFields.
+  metadata: JSON!
+  # Field specs for metadata, resolved from the build's snapshotted schema so
+  # historical builds keep their types, labels and secret masking.
+  metadataFields: [ModuleField!]!
   # The bytes were deleted; the record stays.
   deleted: Boolean!
 }
@@ -22406,6 +22497,7 @@ type MinionSessionRestart {
   at: DateTime!
   pid: Int!
   host: String
+  machineId: String
   # The build it ran: the one that persists the session.
   buildId: ID!
 }
@@ -35887,6 +35979,16 @@ func (ec *executionContext) fieldContext_Build_artifact(_ context.Context, field
 				return ec.fieldContext_BuildArtifact_sha256(ctx, field)
 			case "mediaType":
 				return ec.fieldContext_BuildArtifact_mediaType(ctx, field)
+			case "format":
+				return ec.fieldContext_BuildArtifact_format(ctx, field)
+			case "platform":
+				return ec.fieldContext_BuildArtifact_platform(ctx, field)
+			case "traits":
+				return ec.fieldContext_BuildArtifact_traits(ctx, field)
+			case "metadata":
+				return ec.fieldContext_BuildArtifact_metadata(ctx, field)
+			case "metadataFields":
+				return ec.fieldContext_BuildArtifact_metadataFields(ctx, field)
 			case "deleted":
 				return ec.fieldContext_BuildArtifact_deleted(ctx, field)
 			}
@@ -36339,6 +36441,201 @@ func (ec *executionContext) fieldContext_BuildArtifact_mediaType(_ context.Conte
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifact_format(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifact_format,
+		func(ctx context.Context) (any, error) {
+			return obj.Format, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifact_format(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifact",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifact_platform(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifact_platform,
+		func(ctx context.Context) (any, error) {
+			return obj.Platform, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifact_platform(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifact",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifact_traits(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifact_traits,
+		func(ctx context.Context) (any, error) {
+			return obj.Traits, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifact_traits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifact",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifact_metadata(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifact_metadata,
+		func(ctx context.Context) (any, error) {
+			return obj.Metadata, nil
+		},
+		nil,
+		ec.marshalNJSON2interface,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifact_metadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifact",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifact_metadataFields(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifact_metadataFields,
+		func(ctx context.Context) (any, error) {
+			return obj.MetadataFields, nil
+		},
+		nil,
+		ec.marshalNModuleField2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleFieldᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifact_metadataFields(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifact",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_ModuleField_key(ctx, field)
+			case "num":
+				return ec.fieldContext_ModuleField_num(ctx, field)
+			case "type":
+				return ec.fieldContext_ModuleField_type(ctx, field)
+			case "label":
+				return ec.fieldContext_ModuleField_label(ctx, field)
+			case "description":
+				return ec.fieldContext_ModuleField_description(ctx, field)
+			case "group":
+				return ec.fieldContext_ModuleField_group(ctx, field)
+			case "order":
+				return ec.fieldContext_ModuleField_order(ctx, field)
+			case "unit":
+				return ec.fieldContext_ModuleField_unit(ctx, field)
+			case "placeholder":
+				return ec.fieldContext_ModuleField_placeholder(ctx, field)
+			case "format":
+				return ec.fieldContext_ModuleField_format(ctx, field)
+			case "required":
+				return ec.fieldContext_ModuleField_required(ctx, field)
+			case "default":
+				return ec.fieldContext_ModuleField_default(ctx, field)
+			case "min":
+				return ec.fieldContext_ModuleField_min(ctx, field)
+			case "max":
+				return ec.fieldContext_ModuleField_max(ctx, field)
+			case "pattern":
+				return ec.fieldContext_ModuleField_pattern(ctx, field)
+			case "maxLength":
+				return ec.fieldContext_ModuleField_maxLength(ctx, field)
+			case "keyPattern":
+				return ec.fieldContext_ModuleField_keyPattern(ctx, field)
+			case "maxItems":
+				return ec.fieldContext_ModuleField_maxItems(ctx, field)
+			case "options":
+				return ec.fieldContext_ModuleField_options(ctx, field)
+			case "accept":
+				return ec.fieldContext_ModuleField_accept(ctx, field)
+			case "maxSize":
+				return ec.fieldContext_ModuleField_maxSize(ctx, field)
+			case "when":
+				return ec.fieldContext_ModuleField_when(ctx, field)
+			case "advanced":
+				return ec.fieldContext_ModuleField_advanced(ctx, field)
+			case "platforms":
+				return ec.fieldContext_ModuleField_platforms(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleField", field.Name)
 		},
 	}
 	return fc, nil
@@ -39069,6 +39366,85 @@ func (ec *executionContext) fieldContext_BuildSchema_fields(_ context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildSchema_metadata(ctx context.Context, field graphql.CollectedField, obj *model.BuildSchema) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSchema_metadata,
+		func(ctx context.Context) (any, error) {
+			return obj.Metadata, nil
+		},
+		nil,
+		ec.marshalNModuleField2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleFieldᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSchema_metadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSchema",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_ModuleField_key(ctx, field)
+			case "num":
+				return ec.fieldContext_ModuleField_num(ctx, field)
+			case "type":
+				return ec.fieldContext_ModuleField_type(ctx, field)
+			case "label":
+				return ec.fieldContext_ModuleField_label(ctx, field)
+			case "description":
+				return ec.fieldContext_ModuleField_description(ctx, field)
+			case "group":
+				return ec.fieldContext_ModuleField_group(ctx, field)
+			case "order":
+				return ec.fieldContext_ModuleField_order(ctx, field)
+			case "unit":
+				return ec.fieldContext_ModuleField_unit(ctx, field)
+			case "placeholder":
+				return ec.fieldContext_ModuleField_placeholder(ctx, field)
+			case "format":
+				return ec.fieldContext_ModuleField_format(ctx, field)
+			case "required":
+				return ec.fieldContext_ModuleField_required(ctx, field)
+			case "default":
+				return ec.fieldContext_ModuleField_default(ctx, field)
+			case "min":
+				return ec.fieldContext_ModuleField_min(ctx, field)
+			case "max":
+				return ec.fieldContext_ModuleField_max(ctx, field)
+			case "pattern":
+				return ec.fieldContext_ModuleField_pattern(ctx, field)
+			case "maxLength":
+				return ec.fieldContext_ModuleField_maxLength(ctx, field)
+			case "keyPattern":
+				return ec.fieldContext_ModuleField_keyPattern(ctx, field)
+			case "maxItems":
+				return ec.fieldContext_ModuleField_maxItems(ctx, field)
+			case "options":
+				return ec.fieldContext_ModuleField_options(ctx, field)
+			case "accept":
+				return ec.fieldContext_ModuleField_accept(ctx, field)
+			case "maxSize":
+				return ec.fieldContext_ModuleField_maxSize(ctx, field)
+			case "when":
+				return ec.fieldContext_ModuleField_when(ctx, field)
+			case "advanced":
+				return ec.fieldContext_ModuleField_advanced(ctx, field)
+			case "platforms":
+				return ec.fieldContext_ModuleField_platforms(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleField", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildSchema_targets(ctx context.Context, field graphql.CollectedField, obj *model.BuildSchema) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39103,8 +39479,14 @@ func (ec *executionContext) fieldContext_BuildSchema_targets(_ context.Context, 
 				return ec.fieldContext_BuildTarget_format(ctx, field)
 			case "platforms":
 				return ec.fieldContext_BuildTarget_platforms(ctx, field)
+			case "traits":
+				return ec.fieldContext_BuildTarget_traits(ctx, field)
+			case "optionalTraits":
+				return ec.fieldContext_BuildTarget_optionalTraits(ctx, field)
 			case "fields":
 				return ec.fieldContext_BuildTarget_fields(ctx, field)
+			case "metadata":
+				return ec.fieldContext_BuildTarget_metadata(ctx, field)
 			case "channels":
 				return ec.fieldContext_BuildTarget_channels(ctx, field)
 			case "crypto":
@@ -39891,6 +40273,64 @@ func (ec *executionContext) fieldContext_BuildTarget_platforms(_ context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildTarget_traits(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_traits,
+		func(ctx context.Context) (any, error) {
+			return obj.Traits, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_traits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTarget_optionalTraits(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_optionalTraits,
+		func(ctx context.Context) (any, error) {
+			return obj.OptionalTraits, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_optionalTraits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildTarget_fields(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39908,6 +40348,85 @@ func (ec *executionContext) _BuildTarget_fields(ctx context.Context, field graph
 }
 
 func (ec *executionContext) fieldContext_BuildTarget_fields(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_ModuleField_key(ctx, field)
+			case "num":
+				return ec.fieldContext_ModuleField_num(ctx, field)
+			case "type":
+				return ec.fieldContext_ModuleField_type(ctx, field)
+			case "label":
+				return ec.fieldContext_ModuleField_label(ctx, field)
+			case "description":
+				return ec.fieldContext_ModuleField_description(ctx, field)
+			case "group":
+				return ec.fieldContext_ModuleField_group(ctx, field)
+			case "order":
+				return ec.fieldContext_ModuleField_order(ctx, field)
+			case "unit":
+				return ec.fieldContext_ModuleField_unit(ctx, field)
+			case "placeholder":
+				return ec.fieldContext_ModuleField_placeholder(ctx, field)
+			case "format":
+				return ec.fieldContext_ModuleField_format(ctx, field)
+			case "required":
+				return ec.fieldContext_ModuleField_required(ctx, field)
+			case "default":
+				return ec.fieldContext_ModuleField_default(ctx, field)
+			case "min":
+				return ec.fieldContext_ModuleField_min(ctx, field)
+			case "max":
+				return ec.fieldContext_ModuleField_max(ctx, field)
+			case "pattern":
+				return ec.fieldContext_ModuleField_pattern(ctx, field)
+			case "maxLength":
+				return ec.fieldContext_ModuleField_maxLength(ctx, field)
+			case "keyPattern":
+				return ec.fieldContext_ModuleField_keyPattern(ctx, field)
+			case "maxItems":
+				return ec.fieldContext_ModuleField_maxItems(ctx, field)
+			case "options":
+				return ec.fieldContext_ModuleField_options(ctx, field)
+			case "accept":
+				return ec.fieldContext_ModuleField_accept(ctx, field)
+			case "maxSize":
+				return ec.fieldContext_ModuleField_maxSize(ctx, field)
+			case "when":
+				return ec.fieldContext_ModuleField_when(ctx, field)
+			case "advanced":
+				return ec.fieldContext_ModuleField_advanced(ctx, field)
+			case "platforms":
+				return ec.fieldContext_ModuleField_platforms(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleField", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTarget_metadata(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_metadata,
+		func(ctx context.Context) (any, error) {
+			return obj.Metadata, nil
+		},
+		nil,
+		ec.marshalNModuleField2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleFieldᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_metadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "BuildTarget",
 		Field:      field,
@@ -46430,6 +46949,8 @@ func (ec *executionContext) fieldContext_FactoryInstance_schema(_ context.Contex
 				return ec.fieldContext_BuildSchema_crypto(ctx, field)
 			case "fields":
 				return ec.fieldContext_BuildSchema_fields(ctx, field)
+			case "metadata":
+				return ec.fieldContext_BuildSchema_metadata(ctx, field)
 			case "targets":
 				return ec.fieldContext_BuildSchema_targets(ctx, field)
 			case "commands":
@@ -46603,6 +47124,8 @@ func (ec *executionContext) fieldContext_FactoryKind_schema(_ context.Context, f
 				return ec.fieldContext_BuildSchema_crypto(ctx, field)
 			case "fields":
 				return ec.fieldContext_BuildSchema_fields(ctx, field)
+			case "metadata":
+				return ec.fieldContext_BuildSchema_metadata(ctx, field)
 			case "targets":
 				return ec.fieldContext_BuildSchema_targets(ctx, field)
 			case "commands":
@@ -58699,6 +59222,8 @@ func (ec *executionContext) fieldContext_MinionSession_restarts(_ context.Contex
 				return ec.fieldContext_MinionSessionRestart_pid(ctx, field)
 			case "host":
 				return ec.fieldContext_MinionSessionRestart_host(ctx, field)
+			case "machineId":
+				return ec.fieldContext_MinionSessionRestart_machineId(ctx, field)
 			case "buildId":
 				return ec.fieldContext_MinionSessionRestart_buildId(ctx, field)
 			}
@@ -61320,6 +61845,35 @@ func (ec *executionContext) _MinionSessionRestart_host(ctx context.Context, fiel
 }
 
 func (ec *executionContext) fieldContext_MinionSessionRestart_host(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionRestart",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionRestart_machineId(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionRestart) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionRestart_machineId,
+		func(ctx context.Context) (any, error) {
+			return obj.MachineID, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionRestart_machineId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "MinionSessionRestart",
 		Field:      field,
@@ -72495,6 +73049,8 @@ func (ec *executionContext) fieldContext_Module_build(_ context.Context, field g
 				return ec.fieldContext_BuildSchema_crypto(ctx, field)
 			case "fields":
 				return ec.fieldContext_BuildSchema_fields(ctx, field)
+			case "metadata":
+				return ec.fieldContext_BuildSchema_metadata(ctx, field)
 			case "targets":
 				return ec.fieldContext_BuildSchema_targets(ctx, field)
 			case "commands":
@@ -131133,6 +131689,31 @@ func (ec *executionContext) _BuildArtifact(ctx context.Context, sel ast.Selectio
 			}
 		case "mediaType":
 			out.Values[i] = ec._BuildArtifact_mediaType(ctx, field, obj)
+		case "format":
+			out.Values[i] = ec._BuildArtifact_format(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "platform":
+			out.Values[i] = ec._BuildArtifact_platform(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "traits":
+			out.Values[i] = ec._BuildArtifact_traits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "metadata":
+			out.Values[i] = ec._BuildArtifact_metadata(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "metadataFields":
+			out.Values[i] = ec._BuildArtifact_metadataFields(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "deleted":
 			out.Values[i] = ec._BuildArtifact_deleted(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -132020,6 +132601,11 @@ func (ec *executionContext) _BuildSchema(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "metadata":
+			out.Values[i] = ec._BuildSchema_metadata(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "targets":
 			out.Values[i] = ec._BuildSchema_targets(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -132230,8 +132816,23 @@ func (ec *executionContext) _BuildTarget(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "traits":
+			out.Values[i] = ec._BuildTarget_traits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "optionalTraits":
+			out.Values[i] = ec._BuildTarget_optionalTraits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "fields":
 			out.Values[i] = ec._BuildTarget_fields(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "metadata":
+			out.Values[i] = ec._BuildTarget_metadata(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -139699,6 +140300,8 @@ func (ec *executionContext) _MinionSessionRestart(ctx context.Context, sel ast.S
 			}
 		case "host":
 			out.Values[i] = ec._MinionSessionRestart_host(ctx, field, obj)
+		case "machineId":
+			out.Values[i] = ec._MinionSessionRestart_machineId(ctx, field, obj)
 		case "buildId":
 			out.Values[i] = ec._MinionSessionRestart_buildId(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

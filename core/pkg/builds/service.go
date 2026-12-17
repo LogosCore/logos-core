@@ -29,6 +29,7 @@ type Registry interface {
 	LatestBuildSchema(ctx context.Context, moduleName string) (*models.ModuleBuildSchema, error)
 	LatestBuildSchemas(ctx context.Context) (map[string]*models.ModuleBuildSchema, error)
 	KeepBuildSchema(ctx context.Context, moduleName string, schema protocol.BuildSchema) (string, error)
+	SessionSchemaOf(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error)
 	LatestIcons(ctx context.Context, moduleType string) (map[string]models.ModuleIcon, error)
 	ListActive(ctx context.Context) ([]models.Module, error)
 	FindByInstance(ctx context.Context, instance string) (models.Module, error)
@@ -193,6 +194,16 @@ func NewService(repos Repos, registry Registry, channels Channels, rpc Caller, s
 		kick:   make(chan struct{}, 1),
 		stop:   make(chan struct{}),
 	}
+}
+
+// BuildSchema returns the build schema that governs b (the instance's
+// snapshotted schema kept under b.SchemaID, falling back to the kind's
+// latest).
+func (s *Service) BuildSchema(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error) {
+	if b == nil {
+		return nil, nil
+	}
+	return s.registry.SessionSchemaOf(ctx, b)
 }
 
 // Start runs the scheduler and the upload sweeper until Stop.

@@ -992,6 +992,14 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	// for each (its number), before the update below carries its count.
 	s.coreFeedback(ctx, sess, protocol.FeedbackInfo, models.FeedbackCodeRestart, restartMsg(sess.Hello, hello),
 		fmt.Sprintf("restart:%d", sess.RestartCount+1))
+	if machineIDChanged(sess.Hello, hello) {
+		s.logger.Warn("minion claimed persisted session with different machine id",
+			zap.Int64("number", sess.Number), zap.String("session_id", sid.String()),
+			zap.String("was_machine_id", sess.Hello.MachineID), zap.String("now_machine_id", hello.MachineID()))
+		s.coreFeedback(ctx, sess, protocol.FeedbackWarning, models.FeedbackCodeMachineIDChanged,
+			machineIDChangedMsg(sess.Hello, hello, true),
+			fmt.Sprintf("machine_id_changed:restart:%d", sess.RestartCount+1))
+	}
 	s.bus.Publish(eventbus.NewMinionSessionUpdatedEvent(sessionPayload(sess)))
 	// A new process (or a re-stage after backstop): the tasks the earlier
 	// runner held may be gone with it. Not a bind-call minion's: core holds
@@ -1127,6 +1135,14 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 				return nil, fmt.Errorf("rehello: %w", err)
 			}
 			session.Hello = kept
+			if machineIDChanged(was, hello) {
+				s.logger.Warn("minion reported different machine id on hello",
+					zap.Int64("number", session.Number), zap.String("session_id", session.SessionID.String()),
+					zap.String("was_machine_id", was.MachineID), zap.String("now_machine_id", hello.MachineID()))
+				s.coreFeedback(ctx, session, protocol.FeedbackWarning, models.FeedbackCodeMachineIDChanged,
+					machineIDChangedMsg(was, hello, false),
+					fmt.Sprintf("machine_id_changed:msg:%x", msg.ID))
+			}
 			s.processIdentity(ctx, session, &was)
 			// The limit of tasks it says now (the operator's goes again
 			// while it says another: the outbox).

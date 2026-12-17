@@ -395,10 +395,11 @@ type MinionSessionConnChange struct {
 // MinionSessionRestart is one claim of a persisted session: a process that
 // took it over.
 type MinionSessionRestart struct {
-	At      time.Time `bson:"at" json:"at"`
-	PID     uint64    `bson:"pid" json:"pid"`
-	Host    string    `bson:"host,omitempty" json:"host,omitempty"`
-	BuildID uuid.UUID `bson:"build_id" json:"build_id"`
+	At        time.Time `bson:"at" json:"at"`
+	PID       uint64    `bson:"pid" json:"pid"`
+	Host      string    `bson:"host,omitempty" json:"host,omitempty"`
+	MachineID string    `bson:"machine_id,omitempty" json:"machine_id,omitempty"`
+	BuildID   uuid.UUID `bson:"build_id" json:"build_id"`
 }
 
 // MinionSessionReplacedKeys are keys a session had before a claim.

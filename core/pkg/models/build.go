@@ -313,14 +313,22 @@ type BuildLogLine struct {
 
 // BuildArtifact is a build's artifact: what the factory reported, checked
 // against what the store holds under ObjectKey. Deleted is set once an
-// operator removed the bytes; the record stays.
+// operator removed the bytes; the record stays (including Format, Platform,
+// Traits and Metadata).
 type BuildArtifact struct {
-	Filename  string `bson:"filename" json:"filename"`
-	Size      int64  `bson:"size" json:"size"`
-	SHA256    string `bson:"sha256" json:"sha256"`
-	MediaType string `bson:"media_type,omitempty" json:"media_type,omitempty"`
-	ObjectKey string `bson:"object_key" json:"-"`
-	Deleted   bool   `bson:"deleted,omitempty" json:"deleted,omitempty"`
+	Filename  string   `bson:"filename" json:"filename"`
+	Size      int64    `bson:"size" json:"size"`
+	SHA256    string   `bson:"sha256" json:"sha256"`
+	MediaType string   `bson:"media_type,omitempty" json:"media_type,omitempty"`
+	Format    string   `bson:"format,omitempty" json:"format,omitempty"`
+	Platform  string   `bson:"platform,omitempty" json:"platform,omitempty"`
+	Traits    []string `bson:"traits,omitempty" json:"traits,omitempty"`
+	Metadata  JSONMap  `bson:"metadata,omitempty" json:"metadata,omitempty"`
+	// SecretKeys names any Metadata keys whose FieldSpec type is secret, so
+	// BuildSearchText excludes their values from full-text indexing.
+	SecretKeys []string `bson:"secret_keys,omitempty" json:"-"`
+	ObjectKey  string   `bson:"object_key" json:"-"`
+	Deleted    bool     `bson:"deleted,omitempty" json:"deleted,omitempty"`
 }
 
 // BuildError is why a build failed: the factory's code, or core's own

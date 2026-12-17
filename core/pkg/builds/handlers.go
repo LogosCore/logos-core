@@ -1,9 +1,11 @@
 package builds
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
@@ -116,7 +118,41 @@ func (s *Service) HandleResult(ctx context.Context, req messaging.Envelope) (any
 		Filename: r.Artifact.Filename, Size: r.Artifact.Size, SHA256: r.Artifact.SHA256,
 		MediaType: r.Artifact.MediaType, ObjectKey: artifactKey(b.OperationID, b.BuildID),
 	}
-	ok, err := s.repos.Builds.RecordResult(ctx, b.BuildID, instance, art, r.Warnings, resultLog(b, r), s.now())
+	sc, err := s.registry.SessionSchemaOf(ctx, b)
+	if err != nil {
+		return nil, fmt.Errorf("load build schema: %w", err)
+	}
+	if sc != nil {
+		if verr := protocol.ValidateBuildArtifact(sc.BuildSchema, b.Target, b.Platform, *r.Artifact); verr != nil {
+			return nil, rpcErr(protocol.CodeValidationFailed, verr.Error())
+		}
+		if t, ok := sc.Target(b.Target); ok {
+			art.Format = t.Format
+			art.Platform = b.Platform
+			if traits := sc.ResolveArtifactTraits(t, r.Artifact.Traits); len(traits) > 0 {
+				art.Traits = traits
+			}
+			for _, f := range sc.PlatformMetadata(t, b.Platform) {
+				if f.Type == protocol.FieldSecret {
+					art.SecretKeys = append(art.SecretKeys, f.Key)
+				}
+			}
+		}
+	} else {
+		art.Format = r.Artifact.Format
+		art.Platform = cmp.Or(r.Artifact.Platform, b.Platform)
+		if len(r.Artifact.Traits) > 0 {
+			art.Traits = append([]string(nil), r.Artifact.Traits...)
+		}
+	}
+	if len(r.Artifact.Metadata) > 0 {
+		art.Metadata = models.JSONMap(maps.Clone(r.Artifact.Metadata))
+	}
+	bCopy := *b
+	bCopy.Artifact = &art
+	searchText := models.BuildSearchText(&bCopy)
+
+	ok, err := s.repos.Builds.RecordResult(ctx, b.BuildID, instance, art, r.Warnings, resultLog(b, r), searchText, s.now())
 	if err != nil {
 		return nil, fmt.Errorf("record a build result: %w", err)
 	}

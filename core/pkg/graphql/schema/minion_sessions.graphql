@@ -301,6 +301,7 @@ type MinionSessionRestart {
   at: DateTime!
   pid: Int!
   host: String
+  machineId: String
   # The build it ran: the one that persists the session.
   buildId: ID!
 }

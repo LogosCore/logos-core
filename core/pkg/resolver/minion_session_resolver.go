@@ -1000,7 +1000,7 @@ func toSessionRestartModels(restarts []models.MinionSessionRestart) []*model.Min
 	out := make([]*model.MinionSessionRestart, len(restarts))
 	for i, r := range restarts {
 		out[i] = &model.MinionSessionRestart{At: r.At.UTC().Format(time.RFC3339), Pid: int(r.PID), //nolint:gosec // a pid fits
-			Host: strPtr(r.Host), BuildID: r.BuildID.String()}
+			Host: strPtr(r.Host), MachineID: strPtr(r.MachineID), BuildID: r.BuildID.String()}
 	}
 	return out
 }

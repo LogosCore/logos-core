@@ -176,12 +176,16 @@ func registerBuildTools(s *Server) {
 // artifactView is a build's artifact: what its factory made, and where an
 // agent's own tools fetch it.
 type artifactView struct {
-	Filename    string `json:"filename"`
-	Size        int64  `json:"size"`
-	SHA256      string `json:"sha256"`
-	MediaType   string `json:"mediaType,omitempty"`
-	Deleted     bool   `json:"deleted,omitempty"`
-	DownloadURL string `json:"downloadUrl,omitempty"`
+	Filename    string         `json:"filename"`
+	Size        int64          `json:"size"`
+	SHA256      string         `json:"sha256"`
+	MediaType   string         `json:"mediaType,omitempty"`
+	Format      string         `json:"format,omitempty"`
+	Platform    string         `json:"platform,omitempty"`
+	Traits      []string       `json:"traits,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
+	Deleted     bool           `json:"deleted,omitempty"`
+	DownloadURL string         `json:"downloadUrl,omitempty"`
 }
 
 type buildErrorView struct {
@@ -294,8 +298,23 @@ type buildResultView struct {
 }
 
 func toArtifactView(buildID string, a *model.BuildArtifact) *artifactView {
-	return &artifactView{Filename: a.Filename, Size: int64(a.Size), SHA256: a.Sha256, MediaType: deref(a.MediaType), Deleted: a.Deleted,
-		DownloadURL: strings.ReplaceAll(buildArtifactPath, ":id", buildID)}
+	v := &artifactView{
+		Filename:    a.Filename,
+		Size:        int64(a.Size),
+		SHA256:      a.Sha256,
+		MediaType:   deref(a.MediaType),
+		Format:      a.Format,
+		Platform:    a.Platform,
+		Deleted:     a.Deleted,
+		DownloadURL: strings.ReplaceAll(buildArtifactPath, ":id", buildID),
+	}
+	if len(a.Traits) > 0 {
+		v.Traits = a.Traits
+	}
+	if m, ok := a.Metadata.(map[string]any); ok && len(m) > 0 {
+		v.Metadata = m
+	}
+	return v
 }
 
 func toBuildRowView(b *model.Build) buildRowView {
@@ -438,6 +457,7 @@ type buildSchemaView struct {
 	Compression        []string             `json:"compression,omitempty"`
 	ErrorCodesPerBuild bool                 `json:"errorCodesPerBuild,omitempty"`
 	Fields             []fieldView          `json:"fields,omitempty"`
+	Metadata           []fieldView          `json:"metadata,omitempty"`
 	Targets            []buildTargetView    `json:"targets"`
 	Commands           []buildCommandView   `json:"commands,omitempty"`
 	ErrorCodes         []buildErrorCodeView `json:"errorCodes,omitempty"`
@@ -455,13 +475,16 @@ type buildErrorCodeView struct {
 }
 
 type buildTargetView struct {
-	ID          string                   `json:"id"`
-	Label       string                   `json:"label"`
-	Description string                   `json:"description,omitempty"`
-	Format      string                   `json:"format,omitempty"`
-	Platforms   []string                 `json:"platforms"`
-	Fields      []fieldView              `json:"fields,omitempty"`
-	Channels    []buildTargetChannelView `json:"channels,omitempty"`
+	ID             string                   `json:"id"`
+	Label          string                   `json:"label"`
+	Description    string                   `json:"description,omitempty"`
+	Format         string                   `json:"format,omitempty"`
+	Platforms      []string                 `json:"platforms"`
+	Traits         []string                 `json:"traits,omitempty"`
+	OptionalTraits []string                 `json:"optionalTraits,omitempty"`
+	Fields         []fieldView              `json:"fields,omitempty"`
+	Metadata       []fieldView              `json:"metadata,omitempty"`
+	Channels       []buildTargetChannelView `json:"channels,omitempty"`
 }
 
 type buildTargetChannelView struct {
@@ -575,7 +598,7 @@ func toBuildSchemaView(factory, instance string, schema *model.BuildSchema, targ
 	}
 	v := &buildSchemaView{Factory: factory, Instance: instance, Version: schema.Version, PersistedSessions: schema.PersistedSessions,
 		Failover: schema.Failover, MaxTasks: schema.MaxTasks, Compression: schema.Compression, ErrorCodesPerBuild: schema.ErrorCodesPerBuild,
-		Fields: fieldViews(schema.Fields), Targets: []buildTargetView{}, Commands: []buildCommandView{}}
+		Fields: fieldViews(schema.Fields), Metadata: fieldViews(schema.Metadata), Targets: []buildTargetView{}, Commands: []buildCommandView{}}
 	var ids []string
 	for _, t := range schema.Targets {
 		ids = append(ids, t.ID)
@@ -583,7 +606,7 @@ func toBuildSchemaView(factory, instance string, schema *model.BuildSchema, targ
 			continue
 		}
 		tv := buildTargetView{ID: t.ID, Label: t.Label, Description: deref(t.Description), Format: t.Format, Platforms: t.Platforms,
-			Fields: fieldViews(t.Fields)}
+			Traits: t.Traits, OptionalTraits: t.OptionalTraits, Fields: fieldViews(t.Fields), Metadata: fieldViews(t.Metadata)}
 		for _, c := range t.Channels {
 			tv.Channels = append(tv.Channels, buildTargetChannelView{Channel: c.ModuleName, Versions: c.Versions, Kinds: c.Kinds})
 		}

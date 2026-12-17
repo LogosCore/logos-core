@@ -68,6 +68,10 @@ const (
 	// FeedbackCodeRestart: a new process claimed the persisted session
 	// (MinionSession.Restarts), information.
 	FeedbackCodeRestart = "core.restart"
+	// FeedbackCodeMachineIDChanged: a persisted-session claim or hello
+	// reported a different non-ephemeral machine id than the session held
+	// before, warning.
+	FeedbackCodeMachineIDChanged = "core.machine_id_changed"
 )
 
 // FeedbackIgnore is one of a session's ignore rules: the entries of a kind

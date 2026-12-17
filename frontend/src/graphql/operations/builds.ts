@@ -12,6 +12,9 @@ export const BuildSchemaFields = graphql(`
     fields {
       ...ModuleFieldDefFields
     }
+    metadata {
+      ...ModuleFieldDefFields
+    }
     channels {
       moduleName
       num
@@ -29,7 +32,12 @@ export const BuildSchemaFields = graphql(`
       description
       format
       platforms
+      traits
+      optionalTraits
       fields {
+        ...ModuleFieldDefFields
+      }
+      metadata {
         ...ModuleFieldDefFields
       }
       channels {
@@ -115,6 +123,13 @@ export const BuildFields = graphql(`
       size
       sha256
       mediaType
+      format
+      platform
+      traits
+      metadata
+      metadataFields {
+        ...ModuleFieldDefFields
+      }
       deleted
     }
     error {

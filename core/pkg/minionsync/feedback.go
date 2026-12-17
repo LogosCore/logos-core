@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
@@ -172,4 +173,30 @@ func restartMsg(was models.MinionHello, now protocol.HelloItem) string {
 		return fmt.Sprintf("The minion re-staged and reclaimed the session (%s).", process(now.PID, now.Host))
 	}
 	return fmt.Sprintf("The minion restarted: %s took over the session from %s.", process(now.PID, now.Host), process(was.PID, was.Host))
+}
+
+var ephemeralMachinePrefix = protocol.MachineSourceName(protocol.MachineEphemeral) + ":"
+
+// machineIDChanged reports whether a minion's reported machine_id changed
+// between two stable (non-empty, non-ephemeral) machine IDs.
+func machineIDChanged(was models.MinionHello, now protocol.HelloItem) bool {
+	nowMid := now.MachineID()
+	if was.MachineID == "" || nowMid == "" || was.MachineID == nowMid {
+		return false
+	}
+	if strings.HasPrefix(was.MachineID, ephemeralMachinePrefix) || strings.HasPrefix(nowMid, ephemeralMachinePrefix) {
+		return false
+	}
+	return true
+}
+
+// machineIDChangedMsg explains a session whose reported machine_id changed
+// between hellos (e.g. session persisted state copied to another machine, or
+// VM cloned / machine ID regenerated).
+func machineIDChangedMsg(was models.MinionHello, now protocol.HelloItem, onClaim bool) string {
+	nowMid := now.MachineID()
+	if onClaim {
+		return fmt.Sprintf("Machine ID changed on session claim: %s -> %s (possible copied session state or cloned host).", was.MachineID, nowMid)
+	}
+	return fmt.Sprintf("Machine ID changed on hello: %s -> %s (possible cloned host or machine ID regeneration).", was.MachineID, nowMid)
 }

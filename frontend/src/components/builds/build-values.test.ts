@@ -68,6 +68,7 @@ const schema: BuildSchemaFieldsFragment = {
     field({ key: "badge", type: "file", order: 4, accept: ["image/*"], maxSize: 1024 }),
     field({ key: "token", type: "secret", order: 5 }),
   ],
+  metadata: [],
   channels: [
     {
       moduleName: "http",
@@ -91,7 +92,10 @@ const schema: BuildSchemaFieldsFragment = {
       description: null,
       format: "json",
       platforms: ["any/any"],
+      traits: [],
+      optionalTraits: [],
       fields: [],
+      metadata: [],
       channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call", "reverse-persistent"] }],
     },
     {
@@ -100,7 +104,10 @@ const schema: BuildSchemaFieldsFragment = {
       description: null,
       format: "exe",
       platforms: ["windows/amd64", "windows/arm64"],
+      traits: [],
+      optionalTraits: [],
       fields: [field({ key: "service_name", type: "string", required: true })],
+      metadata: [],
       channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }],
     },
   ],

@@ -246,7 +246,7 @@ func (f *fakeSessions) Claim(_ context.Context, id uuid.UUID, c repository.Minio
 			continue
 		}
 		r.ReplacedKeys = append([]models.MinionSessionReplacedKeys{{Crypto: r.Crypto, At: c.At}}, r.ReplacedKeys...)
-		r.Restarts = append([]models.MinionSessionRestart{{At: c.At, PID: c.Hello.PID, Host: c.Hello.Host, BuildID: c.BuildID}}, r.Restarts...)
+		r.Restarts = append([]models.MinionSessionRestart{{At: c.At, PID: c.Hello.PID, Host: c.Hello.Host, MachineID: c.Hello.MachineID, BuildID: c.BuildID}}, r.Restarts...)
 		r.RestartCount++
 		r.Crypto, r.Hello, r.BuildID, r.Address, r.AddressPicked, r.Persisted = c.Crypto, c.Hello, c.BuildID, c.Address, c.AddressPicked, true
 		r.Sleep, r.LateAt, r.LostAt = c.Sleep, nil, nil

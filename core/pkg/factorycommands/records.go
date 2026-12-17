@@ -242,8 +242,14 @@ func (s *Service) buildRecord(ctx context.Context, t *models.MinionTask, b *mode
 			ErrorCode: protocol.ErrorCode{Code: e.Code, Label: e.Label, Description: e.Description, Fixed: e.Fixed}, ExitCode: e.ExitCode})
 	}
 	if a := b.Artifact; a != nil {
-		r.Artifact = &protocol.BuildRecordArtifact{BuildArtifact: protocol.BuildArtifact{Filename: a.Filename, Size: a.Size,
-			SHA256: a.SHA256, MediaType: a.MediaType}, Deleted: a.Deleted}
+		plat := a.Platform
+		if plat == "" {
+			plat = b.Platform
+		}
+		r.Artifact = &protocol.BuildRecordArtifact{BuildArtifact: protocol.BuildArtifact{
+			Filename: a.Filename, Size: a.Size, SHA256: a.SHA256, MediaType: a.MediaType,
+			Format: a.Format, Platform: plat, Traits: a.Traits, Metadata: map[string]any(a.Metadata),
+		}, Deleted: a.Deleted}
 		if !a.Deleted {
 			r.Artifact.URL = s.links.Sign(ArtifactPath(t.TaskID), expires)
 		}

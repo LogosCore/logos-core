@@ -300,7 +300,7 @@ func (f *fakeBuilds) ReportStep(_ context.Context, id uuid.UUID, instance, step,
 	return true, nil
 }
 
-func (f *fakeBuilds) RecordResult(_ context.Context, id uuid.UUID, instance string, art models.BuildArtifact, warnings []string, log string, at time.Time) (bool, error) {
+func (f *fakeBuilds) RecordResult(_ context.Context, id uuid.UUID, instance string, art models.BuildArtifact, warnings []string, log, searchText string, at time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	b, ok := f.rows[id]
@@ -308,6 +308,9 @@ func (f *fakeBuilds) RecordResult(_ context.Context, id uuid.UUID, instance stri
 		return false, nil
 	}
 	b.ResultReceived, b.ResultAt, b.Artifact, b.Warnings, b.Log = true, &at, &art, warnings, log
+	if searchText != "" {
+		b.SearchText = searchText
+	}
 	return true, nil
 }
 
@@ -461,6 +464,17 @@ func (f *fakeRegistry) KeepBuildSchema(_ context.Context, _ string, schema proto
 	id := fmt.Sprintf("v%d-%d-commands", schema.Version, len(schema.Commands))
 	f.kept[id] = schema
 	return id, nil
+}
+
+func (f *fakeRegistry) SessionSchemaOf(_ context.Context, b *models.Build) (*models.ModuleBuildSchema, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if b.SchemaID != "" {
+		if sc, ok := f.kept[b.SchemaID]; ok {
+			return &models.ModuleBuildSchema{BuildSchema: sc}, nil
+		}
+	}
+	return f.schemas[b.ModuleName], nil
 }
 
 func (f *fakeRegistry) LatestBuildSchemas(context.Context) (map[string]*models.ModuleBuildSchema, error) {

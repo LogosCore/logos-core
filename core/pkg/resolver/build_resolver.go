@@ -193,7 +193,7 @@ func (r *buildResolver) Builds(ctx context.Context, operationID string, search *
 	}
 	edges, pageInfo := pagination.BuildEdges(bs, args, repository.BuildCursor,
 		func(b *models.Build, cursor string) *model.BuildEdge {
-			return &model.BuildEdge{Node: toBuildModel(b), Cursor: cursor}
+			return &model.BuildEdge{Node: r.buildModel(ctx, b), Cursor: cursor}
 		})
 	return &model.BuildConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total)}, nil
 }
@@ -209,7 +209,7 @@ func (r *buildResolver) Build(ctx context.Context, id string) (*model.Build, err
 	if err := r.authorize(ctx, b.OperationID, models.OperationRoleViewer, false); err != nil {
 		return nil, err
 	}
-	return toBuildModel(b), nil
+	return r.buildModel(ctx, b), nil
 }
 
 func (r *buildResolver) BuildLog(ctx context.Context, id string, after *int) (*model.BuildLog, error) {
@@ -287,7 +287,7 @@ func (r *buildResolver) CreateBuild(ctx context.Context, operationID string, inp
 	if err != nil {
 		return nil, mapBuildError(ctx, err)
 	}
-	return toBuildModel(b), nil
+	return r.buildModel(ctx, b), nil
 }
 
 // changeBuild authorizes an operator on a build's operation and applies fn.
@@ -302,7 +302,7 @@ func (r *buildResolver) changeBuild(ctx context.Context, id string, fn func() (*
 	if b, err = fn(); err != nil {
 		return nil, mapBuildError(ctx, err)
 	}
-	return toBuildModel(b), nil
+	return r.buildModel(ctx, b), nil
 }
 
 func (r *buildResolver) CancelBuild(ctx context.Context, id string) (*model.Build, error) {
@@ -451,6 +451,7 @@ func mapBuildError(ctx context.Context, err error) error {
 
 func toBuildSchemaModel(s *protocol.BuildSchema) *model.BuildSchema {
 	out := &model.BuildSchema{Version: s.Version, Crypto: strPtr(s.Crypto), Fields: toBuildFieldModels(s.Fields),
+		Metadata:          toBuildFieldModels(s.Metadata),
 		PersistedSessions: s.PersistedSessions, Failover: s.Failover, MaxTasks: s.MaxTasks, Compression: orEmpty(s.Compression),
 		ErrorCodesPerBuild: s.ErrorCodesPerBuild}
 	for _, c := range s.Channels {
@@ -463,7 +464,8 @@ func toBuildSchemaModel(s *protocol.BuildSchema) *model.BuildSchema {
 	for _, t := range s.Targets {
 		mt := &model.BuildTarget{
 			ID: t.ID, Label: orKey(t.Label, t.ID), Description: strPtr(t.Description), Format: t.Format,
-			Platforms: t.Platforms, Fields: toBuildFieldModels(t.Fields),
+			Platforms: t.Platforms, Traits: orEmpty(t.Traits), OptionalTraits: orEmpty(t.OptionalTraits),
+			Fields: toBuildFieldModels(t.Fields), Metadata: toBuildFieldModels(t.Metadata),
 		}
 		codec := s.TargetCodec(t)
 		mt.Crypto, mt.Envelope = strPtr(codec.Suite), codec.Envelope
@@ -575,13 +577,50 @@ func toBuildModel(b *models.Build) *model.Build {
 		})
 	}
 	if a := b.Artifact; a != nil && (b.State == models.BuildStateSucceeded || a.Deleted) {
-		out.Artifact = &model.BuildArtifact{Filename: a.Filename, Size: int(a.Size), Sha256: a.SHA256, MediaType: strPtr(a.MediaType), Deleted: a.Deleted}
+		out.Artifact = &model.BuildArtifact{
+			Filename:       a.Filename,
+			Size:           int(a.Size),
+			Sha256:         a.SHA256,
+			MediaType:      strPtr(a.MediaType),
+			Format:         a.Format,
+			Platform:       cmp.Or(a.Platform, b.Platform),
+			Traits:         orEmpty(a.Traits),
+			Metadata:       copyMap(a.Metadata),
+			MetadataFields: []*model.ModuleField{},
+			Deleted:        a.Deleted,
+		}
 	}
 	if b.Error != nil {
 		out.Error = &model.BuildError{Code: b.Error.Code, Message: b.Error.Message}
 	}
 	if b.CancelledBy != nil {
 		out.CancelledBy = toActorModel(*b.CancelledBy)
+	}
+	return out
+}
+
+type buildSchemaLookup interface {
+	BuildSchema(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error)
+}
+
+func (r *buildResolver) buildModel(ctx context.Context, b *models.Build) *model.Build {
+	out := toBuildModel(b)
+	if out.Artifact == nil {
+		return out
+	}
+	lookup, ok := r.builds.(buildSchemaLookup)
+	if !ok {
+		return out
+	}
+	sc, err := lookup.BuildSchema(ctx, b)
+	if err != nil || sc == nil {
+		return out
+	}
+	if t, ok := sc.Target(b.Target); ok {
+		if out.Artifact.Format == "" {
+			out.Artifact.Format = t.Format
+		}
+		out.Artifact.MetadataFields = toBuildFieldModels(sc.PlatformMetadata(t, b.Platform))
 	}
 	return out
 }

@@ -183,8 +183,9 @@ type IBuildRepository interface {
 	TrimmedLog(ctx context.Context, buildID uuid.UUID, bytes, lines int64) error
 	// RecordResult stores a succeeded result, received at at, whose artifact
 	// is still to be checked. False when the build is not building on
-	// instance, or a result was already recorded.
-	RecordResult(ctx context.Context, buildID uuid.UUID, instance string, artifact models.BuildArtifact, warnings []string, log string, at time.Time) (bool, error)
+	// instance, or a result was already recorded. When searchText is
+	// non-empty, search_text is updated alongside the artifact.
+	RecordResult(ctx context.Context, buildID uuid.UUID, instance string, artifact models.BuildArtifact, warnings []string, log, searchText string, at time.Time) (bool, error)
 	// Finish moves a build in one of the from states to a final one. False
 	// when it was in none of them.
 	Finish(ctx context.Context, buildID uuid.UUID, from []string, out BuildOutcome) (bool, error)
@@ -495,12 +496,15 @@ func (r *buildRepository) TrimmedLog(ctx context.Context, buildID uuid.UUID, byt
 	return r.coll.UpdateOne(ctx, bson.M{"build_id": buildID}, bson.M{"$inc": bson.M{"log_bytes": -bytes, "log_trimmed": lines}})
 }
 
-func (r *buildRepository) RecordResult(ctx context.Context, buildID uuid.UUID, instance string, artifact models.BuildArtifact, warnings []string, log string, at time.Time) (bool, error) {
+func (r *buildRepository) RecordResult(ctx context.Context, buildID uuid.UUID, instance string, artifact models.BuildArtifact, warnings []string, log, searchText string, at time.Time) (bool, error) {
 	filter := buildingOn(buildID, instance)
 	filter["result_received"] = bson.M{"$ne": true}
 	set := bson.M{"result_received": true, "result_at": at, "artifact": artifact, "log": log}
 	if len(warnings) > 0 {
 		set["warnings"] = warnings
+	}
+	if searchText != "" {
+		set["search_text"] = searchText
 	}
 	return matched(r.coll.UpdateOne(ctx, filter, bson.M{"$set": set}))
 }

@@ -298,7 +298,17 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 			}
 			row := toBuildRowView(kept)
 			if a := kept.Artifact; a != nil {
-				row.Artifact = &artifactView{Filename: a.Filename, Size: int64(a.Size), SHA256: a.Sha256, Deleted: true}
+				av := &artifactView{
+					Filename: a.Filename, Size: int64(a.Size), SHA256: a.Sha256,
+					Format: a.Format, Platform: a.Platform, Deleted: true,
+				}
+				if len(a.Traits) > 0 {
+					av.Traits = a.Traits
+				}
+				if m, ok := a.Metadata.(map[string]any); ok && len(m) > 0 {
+					av.Metadata = m
+				}
+				row.Artifact = av
 			}
 			return toolResult{Payload: buildResultView{buildRowView: row, Notes: []string{"the artifact's bytes are gone; the build and the minion it made stay"}},
 				OperationID: opID, Summary: fmt.Sprintf("deleted the artifact of build %s", shortID(kept.ID))}, nil

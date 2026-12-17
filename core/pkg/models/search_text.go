@@ -24,8 +24,9 @@ func EndpointSearchText(e *ChannelEndpoint) string {
 }
 
 // BuildSearchText is what a build's list search reads beyond the build's own
-// fields: its build id, its values, and its connections' names, channels,
-// settings and values.
+// fields: its build id, its values, its connections' names, channels,
+// settings and values, and (once recorded) its artifact's filename, format,
+// traits and non-secret metadata values.
 func BuildSearchText(b *Build) string {
 	parts := jsonLeaves([]string{b.BuildID.String()}, map[string]any(b.Values))
 	parts = append(parts, b.Commands...)
@@ -33,6 +34,21 @@ func BuildSearchText(b *Build) string {
 		parts = append(parts, c.Endpoint.Name, c.Endpoint.Channel.ModuleName)
 		parts = jsonLeaves(parts, c.Endpoint.Params)
 		parts = jsonLeaves(parts, c.Values)
+	}
+	if a := b.Artifact; a != nil {
+		if a.Filename != "" {
+			parts = append(parts, a.Filename)
+		}
+		if a.Format != "" {
+			parts = append(parts, a.Format)
+		}
+		parts = append(parts, a.Traits...)
+		for _, k := range slices.Sorted(maps.Keys(a.Metadata)) {
+			if slices.Contains(a.SecretKeys, k) {
+				continue
+			}
+			parts = jsonLeaves(parts, a.Metadata[k])
+		}
 	}
 	return strings.Join(parts, "\n")
 }

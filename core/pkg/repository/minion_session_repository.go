@@ -872,7 +872,7 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 			limit,
 		}}
 	}
-	restart := models.MinionSessionRestart{At: c.At, PID: c.Hello.PID, Host: c.Hello.Host, BuildID: c.BuildID}
+	restart := models.MinionSessionRestart{At: c.At, PID: c.Hello.PID, Host: c.Hello.Host, MachineID: c.Hello.MachineID, BuildID: c.BuildID}
 	var conns, connsAt any = "$$REMOVE", "$$REMOVE"
 	if c.Connections != nil {
 		conns, connsAt = lit(c.Connections), c.At

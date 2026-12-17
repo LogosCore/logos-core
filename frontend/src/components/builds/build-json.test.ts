@@ -40,6 +40,7 @@ const schema: BuildSchemaFieldsFragment = {
     field({ key: "punches", type: "enum_list", order: 2, options: [{ value: "jab" }, { value: "hook" }] }),
     field({ key: "rounds", type: "int", order: 3, min: 1 }),
   ],
+  metadata: [],
   channels: [
     {
       moduleName: "http",
@@ -53,18 +54,21 @@ const schema: BuildSchemaFieldsFragment = {
     },
   ],
   targets: [
-    { id: "dummy", label: "Dummy", description: null, format: "json", platforms: ["any/any"], fields: [], channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }] },
+    { id: "dummy", label: "Dummy", description: null, format: "json", platforms: ["any/any"], traits: [], optionalTraits: [], fields: [], metadata: [], channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }] },
     {
       id: "service",
       label: "Service",
       description: null,
       format: "exe",
       platforms: ["windows/amd64", "windows/arm64"],
+      traits: [],
+      optionalTraits: [],
       fields: [
         field({ key: "service_name", type: "string", required: true }),
         // For one of the target's platforms alone.
         field({ key: "tuning", type: "enum", default: "v8", options: [{ value: "v8" }, { value: "v9" }], platforms: ["windows/arm64"] }),
       ],
+      metadata: [],
       channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }],
     },
   ],

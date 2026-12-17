@@ -113,11 +113,16 @@ type Build struct {
 }
 
 type BuildArtifact struct {
-	Filename  string  `json:"filename"`
-	Size      int     `json:"size"`
-	Sha256    string  `json:"sha256"`
-	MediaType *string `json:"mediaType,omitempty"`
-	Deleted   bool    `json:"deleted"`
+	Filename       string         `json:"filename"`
+	Size           int            `json:"size"`
+	Sha256         string         `json:"sha256"`
+	MediaType      *string        `json:"mediaType,omitempty"`
+	Format         string         `json:"format"`
+	Platform       string         `json:"platform"`
+	Traits         []string       `json:"traits"`
+	Metadata       any            `json:"metadata"`
+	MetadataFields []*ModuleField `json:"metadataFields"`
+	Deleted        bool           `json:"deleted"`
 }
 
 type BuildChannel struct {
@@ -272,6 +277,7 @@ type BuildSchema struct {
 	Channels           []*BuildChannel   `json:"channels"`
 	Crypto             *string           `json:"crypto,omitempty"`
 	Fields             []*ModuleField    `json:"fields"`
+	Metadata           []*ModuleField    `json:"metadata"`
 	Targets            []*BuildTarget    `json:"targets"`
 	Commands           []*BuildCommand   `json:"commands"`
 	FactoryCommands    []*BuildCommand   `json:"factoryCommands"`
@@ -300,15 +306,18 @@ type BuildStage struct {
 }
 
 type BuildTarget struct {
-	ID          string                  `json:"id"`
-	Label       string                  `json:"label"`
-	Description *string                 `json:"description,omitempty"`
-	Format      string                  `json:"format"`
-	Platforms   []string                `json:"platforms"`
-	Fields      []*ModuleField          `json:"fields"`
-	Channels    []*BuildChannelVersions `json:"channels"`
-	Crypto      *string                 `json:"crypto,omitempty"`
-	Envelope    string                  `json:"envelope"`
+	ID             string                  `json:"id"`
+	Label          string                  `json:"label"`
+	Description    *string                 `json:"description,omitempty"`
+	Format         string                  `json:"format"`
+	Platforms      []string                `json:"platforms"`
+	Traits         []string                `json:"traits"`
+	OptionalTraits []string                `json:"optionalTraits"`
+	Fields         []*ModuleField          `json:"fields"`
+	Metadata       []*ModuleField          `json:"metadata"`
+	Channels       []*BuildChannelVersions `json:"channels"`
+	Crypto         *string                 `json:"crypto,omitempty"`
+	Envelope       string                  `json:"envelope"`
 }
 
 type BulkDeleted struct {
@@ -1367,10 +1376,11 @@ type MinionSessionPeer struct {
 }
 
 type MinionSessionRestart struct {
-	At      string  `json:"at"`
-	Pid     int     `json:"pid"`
-	Host    *string `json:"host,omitempty"`
-	BuildID string  `json:"buildId"`
+	At        string  `json:"at"`
+	Pid       int     `json:"pid"`
+	Host      *string `json:"host,omitempty"`
+	MachineID *string `json:"machineId,omitempty"`
+	BuildID   string  `json:"buildId"`
 }
 
 type MinionSessionSort struct {

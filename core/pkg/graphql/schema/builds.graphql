@@ -40,6 +40,8 @@ type BuildSchema {
   crypto: String
   # Build parameters every target shares.
   fields: [ModuleField!]!
+  # Output metadata fields every target's artifacts share.
+  metadata: [ModuleField!]!
   targets: [BuildTarget!]!
   # What the minions can do, in the factory's order. A build picks its from
   # its target's.
@@ -218,8 +220,14 @@ type BuildTarget {
   format: String!
   # os/arch pairs, Go names; "any" stands for either half.
   platforms: [String!]!
+  # Capability and ABI traits guaranteed on every artifact of this target.
+  traits: [String!]!
+  # Traits an artifact of this target may add at build time.
+  optionalTraits: [String!]!
   # The target's own fields; BuildSchema.fields come first.
   fields: [ModuleField!]!
+  # The target's own artifact metadata fields; BuildSchema.metadata come first.
+  metadata: [ModuleField!]!
   # The channel kinds this target can connect through.
   channels: [BuildChannelVersions!]!
   # The target's codec (docs: Codecs): its payload crypto suite (null for
@@ -386,6 +394,19 @@ type BuildArtifact {
   size: Int!
   sha256: String!
   mediaType: String
+  # What the artifact is: exe, dll, elf, bin, ps1, php, js, ...
+  format: String!
+  # Where the artifact runs, as os/arch (e.g. windows/amd64, any/any).
+  platform: String!
+  # Capability and ABI traits of this artifact (target static traits plus
+  # build-time optional traits).
+  traits: [String!]!
+  # Structured output metadata produced during the build, validated against
+  # metadataFields.
+  metadata: JSON!
+  # Field specs for metadata, resolved from the build's snapshotted schema so
+  # historical builds keep their types, labels and secret masking.
+  metadataFields: [ModuleField!]!
   # The bytes were deleted; the record stays.
   deleted: Boolean!
 }

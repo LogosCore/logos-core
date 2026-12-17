@@ -1,14 +1,15 @@
-import { useMemo, type ReactNode } from "react"
-import { CopyIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
+import { CopyIcon, EyeIcon, EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { CardColumns } from "@/components/ui/card-columns"
-import { IdRows, InfoCard, LabelRow, NoteRow } from "@/components/ui/info-card"
+import { IdRows, InfoCard, LabelRow, NoteRow, type IdRow } from "@/components/ui/info-card"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { formatBytes } from "@/lib/format-bytes"
 import { formatAbsolute, relativeTime } from "@/lib/relative-time"
 import { useBuildFiles, useFactoryIcons, useFactoryKinds } from "@/graphql/hooks/builds"
 import { useMinionSession } from "@/graphql/hooks/minion-sessions"
-import { formatElapsed } from "@/components/modules/management/field-values"
+import { formatElapsed, formatValue } from "@/components/modules/management/field-values"
 import { KindName } from "@/components/modules/module-icon"
 import {
   buildElapsed,
@@ -57,6 +58,10 @@ export function BuildOverview({
   const target = kind?.targets.find((t) => t.id === b.target)
   const values = valueRows(kind ? targetFields(kind, target, b.platform) : [], b.values)
   const a = b.artifact
+  const metadataRows = useMemo(
+    () => (a ? valueRows(a.metadataFields, a.metadata).filter((r) => r.value !== undefined) : []),
+    [a],
+  )
 
   return (
     <div className="flex min-w-0 flex-col gap-4 px-4 py-6">
@@ -203,10 +208,40 @@ export function BuildOverview({
               <span className="font-mono">{a.filename}</span>
               {a.mediaType && <span className="text-muted-foreground"> · {a.mediaType}</span>}
             </LabelRow>
+            {a.format && (
+              <LabelRow label="Format">
+                <span className="font-mono">{a.format}</span>
+              </LabelRow>
+            )}
+            {a.platform && (
+              <LabelRow label="Platform">
+                {platformLabel(a.platform)} <span className="font-mono text-muted-foreground">· {a.platform}</span>
+              </LabelRow>
+            )}
+            {a.traits.length > 0 && (
+              <LabelRow label="Traits">
+                <span className="flex flex-wrap gap-1">
+                  {a.traits.map((tr) => (
+                    <Badge key={tr} variant="secondary" className="font-mono text-[11px]">
+                      {tr}
+                    </Badge>
+                  ))}
+                </span>
+              </LabelRow>
+            )}
             <LabelRow label="SHA-256">
               <Copyable text={a.sha256} what="SHA-256" />
             </LabelRow>
             {a.deleted && <NoteRow>The artifact&apos;s bytes were deleted; the build record stays.</NoteRow>}
+          </InfoCard>
+        )}
+
+        {a && metadataRows.length > 0 && (
+          <InfoCard title="Artifact metadata" note={metadataRows.length}>
+            <IdRows rows={metadataRows.map((r): IdRow => ({
+              id: r.key,
+              content: <MetadataRowContent row={r} />,
+            }))} />
           </InfoCard>
         )}
 
@@ -273,4 +308,49 @@ function PersistedSession({ id }: { id: string }) {
 function cryptoSuite(crypto: unknown): string | null {
   const suite = (crypto as { suite?: unknown } | null)?.suite
   return typeof suite === "string" ? suite : null
+}
+
+/** One structured artifact metadata entry, masking secret values until revealed. */
+function MetadataRowContent({ row }: { row: ReturnType<typeof valueRows>[number] }) {
+  const [revealed, setRevealed] = useState(false)
+  const isSecret = row.field?.type === "secret"
+  const rawText = typeof row.value === "string" ? row.value : formatValue(row.field?.type ?? "", row.value, row.field?.unit)
+  const sublabel = [row.field ? row.field.label : row.key, row.field?.group ?? ""].filter(Boolean).join(" · ")
+
+  return (
+    <>
+      {isSecret ? (
+        <span className="flex min-w-0 items-center gap-1">
+          <code className="min-w-0 font-mono text-xs break-all">
+            {revealed ? rawText : "••••••••••••"}
+          </code>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title={revealed ? "Hide" : "Reveal"}
+            aria-label={revealed ? `Hide ${row.field?.label ?? row.key}` : `Reveal ${row.field?.label ?? row.key}`}
+            onClick={() => setRevealed((v) => !v)}
+          >
+            {revealed ? <EyeOffIcon /> : <EyeIcon />}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title="Copy"
+            aria-label={`Copy ${row.field?.label ?? row.key}`}
+            onClick={() => copyToClipboard(rawText, row.field?.label ?? row.key)}
+          >
+            <CopyIcon />
+          </Button>
+        </span>
+      ) : (
+        <div className="whitespace-pre-line break-words">
+          {formatValue(row.field?.type ?? "", row.value, row.field?.unit)}
+        </div>
+      )}
+      <div className="text-xs text-muted-foreground">{sublabel}</div>
+    </>
+  )
 }
