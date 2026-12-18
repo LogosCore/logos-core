@@ -29,6 +29,8 @@ type BuildInput struct {
 	Target      string
 	Platform    string
 	Values      map[string]any
+	// Inputs maps each input slot key to ordered source build IDs.
+	Inputs map[string][]string
 	// Commands are the commands picked for the minion, by id; the target's
 	// required ones are added. nil: the target's default ones.
 	Commands    []string
@@ -112,7 +114,7 @@ func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) 
 	values := compact(in.Values)
 	conns := compactConnections(in.Connections)
 	c, probs, err := s.check(ctx, op, *schema, settings{
-		Target: in.Target, Platform: in.Platform, Values: values, Commands: in.Commands, Connections: conns,
+		Target: in.Target, Platform: in.Platform, Values: values, Inputs: in.Inputs, Commands: in.Commands, Connections: conns,
 	})
 	if err != nil {
 		return nil, err
@@ -124,53 +126,77 @@ func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) 
 	case utf8.RuneCountInString(description) > MaxDescriptionLength:
 		probs.add("description", "longer than %d characters", MaxDescriptionLength)
 	}
-	if in.PersistedSession != nil || in.NewPersistedSession {
+	isBundle := c.target.IsBundle()
+	if isBundle {
 		if probs == nil {
 			probs = problems{}
 		}
-		switch {
-		case in.PersistedSession != nil && in.NewPersistedSession:
-			probs.add("persistedSession", "one persisted session per build: an existing one or a new one")
-		case !schema.PersistedSessions:
-			probs.add("persistedSession", "this factory's minions do not claim persisted sessions")
-		case in.PersistedSession != nil:
-			if err := s.checkPersistedSession(ctx, op, *in.PersistedSession, probs); err != nil {
-				return nil, err
+		if in.PersistedSession != nil || in.NewPersistedSession {
+			probs.add("persistedSession", "a bundle target claims no persisted session")
+		}
+		if in.Failover != nil {
+			probs.add("failover", "a bundle target takes no failover settings")
+		}
+		if in.MaxTasks != nil {
+			probs.add("maxTasks", "a bundle target takes no max tasks")
+		}
+		if in.Compression != nil {
+			probs.add("compression", "a bundle target takes no compression")
+		}
+		if in.UniqueErrorCodes != nil {
+			probs.add("uniqueErrorCodes", "a bundle target takes no error codes")
+		}
+	} else {
+		if in.PersistedSession != nil || in.NewPersistedSession {
+			if probs == nil {
+				probs = problems{}
+			}
+			switch {
+			case in.PersistedSession != nil && in.NewPersistedSession:
+				probs.add("persistedSession", "one persisted session per build: an existing one or a new one")
+			case !schema.PersistedSessions:
+				probs.add("persistedSession", "this factory's minions do not claim persisted sessions")
+			case in.PersistedSession != nil:
+				if err := s.checkPersistedSession(ctx, op, *in.PersistedSession, probs); err != nil {
+					return nil, err
+				}
 			}
 		}
-	}
-	if in.MaxTasks != nil {
-		if probs == nil {
-			probs = problems{}
+		if in.MaxTasks != nil {
+			if probs == nil {
+				probs = problems{}
+			}
+			switch {
+			case !schema.MaxTasks:
+				probs.add("maxTasks", "this factory's minions take no max tasks")
+			case *in.MaxTasks < 0 || *in.MaxTasks > protocol.MaxTasksLimit:
+				probs.add("maxTasks", "0 to %d", protocol.MaxTasksLimit)
+			}
 		}
-		switch {
-		case !schema.MaxTasks:
-			probs.add("maxTasks", "this factory's minions take no max tasks")
-		case *in.MaxTasks < 0 || *in.MaxTasks > protocol.MaxTasksLimit:
-			probs.add("maxTasks", "0 to %d", protocol.MaxTasksLimit)
+		if in.Compression != nil && *in.Compression && len(schema.Compression) == 0 {
+			if probs == nil {
+				probs = problems{}
+			}
+			probs.add("compression", "this factory's minions inflate nothing")
 		}
-	}
-	if in.Compression != nil && *in.Compression && len(schema.Compression) == 0 {
-		if probs == nil {
-			probs = problems{}
+		if in.UniqueErrorCodes != nil && *in.UniqueErrorCodes && !schema.ErrorCodesPerBuild {
+			if probs == nil {
+				probs = problems{}
+			}
+			probs.add("uniqueErrorCodes", "this factory's minions take no error codes per build")
 		}
-		probs.add("compression", "this factory's minions inflate nothing")
-	}
-	if in.UniqueErrorCodes != nil && *in.UniqueErrorCodes && !schema.ErrorCodesPerBuild {
-		if probs == nil {
-			probs = problems{}
-		}
-		probs.add("uniqueErrorCodes", "this factory's minions take no error codes per build")
 	}
 	codec := schema.TargetCodec(c.target)
 	if probs == nil {
 		probs = problems{}
 	}
-	if s := codec.Suite; s != "" && !protocol.IsFactoryCodec(s) && !payloadcrypto.Supported(s) {
-		probs.add("target", "the target's minions need payload crypto suite %q, which core does not implement", s)
-	}
-	if codec.Translated() && schema.Codec == nil {
-		probs.add("target", "the factory names a codec of its own and declares no codec")
+	if !isBundle {
+		if s := codec.Suite; s != "" && !protocol.IsFactoryCodec(s) && !payloadcrypto.Supported(s) {
+			probs.add("target", "the target's minions need payload crypto suite %q, which core does not implement", s)
+		}
+		if codec.Translated() && schema.Codec == nil {
+			probs.add("target", "the factory names a codec of its own and declares no codec")
+		}
 	}
 	if err := probs.err("the build does not fit the factory's build schema"); err != nil {
 		return nil, err
@@ -179,85 +205,89 @@ func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) 
 	b := &models.Build{
 		BuildID: uuid.New(), OperationID: op, ModuleName: moduleName, Description: description,
 		PinnedInstance: pinned, PinnedDev: pinnedDev,
-		Target: in.Target, Platform: in.Platform, SchemaVersion: schema.Version,
+		Target: in.Target, Kind: c.target.EffectiveKind(), Platform: c.platform, SchemaVersion: schema.Version,
 		Values:        protocol.ResolveFieldValues(c.fields, values),
+		Inputs:        c.inputs,
+		InputBuildIDs: c.inputBuildIDs,
 		Commands:      c.commands,
 		FileIDs:       c.fileIDs,
 		CredentialIDs: c.credentialIDs,
 		State:         models.BuildStateQueued,
 		Deadline:      s.now().Add(s.cfg.Timeout),
 		CreatedBy:     in.Actor, CreatedAt: s.now(),
-		PersistedSessionID: in.PersistedSession,
 	}
-	if in.NewPersistedSession {
-		sid := uuid.New()
-		b.PersistedSessionID = &sid
-	}
-	failover := protocol.DefaultBuildFailover()
-	if in.Failover != nil {
-		failover = *in.Failover
-	}
-	b.Failover = (*models.BuildFailover)(&failover)
-	if schema.MaxTasks {
-		n := protocol.DefaultMaxTasks
-		if in.MaxTasks != nil {
-			n = *in.MaxTasks
+	if !isBundle {
+		b.PersistedSessionID = in.PersistedSession
+		if in.NewPersistedSession {
+			sid := uuid.New()
+			b.PersistedSessionID = &sid
 		}
-		b.MaxTasks = &n
-	}
-	// On by default where the factory's minions inflate.
-	if len(schema.Compression) > 0 && (in.Compression == nil || *in.Compression) {
-		b.Compression = schema.Compression[0]
-	}
-	// The factory's error codes as they are now, each with the build's exit
-	// code: drawn where its minions take them per build (docs: Minion error
-	// codes), on by default there.
-	var drawn []protocol.BuildErrorCode
-	if schema.ErrorCodesPerBuild && (in.UniqueErrorCodes == nil || *in.UniqueErrorCodes) {
-		if drawn, err = protocol.DrawErrorCodes(*schema); err != nil {
-			return nil, err
+		failover := protocol.DefaultBuildFailover()
+		if in.Failover != nil {
+			failover = *in.Failover
 		}
-		b.UniqueErrorCodes = true
-	}
-	b.ErrorCodes = models.NewBuildErrorCodes(schema.ErrorCodes, drawn)
-	// The target's codec (docs: Codecs). Core makes the keys of its own
-	// suite now; a factory makes those of its own as the build is offered
-	// (dispatch: factoryCrypto).
-	if codec.Envelope != protocol.EnvelopeCBOR {
-		b.Envelope = codec.Envelope
-	}
-	if codec.Translated() {
-		decl := *schema.Codec
-		b.Codec = &decl
-	}
-	if codec.Suite != "" && !protocol.IsFactoryCodec(codec.Suite) {
-		if b.Crypto, err = payloadcrypto.NewKeys(codec.Suite); err != nil {
-			return nil, err
+		b.Failover = (*models.BuildFailover)(&failover)
+		if schema.MaxTasks {
+			n := protocol.DefaultMaxTasks
+			if in.MaxTasks != nil {
+				n = *in.MaxTasks
+			}
+			b.MaxTasks = &n
 		}
-	}
-	for i, conn := range conns {
-		if conn.Description != "" && b.ConnectionDescriptions == nil {
-			b.ConnectionDescriptions = make([]string, len(conns))
+		// On by default where the factory's minions inflate.
+		if len(schema.Compression) > 0 && (in.Compression == nil || *in.Compression) {
+			b.Compression = schema.Compression[0]
 		}
-		if b.ConnectionDescriptions != nil {
-			b.ConnectionDescriptions[i] = conn.Description
+		// The factory's error codes as they are now, each with the build's exit
+		// code: drawn where its minions take them per build (docs: Minion error
+		// codes), on by default there.
+		var drawn []protocol.BuildErrorCode
+		if schema.ErrorCodesPerBuild && (in.UniqueErrorCodes == nil || *in.UniqueErrorCodes) {
+			if drawn, err = protocol.DrawErrorCodes(*schema); err != nil {
+				return nil, err
+			}
+			b.UniqueErrorCodes = true
 		}
-		cs := c.channels[i]
-		ch, _ := schema.Channel(conn.ModuleName)
-		b.Connections.Items = append(b.Connections.Items, protocol.BuildConnection{
-			Endpoint: protocol.ChannelEndpointExport{
-				Format:  protocol.ChannelEndpointExportV2,
-				Name:    connectionName(conn, i),
-				Channel: protocol.ExportChannel{ModuleName: conn.ModuleName, SchemaVersion: cs.Version},
-				Kind:    c.kinds[i],
-				Params:  protocol.ResolveFieldValues(cs.KindFields(c.kinds[i]), conn.Settings),
-			},
-			Values:   protocol.ResolveFieldValues(ch.KindFields(c.kinds[i]), conn.Values),
-			Failover: conn.Failover,
-			// What the channel carries on a connection of the kind: the
-			// minion, and core, keep their messages within it.
-			MaxMessage: cs.Kinds[c.kinds[i]].MaxMessage,
-		})
+		b.ErrorCodes = models.NewBuildErrorCodes(schema.ErrorCodes, drawn)
+		// The target's codec (docs: Codecs). Core makes the keys of its own
+		// suite now; a factory makes those of its own as the build is offered
+		// (dispatch: factoryCrypto).
+		if codec.Envelope != protocol.EnvelopeCBOR {
+			b.Envelope = codec.Envelope
+		}
+		if codec.Translated() {
+			decl := *schema.Codec
+			b.Codec = &decl
+		}
+		if codec.Suite != "" && !protocol.IsFactoryCodec(codec.Suite) {
+			if b.Crypto, err = payloadcrypto.NewKeys(codec.Suite); err != nil {
+				return nil, err
+			}
+		}
+		for i, conn := range conns {
+			if conn.Description != "" && b.ConnectionDescriptions == nil {
+				b.ConnectionDescriptions = make([]string, len(conns))
+			}
+			if b.ConnectionDescriptions != nil {
+				b.ConnectionDescriptions[i] = conn.Description
+			}
+			cs := c.channels[i]
+			ch, _ := schema.Channel(conn.ModuleName)
+			b.Connections.Items = append(b.Connections.Items, protocol.BuildConnection{
+				Endpoint: protocol.ChannelEndpointExport{
+					Format:  protocol.ChannelEndpointExportV2,
+					Name:    connectionName(conn, i),
+					Channel: protocol.ExportChannel{ModuleName: conn.ModuleName, SchemaVersion: cs.Version},
+					Kind:    c.kinds[i],
+					Params:  protocol.ResolveFieldValues(cs.KindFields(c.kinds[i]), conn.Settings),
+				},
+				Values:   protocol.ResolveFieldValues(ch.KindFields(c.kinds[i]), conn.Values),
+				Failover: conn.Failover,
+				// What the channel carries on a connection of the kind: the
+				// minion, and core, keep their messages within it.
+				MaxMessage: cs.Kinds[c.kinds[i]].MaxMessage,
+			})
+		}
 	}
 
 	// The request a factory gets must pass the factory's own check: the same
@@ -426,11 +456,25 @@ func (s *Service) SetAllowNewSessions(ctx context.Context, id string, allow bool
 	if err != nil {
 		return nil, err
 	}
+	if b.IsBundle() {
+		return nil, invalid("a bundle build creates no minion and opens no sessions")
+	}
 	if err := s.repos.Builds.SetNewSessionsDisabled(ctx, b.BuildID, !allow); err != nil {
 		return nil, fmt.Errorf("set allow new sessions: %w", err)
 	}
 	s.logger.Info("build allow_new_sessions updated", zap.String("build_id", b.BuildID.String()), zap.Bool("allow", allow))
 	return s.build(ctx, b.BuildID)
+}
+
+// BundledInto returns builds in op whose inputs reference buildID, newest
+// first.
+func (s *Service) BundledInto(ctx context.Context, op, buildID uuid.UUID) ([]models.Build, error) {
+	return s.repos.Builds.ListByInputBuildID(ctx, op, buildID)
+}
+
+// ExistingBuildIDs returns which of ids still exist in op.
+func (s *Service) ExistingBuildIDs(ctx context.Context, op uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s.repos.Builds.ExistingBuildIDs(ctx, op, ids)
 }
 
 func (s *Service) DeleteArtifact(ctx context.Context, id string) (*models.Build, error) {

@@ -38,10 +38,11 @@ export function Section({
  * the minion is used, and on the Pipeline tab by the stages.
  */
 export function BuildNotices({ build: b, onAllowNewSessions }: { build: BuildRecord; onAllowNewSessions?: () => void }) {
-  if (!b.error && b.warnings.length === 0 && b.allowNewSessions) return null
+  const sessionsOff = !b.allowNewSessions && b.kind !== "bundle"
+  if (!b.error && b.warnings.length === 0 && !sessionsOff) return null
   return (
     <div className="flex shrink-0 flex-col gap-3">
-      {!b.allowNewSessions && (
+      {sessionsOff && (
         <div className="flex items-center justify-between gap-3 rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
           <div className="flex items-start gap-2">
             <BanIcon aria-hidden className="mt-0.5 size-4 shrink-0" />

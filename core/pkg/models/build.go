@@ -60,6 +60,9 @@ const (
 	// be made (protocol.MinionConfig): a channel that numbers no fields of the
 	// build's connection kind, or that follows another schema version now.
 	BuildErrorMinionConfig = "minion_config"
+	// BuildErrorInputs: an input build the build names was deleted, or its
+	// artifact bytes were deleted, while the build waited in the queue.
+	BuildErrorInputs = "inputs"
 )
 
 // Build is one build: what was asked for, with defaults filled in (the build
@@ -76,17 +79,26 @@ type Build struct {
 	// Description is what the build is for: the operators' note, core's own,
 	// never in the build request. Empty for a build made before it was
 	// required.
-	Description   string `bson:"description,omitempty" json:"description,omitempty"`
-	Target        string `bson:"target" json:"target"`
+	Description string `bson:"description,omitempty" json:"description,omitempty"`
+	Target      string `bson:"target" json:"target"`
+	// Kind is protocol.BuildKindMinion (default when omitted on historical
+	// records) or protocol.BuildKindBundle: bundle builds create no minion and
+	// open no sessions.
+	Kind          string `bson:"kind,omitempty" json:"kind,omitempty"`
 	Platform      string `bson:"platform" json:"platform"`
 	SchemaVersion int    `bson:"schema_version" json:"schema_version"`
 	// SchemaID names the build schema of the instance that took the build
 	// (repository build_schemas), as it declared it then: what the
 	// minion's code follows, so its sessions' commands are that schema's
 	// whatever the kind's instances declare later. Empty while queued.
-	SchemaID    string           `bson:"schema_id,omitempty" json:"schema_id,omitempty"`
-	Values      JSONMap          `bson:"values" json:"values"`
-	Connections BuildConnections `bson:"connections" json:"connections"`
+	SchemaID string  `bson:"schema_id,omitempty" json:"schema_id,omitempty"`
+	Values   JSONMap `bson:"values" json:"values"`
+	// Inputs are immutable snapshots of the source builds bound to this
+	// build's input slots when queued, in slot order; InputBuildIDs are their
+	// distinct IDs for lineage and transfer lookups.
+	Inputs        []BuildInputSnapshot `bson:"inputs,omitempty" json:"inputs,omitempty"`
+	InputBuildIDs []uuid.UUID          `bson:"input_build_ids,omitempty" json:"input_build_ids,omitempty"`
+	Connections   BuildConnections     `bson:"connections" json:"connections"`
 	// ConnectionDescriptions are the operators' notes on the connections, by
 	// position ("" for none). Core's own: kept out of Connections, which is
 	// what the factory gets, so a note never ends up in an artifact.
@@ -406,9 +418,41 @@ func (b *Build) DrawnErrorCodes() []protocol.BuildErrorCode {
 	return out
 }
 
+// BuildInputSnapshot records one source build bound to an input slot of a
+// build when queued, keeping its provenance even after the upstream build
+// record or its artifact bytes are deleted.
+type BuildInputSnapshot struct {
+	Key         string    `bson:"key" json:"key"`
+	BuildID     uuid.UUID `bson:"build_id" json:"build_id"`
+	Description string    `bson:"description,omitempty" json:"description,omitempty"`
+	ModuleName  string    `bson:"module_name" json:"module_name"`
+	Target      string    `bson:"target" json:"target"`
+	Filename    string    `bson:"filename" json:"filename"`
+	Size        int64     `bson:"size" json:"size"`
+	SHA256      string    `bson:"sha256" json:"sha256"`
+	MediaType   string    `bson:"media_type,omitempty" json:"media_type,omitempty"`
+	Format      string    `bson:"format" json:"format"`
+	Platform    string    `bson:"platform" json:"platform"`
+	Traits      []string  `bson:"traits,omitempty" json:"traits,omitempty"`
+}
+
+// EffectiveKind returns b's target kind: BuildKindBundle for bundle builds, or
+// BuildKindMinion (including records stored before Kind existed).
+func (b *Build) EffectiveKind() string {
+	if b != nil && b.Kind == protocol.BuildKindBundle {
+		return protocol.BuildKindBundle
+	}
+	return protocol.BuildKindMinion
+}
+
+// IsBundle reports whether b is a bundle build.
+func (b *Build) IsBundle() bool {
+	return b != nil && b.Kind == protocol.BuildKindBundle
+}
+
 // AllowNewSessions reports whether minions of b may open new sessions.
 func (b *Build) AllowNewSessions() bool {
-	return b != nil && !b.NewSessionsDisabled
+	return b != nil && !b.IsBundle() && !b.NewSessionsDisabled
 }
 
 // FactoryWorkOn says whether instance m of b's factory kind takes the

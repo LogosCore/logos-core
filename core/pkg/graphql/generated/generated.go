@@ -193,6 +193,7 @@ type ComplexityRoot struct {
 		AllowNewSessions       func(childComplexity int) int
 		Artifact               func(childComplexity int) int
 		BindConnections        func(childComplexity int) int
+		BundledInto            func(childComplexity int) int
 		CancelledBy            func(childComplexity int) int
 		Codec                  func(childComplexity int) int
 		Commands               func(childComplexity int) int
@@ -211,7 +212,9 @@ type ComplexityRoot struct {
 		Failover               func(childComplexity int) int
 		FinishedAt             func(childComplexity int) int
 		ID                     func(childComplexity int) int
+		Inputs                 func(childComplexity int) int
 		Instance               func(childComplexity int) int
+		Kind                   func(childComplexity int) int
 		Log                    func(childComplexity int) int
 		MaxTasks               func(childComplexity int) int
 		ModuleName             func(childComplexity int) int
@@ -241,6 +244,14 @@ type ComplexityRoot struct {
 		Sha256         func(childComplexity int) int
 		Size           func(childComplexity int) int
 		Traits         func(childComplexity int) int
+	}
+
+	BuildArtifactAccepts struct {
+		ExcludeTraits func(childComplexity int) int
+		Formats       func(childComplexity int) int
+		Metadata      func(childComplexity int) int
+		Platforms     func(childComplexity int) int
+		Traits        func(childComplexity int) int
 	}
 
 	BuildChannel struct {
@@ -337,6 +348,22 @@ type ComplexityRoot struct {
 		UploadedBy  func(childComplexity int) int
 	}
 
+	BuildInputRef struct {
+		BuildDeleted func(childComplexity int) int
+		BuildID      func(childComplexity int) int
+		Description  func(childComplexity int) int
+		Filename     func(childComplexity int) int
+		Format       func(childComplexity int) int
+		Key          func(childComplexity int) int
+		MediaType    func(childComplexity int) int
+		ModuleName   func(childComplexity int) int
+		Platform     func(childComplexity int) int
+		Sha256       func(childComplexity int) int
+		Size         func(childComplexity int) int
+		Target       func(childComplexity int) int
+		Traits       func(childComplexity int) int
+	}
+
 	BuildLog struct {
 		Cursor  func(childComplexity int) int
 		Lines   func(childComplexity int) int
@@ -390,6 +417,19 @@ type ComplexityRoot struct {
 		State      func(childComplexity int) int
 	}
 
+	BuildSummary struct {
+		CreatedAt   func(childComplexity int) int
+		Description func(childComplexity int) int
+		Filename    func(childComplexity int) int
+		Format      func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Kind        func(childComplexity int) int
+		ModuleName  func(childComplexity int) int
+		Platform    func(childComplexity int) int
+		State       func(childComplexity int) int
+		Target      func(childComplexity int) int
+	}
+
 	BuildTarget struct {
 		Channels       func(childComplexity int) int
 		Crypto         func(childComplexity int) int
@@ -398,11 +438,24 @@ type ComplexityRoot struct {
 		Fields         func(childComplexity int) int
 		Format         func(childComplexity int) int
 		ID             func(childComplexity int) int
+		Inputs         func(childComplexity int) int
+		Kind           func(childComplexity int) int
 		Label          func(childComplexity int) int
 		Metadata       func(childComplexity int) int
 		OptionalTraits func(childComplexity int) int
+		PlatformFrom   func(childComplexity int) int
 		Platforms      func(childComplexity int) int
 		Traits         func(childComplexity int) int
+	}
+
+	BuildTargetInput struct {
+		Accepts     func(childComplexity int) int
+		Description func(childComplexity int) int
+		Key         func(childComplexity int) int
+		Label       func(childComplexity int) int
+		MaxItems    func(childComplexity int) int
+		Multiple    func(childComplexity int) int
+		Required    func(childComplexity int) int
 	}
 
 	BulkDeleted struct {
@@ -2294,7 +2347,7 @@ type ComplexityRoot struct {
 		Build                              func(childComplexity int, id string) int
 		BuildFiles                         func(childComplexity int, operationID string) int
 		BuildLog                           func(childComplexity int, id string, after *int) int
-		Builds                             func(childComplexity int, operationID string, search *string, states []string, moduleNames []string, first *int, after *string, last *int, before *string) int
+		Builds                             func(childComplexity int, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) int
 		ChannelEndpoint                    func(childComplexity int, id string) int
 		ChannelEndpointExport              func(childComplexity int, id string) int
 		ChannelEndpoints                   func(childComplexity int, operationID string, search *string, moduleNames []string, kinds []string, first *int, after *string, last *int, before *string) int
@@ -3542,7 +3595,7 @@ type QueryResolver interface {
 	MyAPIKey(ctx context.Context) (*models.APIKey, error)
 	FactoryKinds(ctx context.Context) ([]*model.FactoryKind, error)
 	BuildFiles(ctx context.Context, operationID string) ([]*model.BuildFile, error)
-	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
+	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
 	Build(ctx context.Context, id string) (*model.Build, error)
 	BuildLog(ctx context.Context, id string, after *int) (*model.BuildLog, error)
 	Minions(ctx context.Context, operationID string) ([]*model.Minion, error)
@@ -4264,6 +4317,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Build.BindConnections(childComplexity), true
+	case "Build.bundledInto":
+		if e.ComplexityRoot.Build.BundledInto == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.BundledInto(childComplexity), true
 	case "Build.cancelledBy":
 		if e.ComplexityRoot.Build.CancelledBy == nil {
 			break
@@ -4372,12 +4431,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Build.ID(childComplexity), true
+	case "Build.inputs":
+		if e.ComplexityRoot.Build.Inputs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Inputs(childComplexity), true
 	case "Build.instance":
 		if e.ComplexityRoot.Build.Instance == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Build.Instance(childComplexity), true
+	case "Build.kind":
+		if e.ComplexityRoot.Build.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Kind(childComplexity), true
 	case "Build.log":
 		if e.ComplexityRoot.Build.Log == nil {
 			break
@@ -4535,6 +4606,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildArtifact.Traits(childComplexity), true
+
+	case "BuildArtifactAccepts.excludeTraits":
+		if e.ComplexityRoot.BuildArtifactAccepts.ExcludeTraits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifactAccepts.ExcludeTraits(childComplexity), true
+	case "BuildArtifactAccepts.formats":
+		if e.ComplexityRoot.BuildArtifactAccepts.Formats == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifactAccepts.Formats(childComplexity), true
+	case "BuildArtifactAccepts.metadata":
+		if e.ComplexityRoot.BuildArtifactAccepts.Metadata == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifactAccepts.Metadata(childComplexity), true
+	case "BuildArtifactAccepts.platforms":
+		if e.ComplexityRoot.BuildArtifactAccepts.Platforms == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifactAccepts.Platforms(childComplexity), true
+	case "BuildArtifactAccepts.traits":
+		if e.ComplexityRoot.BuildArtifactAccepts.Traits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildArtifactAccepts.Traits(childComplexity), true
 
 	case "BuildChannel.kinds":
 		if e.ComplexityRoot.BuildChannel.Kinds == nil {
@@ -4913,6 +5015,85 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BuildFile.UploadedBy(childComplexity), true
 
+	case "BuildInputRef.buildDeleted":
+		if e.ComplexityRoot.BuildInputRef.BuildDeleted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.BuildDeleted(childComplexity), true
+	case "BuildInputRef.buildId":
+		if e.ComplexityRoot.BuildInputRef.BuildID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.BuildID(childComplexity), true
+	case "BuildInputRef.description":
+		if e.ComplexityRoot.BuildInputRef.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Description(childComplexity), true
+	case "BuildInputRef.filename":
+		if e.ComplexityRoot.BuildInputRef.Filename == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Filename(childComplexity), true
+	case "BuildInputRef.format":
+		if e.ComplexityRoot.BuildInputRef.Format == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Format(childComplexity), true
+	case "BuildInputRef.key":
+		if e.ComplexityRoot.BuildInputRef.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Key(childComplexity), true
+	case "BuildInputRef.mediaType":
+		if e.ComplexityRoot.BuildInputRef.MediaType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.MediaType(childComplexity), true
+	case "BuildInputRef.moduleName":
+		if e.ComplexityRoot.BuildInputRef.ModuleName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.ModuleName(childComplexity), true
+	case "BuildInputRef.platform":
+		if e.ComplexityRoot.BuildInputRef.Platform == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Platform(childComplexity), true
+	case "BuildInputRef.sha256":
+		if e.ComplexityRoot.BuildInputRef.Sha256 == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Sha256(childComplexity), true
+	case "BuildInputRef.size":
+		if e.ComplexityRoot.BuildInputRef.Size == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Size(childComplexity), true
+	case "BuildInputRef.target":
+		if e.ComplexityRoot.BuildInputRef.Target == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Target(childComplexity), true
+	case "BuildInputRef.traits":
+		if e.ComplexityRoot.BuildInputRef.Traits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Traits(childComplexity), true
+
 	case "BuildLog.cursor":
 		if e.ComplexityRoot.BuildLog.Cursor == nil {
 			break
@@ -5129,6 +5310,67 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BuildStage.State(childComplexity), true
 
+	case "BuildSummary.createdAt":
+		if e.ComplexityRoot.BuildSummary.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.CreatedAt(childComplexity), true
+	case "BuildSummary.description":
+		if e.ComplexityRoot.BuildSummary.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.Description(childComplexity), true
+	case "BuildSummary.filename":
+		if e.ComplexityRoot.BuildSummary.Filename == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.Filename(childComplexity), true
+	case "BuildSummary.format":
+		if e.ComplexityRoot.BuildSummary.Format == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.Format(childComplexity), true
+	case "BuildSummary.id":
+		if e.ComplexityRoot.BuildSummary.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.ID(childComplexity), true
+	case "BuildSummary.kind":
+		if e.ComplexityRoot.BuildSummary.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.Kind(childComplexity), true
+	case "BuildSummary.moduleName":
+		if e.ComplexityRoot.BuildSummary.ModuleName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.ModuleName(childComplexity), true
+	case "BuildSummary.platform":
+		if e.ComplexityRoot.BuildSummary.Platform == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.Platform(childComplexity), true
+	case "BuildSummary.state":
+		if e.ComplexityRoot.BuildSummary.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.State(childComplexity), true
+	case "BuildSummary.target":
+		if e.ComplexityRoot.BuildSummary.Target == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSummary.Target(childComplexity), true
+
 	case "BuildTarget.channels":
 		if e.ComplexityRoot.BuildTarget.Channels == nil {
 			break
@@ -5171,6 +5413,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTarget.ID(childComplexity), true
+	case "BuildTarget.inputs":
+		if e.ComplexityRoot.BuildTarget.Inputs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.Inputs(childComplexity), true
+	case "BuildTarget.kind":
+		if e.ComplexityRoot.BuildTarget.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.Kind(childComplexity), true
 	case "BuildTarget.label":
 		if e.ComplexityRoot.BuildTarget.Label == nil {
 			break
@@ -5189,6 +5443,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTarget.OptionalTraits(childComplexity), true
+	case "BuildTarget.platformFrom":
+		if e.ComplexityRoot.BuildTarget.PlatformFrom == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.PlatformFrom(childComplexity), true
 	case "BuildTarget.platforms":
 		if e.ComplexityRoot.BuildTarget.Platforms == nil {
 			break
@@ -5201,6 +5461,49 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTarget.Traits(childComplexity), true
+
+	case "BuildTargetInput.accepts":
+		if e.ComplexityRoot.BuildTargetInput.Accepts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.Accepts(childComplexity), true
+	case "BuildTargetInput.description":
+		if e.ComplexityRoot.BuildTargetInput.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.Description(childComplexity), true
+	case "BuildTargetInput.key":
+		if e.ComplexityRoot.BuildTargetInput.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.Key(childComplexity), true
+	case "BuildTargetInput.label":
+		if e.ComplexityRoot.BuildTargetInput.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.Label(childComplexity), true
+	case "BuildTargetInput.maxItems":
+		if e.ComplexityRoot.BuildTargetInput.MaxItems == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.MaxItems(childComplexity), true
+	case "BuildTargetInput.multiple":
+		if e.ComplexityRoot.BuildTargetInput.Multiple == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.Multiple(childComplexity), true
+	case "BuildTargetInput.required":
+		if e.ComplexityRoot.BuildTargetInput.Required == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.Required(childComplexity), true
 
 	case "BulkDeleted.deleted":
 		if e.ComplexityRoot.BulkDeleted.Deleted == nil {
@@ -14389,7 +14692,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Builds(childComplexity, args["operationId"].(string), args["search"].(*string), args["states"].([]string), args["moduleNames"].([]string), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
+		return e.ComplexityRoot.Query.Builds(childComplexity, args["operationId"].(string), args["search"].(*string), args["states"].([]string), args["moduleNames"].([]string), args["kinds"].([]string), args["formats"].([]string), args["traits"].([]string), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.channelEndpoint":
 		if e.ComplexityRoot.Query.ChannelEndpoint == nil {
 			break
@@ -19662,19 +19965,44 @@ type BuildChannelVersions {
   kinds: [String!]!
 }
 
-type BuildTarget {
-  id: String!
+type BuildArtifactAccepts {
+  formats: [String!]!
+  platforms: [String!]!
+  traits: [String!]!
+  excludeTraits: [String!]!
+  metadata: [String!]!
+}
+
+type BuildTargetInput {
+  key: String!
   label: String!
   description: String
-  # What the artifact is: exe, dll, elf, bin, json, ...
+  required: Boolean!
+  multiple: Boolean!
+  maxItems: Int!
+  accepts: BuildArtifactAccepts
+}
+
+type BuildTarget {
+  id: String!
+  # "minion" or "bundle"
+  kind: String!
+  label: String!
+  description: String
+  # What the artifact is: exe, dll, elf, bin, zip, ...
   format: String!
   # os/arch pairs, Go names; "any" stands for either half.
   platforms: [String!]!
+  # Input slot key whose artifact platform determines this build's platform;
+  # null when platform is chosen independently.
+  platformFrom: String
   # Capability and ABI traits guaranteed on every artifact of this target.
   traits: [String!]!
   # Traits an artifact of this target may add at build time.
   optionalTraits: [String!]!
-  # The target's own fields; BuildSchema.fields come first.
+  # Artifact input slots consumed by builds of this target.
+  inputs: [BuildTargetInput!]!
+  # The target's own fields; BuildSchema.fields come first (where shared fields apply).
   fields: [ModuleField!]!
   # The target's own artifact metadata fields; BuildSchema.metadata come first.
   metadata: [ModuleField!]!
@@ -19781,15 +20109,20 @@ input BuildInput {
   description: String!
   moduleName: String!
   target: String!
-  platform: String!
+  # Optional when the target declares platformFrom (derived from that input).
+  platform: String
   # Values by field key; null, "" and [] leave a field unset (its default
   # applies). File fields take build file ids.
   values: JSON!
+  # Artifact input bindings by slot key (string build ID or array of build IDs).
+  inputs: JSON
   # The commands picked for the minion, by id, each one of the target's; the
-  # target's required ones are added. null: the target's default ones.
+  # target's required ones are added. null: the target's default ones. Omitted
+  # on bundle targets.
   commands: [String!]
-  # The connections, in the order the minion tries them.
-  connections: [BuildConnectionInput!]!
+  # The connections, in the order the minion tries them. Omitted on bundle
+  # targets.
+  connections: [BuildConnectionInput!]
   # The session the minion claims when it starts (a persisted session): an
   # open session of the operation, for a factory with persistedSessions. One
   # per build.
@@ -19881,6 +20214,35 @@ type BuildConnection {
   totalCount: Int!
 }
 
+type BuildInputRef {
+  key: String!
+  buildId: ID!
+  description: String!
+  moduleName: String!
+  target: String!
+  filename: String!
+  size: Int!
+  sha256: String!
+  mediaType: String
+  format: String!
+  platform: String!
+  traits: [String!]!
+  buildDeleted: Boolean!
+}
+
+type BuildSummary {
+  id: ID!
+  description: String!
+  moduleName: String!
+  target: String!
+  kind: String!
+  platform: String!
+  state: BuildState!
+  format: String
+  filename: String
+  createdAt: DateTime!
+}
+
 type Build {
   # The build id: factories know the build by it, and the minion it makes
   # sends it on the data plane.
@@ -19892,10 +20254,18 @@ type Build {
   # The factory kind.
   moduleName: String!
   target: String!
+  # "minion" or "bundle"
+  kind: String!
   platform: String!
   schemaVersion: Int!
   # Every field with a value or a default, as the factory got them.
   values: JSON!
+  # Immutable snapshots of the source builds bound to this build's input slots
+  # ("Built from").
+  inputs: [BuildInputRef!]!
+  # Downstream builds in this operation whose inputs reference this build
+  # ("Bundled into").
+  bundledInto: [BuildSummary!]!
   # What the minion can do: the commands picked, with the target's required
   # ones, in the factory's order. The minion has these and no others.
   commands: [String!]!
@@ -20032,6 +20402,9 @@ extend type Query {
     search: String
     states: [BuildState!]
     moduleNames: [String!]
+    kinds: [String!]
+    formats: [String!]
+    traits: [String!]
     first: Int = 20
     after: String
     last: Int
@@ -20105,6 +20478,9 @@ input BuildMatchInput {
   search: String
   states: [BuildState!]
   moduleNames: [String!]
+  kinds: [String!]
+  formats: [String!]
+  traits: [String!]
 }
 
 # A build that changed: made, claimed, offered back, building, a plan, a
@@ -29992,26 +30368,41 @@ func (ec *executionContext) field_Query_builds_args(ctx context.Context, rawArgs
 		return nil, err
 	}
 	args["moduleNames"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "kinds", ec.unmarshalOString2ᚕstringᚄ)
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	args["kinds"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "formats", ec.unmarshalOString2ᚕstringᚄ)
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg5
-	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	args["formats"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "traits", ec.unmarshalOString2ᚕstringᚄ)
 	if err != nil {
 		return nil, err
 	}
-	args["last"] = arg6
-	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	args["traits"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
 	}
-	args["before"] = arg7
+	args["first"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg8
+	arg9, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["last"] = arg9
+	arg10, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg10
 	return args, nil
 }
 
@@ -35281,6 +35672,35 @@ func (ec *executionContext) fieldContext_Build_target(_ context.Context, field g
 	return fc, nil
 }
 
+func (ec *executionContext) _Build_kind(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Build_kind,
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Build_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Build",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Build_platform(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -35363,6 +35783,114 @@ func (ec *executionContext) fieldContext_Build_values(_ context.Context, field g
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Build_inputs(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Build_inputs,
+		func(ctx context.Context) (any, error) {
+			return obj.Inputs, nil
+		},
+		nil,
+		ec.marshalNBuildInputRef2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildInputRefᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Build_inputs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Build",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_BuildInputRef_key(ctx, field)
+			case "buildId":
+				return ec.fieldContext_BuildInputRef_buildId(ctx, field)
+			case "description":
+				return ec.fieldContext_BuildInputRef_description(ctx, field)
+			case "moduleName":
+				return ec.fieldContext_BuildInputRef_moduleName(ctx, field)
+			case "target":
+				return ec.fieldContext_BuildInputRef_target(ctx, field)
+			case "filename":
+				return ec.fieldContext_BuildInputRef_filename(ctx, field)
+			case "size":
+				return ec.fieldContext_BuildInputRef_size(ctx, field)
+			case "sha256":
+				return ec.fieldContext_BuildInputRef_sha256(ctx, field)
+			case "mediaType":
+				return ec.fieldContext_BuildInputRef_mediaType(ctx, field)
+			case "format":
+				return ec.fieldContext_BuildInputRef_format(ctx, field)
+			case "platform":
+				return ec.fieldContext_BuildInputRef_platform(ctx, field)
+			case "traits":
+				return ec.fieldContext_BuildInputRef_traits(ctx, field)
+			case "buildDeleted":
+				return ec.fieldContext_BuildInputRef_buildDeleted(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildInputRef", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Build_bundledInto(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Build_bundledInto,
+		func(ctx context.Context) (any, error) {
+			return obj.BundledInto, nil
+		},
+		nil,
+		ec.marshalNBuildSummary2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSummaryᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Build_bundledInto(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Build",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildSummary_id(ctx, field)
+			case "description":
+				return ec.fieldContext_BuildSummary_description(ctx, field)
+			case "moduleName":
+				return ec.fieldContext_BuildSummary_moduleName(ctx, field)
+			case "target":
+				return ec.fieldContext_BuildSummary_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_BuildSummary_kind(ctx, field)
+			case "platform":
+				return ec.fieldContext_BuildSummary_platform(ctx, field)
+			case "state":
+				return ec.fieldContext_BuildSummary_state(ctx, field)
+			case "format":
+				return ec.fieldContext_BuildSummary_format(ctx, field)
+			case "filename":
+				return ec.fieldContext_BuildSummary_filename(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_BuildSummary_createdAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildSummary", field.Name)
 		},
 	}
 	return fc, nil
@@ -36670,6 +37198,151 @@ func (ec *executionContext) fieldContext_BuildArtifact_deleted(_ context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildArtifactAccepts_formats(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifactAccepts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifactAccepts_formats,
+		func(ctx context.Context) (any, error) {
+			return obj.Formats, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifactAccepts_formats(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifactAccepts",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifactAccepts_platforms(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifactAccepts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifactAccepts_platforms,
+		func(ctx context.Context) (any, error) {
+			return obj.Platforms, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifactAccepts_platforms(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifactAccepts",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifactAccepts_traits(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifactAccepts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifactAccepts_traits,
+		func(ctx context.Context) (any, error) {
+			return obj.Traits, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifactAccepts_traits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifactAccepts",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifactAccepts_excludeTraits(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifactAccepts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifactAccepts_excludeTraits,
+		func(ctx context.Context) (any, error) {
+			return obj.ExcludeTraits, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifactAccepts_excludeTraits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifactAccepts",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildArtifactAccepts_metadata(ctx context.Context, field graphql.CollectedField, obj *model.BuildArtifactAccepts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildArtifactAccepts_metadata,
+		func(ctx context.Context) (any, error) {
+			return obj.Metadata, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildArtifactAccepts_metadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildArtifactAccepts",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildChannel_moduleName(ctx context.Context, field graphql.CollectedField, obj *model.BuildChannel) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -37831,12 +38504,18 @@ func (ec *executionContext) fieldContext_BuildConnection_nodes(_ context.Context
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -38006,12 +38685,18 @@ func (ec *executionContext) fieldContext_BuildEdge_node(_ context.Context, field
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -38403,12 +39088,18 @@ func (ec *executionContext) fieldContext_BuildEvent_build(_ context.Context, fie
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -38856,6 +39547,383 @@ func (ec *executionContext) fieldContext_BuildFile_createdAt(_ context.Context, 
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_key(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_key,
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_buildId(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_buildId,
+		func(ctx context.Context) (any, error) {
+			return obj.BuildID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_buildId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_description(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_description,
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_moduleName(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_moduleName,
+		func(ctx context.Context) (any, error) {
+			return obj.ModuleName, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_moduleName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_target(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_target,
+		func(ctx context.Context) (any, error) {
+			return obj.Target, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_target(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_filename(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_filename,
+		func(ctx context.Context) (any, error) {
+			return obj.Filename, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_filename(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_size(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_size,
+		func(ctx context.Context) (any, error) {
+			return obj.Size, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_size(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_sha256(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_sha256,
+		func(ctx context.Context) (any, error) {
+			return obj.Sha256, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_sha256(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_mediaType(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_mediaType,
+		func(ctx context.Context) (any, error) {
+			return obj.MediaType, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_mediaType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_format(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_format,
+		func(ctx context.Context) (any, error) {
+			return obj.Format, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_format(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_platform(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_platform,
+		func(ctx context.Context) (any, error) {
+			return obj.Platform, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_platform(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_traits(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_traits,
+		func(ctx context.Context) (any, error) {
+			return obj.Traits, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_traits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_buildDeleted(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_buildDeleted,
+		func(ctx context.Context) (any, error) {
+			return obj.BuildDeleted, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_buildDeleted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
 		},
 	}
 	return fc, nil
@@ -39471,6 +40539,8 @@ func (ec *executionContext) fieldContext_BuildSchema_targets(_ context.Context, 
 			switch field.Name {
 			case "id":
 				return ec.fieldContext_BuildTarget_id(ctx, field)
+			case "kind":
+				return ec.fieldContext_BuildTarget_kind(ctx, field)
 			case "label":
 				return ec.fieldContext_BuildTarget_label(ctx, field)
 			case "description":
@@ -39479,10 +40549,14 @@ func (ec *executionContext) fieldContext_BuildSchema_targets(_ context.Context, 
 				return ec.fieldContext_BuildTarget_format(ctx, field)
 			case "platforms":
 				return ec.fieldContext_BuildTarget_platforms(ctx, field)
+			case "platformFrom":
+				return ec.fieldContext_BuildTarget_platformFrom(ctx, field)
 			case "traits":
 				return ec.fieldContext_BuildTarget_traits(ctx, field)
 			case "optionalTraits":
 				return ec.fieldContext_BuildTarget_optionalTraits(ctx, field)
+			case "inputs":
+				return ec.fieldContext_BuildTarget_inputs(ctx, field)
 			case "fields":
 				return ec.fieldContext_BuildTarget_fields(ctx, field)
 			case "metadata":
@@ -40128,6 +41202,296 @@ func (ec *executionContext) fieldContext_BuildStage_finishedAt(_ context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildSummary_id(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_description(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_description,
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_moduleName(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_moduleName,
+		func(ctx context.Context) (any, error) {
+			return obj.ModuleName, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_moduleName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_target(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_target,
+		func(ctx context.Context) (any, error) {
+			return obj.Target, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_target(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_kind(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_kind,
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_platform(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_platform,
+		func(ctx context.Context) (any, error) {
+			return obj.Platform, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_platform(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_state(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_state,
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		ec.marshalNBuildState2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type BuildState does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_format(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_format,
+		func(ctx context.Context) (any, error) {
+			return obj.Format, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_format(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_filename(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_filename,
+		func(ctx context.Context) (any, error) {
+			return obj.Filename, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_filename(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSummary_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.BuildSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSummary_createdAt,
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSummary_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSummary",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildTarget_id(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40145,6 +41509,35 @@ func (ec *executionContext) _BuildTarget_id(ctx context.Context, field graphql.C
 }
 
 func (ec *executionContext) fieldContext_BuildTarget_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTarget_kind(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_kind,
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "BuildTarget",
 		Field:      field,
@@ -40273,6 +41666,35 @@ func (ec *executionContext) fieldContext_BuildTarget_platforms(_ context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildTarget_platformFrom(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_platformFrom,
+		func(ctx context.Context) (any, error) {
+			return obj.PlatformFrom, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_platformFrom(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildTarget_traits(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40326,6 +41748,51 @@ func (ec *executionContext) fieldContext_BuildTarget_optionalTraits(_ context.Co
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTarget_inputs(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_inputs,
+		func(ctx context.Context) (any, error) {
+			return obj.Inputs, nil
+		},
+		nil,
+		ec.marshalNBuildTargetInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildTargetInputᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_inputs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_BuildTargetInput_key(ctx, field)
+			case "label":
+				return ec.fieldContext_BuildTargetInput_label(ctx, field)
+			case "description":
+				return ec.fieldContext_BuildTargetInput_description(ctx, field)
+			case "required":
+				return ec.fieldContext_BuildTargetInput_required(ctx, field)
+			case "multiple":
+				return ec.fieldContext_BuildTargetInput_multiple(ctx, field)
+			case "maxItems":
+				return ec.fieldContext_BuildTargetInput_maxItems(ctx, field)
+			case "accepts":
+				return ec.fieldContext_BuildTargetInput_accepts(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildTargetInput", field.Name)
 		},
 	}
 	return fc, nil
@@ -40579,6 +42046,221 @@ func (ec *executionContext) fieldContext_BuildTarget_envelope(_ context.Context,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_key(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_key,
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_label(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_label,
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_description(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_description,
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_required(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_required,
+		func(ctx context.Context) (any, error) {
+			return obj.Required, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_required(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_multiple(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_multiple,
+		func(ctx context.Context) (any, error) {
+			return obj.Multiple, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_multiple(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_maxItems(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_maxItems,
+		func(ctx context.Context) (any, error) {
+			return obj.MaxItems, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_maxItems(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_accepts(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_accepts,
+		func(ctx context.Context) (any, error) {
+			return obj.Accepts, nil
+		},
+		nil,
+		ec.marshalOBuildArtifactAccepts2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildArtifactAccepts,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_accepts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "formats":
+				return ec.fieldContext_BuildArtifactAccepts_formats(ctx, field)
+			case "platforms":
+				return ec.fieldContext_BuildArtifactAccepts_platforms(ctx, field)
+			case "traits":
+				return ec.fieldContext_BuildArtifactAccepts_traits(ctx, field)
+			case "excludeTraits":
+				return ec.fieldContext_BuildArtifactAccepts_excludeTraits(ctx, field)
+			case "metadata":
+				return ec.fieldContext_BuildArtifactAccepts_metadata(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildArtifactAccepts", field.Name)
 		},
 	}
 	return fc, nil
@@ -78999,12 +80681,18 @@ func (ec *executionContext) fieldContext_Mutation_createBuild(ctx context.Contex
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -79136,12 +80824,18 @@ func (ec *executionContext) fieldContext_Mutation_cancelBuild(ctx context.Contex
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -79273,12 +80967,18 @@ func (ec *executionContext) fieldContext_Mutation_updateBuildDescription(ctx con
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -79410,12 +81110,18 @@ func (ec *executionContext) fieldContext_Mutation_setBuildAllowNewSessions(ctx c
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -79547,12 +81253,18 @@ func (ec *executionContext) fieldContext_Mutation_deleteBuildArtifact(ctx contex
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -97795,7 +99507,7 @@ func (ec *executionContext) _Query_builds(ctx context.Context, field graphql.Col
 		ec.fieldContext_Query_builds,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Builds(ctx, fc.Args["operationId"].(string), fc.Args["search"].(*string), fc.Args["states"].([]string), fc.Args["moduleNames"].([]string), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+			return ec.Resolvers.Query().Builds(ctx, fc.Args["operationId"].(string), fc.Args["search"].(*string), fc.Args["states"].([]string), fc.Args["moduleNames"].([]string), fc.Args["kinds"].([]string), fc.Args["formats"].([]string), fc.Args["traits"].([]string), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -97909,12 +99621,18 @@ func (ec *executionContext) fieldContext_Query_build(ctx context.Context, field 
 				return ec.fieldContext_Build_moduleName(ctx, field)
 			case "target":
 				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
 			case "platform":
 				return ec.fieldContext_Build_platform(ctx, field)
 			case "schemaVersion":
 				return ec.fieldContext_Build_schemaVersion(ctx, field)
 			case "values":
 				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
 			case "commands":
 				return ec.fieldContext_Build_commands(ctx, field)
 			case "connections":
@@ -127017,7 +128735,7 @@ func (ec *executionContext) unmarshalInputBuildInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"description", "moduleName", "target", "platform", "values", "commands", "connections", "persistedSession", "newPersistedSession", "failover", "maxTasks", "compression", "uniqueErrorCodes", "instance"}
+	fieldsInOrder := [...]string{"description", "moduleName", "target", "platform", "values", "inputs", "commands", "connections", "persistedSession", "newPersistedSession", "failover", "maxTasks", "compression", "uniqueErrorCodes", "instance"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -127047,7 +128765,7 @@ func (ec *executionContext) unmarshalInputBuildInput(ctx context.Context, obj an
 			it.Target = data
 		case "platform":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("platform"))
-			data, err := ec.unmarshalNString2string(ctx, v)
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -127059,6 +128777,13 @@ func (ec *executionContext) unmarshalInputBuildInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.Values = data
+		case "inputs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("inputs"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Inputs = data
 		case "commands":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("commands"))
 			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
@@ -127068,7 +128793,7 @@ func (ec *executionContext) unmarshalInputBuildInput(ctx context.Context, obj an
 			it.Commands = data
 		case "connections":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("connections"))
-			data, err := ec.unmarshalNBuildConnectionInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInputᚄ(ctx, v)
+			data, err := ec.unmarshalOBuildConnectionInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInputᚄ(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -127138,7 +128863,7 @@ func (ec *executionContext) unmarshalInputBuildMatchInput(ctx context.Context, o
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"search", "states", "moduleNames"}
+	fieldsInOrder := [...]string{"search", "states", "moduleNames", "kinds", "formats", "traits"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -127166,6 +128891,27 @@ func (ec *executionContext) unmarshalInputBuildMatchInput(ctx context.Context, o
 				return it, err
 			}
 			it.ModuleNames = data
+		case "kinds":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("kinds"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Kinds = data
+		case "formats":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("formats"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Formats = data
+		case "traits":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("traits"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Traits = data
 		}
 	}
 	return it, nil
@@ -131487,6 +133233,11 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "kind":
+			out.Values[i] = ec._Build_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "platform":
 			out.Values[i] = ec._Build_platform(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -131499,6 +133250,16 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "values":
 			out.Values[i] = ec._Build_values(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "inputs":
+			out.Values[i] = ec._Build_inputs(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "bundledInto":
+			out.Values[i] = ec._Build_bundledInto(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -131716,6 +133477,65 @@ func (ec *executionContext) _BuildArtifact(ctx context.Context, sel ast.Selectio
 			}
 		case "deleted":
 			out.Values[i] = ec._BuildArtifact_deleted(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var buildArtifactAcceptsImplementors = []string{"BuildArtifactAccepts"}
+
+func (ec *executionContext) _BuildArtifactAccepts(ctx context.Context, sel ast.SelectionSet, obj *model.BuildArtifactAccepts) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildArtifactAcceptsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildArtifactAccepts")
+		case "formats":
+			out.Values[i] = ec._BuildArtifactAccepts_formats(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "platforms":
+			out.Values[i] = ec._BuildArtifactAccepts_platforms(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "traits":
+			out.Values[i] = ec._BuildArtifactAccepts_traits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "excludeTraits":
+			out.Values[i] = ec._BuildArtifactAccepts_excludeTraits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "metadata":
+			out.Values[i] = ec._BuildArtifactAccepts_metadata(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -132428,6 +134248,102 @@ func (ec *executionContext) _BuildFile(ctx context.Context, sel ast.SelectionSet
 	return out
 }
 
+var buildInputRefImplementors = []string{"BuildInputRef"}
+
+func (ec *executionContext) _BuildInputRef(ctx context.Context, sel ast.SelectionSet, obj *model.BuildInputRef) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildInputRefImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildInputRef")
+		case "key":
+			out.Values[i] = ec._BuildInputRef_key(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "buildId":
+			out.Values[i] = ec._BuildInputRef_buildId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._BuildInputRef_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "moduleName":
+			out.Values[i] = ec._BuildInputRef_moduleName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "target":
+			out.Values[i] = ec._BuildInputRef_target(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "filename":
+			out.Values[i] = ec._BuildInputRef_filename(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "size":
+			out.Values[i] = ec._BuildInputRef_size(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sha256":
+			out.Values[i] = ec._BuildInputRef_sha256(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mediaType":
+			out.Values[i] = ec._BuildInputRef_mediaType(ctx, field, obj)
+		case "format":
+			out.Values[i] = ec._BuildInputRef_format(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "platform":
+			out.Values[i] = ec._BuildInputRef_platform(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "traits":
+			out.Values[i] = ec._BuildInputRef_traits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "buildDeleted":
+			out.Values[i] = ec._BuildInputRef_buildDeleted(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var buildLogImplementors = []string{"BuildLog"}
 
 func (ec *executionContext) _BuildLog(ctx context.Context, sel ast.SelectionSet, obj *model.BuildLog) graphql.Marshaler {
@@ -132783,6 +134699,84 @@ func (ec *executionContext) _BuildStage(ctx context.Context, sel ast.SelectionSe
 	return out
 }
 
+var buildSummaryImplementors = []string{"BuildSummary"}
+
+func (ec *executionContext) _BuildSummary(ctx context.Context, sel ast.SelectionSet, obj *model.BuildSummary) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildSummaryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildSummary")
+		case "id":
+			out.Values[i] = ec._BuildSummary_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._BuildSummary_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "moduleName":
+			out.Values[i] = ec._BuildSummary_moduleName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "target":
+			out.Values[i] = ec._BuildSummary_target(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._BuildSummary_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "platform":
+			out.Values[i] = ec._BuildSummary_platform(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._BuildSummary_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "format":
+			out.Values[i] = ec._BuildSummary_format(ctx, field, obj)
+		case "filename":
+			out.Values[i] = ec._BuildSummary_filename(ctx, field, obj)
+		case "createdAt":
+			out.Values[i] = ec._BuildSummary_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var buildTargetImplementors = []string{"BuildTarget"}
 
 func (ec *executionContext) _BuildTarget(ctx context.Context, sel ast.SelectionSet, obj *model.BuildTarget) graphql.Marshaler {
@@ -132796,6 +134790,11 @@ func (ec *executionContext) _BuildTarget(ctx context.Context, sel ast.SelectionS
 			out.Values[i] = graphql.MarshalString("BuildTarget")
 		case "id":
 			out.Values[i] = ec._BuildTarget_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._BuildTarget_kind(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -132816,6 +134815,8 @@ func (ec *executionContext) _BuildTarget(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "platformFrom":
+			out.Values[i] = ec._BuildTarget_platformFrom(ctx, field, obj)
 		case "traits":
 			out.Values[i] = ec._BuildTarget_traits(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -132823,6 +134824,11 @@ func (ec *executionContext) _BuildTarget(ctx context.Context, sel ast.SelectionS
 			}
 		case "optionalTraits":
 			out.Values[i] = ec._BuildTarget_optionalTraits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "inputs":
+			out.Values[i] = ec._BuildTarget_inputs(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -132848,6 +134854,69 @@ func (ec *executionContext) _BuildTarget(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var buildTargetInputImplementors = []string{"BuildTargetInput"}
+
+func (ec *executionContext) _BuildTargetInput(ctx context.Context, sel ast.SelectionSet, obj *model.BuildTargetInput) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildTargetInputImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildTargetInput")
+		case "key":
+			out.Values[i] = ec._BuildTargetInput_key(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "label":
+			out.Values[i] = ec._BuildTargetInput_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._BuildTargetInput_description(ctx, field, obj)
+		case "required":
+			out.Values[i] = ec._BuildTargetInput_required(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "multiple":
+			out.Values[i] = ec._BuildTargetInput_multiple(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "maxItems":
+			out.Values[i] = ec._BuildTargetInput_maxItems(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "accepts":
+			out.Values[i] = ec._BuildTargetInput_accepts(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -158293,21 +160362,6 @@ func (ec *executionContext) marshalNBuildConnection2ᚖgithubᚗcomᚋlogoscore�
 	return ec._BuildConnection(ctx, sel, v)
 }
 
-func (ec *executionContext) unmarshalNBuildConnectionInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInputᚄ(ctx context.Context, v any) ([]*model.BuildConnectionInput, error) {
-	var vSlice []any
-	vSlice = graphql.CoerceList(v)
-	var err error
-	res := make([]*model.BuildConnectionInput, len(vSlice))
-	for i := range vSlice {
-		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
-		res[i], err = ec.unmarshalNBuildConnectionInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInput(ctx, vSlice[i])
-		if err != nil {
-			return nil, err
-		}
-	}
-	return res, nil
-}
-
 func (ec *executionContext) unmarshalNBuildConnectionInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInput(ctx context.Context, v any) (*model.BuildConnectionInput, error) {
 	res, err := ec.unmarshalInputBuildConnectionInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
@@ -158436,6 +160490,32 @@ func (ec *executionContext) unmarshalNBuildInput2githubᚗcomᚋlogoscoreᚋlogo
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNBuildInputRef2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildInputRefᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildInputRef) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuildInputRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildInputRef(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuildInputRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildInputRef(ctx context.Context, sel ast.SelectionSet, v *model.BuildInputRef) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BuildInputRef(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNBuildLogLine2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildLogLineᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildLogLine) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -158556,6 +160636,32 @@ func (ec *executionContext) marshalNBuildState2string(ctx context.Context, sel a
 	return res
 }
 
+func (ec *executionContext) marshalNBuildSummary2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSummaryᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildSummary) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuildSummary2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSummary(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuildSummary2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSummary(ctx context.Context, sel ast.SelectionSet, v *model.BuildSummary) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BuildSummary(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNBuildTarget2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildTargetᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildTarget) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -158580,6 +160686,32 @@ func (ec *executionContext) marshalNBuildTarget2ᚖgithubᚗcomᚋlogoscoreᚋlo
 		return graphql.Null
 	}
 	return ec._BuildTarget(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNBuildTargetInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildTargetInputᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildTargetInput) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuildTargetInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildTargetInput(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuildTargetInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildTargetInput(ctx context.Context, sel ast.SelectionSet, v *model.BuildTargetInput) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BuildTargetInput(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNBulkDeleted2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBulkDeleted(ctx context.Context, sel ast.SelectionSet, v model.BulkDeleted) graphql.Marshaler {
@@ -164895,6 +167027,31 @@ func (ec *executionContext) marshalOBuildArtifact2ᚖgithubᚗcomᚋlogoscoreᚋ
 		return graphql.Null
 	}
 	return ec._BuildArtifact(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOBuildArtifactAccepts2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildArtifactAccepts(ctx context.Context, sel ast.SelectionSet, v *model.BuildArtifactAccepts) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._BuildArtifactAccepts(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOBuildConnectionInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInputᚄ(ctx context.Context, v any) ([]*model.BuildConnectionInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.BuildConnectionInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNBuildConnectionInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) marshalOBuildError2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildError(ctx context.Context, sel ast.SelectionSet, v *model.BuildError) graphql.Marshaler {

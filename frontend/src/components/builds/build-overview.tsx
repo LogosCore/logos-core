@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { CopyIcon, EyeIcon, EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { ArrowUpRightIcon, CopyIcon, EyeIcon, EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { CardColumns } from "@/components/ui/card-columns"
@@ -7,14 +7,16 @@ import { IdRows, InfoCard, LabelRow, NoteRow, type IdRow } from "@/components/ui
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { formatBytes } from "@/lib/format-bytes"
 import { formatAbsolute, relativeTime } from "@/lib/relative-time"
+import { useRecordModals } from "@/hooks/use-record-modals"
 import { useBuildFiles, useFactoryIcons, useFactoryKinds } from "@/graphql/hooks/builds"
 import { useMinionSession } from "@/graphql/hooks/minion-sessions"
 import { formatElapsed, formatValue } from "@/components/modules/management/field-values"
-import { KindName } from "@/components/modules/module-icon"
+import { KindName, ModuleIcon } from "@/components/modules/module-icon"
 import {
   buildElapsed,
   factoryKindsByName,
   platformLabel,
+  STATE_LABEL,
   targetFields,
 } from "@/components/builds/build-values"
 import { valueRows, type BuildRecord } from "@/components/builds/build-record"
@@ -47,9 +49,11 @@ export function BuildOverview({
   onAllowNewSessions?: () => void
   onDeleteArtifact: () => void
 }) {
+  const modals = useRecordModals()
   const kinds = useFactoryKinds()
   const files = useBuildFiles(b.operationId)
   const icons = useFactoryIcons()
+  const isBundle = b.kind === "bundle"
   const kind = useMemo(() => factoryKindsByName(kinds.data?.factoryKinds ?? []).get(b.moduleName), [kinds.data, b.moduleName])
   const fileNames = useMemo(
     () => new Map((files.data?.buildFiles ?? []).map((f) => [f.id, f.name])),
@@ -111,6 +115,11 @@ export function BuildOverview({
           <LabelRow label="Target">
             {target ? target.label : <span className="font-mono">{b.target}</span>}
             {target && <span className="font-mono text-muted-foreground"> · {b.target}</span>}
+            {isBundle && (
+              <Badge variant="secondary" className="ml-1.5 font-mono text-[11px]">
+                bundle
+              </Badge>
+            )}
           </LabelRow>
           <LabelRow label="Platform">
             {platformLabel(b.platform)} <span className="font-mono text-muted-foreground">· {b.platform}</span>
@@ -118,14 +127,14 @@ export function BuildOverview({
           <LabelRow label="Build id">
             <Copyable text={b.id} what="Build id" />
           </LabelRow>
-          {b.maxTasks != null && (
+          {!isBundle && b.maxTasks != null && (
             <LabelRow label="Tasks at once">
               <span className="tabular-nums">{b.maxTasks}</span>
               <span className="text-muted-foreground">{b.maxTasks === 0 ? " · none until a session sets more" : " · as it starts; its sessions change it"}</span>
             </LabelRow>
           )}
           {/* Packed messages: the build's algorithm, or off where its factory's minions inflate. */}
-          {(b.compression || kind?.compression) && (
+          {!isBundle && (b.compression || kind?.compression) && (
             <LabelRow label="Compression">
               {b.compression ? (
                 <>
@@ -138,7 +147,7 @@ export function BuildOverview({
             </LabelRow>
           )}
           {/* Exit codes: drawn for the build, or its factory's where it turned that off. */}
-          {(b.uniqueErrorCodes || kind?.errorCodesPerBuild) && (
+          {!isBundle && (b.uniqueErrorCodes || kind?.errorCodesPerBuild) && (
             <LabelRow label="Exit codes">
               {b.uniqueErrorCodes ? (
                 <>
@@ -151,19 +160,19 @@ export function BuildOverview({
             </LabelRow>
           )}
           {/* How its messages are written and sealed, where not core's CBOR alone (docs: Codecs). */}
-          {(b.envelope !== "cbor" || b.codec != null) && (
+          {!isBundle && (b.envelope !== "cbor" || b.codec != null) && (
             <LabelRow label="Codec">
               <span className="font-mono">{b.envelope}</span>
               {cryptoSuite(b.crypto) && <span className="font-mono"> · {cryptoSuite(b.crypto)}</span>}
               {b.codec != null && <span className="text-muted-foreground"> · its factory translates its own</span>}
             </LabelRow>
           )}
-          {b.persistedSession && (
+          {!isBundle && b.persistedSession && (
             <LabelRow label="Persisted session">
               <PersistedSession id={b.persistedSession} />
             </LabelRow>
           )}
-          {!b.allowNewSessions && (
+          {!isBundle && !b.allowNewSessions && (
             <LabelRow label="New sessions">
               <span className="text-amber-700 dark:text-amber-400">Turned off</span>
               <span className="text-muted-foreground"> · open sessions keep running</span>
@@ -245,12 +254,109 @@ export function BuildOverview({
           </InfoCard>
         )}
 
-        {/* The build's own codes; one queued before builds kept them shows its factory's. */}
-        {b.errorCodes.length > 0 ? (
-          <ErrorCodes codes={b.errorCodes} drawn={b.uniqueErrorCodes} />
-        ) : (
-          kind && kind.errorCodes.length > 0 && <ErrorCodes codes={kind.errorCodes} />
+        {b.inputs.length > 0 && (
+          <InfoCard title="Built from" note={b.inputs.length}>
+            <IdRows
+              rows={b.inputs.map((ref, idx): IdRow => {
+                const slotLabel = target?.inputs.find((s) => s.key === ref.key)?.label
+                const name = ref.description || `${ref.moduleName} · ${ref.target}`
+                return {
+                  id: `${ref.key}:${ref.buildId}:${idx}`,
+                  content: (
+                    <div className="flex flex-col gap-1">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ModuleIcon type="factory" icon={icons.get(ref.moduleName)} className="size-4 shrink-0" />
+                        {ref.buildDeleted ? (
+                          <span className="truncate font-medium text-muted-foreground">{name}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="inline-flex min-w-0 items-center gap-1 truncate text-left font-medium hover:underline"
+                            onClick={() => modals.open({ kind: "build", id: ref.buildId })}
+                          >
+                            <span className="truncate">{name}</span>
+                            <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                          </button>
+                        )}
+                        <Badge variant="outline" className="ml-auto shrink-0 font-mono text-[10px]">
+                          {slotLabel && slotLabel !== ref.key ? `${slotLabel} (${ref.key})` : ref.key}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        <span className="font-mono">{ref.moduleName}</span> · <span className="font-mono">{ref.filename}</span> ·{" "}
+                        {formatBytes(ref.size)}
+                        {ref.format && (
+                          <>
+                            {" "}
+                            · <span className="font-mono">{ref.format}</span>
+                          </>
+                        )}
+                        {ref.platform && <> · {platformLabel(ref.platform)}</>}
+                        {ref.buildDeleted && <span className="text-amber-700 dark:text-amber-400"> · source build deleted</span>}
+                      </div>
+                    </div>
+                  ),
+                }
+              })}
+            />
+          </InfoCard>
         )}
+
+        {b.bundledInto.length > 0 && (
+          <InfoCard title="Bundled into" note={b.bundledInto.length}>
+            <IdRows
+              rows={b.bundledInto.map((d): IdRow => {
+                const name = d.description || `${d.moduleName} · ${d.target}`
+                return {
+                  id: d.id,
+                  content: (
+                    <div className="flex flex-col gap-1">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ModuleIcon type="factory" icon={icons.get(d.moduleName)} className="size-4 shrink-0" />
+                        <button
+                          type="button"
+                          className="inline-flex min-w-0 items-center gap-1 truncate text-left font-medium hover:underline"
+                          onClick={() => modals.open({ kind: "build", id: d.id })}
+                        >
+                          <span className="truncate">{name}</span>
+                          <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                        </button>
+                        <Badge variant="secondary" className="ml-auto shrink-0 text-[10px]">
+                          {STATE_LABEL[d.state] ?? d.state}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        <span className="font-mono">{d.moduleName}</span> · <span className="font-mono">{d.target}</span>
+                        {d.filename && (
+                          <>
+                            {" "}
+                            · <span className="font-mono">{d.filename}</span>
+                          </>
+                        )}
+                        {d.format && !d.filename && (
+                          <>
+                            {" "}
+                            · <span className="font-mono">{d.format}</span>
+                          </>
+                        )}
+                        {" "}
+                        · {platformLabel(d.platform)} · {formatAbsolute(d.createdAt)}
+                      </div>
+                    </div>
+                  ),
+                }
+              })}
+            />
+          </InfoCard>
+        )}
+
+        {/* The build's own codes; one queued before builds kept them shows its factory's. */}
+        {!isBundle &&
+          (b.errorCodes.length > 0 ? (
+            <ErrorCodes codes={b.errorCodes} drawn={b.uniqueErrorCodes} />
+          ) : (
+            kind && kind.errorCodes.length > 0 && <ErrorCodes codes={kind.errorCodes} />
+          ))}
       </CardColumns>
     </div>
   )

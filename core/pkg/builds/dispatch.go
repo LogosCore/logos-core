@@ -30,6 +30,14 @@ const maxOffersPerTick = 20
 // artifact it could not check (the store not answering), before failing.
 const verifyGiveUp = time.Hour
 
+// InputUnusable reports that a queued build's source input build or its
+// artifact bytes were deleted before an instance took the build.
+type InputUnusable struct {
+	Why string
+}
+
+func (e *InputUnusable) Error() string { return e.Why }
+
 // Tick runs one scheduler pass: it fails builds that ran out of time or lost
 // their factory instance, resumes artifact checks, and offers queued builds
 // to factories. The loop calls it; tests call it directly.
@@ -158,6 +166,11 @@ func (s *Service) offer(ctx context.Context, b *models.Build) {
 		// Gone, or converted since the build was queued: no retry brings it
 		// back.
 		s.fail(ctx, b, models.BuildErrorCredentials, unusable.Why)
+		return
+	}
+	var badInput *InputUnusable
+	if errors.As(err, &badInput) {
+		s.fail(ctx, b, models.BuildErrorInputs, badInput.Why)
 		return
 	}
 	if err != nil {
@@ -454,6 +467,9 @@ func (s *Service) configure(ctx context.Context, req protocol.BuildRequest, sche
 	if !schema.MinionConfig {
 		return req, nil
 	}
+	if t, ok := schema.Target(req.Target); ok && t.IsBundle() {
+		return req, nil
+	}
 	cfg, err := s.minionConfig(ctx, schema, req)
 	if err != nil {
 		return req, err
@@ -472,8 +488,10 @@ func (s *Service) baseRequest(ctx context.Context, b *models.Build, deadline tim
 		SchemaVersion: b.SchemaVersion, Values: b.Values, Commands: b.Commands, Connections: b.Connections.Items,
 		Crypto: b.Crypto, Deadline: deadline, Actor: b.CreatedBy.Protocol(),
 	}
-	failover := b.FailoverPolicy()
-	req.Failover = &failover
+	if !b.IsBundle() {
+		failover := b.FailoverPolicy()
+		req.Failover = &failover
+	}
 	if b.MaxTasks != nil {
 		n := uint64(max(*b.MaxTasks, 0))
 		req.MaxTasks = &n
@@ -483,6 +501,41 @@ func (s *Service) baseRequest(ctx context.Context, b *models.Build, deadline tim
 	req.Envelope = b.Envelope
 	if b.PersistedSessionID != nil {
 		req.SessionID = b.PersistedSessionID.String()
+	}
+	if len(b.Inputs) > 0 {
+		req.Inputs = make(map[string][]string)
+		req.InputArtifacts = make(map[string]protocol.BuildInputArtifact, len(b.InputBuildIDs))
+		for _, snap := range b.Inputs {
+			idStr := snap.BuildID.String()
+			req.Inputs[snap.Key] = append(req.Inputs[snap.Key], idStr)
+			if _, loaded := req.InputArtifacts[idStr]; loaded {
+				continue
+			}
+			src, err := s.repos.Builds.FindByBuildID(ctx, snap.BuildID)
+			if repository.IsNotFound(err) {
+				return req, nil, &InputUnusable{Why: fmt.Sprintf("input build %s was deleted", snap.BuildID)}
+			}
+			if err != nil {
+				return req, nil, fmt.Errorf("input build %s: %w", snap.BuildID, err)
+			}
+			if src.OperationID != b.OperationID || src.State != models.BuildStateSucceeded || src.Artifact == nil || src.Artifact.Deleted {
+				return req, nil, &InputUnusable{Why: fmt.Sprintf("input build %s no longer has an artifact", snap.BuildID)}
+			}
+			req.InputArtifacts[idStr] = protocol.BuildInputArtifact{
+				BuildID:   idStr,
+				Factory:   snap.ModuleName,
+				Target:    snap.Target,
+				Filename:  snap.Filename,
+				Size:      snap.Size,
+				SHA256:    snap.SHA256,
+				MediaType: snap.MediaType,
+				Format:    snap.Format,
+				Platform:  snap.Platform,
+				Traits:    slices.Clone(snap.Traits),
+				Metadata:  maps.Clone(map[string]any(src.Artifact.Metadata)),
+				URL:       s.links.Sign(InputPath(b.BuildID, src.BuildID), expires),
+			}
+		}
 	}
 	if len(b.FileIDs) > 0 {
 		req.Files = make(map[string]protocol.BuildFile, len(b.FileIDs))
@@ -561,12 +614,14 @@ func (s *Service) verify(ctx context.Context, buildID uuid.UUID) {
 	if err != nil || !ok {
 		return // cancelled meanwhile, or another core instance finished it
 	}
-	m := &models.Minion{
-		BuildID: b.BuildID, OperationID: b.OperationID, ModuleName: b.ModuleName,
-		Target: b.Target, Platform: b.Platform, Commands: b.Commands, CreatedBy: b.CreatedBy, CreatedAt: s.now(),
-	}
-	if err := s.repos.Minions.Insert(ctx, m); err != nil {
-		s.logger.Error("record a built minion", zap.String("build_id", buildID.String()), zap.Error(err))
+	if !b.IsBundle() {
+		m := &models.Minion{
+			BuildID: b.BuildID, OperationID: b.OperationID, ModuleName: b.ModuleName,
+			Target: b.Target, Platform: b.Platform, Commands: b.Commands, CreatedBy: b.CreatedBy, CreatedAt: s.now(),
+		}
+		if err := s.repos.Minions.Insert(ctx, m); err != nil {
+			s.logger.Error("record a built minion", zap.String("build_id", buildID.String()), zap.Error(err))
+		}
 	}
 	s.logger.Info("build succeeded", zap.String("build_id", buildID.String()))
 }

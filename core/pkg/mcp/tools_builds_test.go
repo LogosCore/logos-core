@@ -41,7 +41,7 @@ func (w *buildWorld) Build(_ context.Context, id string) (*model.Build, error) {
 	return w.builds[id], nil
 }
 
-func (w *buildWorld) Builds(_ context.Context, _ string, search *string, states, moduleNames []string, first *int,
+func (w *buildWorld) Builds(_ context.Context, _ string, search *string, states, moduleNames, kinds, formats, traits []string, first *int,
 	_ *string, _ *int, _ *string) (*model.BuildConnection, error) {
 	var nodes []*model.Build
 	for _, id := range []string{"b3", "b2", "b1"} { // newest first
@@ -52,6 +52,17 @@ func (w *buildWorld) Builds(_ context.Context, _ string, search *string, states,
 		// States match as Mongo's $in does: exactly.
 		if len(states) > 0 && !slices.Contains(states, b.State) || len(moduleNames) > 0 && !containsFold(moduleNames, b.ModuleName) {
 			continue
+		}
+		if len(kinds) > 0 && !containsFold(kinds, b.Kind) {
+			continue
+		}
+		if len(formats) > 0 && (b.Artifact == nil || !containsFold(formats, b.Artifact.Format)) {
+			continue
+		}
+		for _, tr := range traits {
+			if b.Artifact == nil || !containsFold(b.Artifact.Traits, tr) {
+				continue
+			}
 		}
 		nodes = append(nodes, b)
 	}
@@ -74,7 +85,7 @@ func (w *buildWorld) CreateBuild(_ context.Context, _ string, input model.BuildI
 		return nil, w.createErr
 	}
 	b := &model.Build{ID: "b4", OperationID: w.opID.String(), Description: input.Description, ModuleName: input.ModuleName,
-		Target: input.Target, Platform: input.Platform, State: models.BuildStateQueued, AllowNewSessions: true, CreatedBy: actor("alice")}
+		Target: input.Target, Platform: deref(input.Platform), State: models.BuildStateQueued, AllowNewSessions: true, CreatedBy: actor("alice")}
 	w.builds[b.ID] = b
 	return b, nil
 }

@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   BanIcon,
+  ChevronDownIcon,
   CircleCheckIcon,
   CrosshairIcon,
   DownloadIcon,
   EllipsisIcon,
+  PackageIcon,
   PencilIcon,
   HammerIcon,
   RotateCcwIcon,
@@ -13,6 +15,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react"
 import { toast } from "sonner"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -64,7 +67,13 @@ import { BuildConnections } from "@/components/builds/build-connections"
 import { BuildRun } from "@/components/builds/build-run"
 import { StageIcon } from "@/components/builds/build-pipeline"
 import { BuildStateBadge } from "@/components/builds/build-state-badge"
-import { buildElapsed, factoryKindsByName, platformLabel, recordedConnections } from "@/components/builds/build-values"
+import {
+  buildElapsed,
+  compatibleBundleTargets,
+  factoryKindsByName,
+  platformLabel,
+  recordedConnections,
+} from "@/components/builds/build-values"
 import { defaultBuildTab, type BuildRecord as Build } from "@/components/builds/build-record"
 import { BuildJsonTab, type BuildJsonView } from "@/components/builds/build-json-tab"
 import { ModuleIcon } from "@/components/modules/module-icon"
@@ -116,10 +125,11 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
   const { open, close } = useRecordModals()
   const icons = useFactoryIcons()
   const kinds = useFactoryKinds()
-  const connections = recordedConnections(b).length
-  // A tab for the minion's commands, unless neither it nor its factory has any.
-  const hasCommands =
-    b.commands.length > 0 || (factoryKindsByName(kinds.data?.factoryKinds ?? []).get(b.moduleName)?.commands.length ?? 0) > 0
+  const allKinds = useMemo(() => factoryKindsByName(kinds.data?.factoryKinds ?? []), [kinds.data])
+  const isBundle = b.kind === "bundle"
+  const connections = isBundle ? 0 : recordedConnections(b).length
+  // A tab for the minion's commands, unless it is a bundle or neither it nor its factory has any.
+  const hasCommands = !isBundle && (b.commands.length > 0 || (allKinds.get(b.moduleName)?.commands.length ?? 0) > 0)
   const { canWrite } = useCanBuild(b.operationId)
   const cancel = useCancelBuild()
   const setAllowNewSessions = useSetBuildAllowNewSessions()
@@ -128,6 +138,10 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
   const [editingDescription, setEditingDescription] = useState(false)
   const running = isUnfinished(b.state)
   const artifact = b.artifact && !b.artifact.deleted ? b.artifact : null
+  const bundleOptions = useMemo(
+    () => (artifact ? compatibleBundleTargets(b, allKinds) : []),
+    [artifact, b, allKinds],
+  )
   // The tab the URL names; else the one for the state the build was in when
   // the modal opened, kept, so a build finishing does not move the reader.
   const [firstTab] = useState(() => defaultBuildTab(b.state))
@@ -247,6 +261,58 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                 Build again
               </Button>
             )}
+            {canWrite && artifact && bundleOptions.length === 1 && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  open({
+                    kind: "new-build",
+                    factory: bundleOptions[0].factory.name,
+                    from: null,
+                    bundle: b.id,
+                    target: bundleOptions[0].target.id,
+                  })
+                }
+              >
+                <PackageIcon />
+                Bundle
+              </Button>
+            )}
+            {canWrite && artifact && bundleOptions.length > 1 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="outline">
+                      <PackageIcon />
+                      Bundle
+                      <ChevronDownIcon />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="w-max min-w-56">
+                  {bundleOptions.map((opt) => (
+                    <DropdownMenuItem
+                      key={`${opt.factory.name}:${opt.target.id}`}
+                      onClick={() =>
+                        open({
+                          kind: "new-build",
+                          factory: opt.factory.name,
+                          from: null,
+                          bundle: b.id,
+                          target: opt.target.id,
+                        })
+                      }
+                    >
+                      <ModuleIcon type="factory" icon={opt.factory.icon} className="size-4" />
+                      <span>
+                        <span className="font-mono">{opt.factory.name}</span> · {opt.target.label}
+                      </span>
+                      <span className="ml-auto pl-3 font-mono text-xs text-muted-foreground">{opt.target.format}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             {canWrite && artifact && (
               <Button nativeButton={false} render={<a href={artifactUrl(b.id)} download={artifact.filename} />}>
                 <DownloadIcon />
@@ -267,10 +333,12 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                     <PencilIcon />
                     Edit description…
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void toggleAllowNewSessions(!b.allowNewSessions)}>
-                    {b.allowNewSessions ? <BanIcon /> : <CircleCheckIcon />}
-                    {b.allowNewSessions ? "Disable new sessions" : "Allow new sessions"}
-                  </DropdownMenuItem>
+                  {!isBundle && (
+                    <DropdownMenuItem onClick={() => void toggleAllowNewSessions(!b.allowNewSessions)}>
+                      {b.allowNewSessions ? <BanIcon /> : <CircleCheckIcon />}
+                      {b.allowNewSessions ? "Disable new sessions" : "Allow new sessions"}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onClick={() => setDeletingBuild(true)}>
                     <Trash2Icon />
@@ -352,6 +420,11 @@ function BuildHeadline({ build: b }: { build: Build }) {
   const elapsed = b.startedAt || !running ? formatElapsed(buildElapsed(b, now)) : null
   return (
     <div className="flex min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
+      {b.kind === "bundle" && (
+        <Badge variant="secondary" className="shrink-0 font-mono text-[11px]">
+          bundle
+        </Badge>
+      )}
       <span className="truncate">
         <span className="font-mono">{b.moduleName}</span> factory · {target?.label ?? b.target} · {platformLabel(b.platform)}
       </span>
@@ -396,8 +469,9 @@ function DeleteArtifactDialog({ build, onClose }: { build: Build | null; onClose
         <DialogHeader>
           <DialogTitle>Delete the artifact?</DialogTitle>
           <DialogDescription>
-            Its bytes are removed and cannot be downloaded again; the build record and the minion stay. A minion already
-            deployed keeps working.
+            {build?.kind === "bundle"
+              ? "Its bytes are removed and cannot be downloaded or bundled again; the bundle build record stays."
+              : "Its bytes are removed and cannot be downloaded again; the build record and the minion stay. A minion already deployed keeps working."}
           </DialogDescription>
         </DialogHeader>
         {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}

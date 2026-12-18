@@ -25,6 +25,7 @@ type BuildService interface {
 	OpenArtifact(ctx context.Context, buildID string) (io.ReadCloser, *models.Build, error)
 	CheckLink(path, expires, sig string) error
 	FactoryFile(ctx context.Context, build, file uuid.UUID) (io.ReadCloser, *models.BuildFile, error)
+	FactoryInput(ctx context.Context, build, sourceBuild uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error)
 	FactoryArtifact(ctx context.Context, build uuid.UUID, body io.Reader, size int64, contentType string) error
 }
 
@@ -211,6 +212,38 @@ func (bc *BuildController) FactoryFile(c *gin.Context) {
 	c.Status(http.StatusOK)
 	if _, err := io.Copy(c.Writer, r); err != nil {
 		bc.logger.Debug("Build file stream aborted", zap.String("build_id", build.String()), zap.Error(err))
+	}
+}
+
+// FactoryInput handles GET /api/factory/builds/{build}/inputs/{input}: one of
+// a build's source input build artifacts, for the factory building it, from
+// the signed link in factory.build.input_artifacts.
+func (bc *BuildController) FactoryInput(c *gin.Context) {
+	build, err := uuid.Parse(c.Param("build"))
+	input, ierr := uuid.Parse(c.Param("input"))
+	if err != nil || ierr != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("%s", builds.ErrTransferNotFound.Error()))
+		return
+	}
+	if !bc.linkOK(c, builds.InputPath(build, input)) {
+		return
+	}
+	r, art, err := bc.builds.FactoryInput(c.Request.Context(), build, input)
+	if !bc.transferOK(c, build, err) {
+		return
+	}
+	defer r.Close()
+
+	mediaType := art.MediaType
+	if mediaType == "" {
+		mediaType = "application/octet-stream"
+	}
+	c.Header("Content-Type", mediaType)
+	c.Header("Content-Length", strconv.FormatInt(art.Size, 10))
+	c.Header("Cache-Control", "private, no-store")
+	c.Status(http.StatusOK)
+	if _, err := io.Copy(c.Writer, r); err != nil {
+		bc.logger.Debug("Build input artifact stream aborted", zap.String("build_id", build.String()), zap.Error(err))
 	}
 }
 

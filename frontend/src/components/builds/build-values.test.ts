@@ -5,9 +5,12 @@ import type { BuildSchemaFieldsFragment } from "@/graphql/gql/graphql"
 import { DEFAULT_FAILOVER } from "./failover-values"
 import { connectionOfDraft, draftOfConnection, readConnectionJSON } from "./connection-value"
 import {
+  acceptsSummary,
   acceptText,
+  artifactMatchesAccepts,
   buildConnectionRows,
   channelUnusable,
+  compatibleBundleTargets,
   connectionDraft,
   connectionNames,
   currentStage,
@@ -26,14 +29,18 @@ import {
   platformLabel,
   settingsSummary,
   sourceFromBuild,
+  sourceFromBundle,
   stageDuration,
   targetCommands,
+  targetFields,
   usedBy,
+  withInput,
   withKind,
   withPlatform,
   withTarget,
   withoutUsersOf,
   type BuildForm,
+  type CandidateBuild,
   type FactoryKind,
   onPlatform,
 } from "./build-values"
@@ -88,24 +95,30 @@ const schema: BuildSchemaFieldsFragment = {
   targets: [
     {
       id: "dummy",
+      kind: "minion",
       label: "Dummy minion",
       description: null,
       format: "json",
       platforms: ["any/any"],
+      platformFrom: null,
       traits: [],
       optionalTraits: [],
+      inputs: [],
       fields: [],
       metadata: [],
       channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call", "reverse-persistent"] }],
     },
     {
       id: "service",
+      kind: "minion",
       label: "Service",
       description: null,
       format: "exe",
       platforms: ["windows/amd64", "windows/arm64"],
+      platformFrom: null,
       traits: [],
       optionalTraits: [],
+      inputs: [],
       fields: [field({ key: "service_name", type: "string", required: true })],
       metadata: [],
       channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }],
@@ -506,7 +519,7 @@ describe("the build form", () => {
     expect(errors).toEqual({})
     expect(input.values.kill_date).toBe("2027-01-31T00:00:00Z")
     expect(c.described).toBe(true)
-    expect(input.connections[0]).toEqual({
+    expect(input.connections![0]).toEqual({
       moduleName: "http",
       kind: null,
       name: "edge",
@@ -962,5 +975,224 @@ describe("schemaFor", () => {
     expect(kind.commands.map((c: { id: string }) => c.id)).toContain("screen")
     // An Auto build goes to bob-1 alone.
     expect(kind.instances).toBe(1)
+  })
+})
+
+describe("bundle targets and artifact inputs", () => {
+  const BUILD_A = "11111111-1111-4111-8111-111111111111"
+  const BUILD_B = "22222222-2222-4222-8222-222222222222"
+
+  const archiveSchema: BuildSchemaFieldsFragment = {
+    version: 1,
+    crypto: null,
+    failover: false,
+    maxTasks: false,
+    compression: [],
+    persistedSessions: false,
+    errorCodesPerBuild: false,
+    factoryCommands: [],
+    errorCodes: [],
+    fields: [field({ key: "comment", type: "string", default: "packaged" })],
+    metadata: [],
+    channels: [],
+    commands: [],
+    targets: [
+      {
+        id: "pe-loader",
+        kind: "bundle",
+        label: "PE Loader",
+        description: "Wraps PIC shellcode into an executable",
+        format: "exe",
+        platforms: ["windows/amd64", "windows/arm64"],
+        platformFrom: "payload",
+        traits: [],
+        optionalTraits: [],
+        inputs: [
+          {
+            key: "payload",
+            label: "PIC Payload",
+            description: null,
+            required: true,
+            multiple: false,
+            maxItems: 0,
+            accepts: {
+              formats: ["bin"],
+              platforms: ["windows/any"],
+              traits: ["pic"],
+              excludeTraits: ["debug"],
+              metadata: ["entry_offset"],
+            },
+          },
+        ],
+        fields: [field({ key: "section_name", type: "string", default: ".text" })],
+        metadata: [],
+        channels: [],
+      },
+      {
+        id: "zip",
+        kind: "bundle",
+        label: "ZIP Archive",
+        description: null,
+        format: "zip",
+        platforms: ["any/any"],
+        platformFrom: null,
+        traits: ["archive"],
+        optionalTraits: [],
+        inputs: [
+          {
+            key: "files",
+            label: "Files",
+            description: null,
+            required: true,
+            multiple: true,
+            maxItems: 4,
+            accepts: null,
+          },
+        ],
+        fields: [],
+        metadata: [],
+        channels: [],
+      },
+    ],
+  }
+
+  const allKinds = factoryKindsByName([
+    { moduleName: "bob", instances: running(), schema },
+    {
+      moduleName: "packer",
+      instances: [{ instance: "packer-1", version: "1.0.0", dev: false, schema: archiveSchema, schemaVersion: 1, current: true, commands: [] }],
+      schema: archiveSchema,
+    },
+  ])
+  const packer = allKinds.get("packer")!
+
+  const picBuild: CandidateBuild = {
+    id: BUILD_A,
+    description: "Windows PIC stager",
+    moduleName: "bob",
+    target: "service",
+    kind: "minion",
+    platform: "windows/amd64",
+    artifact: {
+      filename: "stager.bin",
+      size: 4096,
+      format: "bin",
+      platform: "windows/amd64",
+      traits: ["pic", "x64"],
+      metadata: { entry_offset: 64 },
+      deleted: false,
+    },
+  }
+  const plainExe: CandidateBuild = {
+    id: BUILD_B,
+    description: "Service EXE",
+    moduleName: "bob",
+    target: "service",
+    kind: "minion",
+    platform: "windows/arm64",
+    artifact: {
+      filename: "svc.exe",
+      size: 8192,
+      format: "exe",
+      platform: "windows/arm64",
+      traits: [],
+      metadata: {},
+      deleted: false,
+    },
+  }
+  const candidatesById = new Map([
+    [picBuild.id, picBuild],
+    [plainExe.id, plainExe],
+  ])
+
+  it("matches artifact accepts constraints (formats, platforms, traits, excludeTraits, metadata)", () => {
+    const accepts = packer.targets[0].inputs[0].accepts!
+    expect(
+      artifactMatchesAccepts(
+        { format: "bin", platform: "windows/amd64", traits: ["pic"], metadata: { entry_offset: 0 } },
+        accepts,
+      ),
+    ).toBe(true)
+    expect(
+      artifactMatchesAccepts(
+        { format: "exe", platform: "windows/amd64", traits: ["pic"], metadata: { entry_offset: 0 } },
+        accepts,
+      ),
+    ).toBe(false)
+    expect(
+      artifactMatchesAccepts(
+        { format: "bin", platform: "linux/amd64", traits: ["pic"], metadata: { entry_offset: 0 } },
+        accepts,
+      ),
+    ).toBe(false)
+    expect(
+      artifactMatchesAccepts(
+        { format: "bin", platform: "windows/amd64", traits: ["pic", "debug"], metadata: { entry_offset: 0 } },
+        accepts,
+      ),
+    ).toBe(false)
+    expect(
+      artifactMatchesAccepts(
+        { format: "bin", platform: "windows/amd64", traits: ["pic"], metadata: {} },
+        accepts,
+      ),
+    ).toBe(false)
+    expect(acceptsSummary(packer.targets[0].inputs[0])).toContain("formats: bin")
+  })
+
+  it("discovers compatible bundle targets for a succeeded build", () => {
+    expect(compatibleBundleTargets(picBuild, allKinds).map((o) => `${o.factory.name}:${o.target.id}`)).toEqual([
+      "packer:pe-loader",
+      "packer:zip",
+    ])
+    expect(compatibleBundleTargets(plainExe, allKinds).map((o) => `${o.factory.name}:${o.target.id}`)).toEqual([
+      "packer:zip",
+    ])
+  })
+
+  it("derives platform from platformFrom and omits minion-only fields on bundle submission", () => {
+    const source = sourceFromBundle(packer, picBuild, "pe-loader", allKinds)
+    let form = initialForm(packer, source, new Map())
+    expect(form.target).toBe("pe-loader")
+    expect(form.platform).toBe("windows/amd64")
+    expect(form.inputs).toEqual({ payload: [BUILD_A] })
+
+    form.description = "Loader EXE for Windows"
+    const { input, errors } = evaluateForm(packer, form, new Map(), candidatesById, allKinds)
+    expect(errors).toEqual({})
+    expect(input).toEqual({
+      description: "Loader EXE for Windows",
+      target: "pe-loader",
+      platform: "windows/amd64",
+      values: {},
+      inputs: { payload: BUILD_A },
+      commands: null,
+      connections: null,
+      failover: null,
+      maxTasks: null,
+      compression: null,
+      uniqueErrorCodes: null,
+    })
+
+    // Clearing the platformFrom slot clears the derived platform and flags the required input.
+    form = withInput(packer, form, "payload", [], candidatesById, allKinds)
+    expect(form.platform).toBe("")
+    expect(evaluateForm(packer, form, new Map(), candidatesById, allKinds).errors).toEqual({
+      "inputs.payload": "Required",
+    })
+  })
+
+  it("omits shared numbered schema fields on bundle targets of a mixed factory", () => {
+    const mixedSchema: BuildSchemaFieldsFragment = {
+      ...schema,
+      targets: [...schema.targets, archiveSchema.targets[1]],
+    }
+    const mixed = factoryKindsByName([{ moduleName: "mixed", instances: running(), schema: mixedSchema }]).get("mixed")!
+    const dummyTarget = mixed.targets.find((t) => t.id === "dummy")!
+    const zipTarget = mixed.targets.find((t) => t.id === "zip")!
+    expect(targetFields(mixed, dummyTarget).map((f) => f.key)).toContain("greeting")
+    expect(targetFields(mixed, zipTarget).map((f) => f.key)).toEqual([])
+    // Pure-bundle factory shares its top-level unnumbered fields across all bundle targets.
+    expect(targetFields(packer, packer.targets[0]).map((f) => f.key)).toEqual(["comment", "section_name"])
   })
 })

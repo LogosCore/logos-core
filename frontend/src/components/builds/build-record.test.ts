@@ -77,6 +77,43 @@ describe("buildRecordJson", () => {
     expect(buildRecordJson(b).crypto).toEqual(crypto)
     expect("crypto" in buildRecordJson({ ...b, crypto: null })).toBe(false)
   })
+
+  it("writes a bundle build with its inputs and no minion-only keys", () => {
+    const b = {
+      id: "b-bundle",
+      operationId: "op",
+      description: "ZIP package",
+      moduleName: "archive",
+      target: "zip",
+      kind: "bundle",
+      platform: "windows/amd64",
+      schemaVersion: 1,
+      state: "SUCCEEDED",
+      inputs: [
+        { key: "primary", buildId: "11111111-1111-4111-8111-111111111111" },
+        { key: "extras", buildId: "22222222-2222-4222-8222-222222222222" },
+        { key: "extras", buildId: "33333333-3333-4333-8333-333333333333" },
+      ],
+      values: { password: "secret" },
+      commands: [],
+      connections: [],
+      connectionDescriptions: [],
+    } as unknown as BuildRecord
+    expect(buildRecordJson(b)).toEqual({
+      factory: { module_name: "archive", schema_version: 1 },
+      description: "ZIP package",
+      target: "zip",
+      platform: "windows/amd64",
+      inputs: {
+        primary: "11111111-1111-4111-8111-111111111111",
+        extras: [
+          "22222222-2222-4222-8222-222222222222",
+          "33333333-3333-4333-8333-333333333333",
+        ],
+      },
+      values: { password: "secret" },
+    })
+  })
 })
 
 describe("valueRows", () => {

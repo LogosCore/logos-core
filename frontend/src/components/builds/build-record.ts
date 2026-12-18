@@ -36,12 +36,42 @@ export function defaultBuildTab(state: string): BuildTab {
  * (state, stages, artifact, error, warnings, times, its log) is the other
  * tabs'.
  */
+/** Recorded build inputs grouped by slot key, matching what BuildInput.inputs and the JSON tab take. */
+function recordedInputsJson(
+  inputs: readonly { key: string; buildId: string }[] | null | undefined,
+): Record<string, string | string[]> | null {
+  if (!inputs || inputs.length === 0) return null
+  const grouped = new Map<string, string[]>()
+  for (const ref of inputs) {
+    const list = grouped.get(ref.key)
+    if (list) list.push(ref.buildId)
+    else grouped.set(ref.key, [ref.buildId])
+  }
+  const out: Record<string, string | string[]> = {}
+  for (const [key, ids] of grouped) {
+    out[key] = ids.length === 1 ? ids[0] : ids
+  }
+  return out
+}
+
 export function buildRecordJson(b: BuildRecord): Record<string, unknown> {
+  const inputs = recordedInputsJson(b.inputs)
+  if (b.kind === "bundle") {
+    return {
+      factory: { module_name: b.moduleName, schema_version: b.schemaVersion },
+      description: b.description,
+      target: b.target,
+      platform: b.platform,
+      ...(inputs ? { inputs } : {}),
+      values: b.values,
+    }
+  }
   return {
     factory: { module_name: b.moduleName, schema_version: b.schemaVersion },
     description: b.description,
     target: b.target,
     platform: b.platform,
+    ...(inputs ? { inputs } : {}),
     commands: b.commands,
     values: b.values,
     connections: recordedConnections(b).map((c) => ({

@@ -54,15 +54,18 @@ const schema: BuildSchemaFieldsFragment = {
     },
   ],
   targets: [
-    { id: "dummy", label: "Dummy", description: null, format: "json", platforms: ["any/any"], traits: [], optionalTraits: [], fields: [], metadata: [], channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }] },
+    { id: "dummy", kind: "minion", label: "Dummy", description: null, format: "json", platforms: ["any/any"], platformFrom: null, traits: [], optionalTraits: [], inputs: [], fields: [], metadata: [], channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }] },
     {
       id: "service",
+      kind: "minion",
       label: "Service",
       description: null,
       format: "exe",
       platforms: ["windows/amd64", "windows/arm64"],
+      platformFrom: null,
       traits: [],
       optionalTraits: [],
+      inputs: [],
       fields: [
         field({ key: "service_name", type: "string", required: true }),
         // For one of the target's platforms alone.
@@ -548,4 +551,100 @@ describe("a command for some platforms", () => {
     expect(hello?.detail).toBe("Say hello, only for windows/amd64")
   })
 })
+
+describe("bundle build JSON", () => {
+  const BUILD_A = "11111111-1111-4111-8111-111111111111"
+  const bundleSchema: BuildSchemaFieldsFragment = {
+    version: 1,
+    crypto: null,
+    failover: false,
+    maxTasks: false,
+    compression: [],
+    errorCodesPerBuild: false,
+    persistedSessions: false,
+    factoryCommands: [],
+    errorCodes: [],
+    fields: [],
+    metadata: [],
+    channels: [],
+    commands: [],
+    targets: [
+      {
+        id: "zip",
+        kind: "bundle",
+        label: "ZIP",
+        description: null,
+        format: "zip",
+        platforms: ["any/any"],
+        platformFrom: null,
+        traits: [],
+        optionalTraits: [],
+        inputs: [
+          { key: "primary", label: "Primary", description: null, required: true, multiple: false, maxItems: 0, accepts: null },
+          { key: "extras", label: "Extras", description: null, required: false, multiple: true, maxItems: 4, accepts: null },
+        ],
+        fields: [field({ key: "password", type: "string", default: "" })],
+        metadata: [],
+        channels: [],
+      },
+    ],
+  }
+  const archiveKind = factoryKindsByName([
+    {
+      moduleName: "archive",
+      instances: [{ instance: "archive-1", version: "1.0.0", dev: false, schema: bundleSchema, schemaVersion: 1, current: true, commands: [] }],
+      schema: bundleSchema,
+    },
+  ]).get("archive")!
+
+  it("writes and reads bundle JSON with inputs and refuses minion-only keys", () => {
+    const form = initialForm(
+      archiveKind,
+      { description: "Release ZIP", target: "zip", platform: "any/any", inputs: { primary: [BUILD_A] }, values: { password: "pw" } },
+      new Map(),
+    )
+    const doc = formDocument(archiveKind, new Map(), form)
+    const text = buildJson(archiveKind, new Map(), doc)
+    expect(JSON.parse(text)).toEqual({
+      factory: { module_name: "archive", schema_version: 1 },
+      description: "Release ZIP",
+      target: "zip",
+      platform: "any/any",
+      inputs: { primary: BUILD_A },
+      values: { password: "pw" },
+    })
+
+    const r = readBuildJson(text, archiveKind, new Map())
+    expect(r.ok && r.problems).toEqual([])
+    if (r.ok) {
+      expect(documentInput(r.doc, archiveKind)).toEqual({
+        description: "Release ZIP",
+        target: "zip",
+        platform: "any/any",
+        values: { password: "pw" },
+        inputs: { primary: BUILD_A },
+        commands: null,
+        connections: null,
+        failover: null,
+        maxTasks: null,
+        compression: null,
+        uniqueErrorCodes: null,
+      })
+    }
+
+    const bad = readBuildJson(
+      JSON.stringify({
+        ...JSON.parse(text),
+        commands: ["sleep"],
+        connections: [{ channel: "http" }],
+      }),
+      archiveKind,
+      new Map(),
+    )
+    expect(bad.ok && bad.problems.map((p) => p.path)).toEqual(["/commands", "/connections"])
+    expect(buildProblemPointer("inputs.primary")).toBe("/inputs/primary")
+    expect(buildProblemPointer("inputs.extras[2]")).toBe("/inputs/extras/2")
+  })
+})
+
 

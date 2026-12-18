@@ -76,6 +76,7 @@ type settings struct {
 	Target   string
 	Platform string
 	Values   map[string]any
+	Inputs   map[string][]string
 	// Commands are the ones picked, by id; nil for the target's defaults.
 	Commands    []string
 	Connections []ConnectionInput
@@ -83,8 +84,9 @@ type settings struct {
 
 // checked is what check learned about valid settings.
 type checked struct {
-	target protocol.BuildTarget
-	fields []protocol.FieldSpec // the target's on its platform, shared ones first
+	target   protocol.BuildTarget
+	platform string
+	fields   []protocol.FieldSpec // the target's on its platform, shared ones first
 	// commands are the build's: the ones picked and the target's required
 	// ones, in the schema's order.
 	commands []string
@@ -97,6 +99,9 @@ type checked struct {
 	// credentialIDs are the credentials the values, the connection values
 	// and the connections' settings name.
 	credentialIDs []uuid.UUID
+	// inputs are immutable snapshots of the source builds bound to input slots.
+	inputs        []models.BuildInputSnapshot
+	inputBuildIDs []uuid.UUID
 }
 
 // problems collects validation problems by where they are.
@@ -120,14 +125,28 @@ func (s *Service) check(ctx context.Context, op uuid.UUID, schema protocol.Build
 		out.add("target", "not a target of this factory")
 		return c, out, nil
 	}
+	derivedPlatform, err := s.checkInputs(ctx, op, t, st.Inputs, &c, out)
+	if err != nil {
+		return c, out, err
+	}
+	platform := strings.TrimSpace(st.Platform)
+	if t.PlatformFrom != "" && derivedPlatform != "" {
+		if platform == "" {
+			platform = derivedPlatform
+		} else if platform != derivedPlatform {
+			out.add("platform", "must match input %q platform %q (got %q)", t.PlatformFrom, derivedPlatform, platform)
+		}
+	}
 	// The fields of its platform: one that does not apply there takes no
 	// value, and its default is not filled in.
-	c.target, c.fields = t, schema.PlatformFields(t, st.Platform)
+	c.target, c.platform, c.fields = t, platform, schema.PlatformFields(t, platform)
 	switch {
-	case st.Platform == "":
+	case platform == "":
 		out.add("platform", "a platform is required")
-	case st.Platform != "" && !t.HasPlatform(st.Platform):
-		out.add("platform", "not a platform of target %q", t.ID)
+	case !t.HasPlatform(platform):
+		if _, already := out["platform"]; !already {
+			out.add("platform", "not a platform of target %q", t.ID)
+		}
 	}
 
 	files := map[uuid.UUID]bool{}
@@ -135,10 +154,21 @@ func (s *Service) check(ctx context.Context, op uuid.UUID, schema protocol.Build
 	if err := s.checkValues(ctx, op, "values.", c.fields, st.Values, out, files, creds); err != nil {
 		return c, out, err
 	}
-	for k, reason := range schema.OffPlatformValues(t, st.Platform, st.Values) {
+	for k, reason := range schema.OffPlatformValues(t, platform, st.Values) {
 		out.add("values."+k, "%s", reason)
 	}
-	c.commands = commandsFor(schema, t, st.Platform, st.Commands, out)
+	if t.IsBundle() {
+		if len(st.Commands) > 0 {
+			out.add("commands", "a bundle target takes no commands")
+		}
+		if len(st.Connections) > 0 {
+			out.add("connections", "a bundle target takes no connections")
+		}
+		c.fileIDs = slices.SortedFunc(maps.Keys(files), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+		c.credentialIDs = slices.SortedFunc(maps.Keys(creds), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+		return c, out, nil
+	}
+	c.commands = commandsFor(schema, t, platform, st.Commands, out)
 
 	if len(st.Connections) == 0 {
 		out.add("connections", "at least one connection is required")
@@ -358,4 +388,141 @@ func compact(values map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+// checkInputs validates st.Inputs against t.Inputs, records snapshots and
+// distinct IDs on c, and returns the platform of t.PlatformFrom's source build
+// when resolved.
+func (s *Service) checkInputs(ctx context.Context, op uuid.UUID, t protocol.BuildTarget, given map[string][]string, c *checked, out problems) (string, error) {
+	declared := make(map[string]protocol.BuildInput, len(t.Inputs))
+	for _, in := range t.Inputs {
+		declared[in.Key] = in
+	}
+	for k := range given {
+		if _, ok := declared[k]; !ok {
+			out.add("inputs."+k, "not a declared input of target %q", t.ID)
+		}
+	}
+
+	distinct := map[uuid.UUID]bool{}
+	totalSupplied := 0
+	derivedPlatform := ""
+	for _, in := range t.Inputs {
+		var ids []string
+		for _, raw := range given[in.Key] {
+			if trimmed := strings.TrimSpace(raw); trimmed != "" {
+				ids = append(ids, trimmed)
+			}
+		}
+		if len(ids) == 0 {
+			if in.Required {
+				out.add("inputs."+in.Key, "an input build is required")
+			}
+			continue
+		}
+		totalSupplied += len(ids)
+		if !in.Multiple && len(ids) > 1 {
+			out.add("inputs."+in.Key, "takes a single build, got %d", len(ids))
+			continue
+		}
+		if in.Multiple && len(ids) > in.EffectiveMaxItems() {
+			out.add("inputs."+in.Key, "at most %d builds", in.EffectiveMaxItems())
+			continue
+		}
+		var seenInSlot []uuid.UUID
+		for i, rawID := range ids {
+			itemKey := fmt.Sprintf("inputs.%s[%d]", in.Key, i)
+			if !in.Multiple {
+				itemKey = "inputs." + in.Key
+			}
+			bid, err := uuid.Parse(rawID)
+			if err != nil {
+				out.add(itemKey, "invalid build ID")
+				continue
+			}
+			if slices.Contains(seenInSlot, bid) {
+				out.add(itemKey, "%q is listed twice", bid.String())
+				continue
+			}
+			seenInSlot = append(seenInSlot, bid)
+			src, err := s.repos.Builds.FindByBuildID(ctx, bid)
+			if repository.IsNotFound(err) || (err == nil && src.OperationID != op) {
+				out.add(itemKey, "no such build in this operation")
+				continue
+			}
+			if err != nil {
+				return "", fmt.Errorf("load input build: %w", err)
+			}
+			if src.State != models.BuildStateSucceeded || src.Artifact == nil {
+				out.add(itemKey, "build %s has not succeeded (%s)", bid, src.State)
+				continue
+			}
+			if src.Artifact.Deleted {
+				out.add(itemKey, "build %s's artifact bytes were deleted", bid)
+				continue
+			}
+			desc := s.artifactDescriptorOf(ctx, src)
+			if in.Key == t.PlatformFrom && len(ids) == 1 {
+				derivedPlatform = desc.Platform
+			}
+			if err := in.Accepts.Matches(desc); err != nil {
+				out.add(itemKey, "%v", err)
+				continue
+			}
+			distinct[src.BuildID] = true
+			c.inputs = append(c.inputs, models.BuildInputSnapshot{
+				Key:         in.Key,
+				BuildID:     src.BuildID,
+				Description: src.Description,
+				ModuleName:  src.ModuleName,
+				Target:      src.Target,
+				Filename:    desc.Filename,
+				Size:        desc.Size,
+				SHA256:      desc.SHA256,
+				MediaType:   desc.MediaType,
+				Format:      desc.Format,
+				Platform:    desc.Platform,
+				Traits:      slices.Clone(desc.Traits),
+			})
+		}
+	}
+	if len(distinct) > protocol.MaxBuildTotalInputs {
+		out.add("inputs", "at most %d distinct input builds (%d given)", protocol.MaxBuildTotalInputs, len(distinct))
+	}
+	if t.IsBundle() && totalSupplied == 0 && len(t.Inputs) > 0 {
+		anyRequired := slices.ContainsFunc(t.Inputs, func(x protocol.BuildInput) bool { return x.Required })
+		if !anyRequired {
+			out.add("inputs", "a bundle build requires at least one input")
+		}
+	}
+	c.inputBuildIDs = slices.SortedFunc(maps.Keys(distinct), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	return derivedPlatform, nil
+}
+
+// artifactDescriptorOf returns src's BuildArtifact descriptor, synthesizing
+// Format and Platform from src's stored schema for builds recorded before
+// self-describing artifacts.
+func (s *Service) artifactDescriptorOf(ctx context.Context, src *models.Build) protocol.BuildArtifact {
+	a := src.Artifact
+	desc := protocol.BuildArtifact{
+		Filename:  a.Filename,
+		Size:      a.Size,
+		SHA256:    a.SHA256,
+		MediaType: a.MediaType,
+		Format:    a.Format,
+		Platform:  cmp.Or(a.Platform, src.Platform),
+		Traits:    slices.Clone(a.Traits),
+		Metadata:  maps.Clone(map[string]any(a.Metadata)),
+	}
+	if desc.Format == "" {
+		if sc, err := s.BuildSchema(ctx, src); err == nil && sc != nil {
+			if tgt, ok := sc.Target(src.Target); ok {
+				desc.Format = tgt.Format
+				if len(desc.Traits) == 0 && len(tgt.Traits) > 0 {
+					desc.Traits = slices.Clone(tgt.Traits)
+				}
+			}
+		}
+	}
+	return desc
 }

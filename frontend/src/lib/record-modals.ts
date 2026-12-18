@@ -2,9 +2,10 @@
 // addressed by the URL's query, so a link to one opens it and Back closes it:
 //
 //   ?build=<id>[&buildTab=<tab>]               a build, on a tab of its own
-//   ?newBuild=<factory>[&buildFrom=<id>][&buildSession=<id>]
+//   ?newBuild=<factory>[&buildFrom=<id>][&buildSession=<id>][&buildInput=<id>][&buildTarget=<id>]
 //                                              a new build, from an earlier
-//                                              one, persisting a session
+//                                              one, persisting a session, or
+//                                              bundling an earlier build
 //   ?endpoint=<id>                             an endpoint (its editor)
 //   ?newEndpoint=<channel>[&endpointFrom=<id>] a new endpoint, from another
 //   ?session=<id>[&sessionTab=<tab>]           a minion session
@@ -24,7 +25,7 @@ const SESSION_TABS: readonly SessionTab[] = ["overview", "timeline", "connection
 /** The modal the URL opens. */
 export type RecordModal =
   | { kind: "build"; id: string; tab?: BuildTab }
-  | { kind: "new-build"; factory: string; from: string | null; session?: string | null }
+  | { kind: "new-build"; factory: string; from: string | null; session?: string | null; bundle?: string | null; target?: string | null }
   | { kind: "endpoint"; id: string }
   | { kind: "new-endpoint"; channel: string; from: string | null }
   | { kind: "session"; id: string; tab?: SessionTab }
@@ -34,6 +35,8 @@ const BUILD_TAB = "buildTab"
 const NEW_BUILD = "newBuild"
 const BUILD_FROM = "buildFrom"
 const BUILD_SESSION = "buildSession"
+const BUILD_INPUT = "buildInput"
+const BUILD_TARGET = "buildTarget"
 const ENDPOINT = "endpoint"
 const NEW_ENDPOINT = "newEndpoint"
 const ENDPOINT_FROM = "endpointFrom"
@@ -47,6 +50,8 @@ export const RECORD_MODAL_KEYS = [
   NEW_BUILD,
   BUILD_FROM,
   BUILD_SESSION,
+  BUILD_INPUT,
+  BUILD_TARGET,
   ENDPOINT,
   NEW_ENDPOINT,
   ENDPOINT_FROM,
@@ -65,7 +70,16 @@ export function recordModalOf(params: URLSearchParams): RecordModal | null {
   const factory = get(NEW_BUILD)
   if (factory) {
     const session = get(BUILD_SESSION)
-    return session ? { kind: "new-build", factory, from: get(BUILD_FROM), session } : { kind: "new-build", factory, from: get(BUILD_FROM) }
+    const bundle = get(BUILD_INPUT)
+    const target = get(BUILD_TARGET)
+    return {
+      kind: "new-build",
+      factory,
+      from: get(BUILD_FROM),
+      ...(session ? { session } : {}),
+      ...(bundle ? { bundle } : {}),
+      ...(target ? { target } : {}),
+    }
   }
   const endpoint = get(ENDPOINT)
   if (endpoint) return { kind: "endpoint", id: endpoint }
@@ -92,6 +106,8 @@ export function withRecordModal(params: URLSearchParams, modal: RecordModal | nu
       next.set(NEW_BUILD, modal.factory)
       if (modal.from) next.set(BUILD_FROM, modal.from)
       if (modal.session) next.set(BUILD_SESSION, modal.session)
+      if (modal.bundle) next.set(BUILD_INPUT, modal.bundle)
+      if (modal.target) next.set(BUILD_TARGET, modal.target)
       break
     case "endpoint":
       next.set(ENDPOINT, modal.id)

@@ -28,8 +28,11 @@ func EndpointSearchText(e *ChannelEndpoint) string {
 // settings and values, and (once recorded) its artifact's filename, format,
 // traits and non-secret metadata values.
 func BuildSearchText(b *Build) string {
-	parts := jsonLeaves([]string{b.BuildID.String()}, map[string]any(b.Values))
+	parts := jsonLeaves([]string{b.BuildID.String(), b.EffectiveKind()}, map[string]any(b.Values))
 	parts = append(parts, b.Commands...)
+	for _, in := range b.Inputs {
+		parts = append(parts, in.BuildID.String(), in.Filename, in.Format)
+	}
 	for _, c := range b.Connections.Items {
 		parts = append(parts, c.Endpoint.Name, c.Endpoint.Channel.ModuleName)
 		parts = jsonLeaves(parts, c.Endpoint.Params)

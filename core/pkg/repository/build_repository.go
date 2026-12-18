@@ -135,6 +135,11 @@ type IBuildRepository interface {
 	// List returns an operation's builds, newest first, at most limit (0:
 	// all).
 	List(ctx context.Context, operationID uuid.UUID, limit int64) ([]models.Build, error)
+	// ListByInputBuildID returns an operation's builds whose inputs name
+	// inputBuildID, newest first ("Bundled into").
+	ListByInputBuildID(ctx context.Context, operationID, inputBuildID uuid.UUID) ([]models.Build, error)
+	// ExistingBuildIDs returns which of ids still exist in operationID.
+	ExistingBuildIDs(ctx context.Context, operationID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error)
 	// IDsWithCommands are the ids of an operation's builds of factory
 	// module that have one of commands.
 	IDsWithCommands(ctx context.Context, operationID uuid.UUID, module string, commands []string) ([]uuid.UUID, error)
@@ -208,6 +213,7 @@ func NewBuildRepository(db database.Database) IBuildRepository {
 		{Key: []string{"state", "created_at"}},
 		{Key: []string{"file_ids"}},
 		{Key: []string{"credential_ids"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
+		{Key: []string{"operation_id", "input_build_ids"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 	})
 	return &buildRepository{coll: db.Collection(buildCollection)}
 }
@@ -294,6 +300,28 @@ func (r *buildRepository) List(ctx context.Context, operationID uuid.UUID, limit
 	return out, q.All(&out)
 }
 
+func (r *buildRepository) ListByInputBuildID(ctx context.Context, operationID, inputBuildID uuid.UUID) ([]models.Build, error) {
+	out := []models.Build{}
+	err := r.coll.Find(ctx, bson.M{"operation_id": operationID, "input_build_ids": inputBuildID}).Sort("-created_at").All(&out)
+	return out, err
+}
+
+func (r *buildRepository) ExistingBuildIDs(ctx context.Context, operationID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := make(map[uuid.UUID]bool, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		BuildID uuid.UUID `bson:"build_id"`
+	}
+	err := r.coll.Find(ctx, bson.M{"operation_id": operationID, "build_id": bson.M{"$in": ids}}).
+		Select(bson.M{"build_id": 1}).All(&rows)
+	for _, row := range rows {
+		out[row.BuildID] = true
+	}
+	return out, err
+}
+
 func (r *buildRepository) IDsWithCommands(ctx context.Context, operationID uuid.UUID, module string, commands []string) ([]uuid.UUID, error) {
 	var rows []struct {
 		BuildID uuid.UUID `bson:"build_id"`
@@ -323,6 +351,9 @@ type BuildFilter struct {
 	Search      string
 	States      []string
 	ModuleNames []string
+	Kinds       []string
+	Formats     []string
+	Traits      []string
 }
 
 // buildListSort orders the builds list: newest first.
@@ -338,6 +369,24 @@ func buildListFilter(operationID uuid.UUID, f BuildFilter) bson.M {
 	}
 	if len(f.ModuleNames) > 0 {
 		q["module_name"] = bson.M{"$in": f.ModuleNames}
+	}
+	if len(f.Kinds) > 0 {
+		wantMinion := slices.Contains(f.Kinds, protocol.BuildKindMinion)
+		wantBundle := slices.Contains(f.Kinds, protocol.BuildKindBundle)
+		switch {
+		case wantMinion && !wantBundle:
+			q["kind"] = bson.M{"$ne": protocol.BuildKindBundle}
+		case wantBundle && !wantMinion:
+			q["kind"] = protocol.BuildKindBundle
+		case !wantMinion && !wantBundle:
+			q["kind"] = bson.M{"$in": f.Kinds}
+		}
+	}
+	if len(f.Formats) > 0 {
+		q["artifact.format"] = bson.M{"$in": f.Formats}
+	}
+	if len(f.Traits) > 0 {
+		q["artifact.traits"] = bson.M{"$all": f.Traits}
 	}
 	if f.Search != "" {
 		rx := bson.M{"$regex": searchPattern(f.Search), "$options": "i"}

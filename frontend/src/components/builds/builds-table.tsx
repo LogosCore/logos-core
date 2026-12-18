@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
-import { BanIcon, CircleCheckIcon, DownloadIcon, ExternalLinkIcon, ListChecksIcon, PencilIcon, PinIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { BanIcon, CircleCheckIcon, DownloadIcon, ExternalLinkIcon, ListChecksIcon, PackageIcon, PencilIcon, PinIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
 import { ContextMenuRow } from "@/components/ui/context-menu-row"
@@ -13,7 +14,7 @@ import { artifactUrl } from "@/lib/build-file-upload"
 import { ModuleIconCell } from "@/components/modules/module-icon"
 import { cn } from "@/lib/utils"
 import { PipelineDots } from "./build-pipeline"
-import { currentStage, platformLabel } from "./build-values"
+import { compatibleBundleTargets, currentStage, platformLabel, type FactoryKind } from "./build-values"
 import type { ModuleIconSvgs } from "@/components/modules/module-icon-values"
 
 const GRID_COLS =
@@ -45,6 +46,7 @@ export interface BuildsTableSelection {
 export function BuildsTable({
   builds,
   icons,
+  allKinds,
   isLoading,
   isFetchingNextPage,
   hasNextPage,
@@ -58,6 +60,7 @@ export function BuildsTable({
 }: {
   builds: BuildFieldsFragment[]
   icons: ReadonlyMap<string, ModuleIconSvgs>
+  allKinds?: ReadonlyMap<string, FactoryKind>
   isLoading: boolean
   isFetchingNextPage: boolean
   hasNextPage: boolean
@@ -114,6 +117,9 @@ export function BuildsTable({
       emptyState={emptyState}
       renderRow={(b) => {
         const at = currentStage(b.stages)
+        const isBundle = b.kind === "bundle"
+        const bundleOptions =
+          canWrite && allKinds && b.artifact && !b.artifact.deleted ? compatibleBundleTargets(b, allKinds) : []
         return (
           <ContextMenuRow
             gridCols={cols}
@@ -139,6 +145,40 @@ export function BuildsTable({
                     Download artifact
                   </ContextMenuItem>
                 )}
+                {bundleOptions.length === 1 && (
+                  <ContextMenuItem
+                    onClick={() =>
+                      modals.open({
+                        kind: "new-build",
+                        factory: bundleOptions[0].factory.name,
+                        from: null,
+                        bundle: b.id,
+                        target: bundleOptions[0].target.id,
+                      })
+                    }
+                  >
+                    <PackageIcon className="size-4" />
+                    Bundle ({bundleOptions[0].factory.name} · {bundleOptions[0].target.label})
+                  </ContextMenuItem>
+                )}
+                {bundleOptions.length > 1 &&
+                  bundleOptions.slice(0, 4).map((opt) => (
+                    <ContextMenuItem
+                      key={`${opt.factory.name}:${opt.target.id}`}
+                      onClick={() =>
+                        modals.open({
+                          kind: "new-build",
+                          factory: opt.factory.name,
+                          from: null,
+                          bundle: b.id,
+                          target: opt.target.id,
+                        })
+                      }
+                    >
+                      <PackageIcon className="size-4" />
+                      Bundle ({opt.factory.name} · {opt.target.label})
+                    </ContextMenuItem>
+                  ))}
                 {canWrite && !isUnfinished(b.state) && (
                   <ContextMenuItem onClick={() => again(b)}>
                     <RotateCcwIcon className="size-4" />
@@ -151,7 +191,7 @@ export function BuildsTable({
                     Edit description…
                   </ContextMenuItem>
                 )}
-                {canWrite && (
+                {canWrite && !isBundle && (
                   <ContextMenuItem onClick={() => onToggleAllowNewSessions(b, !b.allowNewSessions)}>
                     {b.allowNewSessions ? <BanIcon className="size-4" /> : <CircleCheckIcon className="size-4" />}
                     {b.allowNewSessions ? "Disable new sessions" : "Allow new sessions"}
@@ -193,7 +233,7 @@ export function BuildsTable({
                           <PinIcon className="size-3" aria-label="Persists a session" />
                         </span>
                       )}
-                      {!b.allowNewSessions && (
+                      {!isBundle && !b.allowNewSessions && (
                         <span
                           className="ml-1.5 shrink-0 self-center text-amber-600 dark:text-amber-400"
                           title="New sessions turned off: deployed minions cannot open new sessions"
@@ -221,8 +261,13 @@ export function BuildsTable({
                     </span>
                   )}
                 </div>
-                <div className="truncate font-mono text-sm" title={b.target}>
-                  {b.target}
+                <div className="flex min-w-0 items-center gap-1.5 truncate font-mono text-sm" title={b.target}>
+                  <span className="truncate">{b.target}</span>
+                  {isBundle && (
+                    <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">
+                      bundle
+                    </Badge>
+                  )}
                 </div>
                 <div className="truncate text-sm">{platformLabel(b.platform)}</div>
                 <div className="truncate text-sm text-muted-foreground">

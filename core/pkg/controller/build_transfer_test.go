@@ -52,6 +52,16 @@ func (f *transferBuilds) FactoryFile(_ context.Context, build, file uuid.UUID) (
 	return io.NopCloser(strings.NewReader("png!")), &models.BuildFile{FileID: file, Size: 4, MediaType: "image/png"}, nil
 }
 
+func (f *transferBuilds) FactoryInput(_ context.Context, build, input uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error) {
+	switch {
+	case build != f.build || input != f.file:
+		return nil, nil, builds.ErrTransferNotFound
+	case f.ended:
+		return nil, nil, builds.ErrBuildEnded
+	}
+	return io.NopCloser(strings.NewReader("bin!")), &models.BuildArtifact{Filename: "in.bin", Size: 4, MediaType: "application/octet-stream"}, nil
+}
+
 func (f *transferBuilds) FactoryArtifact(_ context.Context, build uuid.UUID, body io.Reader, size int64, mediaType string) error {
 	switch {
 	case build != f.build:

@@ -19,10 +19,12 @@ export function BuildModal({ modal }: { modal: Extract<RecordModalTarget, { kind
         <BuildDetails key={`build:${modal.id}`} id={modal.id} tab={modal.tab ?? null} />
       ) : (
         <NewBuild
-          key={`new:${modal.factory}:${modal.from ?? ""}:${modal.session ?? ""}`}
+          key={`new:${modal.factory}:${modal.from ?? ""}:${modal.session ?? ""}:${modal.bundle ?? ""}:${modal.target ?? ""}`}
           factory={modal.factory}
           from={modal.from}
           session={modal.session ?? null}
+          bundle={modal.bundle ?? null}
+          target={modal.target ?? null}
         />
       )}
     </RecordModal>
@@ -30,7 +32,19 @@ export function BuildModal({ modal }: { modal: Extract<RecordModalTarget, { kind
 }
 
 /** The form for a new build, whose code is a chunk of its own (record-modal-code.ts). */
-function NewBuild({ factory, from, session }: { factory: string; from: string | null; session: string | null }) {
+function NewBuild({
+  factory,
+  from,
+  session,
+  bundle,
+  target,
+}: {
+  factory: string
+  from: string | null
+  session: string | null
+  bundle: string | null
+  target: string | null
+}) {
   const code = useLoaded(buildEditorCode)
-  return code && <code.BuildEditor factory={factory} from={from} session={session} />
+  return code && <code.BuildEditor factory={factory} from={from} session={session} bundle={bundle} target={target} />
 }

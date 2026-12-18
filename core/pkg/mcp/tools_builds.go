@@ -30,6 +30,9 @@ type findBuildsArgs struct {
 	Search      string   `json:"search,omitempty" jsonschema:"Matches the factory, target, id, description, platform, state, instance, who started it, its steps, error, artifact name, values, commands and connections."`
 	States      []string `json:"states,omitempty" jsonschema:"QUEUED, BUILDING, SUCCEEDED, FAILED or CANCELLED."`
 	Factories   []string `json:"factories,omitempty" jsonschema:"Only these factory kinds (module names)."`
+	Kinds       []string `json:"kinds,omitempty" jsonschema:"Target kinds: minion or bundle."`
+	Formats     []string `json:"formats,omitempty" jsonschema:"Artifact formats (exe, dll, elf, bin, zip, js, ...)."`
+	Traits      []string `json:"traits,omitempty" jsonschema:"Required artifact traits (pic, export, signed, browser, ...)."`
 	Limit       int      `json:"limit,omitempty" jsonschema:"Page size, max 50."`
 	Cursor      string   `json:"cursor,omitempty" jsonschema:"nextCursor from the previous page."`
 }
@@ -74,9 +77,10 @@ type createBuildArgs struct {
 	Factory             string               `json:"factory,omitempty" jsonschema:"The factory kind (module name); omitted with from_build."`
 	Description         string               `json:"description,omitempty" jsonschema:"What the build is for, 1 to 500 characters: the team's note. With from_build, omitted: the earlier build's."`
 	Target              string               `json:"target,omitempty" jsonschema:"What to build (get_build_schema: targets)."`
-	Platform            string               `json:"platform,omitempty" jsonschema:"The target's platform, os/arch (get_build_schema: platforms)."`
+	Platform            string               `json:"platform,omitempty" jsonschema:"The target's platform, os/arch (get_build_schema: platforms); optional when the target declares platformFrom."`
 	Values              map[string]any       `json:"values,omitempty" jsonschema:"Values by field key (get_build_schema: fields); keys left out take their defaults. A file field takes a build file's id, a credential field a credential's."`
-	Commands            []string             `json:"commands,omitempty" jsonschema:"What the minion can do, by command id; the target's required ones are added. Omitted: the target's defaults."`
+	Inputs              map[string]any       `json:"inputs,omitempty" jsonschema:"Artifact input bindings by slot key (get_build_schema: inputs): build ID string or list of build IDs."`
+	Commands            []string             `json:"commands,omitempty" jsonschema:"What the minion can do, by command id; the target's required ones are added. Omitted: the target's defaults (omitted on bundle targets)."`
 	Connections         []buildConnectionArg `json:"connections,omitempty" jsonschema:"How the minion reaches core, in the order it tries them."`
 	PersistedSession    string               `json:"persisted_session,omitempty" jsonschema:"The open session the minion claims when it starts, for a factory with persistedSessions; not with new_persisted_session."`
 	NewPersistedSession *bool                `json:"new_persisted_session,omitempty" jsonschema:"Reserve a new session with the build for its minion to claim. With from_build: false builds a minion that opens new sessions."`
@@ -108,6 +112,9 @@ type deleteBuildArgs struct {
 	Search       string   `json:"search,omitempty" jsonschema:"A filter, as find_builds takes it: delete every build of operation_id it matches."`
 	States       []string `json:"states,omitempty" jsonschema:"QUEUED, BUILDING, SUCCEEDED, FAILED or CANCELLED."`
 	Factories    []string `json:"factories,omitempty" jsonschema:"Factory kinds (module names)."`
+	Kinds        []string `json:"kinds,omitempty" jsonschema:"Target kinds: minion or bundle."`
+	Formats      []string `json:"formats,omitempty" jsonschema:"Artifact formats."`
+	Traits       []string `json:"traits,omitempty" jsonschema:"Required artifact traits."`
 	ArtifactOnly bool     `json:"artifact_only,omitempty" jsonschema:"With build_id: remove a finished build's artifact bytes, and keep its record and minion."`
 }
 
@@ -199,6 +206,7 @@ type buildRowView struct {
 	Description         string          `json:"description"`
 	Factory             string          `json:"factory"`
 	Target              string          `json:"target"`
+	Kind                string          `json:"kind,omitempty"`
 	Platform            string          `json:"platform"`
 	State               string          `json:"state"`
 	NewSessionsDisabled bool            `json:"newSessionsDisabled,omitempty"`
@@ -260,6 +268,34 @@ type buildLogView struct {
 	LeftOut int    `json:"linesLeftOut,omitempty"`
 }
 
+type buildInputRefView struct {
+	Key          string   `json:"key"`
+	BuildID      string   `json:"buildId"`
+	Description  string   `json:"description,omitempty"`
+	Factory      string   `json:"factory"`
+	Target       string   `json:"target"`
+	Filename     string   `json:"filename"`
+	Size         int      `json:"size"`
+	SHA256       string   `json:"sha256"`
+	Format       string   `json:"format"`
+	Platform     string   `json:"platform"`
+	Traits       []string `json:"traits,omitempty"`
+	BuildDeleted bool     `json:"buildDeleted,omitempty"`
+}
+
+type buildSummaryView struct {
+	ID          string `json:"id"`
+	Description string `json:"description,omitempty"`
+	Factory     string `json:"factory"`
+	Target      string `json:"target"`
+	Kind        string `json:"kind,omitempty"`
+	Platform    string `json:"platform"`
+	State       string `json:"state"`
+	Format      string `json:"format,omitempty"`
+	Filename    string `json:"filename,omitempty"`
+	CreatedAt   string `json:"createdAt"`
+}
+
 // buildDetailView is one build in full: the row, and what its page shows
 // beside it.
 type buildDetailView struct {
@@ -269,6 +305,8 @@ type buildDetailView struct {
 	Stages        []buildStageView      `json:"stages,omitempty"`
 	Commands      []string              `json:"commands,omitempty"`
 	Values        map[string]any        `json:"values,omitempty"`
+	Inputs        []buildInputRefView   `json:"inputs,omitempty"`
+	BundledInto   []buildSummaryView    `json:"bundledInto,omitempty"`
 	Connections   []buildConnectionView `json:"connections,omitempty"`
 	// TargetConnections are its connections a target can be added to (a bind
 	// kind): what add_minion_target's conn and values take.
@@ -318,8 +356,9 @@ func toArtifactView(buildID string, a *model.BuildArtifact) *artifactView {
 }
 
 func toBuildRowView(b *model.Build) buildRowView {
-	v := buildRowView{ID: b.ID, Description: b.Description, Factory: b.ModuleName, Target: b.Target, Platform: b.Platform, State: b.State,
-		NewSessionsDisabled: !b.AllowNewSessions,
+	isBundle := b.Kind == protocol.BuildKindBundle
+	v := buildRowView{ID: b.ID, Description: b.Description, Factory: b.ModuleName, Target: b.Target, Kind: b.Kind, Platform: b.Platform, State: b.State,
+		NewSessionsDisabled: !isBundle && !b.AllowNewSessions,
 		// The instance that built it, or the one it is pinned to while queued.
 		Instance: firstOf(b.Instance, b.PinnedInstance), CreatedBy: actorName(b.CreatedBy), CreatedAt: b.CreatedAt,
 		StartedAt: deref(b.StartedAt), FinishedAt: deref(b.FinishedAt)}
@@ -351,6 +390,19 @@ func toBuildDetailRow(b *model.Build) *buildDetailView {
 	}
 	for _, e := range b.ErrorCodes {
 		v.ErrorCodes = append(v.ErrorCodes, buildExitCodeView{ExitCode: e.ExitCode, Code: e.Code, Label: e.Label, Description: deref(e.Description)})
+	}
+	for _, in := range b.Inputs {
+		v.Inputs = append(v.Inputs, buildInputRefView{
+			Key: in.Key, BuildID: in.BuildID, Description: in.Description, Factory: in.ModuleName, Target: in.Target,
+			Filename: in.Filename, Size: in.Size, SHA256: in.Sha256, Format: in.Format, Platform: in.Platform,
+			Traits: in.Traits, BuildDeleted: in.BuildDeleted,
+		})
+	}
+	for _, d := range b.BundledInto {
+		v.BundledInto = append(v.BundledInto, buildSummaryView{
+			ID: d.ID, Description: d.Description, Factory: d.ModuleName, Target: d.Target, Kind: d.Kind,
+			Platform: d.Platform, State: d.State, Format: deref(d.Format), Filename: deref(d.Filename), CreatedAt: d.CreatedAt,
+		})
 	}
 	return v
 }
@@ -414,6 +466,7 @@ type factoryKindView struct {
 
 type factoryTargetView struct {
 	ID        string   `json:"id"`
+	Kind      string   `json:"kind,omitempty"`
 	Label     string   `json:"label"`
 	Format    string   `json:"format,omitempty"`
 	Platforms []string `json:"platforms"`
@@ -432,7 +485,7 @@ func toFactoryKindView(k *model.FactoryKind) factoryKindView {
 	if s := k.Schema; s != nil {
 		v.Version, v.PersistedSessions, v.Failover, v.MaxTasks, v.Compression = s.Version, s.PersistedSessions, s.Failover, s.MaxTasks, s.Compression
 		for _, t := range s.Targets {
-			tv := factoryTargetView{ID: t.ID, Label: t.Label, Format: t.Format, Platforms: t.Platforms}
+			tv := factoryTargetView{ID: t.ID, Kind: t.Kind, Label: t.Label, Format: t.Format, Platforms: t.Platforms}
 			for _, c := range t.Channels {
 				tv.Channels = append(tv.Channels, c.ModuleName)
 			}
@@ -474,14 +527,35 @@ type buildErrorCodeView struct {
 	Fixed       bool   `json:"fixed,omitempty"`
 }
 
+type buildArtifactAcceptsView struct {
+	Formats       []string `json:"formats,omitempty"`
+	Platforms     []string `json:"platforms,omitempty"`
+	Traits        []string `json:"traits,omitempty"`
+	ExcludeTraits []string `json:"excludeTraits,omitempty"`
+	Metadata      []string `json:"metadata,omitempty"`
+}
+
+type buildTargetInputView struct {
+	Key         string                    `json:"key"`
+	Label       string                    `json:"label"`
+	Description string                    `json:"description,omitempty"`
+	Required    bool                      `json:"required,omitempty"`
+	Multiple    bool                      `json:"multiple,omitempty"`
+	MaxItems    int                       `json:"maxItems,omitempty"`
+	Accepts     *buildArtifactAcceptsView `json:"accepts,omitempty"`
+}
+
 type buildTargetView struct {
 	ID             string                   `json:"id"`
+	Kind           string                   `json:"kind,omitempty"`
 	Label          string                   `json:"label"`
 	Description    string                   `json:"description,omitempty"`
 	Format         string                   `json:"format,omitempty"`
 	Platforms      []string                 `json:"platforms"`
+	PlatformFrom   string                   `json:"platformFrom,omitempty"`
 	Traits         []string                 `json:"traits,omitempty"`
 	OptionalTraits []string                 `json:"optionalTraits,omitempty"`
+	Inputs         []buildTargetInputView   `json:"inputs,omitempty"`
 	Fields         []fieldView              `json:"fields,omitempty"`
 	Metadata       []fieldView              `json:"metadata,omitempty"`
 	Channels       []buildTargetChannelView `json:"channels,omitempty"`
@@ -605,8 +679,20 @@ func toBuildSchemaView(factory, instance string, schema *model.BuildSchema, targ
 		if target != "" && !strings.EqualFold(t.ID, target) {
 			continue
 		}
-		tv := buildTargetView{ID: t.ID, Label: t.Label, Description: deref(t.Description), Format: t.Format, Platforms: t.Platforms,
-			Traits: t.Traits, OptionalTraits: t.OptionalTraits, Fields: fieldViews(t.Fields), Metadata: fieldViews(t.Metadata)}
+		tv := buildTargetView{ID: t.ID, Kind: t.Kind, Label: t.Label, Description: deref(t.Description), Format: t.Format, Platforms: t.Platforms,
+			PlatformFrom: deref(t.PlatformFrom), Traits: t.Traits, OptionalTraits: t.OptionalTraits,
+			Fields: fieldViews(t.Fields), Metadata: fieldViews(t.Metadata)}
+		for _, in := range t.Inputs {
+			iv := buildTargetInputView{Key: in.Key, Label: in.Label, Description: deref(in.Description), Required: in.Required,
+				Multiple: in.Multiple, MaxItems: in.MaxItems}
+			if in.Accepts != nil {
+				iv.Accepts = &buildArtifactAcceptsView{
+					Formats: in.Accepts.Formats, Platforms: in.Accepts.Platforms,
+					Traits: in.Accepts.Traits, ExcludeTraits: in.Accepts.ExcludeTraits, Metadata: in.Accepts.Metadata,
+				}
+			}
+			tv.Inputs = append(tv.Inputs, iv)
+		}
 		for _, c := range t.Channels {
 			tv.Channels = append(tv.Channels, buildTargetChannelView{Channel: c.ModuleName, Versions: c.Versions, Kinds: c.Kinds})
 		}
@@ -726,6 +812,7 @@ func handleFindBuilds(ctx context.Context, s *Server, args findBuildsArgs) (tool
 	}
 	limit := clampPageSize(args.Limit)
 	conn, err := s.deps.Builds.Builds(ctx, opID.String(), optionalString(args.Search), spelledAs(args.States, buildStates), listFilter(args.Factories),
+		listFilter(args.Kinds), listFilter(args.Formats), listFilter(args.Traits),
 		&limit, optionalString(args.Cursor), nil, nil)
 	if err != nil {
 		return toolResult{}, toolError("failed to list builds", err)

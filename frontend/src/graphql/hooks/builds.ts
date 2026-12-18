@@ -7,6 +7,7 @@ import {
   FactoryKindsDocument,
   BuildFilesDocument,
   BuildsDocument,
+  BuildCandidatesDocument,
   BuildDocument,
   BuildChangedDocument,
   BuildRequestDocument,
@@ -82,6 +83,16 @@ export interface BuildListParams {
   search: string | null
   states: BuildState[] | null
   moduleNames: string[] | null
+  kinds?: string[] | null
+}
+
+/** Succeeded builds in an operation, for artifact input pickers on bundle and stager targets. */
+export function useBuildCandidates(operationId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...buildKeys.list(operationId), "candidates"] as const,
+    queryFn: () => graphqlClient(BuildCandidatesDocument, { operationId, first: 200 }),
+    enabled: enabled && operationId !== "",
+  })
 }
 
 /**

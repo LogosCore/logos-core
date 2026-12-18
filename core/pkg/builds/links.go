@@ -26,6 +26,11 @@ func FilePath(build, file uuid.UUID) string {
 	return linkPrefix + build.String() + "/files/" + file.String()
 }
 
+// InputPath is the path of build's input artifact sourceBuild: GET.
+func InputPath(build, sourceBuild uuid.UUID) string {
+	return linkPrefix + build.String() + "/inputs/" + sourceBuild.String()
+}
+
 // ArtifactPath is the path build's artifact is uploaded to: PUT.
 func ArtifactPath(build uuid.UUID) string {
 	return linkPrefix + build.String() + "/artifact"

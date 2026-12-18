@@ -38,7 +38,7 @@ func TestCreateBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := w.got
-	if got.Description != "FS01 service exe" || got.ModuleName != "bob" || got.Target != "exe" || got.Platform != "windows-amd64" ||
+	if got.Description != "FS01 service exe" || got.ModuleName != "bob" || got.Target != "exe" || deref(got.Platform) != "windows-amd64" ||
 		len(got.Commands) != 1 || got.Commands[0] != "shell" {
 		t.Errorf("the build: %+v", got)
 	}
@@ -123,7 +123,7 @@ func TestCreateBuildAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := w.got
-	if got.Description != "again" || got.ModuleName != "bob" || got.Target != "exe" || got.Platform != "windows-386" ||
+	if got.Description != "again" || got.ModuleName != "bob" || got.Target != "exe" || deref(got.Platform) != "windows-386" ||
 		strings.Join(got.Commands, ",") != "persist,shell,screenshot" {
 		t.Errorf("the build: %+v", got)
 	}
@@ -452,7 +452,7 @@ func TestHandler_CreateBuildDecodesItsArguments(t *testing.T) {
 	if !strings.Contains(out, `"isError":true`) || !strings.Contains(out, "platform: not one of the target's") {
 		t.Errorf("a build that does not fit: %s", out)
 	}
-	if got := w.got; got.ModuleName != "bob" || got.Target != "exe" || got.Platform != "linux-arm64" || got.Description != "FS01 service exe" ||
+	if got := w.got; got.ModuleName != "bob" || got.Target != "exe" || deref(got.Platform) != "linux-arm64" || got.Description != "FS01 service exe" ||
 		len(got.Connections) != 2 || *got.NewPersistedSession != true {
 		t.Errorf("build again from the transport: %+v", got)
 	}

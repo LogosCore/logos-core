@@ -53,8 +53,8 @@ func (s *Server) buildInput(ctx context.Context, opID uuid.UUID, args createBuil
 			return input, refuse("build %s is of another operation: build again from one of this operation's (find_builds)", from)
 		}
 		input = inputFromBuild(source)
-	} else if args.Factory == "" || args.Target == "" || args.Platform == "" {
-		return input, refuse("factory, target and platform are required (get_build_schema lists them), or from_build to build again from an earlier build")
+	} else if args.Factory == "" || args.Target == "" {
+		return input, refuse("factory and target are required (get_build_schema lists them), or from_build to build again from an earlier build")
 	}
 	if args.Factory != "" {
 		input.ModuleName = args.Factory
@@ -66,10 +66,13 @@ func (s *Server) buildInput(ctx context.Context, opID uuid.UUID, args createBuil
 		input.Target = args.Target
 	}
 	if args.Platform != "" {
-		input.Platform = args.Platform
+		input.Platform = &args.Platform
 	}
 	if args.Values != nil {
 		input.Values = args.Values
+	}
+	if args.Inputs != nil {
+		input.Inputs = args.Inputs
 	}
 	if args.Commands != nil {
 		input.Commands = args.Commands
@@ -128,8 +131,26 @@ func (s *Server) buildInput(ctx context.Context, opID uuid.UUID, args createBuil
 // persisted a session is made again with a new one: a session is one
 // build's.
 func inputFromBuild(b *model.Build) model.BuildInput {
-	input := model.BuildInput{Description: b.Description, ModuleName: b.ModuleName, Target: b.Target, Platform: b.Platform,
-		Values: valuesOf(b.Values), Commands: b.Commands, MaxTasks: b.MaxTasks, UniqueErrorCodes: ptr(b.UniqueErrorCodes)}
+	platform := b.Platform
+	isBundle := b.Kind == protocol.BuildKindBundle
+	input := model.BuildInput{Description: b.Description, ModuleName: b.ModuleName, Target: b.Target, Platform: &platform,
+		Values: valuesOf(b.Values)}
+	if len(b.Inputs) > 0 {
+		inputs := map[string][]string{}
+		for _, in := range b.Inputs {
+			inputs[in.Key] = append(inputs[in.Key], in.BuildID)
+		}
+		input.Inputs = inputs
+	}
+	if isBundle {
+		if p := b.PinnedInstance; p != nil && *p != "" {
+			input.Instance = p
+		}
+		return input
+	}
+	input.Commands = b.Commands
+	input.MaxTasks = b.MaxTasks
+	input.UniqueErrorCodes = ptr(b.UniqueErrorCodes)
 	if f, ok := b.Failover.(protocol.BuildFailover); ok {
 		input.Failover = map[string]any{"enabled": f.Enabled, "fail_after": f.FailAfter, "fail_for": f.FailFor, "wrap": f.Wrap,
 			"cycle_pause": f.CyclePause, "failback_after": f.FailbackAfter}
@@ -275,9 +296,10 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 	one, many := strings.TrimSpace(args.BuildID) != "", len(args.BuildIDs) > 0
 	// A search of spaces is none (the resolver trims it): taken for a
 	// filter, it matched every build of the operation.
-	filter := strings.TrimSpace(args.Search) != "" || len(args.States) > 0 || len(args.Factories) > 0
+	filter := strings.TrimSpace(args.Search) != "" || len(args.States) > 0 || len(args.Factories) > 0 ||
+		len(args.Kinds) > 0 || len(args.Formats) > 0 || len(args.Traits) > 0
 	if modes := boolCount(one, many, filter); modes != 1 {
-		return toolResult{}, refuse("give one of: build_id; build_ids with operation_id; or a filter (search, states, factories) with operation_id")
+		return toolResult{}, refuse("give one of: build_id; build_ids with operation_id; or a filter (search, states, factories, kinds, formats, traits) with operation_id")
 	}
 	if !one && args.ArtifactOnly {
 		return toolResult{}, refuse("artifact_only takes build_id alone")
@@ -327,7 +349,10 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 	}
 	ids, matching := args.BuildIDs, (*model.BuildMatchInput)(nil)
 	if filter {
-		matching = &model.BuildMatchInput{Search: optionalString(args.Search), States: spelledAs(args.States, buildStates), ModuleNames: listFilter(args.Factories)}
+		matching = &model.BuildMatchInput{
+			Search: optionalString(args.Search), States: spelledAs(args.States, buildStates), ModuleNames: listFilter(args.Factories),
+			Kinds: listFilter(args.Kinds), Formats: listFilter(args.Formats), Traits: listFilter(args.Traits),
+		}
 	}
 	n, err := s.deps.Builds.DeleteBuilds(ctx, opID.String(), ids, matching)
 	if err != nil {

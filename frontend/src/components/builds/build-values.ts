@@ -93,16 +93,53 @@ export function acceptText(field: FieldDef): string {
 // Factory kinds
 // ---------------------------------------------------------------------------
 
+export type TargetKind = "minion" | "bundle"
+
+export interface ArtifactAccepts {
+  formats: string[]
+  platforms: string[]
+  traits: string[]
+  excludeTraits: string[]
+  metadata: string[]
+}
+
+export interface TargetInput {
+  key: string
+  label: string
+  description: string | null
+  required: boolean
+  multiple: boolean
+  maxItems: number
+  accepts: ArtifactAccepts | null
+}
+
 export interface Target {
   id: string
+  kind: TargetKind
   label: string
   description: string | null
   format: string
   platforms: string[]
-  /** The target's own fields; the kind's shared ones come first in a form. */
+  platformFrom: string | null
+  traits: string[]
+  optionalTraits: string[]
+  inputs: TargetInput[]
+  /** The target's own fields; the kind's shared ones come first in a form (unless a mixed factory's bundle target). */
   fields: FieldDef[]
   /** Channel kinds and connection schema versions the target can use, and the connection kinds through each, in the factory's order. */
   channels: { moduleName: string; versions: number[]; kinds: string[] }[]
+}
+
+export const DEFAULT_BUILD_INPUT_ITEMS = 16
+export const MAX_BUILD_TOTAL_INPUTS = 32
+
+export function isBundleTarget(target: Pick<Target, "kind"> | undefined): boolean {
+  return target?.kind === "bundle"
+}
+
+export function effectiveInputMaxItems(input: Pick<TargetInput, "multiple" | "maxItems">): number {
+  if (!input.multiple) return 1
+  return input.maxItems > 0 ? input.maxItems : DEFAULT_BUILD_INPUT_ITEMS
 }
 
 /**
@@ -248,10 +285,31 @@ export function factoryKindsByName(
       ),
       targets: k.schema.targets.map((t) => ({
         id: t.id,
+        kind: t.kind === "bundle" ? "bundle" : "minion",
         label: t.label,
         description: t.description ?? null,
         format: t.format,
         platforms: t.platforms,
+        platformFrom: t.platformFrom ?? null,
+        traits: [...(t.traits ?? [])],
+        optionalTraits: [...(t.optionalTraits ?? [])],
+        inputs: (t.inputs ?? []).map((inSlot) => ({
+          key: inSlot.key,
+          label: inSlot.label,
+          description: inSlot.description ?? null,
+          required: inSlot.required,
+          multiple: inSlot.multiple,
+          maxItems: inSlot.maxItems,
+          accepts: inSlot.accepts
+            ? {
+                formats: [...inSlot.accepts.formats],
+                platforms: [...inSlot.accepts.platforms],
+                traits: [...inSlot.accepts.traits],
+                excludeTraits: [...inSlot.accepts.excludeTraits],
+                metadata: [...inSlot.accepts.metadata],
+              }
+            : null,
+        })),
         fields: sorted(t.fields),
         channels: t.channels.map((c) => ({ moduleName: c.moduleName, versions: c.versions, kinds: c.kinds })),
       })),
@@ -283,12 +341,18 @@ export function factoryKindsByName(
 }
 
 /**
- * The fields a build of target takes: the shared ones, then its own; with a
- * platform, only those that apply to a build for it (onPlatform). Drafts
- * keep every one, so a platform picked again finds its values.
+ * The fields a build of target takes: the shared ones (omitted on bundle
+ * targets of a mixed factory, where shared fields carry minion wire numbers),
+ * then its own; with a platform, only those that apply to a build for it
+ * (onPlatform). Drafts keep every one, so a platform picked again finds its
+ * values.
  */
 export function targetFields(kind: FactoryKind, target: Target | undefined, platform?: string): FieldDef[] {
-  const all = target ? [...kind.fields, ...target.fields] : kind.fields
+  const shared =
+    target && target.kind === "bundle" && kind.targets.some((t) => t.kind !== "bundle")
+      ? []
+      : kind.fields
+  const all = target ? [...shared, ...target.fields] : kind.fields
   return platform === undefined ? all : all.filter((f) => onPlatform(f, platform))
 }
 
@@ -325,7 +389,7 @@ export function offPlatform(kind: FactoryKind, target: Target | undefined, key: 
  * waits for one of them to be picked).
  */
 export function targetCommands(kind: FactoryKind, target: Target | undefined, platform?: string): Command[] {
-  if (!target) return []
+  if (!target || target.kind === "bundle") return []
   return kind.commands.filter(
     (c) => c.targets.includes(target.id) && !c.legacy && (platform === undefined || onPlatform(c, platform)),
   )
@@ -475,6 +539,151 @@ export function channelUnusable(
 }
 
 // ---------------------------------------------------------------------------
+// Artifact input matching (bundles and stagers)
+// ---------------------------------------------------------------------------
+
+export interface CandidateArtifactDescriptor {
+  format: string
+  platform: string
+  traits: readonly string[]
+  metadata?: unknown
+}
+
+export interface CandidateBuild {
+  id: string
+  description: string
+  moduleName: string
+  target: string
+  kind: string
+  platform: string
+  createdAt?: string
+  artifact?: {
+    filename: string
+    size: number
+    format: string
+    platform: string
+    traits: readonly string[]
+    metadata?: unknown
+    deleted: boolean
+  } | null
+}
+
+/**
+ * Effective artifact descriptor of a succeeded build, falling back to the
+ * factory's target schema for builds produced before v0.87.0 recorded
+ * descriptor fields directly on artifact. Returns null if the build has no
+ * live artifact bytes.
+ */
+export function candidateDescriptor(
+  b: CandidateBuild,
+  kinds?: ReadonlyMap<string, FactoryKind>,
+): CandidateArtifactDescriptor | null {
+  if (!b.artifact || b.artifact.deleted) return null
+  const target = kinds?.get(b.moduleName)?.targets.find((t) => t.id === b.target)
+  const format = b.artifact.format || target?.format || ""
+  const platform = b.artifact.platform || b.platform
+  const traits =
+    b.artifact.traits.length > 0 ? b.artifact.traits : !b.artifact.format ? (target?.traits ?? []) : []
+  return { format, platform, traits, metadata: b.artifact.metadata }
+}
+
+function hasPresentMetadata(meta: unknown, key: string): boolean {
+  if (!isRecord(meta)) return false
+  const v = meta[key]
+  if (v === undefined || v === null) return false
+  if (typeof v === "string") return v !== ""
+  if (Array.isArray(v)) return v.length > 0
+  if (isRecord(v)) return Object.keys(v).length > 0
+  return true
+}
+
+/**
+ * Why an artifact does not satisfy accepts, or null when it does. Mirrors
+ * protocol.ArtifactAccepts.Matches.
+ */
+export function artifactMatchesIssue(
+  art: CandidateArtifactDescriptor,
+  accepts: ArtifactAccepts | null | undefined,
+): string | null {
+  if (!accepts) return null
+  if (accepts.formats.length > 0 && !accepts.formats.includes(art.format)) {
+    return `Format "${art.format}" is not one of ${accepts.formats.join(", ")}`
+  }
+  if (accepts.platforms.length > 0 && !onPlatform({ platforms: accepts.platforms }, art.platform)) {
+    return `Platform "${art.platform}" does not match ${accepts.platforms.join(", ")}`
+  }
+  for (const tr of accepts.traits) {
+    if (!art.traits.includes(tr)) return `Lacks required trait "${tr}"`
+  }
+  for (const tr of accepts.excludeTraits) {
+    if (art.traits.includes(tr)) return `Has excluded trait "${tr}"`
+  }
+  for (const k of accepts.metadata) {
+    if (!hasPresentMetadata(art.metadata, k)) return `Lacks required metadata "${k}"`
+  }
+  return null
+}
+
+export function artifactMatchesAccepts(
+  art: CandidateArtifactDescriptor,
+  accepts: ArtifactAccepts | null | undefined,
+): boolean {
+  return artifactMatchesIssue(art, accepts) === null
+}
+
+/** Human-readable accepts summary shown under an artifact input slot. */
+export function acceptsSummary(input: Pick<TargetInput, "multiple" | "maxItems" | "accepts">): string {
+  const parts: string[] = []
+  const a = input.accepts
+  if (a) {
+    if (a.formats.length > 0) parts.push(`formats: ${a.formats.join(", ")}`)
+    if (a.platforms.length > 0) parts.push(`platforms: ${a.platforms.join(", ")}`)
+    if (a.traits.length > 0) parts.push(`traits: ${a.traits.join(", ")}`)
+    if (a.excludeTraits.length > 0) parts.push(`excludes: ${a.excludeTraits.join(", ")}`)
+    if (a.metadata.length > 0) parts.push(`metadata: ${a.metadata.join(", ")}`)
+  }
+  if (parts.length === 0) parts.push("Any build artifact")
+  if (input.multiple) parts.push(`up to ${effectiveInputMaxItems(input)} builds`)
+  return parts.join(" · ")
+}
+
+export interface BundleTargetOption {
+  factory: FactoryKind
+  target: Target
+  slot: TargetInput
+}
+
+/**
+ * Every target across registered factories that has an input slot accepting b's
+ * artifact (and, when platformFrom names that slot, supports b's platform).
+ * Bundle targets come before minion targets with inputs.
+ */
+export function compatibleBundleTargets(
+  b: CandidateBuild,
+  kinds: ReadonlyMap<string, FactoryKind>,
+): BundleTargetOption[] {
+  const art = candidateDescriptor(b, kinds)
+  if (!art) return []
+  const bundles: BundleTargetOption[] = []
+  const others: BundleTargetOption[] = []
+  for (const factory of kinds.values()) {
+    for (const target of factory.targets) {
+      if (target.inputs.length === 0) continue
+      const slot = target.inputs.find(
+        (s) =>
+          artifactMatchesAccepts(art, s.accepts) &&
+          (target.platformFrom !== s.key || target.platforms.includes(art.platform)),
+      )
+      if (!slot) continue
+      const opt: BundleTargetOption = { factory, target, slot }
+      if (target.kind === "bundle") bundles.push(opt)
+      else others.push(opt)
+    }
+  }
+  return [...bundles, ...others]
+}
+
+// ---------------------------------------------------------------------------
 // The form
 // ---------------------------------------------------------------------------
 
@@ -511,6 +720,8 @@ export interface BuildForm {
   target: string
   platform: string
   drafts: Record<string, Draft>
+  /** Selected upstream build IDs by declared TargetInput key. */
+  inputs: Record<string, string[]>
   /** The commands picked, the target's required ones among them, in the factory's order. */
   commands: string[]
   connections: ConnectionDraft[]
@@ -544,6 +755,8 @@ export interface FormSource {
   target: string
   platform?: string | null
   values?: Record<string, unknown> | null
+  /** Bound source build IDs by input slot key. */
+  inputs?: Record<string, readonly string[]> | null
   /** The commands it had; none named: the target's defaults. */
   commands?: readonly string[] | null
   connections?: readonly ConnectionSource[]
@@ -554,6 +767,53 @@ export interface FormSource {
   compression?: boolean | null
   /** Whether core drew its own exit codes; none: on. */
   uniqueErrorCodes?: boolean | null
+}
+
+/** Normalizes input bindings for target's declared input slots. */
+export function inputsForTarget(
+  target: Target | undefined,
+  raw?: Record<string, readonly string[]> | null,
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const slot of target?.inputs ?? []) {
+    const ids = (raw?.[slot.key] ?? []).map((id) => id.trim()).filter(Boolean)
+    out[slot.key] = slot.multiple ? ids : ids.slice(0, 1)
+  }
+  return out
+}
+
+/** Serializes form input slots into the JSON object BuildInput.inputs takes, or null when target declares no inputs. */
+export function serializeInputs(
+  target: Target | undefined,
+  inputs: Record<string, readonly string[]>,
+): Record<string, string | string[]> | null {
+  if (!target || target.inputs.length === 0) return null
+  const out: Record<string, string | string[]> = {}
+  for (const slot of target.inputs) {
+    const ids = (inputs[slot.key] ?? []).map((id) => id.trim()).filter(Boolean)
+    if (ids.length === 0) continue
+    out[slot.key] = slot.multiple ? ids : ids[0]
+  }
+  return out
+}
+
+/**
+ * When target declares platformFrom, returns the platform derived from the
+ * build bound to that slot ("" when none is selected yet, null when target has
+ * no platformFrom or the bound build is not in candidates).
+ */
+export function derivedPlatformOf(
+  target: Target | undefined,
+  inputs: Record<string, readonly string[]>,
+  candidates?: ReadonlyMap<string, CandidateBuild>,
+  allKinds?: ReadonlyMap<string, FactoryKind>,
+): string | null {
+  if (!target?.platformFrom) return null
+  const ids = inputs[target.platformFrom] ?? []
+  if (ids.length === 0) return ""
+  const cand = candidates?.get(ids[0])
+  if (!cand) return null
+  return candidateDescriptor(cand, allKinds)?.platform ?? cand.platform
 }
 
 /**
@@ -720,19 +980,29 @@ export function initialForm(
   channels: ReadonlyMap<string, ChannelKind>,
 ): BuildForm {
   const target = kind.targets.find((t) => t.id === source?.target) ?? kind.targets[0]
+  const inputs = inputsForTarget(target, source?.inputs)
   const platform =
     source?.platform && target?.platforms.includes(source.platform)
       ? source.platform
-      : target?.platforms.length === 1
-        ? target.platforms[0]
-        : ""
+      : target?.platformFrom
+        ? ""
+        : target?.platforms.length === 1
+          ? target.platforms[0]
+          : ""
   return {
     description: source?.description ?? "",
     target: target?.id ?? "",
     platform,
     drafts: draftsFor(targetFields(kind, target), source?.values),
-    commands: source?.commands ? pickedCommands(kind, target, source.commands, platform) : defaultCommands(kind, target, platform),
-    connections: (source?.connections ?? []).map((c) => connectionDraft(kind, channels.get(c.moduleName), c, target)),
+    inputs,
+    commands: isBundleTarget(target)
+      ? []
+      : source?.commands
+        ? pickedCommands(kind, target, source.commands, platform)
+        : defaultCommands(kind, target, platform),
+    connections: isBundleTarget(target)
+      ? []
+      : (source?.connections ?? []).map((c) => connectionDraft(kind, channels.get(c.moduleName), c, target)),
     failover: source?.failover ?? { ...DEFAULT_FAILOVER },
     maxTasks: kind.maxTasks ? String(source?.maxTasks ?? DEFAULT_MAX_TASKS) : "",
     compression: source?.compression ?? true,
@@ -740,12 +1010,49 @@ export function initialForm(
   }
 }
 
+/** What "Bundle…" fills the form with for a compatible factory and optional target id. */
+export function sourceFromBundle(
+  kind: FactoryKind,
+  sourceBuild: CandidateBuild,
+  preferredTargetId?: string | null,
+  allKinds?: ReadonlyMap<string, FactoryKind>,
+): FormSource {
+  const art = candidateDescriptor(sourceBuild, allKinds)
+  const matchesSlot = (t: Target, s: TargetInput) =>
+    art !== null &&
+    artifactMatchesAccepts(art, s.accepts) &&
+    (t.platformFrom !== s.key || t.platforms.includes(art.platform))
+  const target =
+    (preferredTargetId ? kind.targets.find((t) => t.id === preferredTargetId) : undefined) ??
+    kind.targets.find((t) => t.kind === "bundle" && t.inputs.some((s) => matchesSlot(t, s))) ??
+    kind.targets.find((t) => t.inputs.some((s) => matchesSlot(t, s))) ??
+    kind.targets[0]
+  const slot = target?.inputs.find((s) => matchesSlot(target, s)) ?? target?.inputs[0]
+  const artPlatform = art?.platform ?? sourceBuild.platform
+  const platform =
+    target?.platformFrom && slot && target.platformFrom === slot.key
+      ? artPlatform
+      : target?.platforms.includes(artPlatform)
+        ? artPlatform
+        : target?.platforms.length === 1
+          ? target.platforms[0]
+          : ""
+  return {
+    description: "",
+    target: target?.id ?? "",
+    platform,
+    inputs: slot ? { [slot.key]: [sourceBuild.id] } : {},
+  }
+}
+
 /** A build as its record holds it, for what is read back from it. */
 export interface BuildRecordLike {
   description?: string | null
   target: string
+  kind?: string | null
   platform: string
   values?: unknown
+  inputs?: readonly { key: string; buildId: string }[] | null
   /** The commands the minion was built with. */
   commands?: readonly string[] | null
   /** What the factory got: [{endpoint: <export>, values}]. */
@@ -846,13 +1153,24 @@ export function sourceFromBuild(
       ...(failover ? { failover } : {}),
     }
   })
+  const inputs: Record<string, string[]> = {}
+  for (const ref of build.inputs ?? []) {
+    if (!inputs[ref.key]) inputs[ref.key] = [ref.buildId]
+    else inputs[ref.key].push(ref.buildId)
+  }
+  const bundle = isBundleTarget(target) || build.kind === "bundle"
   return {
     description: build.description,
     target: build.target,
     platform: build.platform,
     values: withoutDefaults(targetFields(kind, target, build.platform), isRecord(build.values) ? build.values : {}),
-    commands: build.commands ? [...build.commands, ...composedOf(kind, target, build.platform, build.commands)] : null,
-    connections,
+    inputs,
+    commands: bundle
+      ? null
+      : build.commands
+        ? [...build.commands, ...composedOf(kind, target, build.platform, build.commands)]
+        : null,
+    connections: bundle ? [] : connections,
     failover: recordFailover(build.failover),
     maxTasks: build.maxTasks ?? null,
     compression: build.compression != null,
@@ -901,14 +1219,15 @@ export interface FormInput {
   target: string
   platform: string
   values: Record<string, unknown>
-  commands: string[]
-  connections: ConnectionInput[]
-  failover: FailoverPolicy
-  /** How many tasks the minion runs at once; null for a factory without the limit. */
+  inputs?: Record<string, string | string[]> | null
+  commands: string[] | null
+  connections: ConnectionInput[] | null
+  failover: FailoverPolicy | null
+  /** How many tasks the minion runs at once; null for a factory without the limit (or a bundle). */
   maxTasks: number | null
-  /** Whether the build packs its messages; null for a factory whose minions inflate nothing. */
+  /** Whether the build packs its messages; null for a factory whose minions inflate nothing (or a bundle). */
   compression: boolean | null
-  /** Whether core draws the build's own exit codes; null for a factory without them. */
+  /** Whether core draws the build's own exit codes; null for a factory without them (or a bundle). */
   uniqueErrorCodes: boolean | null
 }
 
@@ -944,34 +1263,113 @@ export function evaluateFields(
 /** The longest description core takes, of a build and of a connection, in characters. */
 const MAX_DESCRIPTION = 500
 
+const BUILD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 /** What checkBuild looks at: a build's own parts, its values aside. */
 export interface BuildShape {
   description: string
   target: string
   platform: string
+  inputs?: Record<string, readonly string[]>
   commands: readonly string[]
   connections: readonly { moduleName: string; kind: string; name: string; description: string }[]
 }
 
 /**
  * Adds to errors what a build needs besides valid values: a description, a
- * target and one of its platforms, the target's required commands, a
- * connection, each through a channel the target speaks and named apart from
- * the others. Keyed like the server's problems ("connections[1].name").
+ * target and one of its platforms (or a derived platformFrom input), valid
+ * artifact inputs, and on minion targets the target's required commands and
+ * at least one valid connection. Keyed like the server's problems
+ * ("connections[1].name", "inputs.payload").
  */
 export function checkBuild(
   kind: FactoryKind,
   b: BuildShape,
   channels: ReadonlyMap<string, ChannelKind>,
   errors: Record<string, string>,
+  candidates?: ReadonlyMap<string, CandidateBuild>,
+  allKinds?: ReadonlyMap<string, FactoryKind>,
 ) {
   const description = b.description.trim()
   if (description === "") errors.description = "Required"
   else if ([...description].length > MAX_DESCRIPTION) errors.description = `At most ${MAX_DESCRIPTION} characters`
   const target = kind.targets.find((t) => t.id === b.target)
   if (!target) errors.target = "Pick a target"
-  else if (b.platform === "") errors.platform = "Pick a platform"
-  else if (!target.platforms.includes(b.platform)) errors.platform = "Not a platform of this target"
+
+  if (target && target.inputs.length > 0) {
+    const distinct = new Set<string>()
+    let totalSupplied = 0
+    for (const slot of target.inputs) {
+      const ids = (b.inputs?.[slot.key] ?? []).map((id) => id.trim()).filter(Boolean)
+      if (ids.length === 0) {
+        if (slot.required) errors[`inputs.${slot.key}`] = "Required"
+        continue
+      }
+      totalSupplied += ids.length
+      if (!slot.multiple && ids.length > 1) {
+        errors[`inputs.${slot.key}`] = "Takes a single build"
+        continue
+      }
+      const max = effectiveInputMaxItems(slot)
+      if (slot.multiple && ids.length > max) {
+        errors[`inputs.${slot.key}`] = `At most ${max} builds`
+        continue
+      }
+      const seenInSlot = new Set<string>()
+      ids.forEach((id, i) => {
+        const at = slot.multiple ? `inputs.${slot.key}[${i}]` : `inputs.${slot.key}`
+        if (!BUILD_UUID.test(id)) {
+          errors[at] = "Must be a build ID (UUID)"
+          return
+        }
+        const lower = id.toLowerCase()
+        if (seenInSlot.has(lower)) {
+          errors[at] = "Listed twice"
+          return
+        }
+        seenInSlot.add(lower)
+        distinct.add(lower)
+        const cand = candidates?.get(lower) ?? candidates?.get(id)
+        if (cand) {
+          const desc = candidateDescriptor(cand, allKinds)
+          if (!desc) {
+            errors[at] = "Build artifact is no longer available"
+          } else {
+            const issue = artifactMatchesIssue(desc, slot.accepts)
+            if (issue) errors[at] = issue
+          }
+        }
+      })
+    }
+    if (distinct.size > MAX_BUILD_TOTAL_INPUTS) {
+      errors.inputs = `At most ${MAX_BUILD_TOTAL_INPUTS} distinct input builds`
+    } else if (target.kind === "bundle" && totalSupplied === 0 && !target.inputs.some((s) => s.required)) {
+      errors.inputs = "Pick at least one input build"
+    }
+  }
+
+  if (target) {
+    if (target.platformFrom) {
+      const derived = derivedPlatformOf(target, b.inputs ?? {}, candidates, allKinds)
+      if (derived && !target.platforms.includes(derived)) {
+        errors[`inputs.${target.platformFrom}`] ??= `Platform "${derived}" is not supported by this target`
+      } else if (b.platform !== "" && !target.platforms.includes(b.platform)) {
+        errors.platform = "Not a platform of this target"
+      } else if (derived && b.platform !== "" && b.platform !== derived) {
+        errors.platform = `Must match ${target.platformFrom} (${derived})`
+      }
+    } else if (b.platform === "") {
+      errors.platform = "Pick a platform"
+    } else if (!target.platforms.includes(b.platform)) {
+      errors.platform = "Not a platform of this target"
+    }
+  }
+
+  if (isBundleTarget(target)) {
+    if (b.commands.length > 0) errors.commands = "A bundle target takes no commands"
+    if (b.connections.length > 0) errors.connections = "A bundle target takes no connections"
+    return
+  }
 
   // The form cannot leave a required command out; the JSON tab can.
   const listed = new Set(b.commands)
@@ -1001,18 +1399,41 @@ export function checkBuild(
 
 /**
  * The form as createBuild takes it, and its errors: a build needs a
- * description, a platform, a connection and every required value and
- * setting.
+ * description, a platform (or platformFrom input), valid inputs, and on minion
+ * targets a connection and every required value and setting.
  */
 export function evaluateForm(
   kind: FactoryKind,
   form: BuildForm,
   channels: ReadonlyMap<string, ChannelKind>,
+  candidates?: ReadonlyMap<string, CandidateBuild>,
+  allKinds?: ReadonlyMap<string, FactoryKind>,
 ): { input: FormInput; errors: Record<string, string> } {
   const errors: Record<string, string> = {}
-  checkBuild(kind, form, channels, errors)
   const target = kind.targets.find((t) => t.id === form.target)
-  const values = evaluateFields("values.", targetFields(kind, target, form.platform), form.drafts, errors)
+  const derived = derivedPlatformOf(target, form.inputs, candidates, allKinds)
+  const effectivePlatform = derived !== null && derived !== "" ? derived : form.platform
+  checkBuild(kind, { ...form, platform: effectivePlatform }, channels, errors, candidates, allKinds)
+  const values = evaluateFields("values.", targetFields(kind, target, effectivePlatform), form.drafts, errors)
+  const serializedInputs = serializeInputs(target, form.inputs)
+  if (isBundleTarget(target)) {
+    return {
+      input: {
+        description: form.description.trim(),
+        target: form.target,
+        platform: effectivePlatform,
+        values,
+        ...(serializedInputs !== null ? { inputs: serializedInputs } : {}),
+        commands: null,
+        connections: null,
+        failover: null,
+        maxTasks: null,
+        compression: null,
+        uniqueErrorCodes: null,
+      },
+      errors,
+    }
+  }
   const connections = form.connections.map((c, i): ConnectionInput => {
     const at = `connections[${i}]`
     const ch = channels.get(c.moduleName)
@@ -1035,11 +1456,12 @@ export function evaluateForm(
     if (parsed.ok) maxTasks = parsed.value
     else errors.maxTasks = parsed.error
   }
-  const input = {
+  const input: FormInput = {
     description: form.description.trim(),
     target: form.target,
-    platform: form.platform,
+    platform: effectivePlatform,
     values,
+    ...(serializedInputs !== null ? { inputs: serializedInputs } : {}),
     commands: form.commands,
     connections,
     failover: form.failover,
@@ -1052,24 +1474,67 @@ export function evaluateForm(
 
 /**
  * The form with another target: drafts for its fields, kept where they carry
- * over, and so its commands: one both targets have keeps its pick, the new
- * target's others start as in a new build.
+ * over, input slots carried where keys match, and so its commands.
  */
-export function withTarget(kind: FactoryKind, form: BuildForm, targetId: string): BuildForm {
+export function withTarget(
+  kind: FactoryKind,
+  form: BuildForm,
+  targetId: string,
+  candidates?: ReadonlyMap<string, CandidateBuild>,
+  allKinds?: ReadonlyMap<string, FactoryKind>,
+): BuildForm {
   const target = kind.targets.find((t) => t.id === targetId)
   const drafts: Record<string, Draft> = {}
   for (const f of targetFields(kind, target)) {
     drafts[f.key] = form.drafts[f.key] ?? initialDraft(f, f.default ?? null, AS_TEXT)
   }
+  const inputs = inputsForTarget(target, form.inputs)
+  const derived = derivedPlatformOf(target, inputs, candidates, allKinds)
   const before = kind.targets.find((t) => t.id === form.target)
-  const platform = target?.platforms.includes(form.platform)
-    ? form.platform
-    : target?.platforms.length === 1
-      ? target.platforms[0]
-      : ""
+  const platform =
+    derived !== null
+      ? derived
+      : target?.platforms.includes(form.platform)
+        ? form.platform
+        : target?.platforms.length === 1
+          ? target.platforms[0]
+          : ""
+  if (isBundleTarget(target)) {
+    return { ...form, target: targetId, platform, drafts, inputs, commands: [], connections: [] }
+  }
   const had = new Set(targetCommands(kind, before, form.platform).map((c) => c.id))
   const picked = targetCommands(kind, target, platform).filter((c) => (had.has(c.id) ? form.commands.includes(c.id) : c.default))
-  return { ...form, target: targetId, platform, drafts, commands: pickedCommands(kind, target, picked.map((c) => c.id), platform) }
+  return {
+    ...form,
+    target: targetId,
+    platform,
+    drafts,
+    inputs,
+    commands: pickedCommands(kind, target, picked.map((c) => c.id), platform),
+  }
+}
+
+/**
+ * Updates an artifact input slot on the form, automatically updating platform
+ * (and platform-specific commands on minion targets) when target.platformFrom
+ * points to that slot.
+ */
+export function withInput(
+  kind: FactoryKind,
+  form: BuildForm,
+  slotKey: string,
+  buildIds: readonly string[],
+  candidates?: ReadonlyMap<string, CandidateBuild>,
+  allKinds?: ReadonlyMap<string, FactoryKind>,
+): BuildForm {
+  const target = kind.targets.find((t) => t.id === form.target)
+  const nextInputs = inputsForTarget(target, { ...form.inputs, [slotKey]: buildIds })
+  const next = { ...form, inputs: nextInputs }
+  if (target?.platformFrom === slotKey) {
+    const derived = derivedPlatformOf(target, nextInputs, candidates, allKinds) ?? ""
+    return isBundleTarget(target) ? { ...next, platform: derived } : withPlatform(kind, next, derived)
+  }
+  return next
 }
 
 /**

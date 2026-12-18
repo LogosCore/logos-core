@@ -16,18 +16,24 @@ import {
   type JsonProblem,
 } from "@/lib/json-edit"
 import {
+  acceptsSummary,
   checkBuild,
   connectionDraft,
   defaultCommands,
+  derivedPlatformOf,
   draftsFor,
   effectiveKind,
+  inputsForTarget,
+  isBundleTarget,
   paramFields,
+  serializeInputs,
   settingFields,
   pickedCommands,
   targetCommands,
   offPlatform,
   targetFields,
   type BuildForm,
+  type CandidateBuild,
   type ChannelKind,
   type FactoryKind,
   type FormInput,
@@ -98,6 +104,8 @@ export interface BuildDocument {
   description: string
   target: string
   platform: string
+  /** Bound source build IDs by input slot key, when the target declares inputs. */
+  inputs?: Record<string, string[]>
   /** The commands listed that the target has, as listed. */
   commands: string[]
   values: Record<string, unknown>
@@ -121,6 +129,7 @@ const KEYS = [
   "description",
   "target",
   "platform",
+  "inputs",
   "commands",
   "values",
   "connections",
@@ -151,11 +160,23 @@ function connectionFields(
 /** The JSON tab's text for a build of kind. */
 export function buildJson(kind: FactoryKind, channels: ReadonlyMap<string, ChannelKind>, doc: BuildDocument): string {
   const target = kind.targets.find((t) => t.id === doc.target)
+  const inputs = serializeInputs(target, doc.inputs ?? {})
+  if (isBundleTarget(target)) {
+    return formatJson({
+      factory: { module_name: kind.name, schema_version: kind.version },
+      description: doc.description,
+      target: doc.target,
+      platform: doc.platform,
+      inputs: inputs ?? {},
+      values: jsonFieldValues(targetFields(kind, target, doc.platform), doc.values),
+    })
+  }
   return formatJson({
     factory: { module_name: kind.name, schema_version: kind.version },
     description: doc.description,
     target: doc.target,
     platform: doc.platform,
+    ...(inputs !== null ? { inputs } : {}),
     commands: doc.commands,
     values: jsonFieldValues(targetFields(kind, target, doc.platform), doc.values),
     connections: doc.connections.map((c) => {
@@ -197,10 +218,24 @@ function readPersisted(raw: unknown, at: (path: string, message: string) => void
 /** The form as the JSON tab's document: what it holds, typed text that does not parse kept as typed. */
 export function formDocument(kind: FactoryKind, channels: ReadonlyMap<string, ChannelKind>, form: BuildForm): BuildDocument {
   const target = kind.targets.find((t) => t.id === form.target)
+  const hasInputs = (target?.inputs.length ?? 0) > 0
+  if (isBundleTarget(target)) {
+    return {
+      description: form.description,
+      target: form.target,
+      platform: form.platform,
+      inputs: inputsForTarget(target, form.inputs),
+      commands: [],
+      values: formValues(targetFields(kind, target, form.platform), form.drafts),
+      connections: [],
+      failover: form.failover,
+    }
+  }
   return {
     description: form.description,
     target: form.target,
     platform: form.platform,
+    ...(hasInputs ? { inputs: inputsForTarget(target, form.inputs) } : {}),
     commands: form.commands,
     values: formValues(targetFields(kind, target, form.platform), form.drafts),
     connections: form.connections.map((c) => {
@@ -231,28 +266,32 @@ function maxTasksOf(text: string): number | string {
 /** The JSON tab's document as the form, for the Form tab and the close guard. */
 export function formFromDocument(kind: FactoryKind, channels: ReadonlyMap<string, ChannelKind>, doc: BuildDocument): BuildForm {
   const target = kind.targets.find((t) => t.id === doc.target)
+  const bundle = isBundleTarget(target)
   return {
     description: doc.description,
     target: doc.target,
     platform: doc.platform,
     drafts: draftsFor(targetFields(kind, target), doc.values),
-    commands: pickedCommands(kind, target, doc.commands, doc.platform),
-    connections: doc.connections.map((c) =>
-      connectionDraft(
-        kind,
-        channels.get(c.moduleName),
-        {
-          moduleName: c.moduleName,
-          kind: c.kind || null,
-          name: c.name || null,
-          description: c.description || null,
-          settings: c.settings,
-          values: c.values,
-          failover: c.failover,
-        },
-        target,
-      ),
-    ),
+    inputs: inputsForTarget(target, doc.inputs),
+    commands: bundle ? [] : pickedCommands(kind, target, doc.commands, doc.platform),
+    connections: bundle
+      ? []
+      : doc.connections.map((c) =>
+          connectionDraft(
+            kind,
+            channels.get(c.moduleName),
+            {
+              moduleName: c.moduleName,
+              kind: c.kind || null,
+              name: c.name || null,
+              description: c.description || null,
+              settings: c.settings,
+              values: c.values,
+              failover: c.failover,
+            },
+            target,
+          ),
+        ),
     failover: doc.failover,
     maxTasks: kind.maxTasks ? String(doc.maxTasks ?? DEFAULT_MAX_TASKS) : "",
     compression: doc.compression ?? true,
@@ -261,12 +300,38 @@ export function formFromDocument(kind: FactoryKind, channels: ReadonlyMap<string
 }
 
 /** What createBuild takes from the JSON tab's document. */
-export function documentInput(doc: BuildDocument): FormInput {
+export function documentInput(doc: BuildDocument, kind?: FactoryKind): FormInput {
+  const target = kind?.targets.find((t) => t.id === doc.target)
+  const inputs = target
+    ? serializeInputs(target, doc.inputs ?? {})
+    : doc.inputs && Object.keys(doc.inputs).length > 0
+      ? Object.fromEntries(
+          Object.entries(doc.inputs)
+            .filter(([, ids]) => ids.length > 0)
+            .map(([k, ids]) => [k, ids.length === 1 ? ids[0] : [...ids]]),
+        )
+      : null
+  if (isBundleTarget(target)) {
+    return {
+      description: doc.description.trim(),
+      target: doc.target,
+      platform: doc.platform,
+      values: doc.values,
+      ...(inputs !== null ? { inputs } : {}),
+      commands: null,
+      connections: null,
+      failover: null,
+      maxTasks: null,
+      compression: null,
+      uniqueErrorCodes: null,
+    }
+  }
   return {
     description: doc.description.trim(),
     target: doc.target,
     platform: doc.platform,
     values: doc.values,
+    ...(inputs !== null ? { inputs } : {}),
     commands: doc.commands,
     connections: doc.connections.map((c) => ({
       moduleName: c.moduleName,
@@ -288,7 +353,13 @@ export function documentInput(doc: BuildDocument): FormInput {
 export type BuildJsonRead = { ok: false; message: string } | { ok: true; doc: BuildDocument; problems: JsonProblem[] }
 
 /** Reads the JSON tab's text, checking it as the form checks itself. */
-export function readBuildJson(text: string, kind: FactoryKind, channels: ReadonlyMap<string, ChannelKind>): BuildJsonRead {
+export function readBuildJson(
+  text: string,
+  kind: FactoryKind,
+  channels: ReadonlyMap<string, ChannelKind>,
+  candidates?: ReadonlyMap<string, CandidateBuild>,
+  allKinds?: ReadonlyMap<string, FactoryKind>,
+): BuildJsonRead {
   const parsed = parseJson(text)
   if (!parsed.ok) return { ok: false, message: parsed.message }
   const root = parsed.value
@@ -306,9 +377,13 @@ export function readBuildJson(text: string, kind: FactoryKind, channels: Readonl
   }
   const description = textOf(root.description, "/description", at)
   const targetId = textOf(root.target, "/target", at)
-  const platform = textOf(root.platform, "/platform", at)
+  const rawPlatform = textOf(root.platform, "/platform", at)
   const target = kind.targets.find((t) => t.id === targetId)
-  const commands = readCommands(root.commands, kind, target, platform, at)
+  const bundle = isBundleTarget(target)
+  const inputs = readInputs(root.inputs, target, at)
+  const derivedPlatform = derivedPlatformOf(target, inputs, candidates, allKinds)
+  const platform = rawPlatform === "" && derivedPlatform ? derivedPlatform : rawPlatform
+  const commands = bundle ? readBundleCommands(root.commands, at) : readCommands(root.commands, kind, target, platform, at)
   const values = readFieldValues(
     targetFields(kind, target, platform),
     root.values,
@@ -324,7 +399,11 @@ export function readBuildJson(text: string, kind: FactoryKind, channels: Readonl
 
   const connections: ConnectionDocument[] = []
   const list: unknown[] = Array.isArray(root.connections) ? root.connections : []
-  if (root.connections !== undefined && !Array.isArray(root.connections)) {
+  if (bundle) {
+    if (root.connections !== undefined && root.connections !== null && !(Array.isArray(root.connections) && root.connections.length === 0)) {
+      at("/connections", "A bundle target takes no connections")
+    }
+  } else if (root.connections !== undefined && !Array.isArray(root.connections)) {
     at("/connections", "Must be a list of connections")
   } else {
     for (const [i, raw] of list.entries()) {
@@ -374,10 +453,24 @@ export function readBuildJson(text: string, kind: FactoryKind, channels: Readonl
 
   // The checks the form makes on itself, said the JSON's way.
   const errors: Record<string, string> = {}
-  const failover = readFailover(root.failover, at)
-  const doc: BuildDocument = { description, target: targetId, platform, commands, values, connections, failover }
+  if (bundle && root.failover !== undefined && root.failover !== null) {
+    at("/failover", "A bundle target takes no failover settings")
+  }
+  const failover = bundle ? { ...DEFAULT_FAILOVER } : readFailover(root.failover, at)
+  const hasInputs = (target?.inputs.length ?? 0) > 0 || Object.keys(inputs).length > 0
+  const doc: BuildDocument = {
+    description,
+    target: targetId,
+    platform,
+    ...(hasInputs ? { inputs } : {}),
+    commands,
+    values,
+    connections,
+    failover,
+  }
   if (root.max_tasks !== undefined && root.max_tasks !== null) {
-    if (!kind.maxTasks) at("/max_tasks", `${kind.name}'s minions take no limit of tasks`)
+    if (bundle) at("/max_tasks", "A bundle target takes no limit of tasks")
+    else if (!kind.maxTasks) at("/max_tasks", `${kind.name}'s minions take no limit of tasks`)
     else {
       const raw = root.max_tasks
       const parsed = typeof raw === "number" ? parseMaxTasks(String(raw)) : null
@@ -389,24 +482,30 @@ export function readBuildJson(text: string, kind: FactoryKind, channels: Readonl
     }
   }
   if (root.compression !== undefined && root.compression !== null) {
-    if (!kind.compression) at("/compression", `${kind.name}'s minions inflate nothing`)
+    if (bundle) at("/compression", "A bundle target takes no compression")
+    else if (!kind.compression) at("/compression", `${kind.name}'s minions inflate nothing`)
     else if (typeof root.compression === "boolean") doc.compression = root.compression
     else at("/compression", "true or false")
   }
   if (root.unique_error_codes !== undefined && root.unique_error_codes !== null) {
-    if (!kind.errorCodesPerBuild) at("/unique_error_codes", `${kind.name}'s minions take no exit codes per build`)
+    if (bundle) at("/unique_error_codes", "A bundle target takes no exit codes")
+    else if (!kind.errorCodesPerBuild) at("/unique_error_codes", `${kind.name}'s minions take no exit codes per build`)
     else if (typeof root.unique_error_codes === "boolean") doc.uniqueErrorCodes = root.unique_error_codes
     else at("/unique_error_codes", "true or false")
   }
   if (root.persisted_session !== undefined) {
-    if (!kind.persistedSessions) at("/persisted_session", `${kind.name}'s minions do not claim persisted sessions`)
+    if (bundle) {
+      if (root.persisted_session !== null && root.persisted_session !== false) {
+        at("/persisted_session", "A bundle target claims no persisted session")
+      }
+    } else if (!kind.persistedSessions) at("/persisted_session", `${kind.name}'s minions do not claim persisted sessions`)
     else doc.persisted = readPersisted(root.persisted_session, at)
   }
-  checkBuild(kind, doc, channels, errors)
+  checkBuild(kind, doc, channels, errors, candidates, allKinds)
   for (const [key, message] of Object.entries(errors)) {
     if (key === "target" && targetId !== "") {
       at("/target", `Not a target of ${kind.name}: ${kind.targets.map((t) => t.id).join(", ")}`)
-    } else if (key === "platform" && target && platform !== "") {
+    } else if (key === "platform" && target && platform !== "" && !target.platforms.includes(platform)) {
       at("/platform", `Not a platform of ${target.id}: ${target.platforms.join(", ")}`)
     } else {
       // A connection's own problem is its channel's: marked there.
@@ -414,6 +513,56 @@ export function readBuildJson(text: string, kind: FactoryKind, channels: Readonl
     }
   }
   return { ok: true, doc, problems }
+}
+
+function readBundleCommands(raw: unknown, at: (path: string, message: string) => void): string[] {
+  if (raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return []
+  at("/commands", "A bundle target takes no commands")
+  return []
+}
+
+function readInputs(
+  raw: unknown,
+  target: Target | undefined,
+  at: (path: string, message: string) => void,
+): Record<string, string[]> {
+  if (raw === undefined || raw === null) return {}
+  if (!isRecord(raw)) {
+    at("/inputs", "Must be an object mapping input keys to build IDs")
+    return {}
+  }
+  const out: Record<string, string[]> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const here = childPointer("/inputs", key)
+    const slot = target?.inputs.find((s) => s.key === key)
+    if (target && !slot) {
+      at(
+        here,
+        target.inputs.length === 0
+          ? `The ${target.id} target takes no artifact inputs`
+          : `Not an input of ${target.id}: ${target.inputs.map((s) => s.key).join(", ")}`,
+      )
+      continue
+    }
+    if (value === null || value === undefined || value === "") {
+      out[key] = []
+    } else if (typeof value === "string") {
+      out[key] = [value]
+    } else if (Array.isArray(value)) {
+      const ids: string[] = []
+      value.forEach((item: unknown, i) => {
+        if (typeof item !== "string") at(childPointer(here, i), "Must be a build ID")
+        else ids.push(item)
+      })
+      if (slot && !slot.multiple && ids.length > 1) {
+        at(here, "Takes a single build ID")
+      }
+      out[key] = ids
+    } else {
+      at(here, slot?.multiple ? "Must be a build ID or list of build IDs" : "Must be a build ID")
+    }
+  }
+  return out
 }
 
 /**
@@ -463,6 +612,10 @@ export function buildProblemPointer(key: string): string {
   if (key === "") return ""
   const command = /^commands\[(\d+)\]$/.exec(key)
   if (command) return childPointer("/commands", command[1])
+  const inputItem = /^inputs\.([^.[]+)\[(\d+)\]$/.exec(key)
+  if (inputItem) return childPointer(childPointer("/inputs", inputItem[1]), inputItem[2])
+  const inputSlot = /^inputs\.(.+)$/.exec(key)
+  if (inputSlot) return childPointer("/inputs", inputSlot[1])
   const value = /^values\.(.+)$/.exec(key)
   if (value) return childPointer("/values", value[1])
   const failover = /^failover\.(.+)$/.exec(key)
@@ -491,6 +644,8 @@ export function buildJsonHints(
   connections: readonly { moduleName: string; kind: string }[],
 ): JsonHints {
   const target = kind.targets.find((t) => t.id === targetId)
+  const bundle = isBundleTarget(target)
+  const hasInputs = (target?.inputs.length ?? 0) > 0
   const hints: Record<string, readonly JsonKeyHint[]> = {
     "": [
       {
@@ -499,65 +654,100 @@ export function buildJsonHints(
         info: "What this build is for, for the rest of the team. Core keeps it with the build; the factory and the minion never get it.",
       },
       { key: "target", detail: "text, required", info: "What the factory produces.", values: kind.targets.map((t) => t.id) },
-      { key: "platform", detail: "text, required", info: "Where the minion runs.", values: target?.platforms },
       {
-        key: "commands",
-        detail: "list",
-        info: "What the minion can do, by command id: it has these and no others. The target's required ones stay in; null or none listed: its defaults.",
-        items: targetCommands(kind, target).map((c) => ({
-          value: c.id,
-          detail: [c.label, c.required ? "required" : "", c.platforms.length > 0 ? `only for ${c.platforms.join(", ")}` : ""]
-            .filter(Boolean)
-            .join(", "),
-          info: c.description ?? undefined,
-        })),
+        key: "platform",
+        detail: target?.platformFrom ? `text, derived from ${target.platformFrom}` : "text, required",
+        info: target?.platformFrom
+          ? `Derived automatically from input "${target.platformFrom}" when omitted.`
+          : bundle
+            ? "Target platform of the produced bundle."
+            : "Where the minion runs.",
+        values: target?.platforms,
       },
+      ...(hasInputs
+        ? [
+            {
+              key: "inputs",
+              detail: bundle ? "object, required" : "object",
+              info: "Succeeded build IDs bound to this target's artifact input slots.",
+            },
+          ]
+        : []),
+      ...(!bundle
+        ? [
+            {
+              key: "commands",
+              detail: "list",
+              info: "What the minion can do, by command id: it has these and no others. The target's required ones stay in; null or none listed: its defaults.",
+              items: targetCommands(kind, target).map((c) => ({
+                value: c.id,
+                detail: [c.label, c.required ? "required" : "", c.platforms.length > 0 ? `only for ${c.platforms.join(", ")}` : ""]
+                  .filter(Boolean)
+                  .join(", "),
+                info: c.description ?? undefined,
+              })),
+            },
+          ]
+        : []),
       { key: "values", detail: "object", info: `${kind.name}'s values for the target; empty or null leaves one at its default.` },
-      { key: "connections", detail: "list, required", info: "How the minion reaches its channels, tried in this order." },
-      {
-        key: "failover",
-        detail: "object",
-        info: kind.failover
-          ? "How the minion moves between its connections on its own when the one in use keeps failing."
-          : `How the minion moves between its connections on its own. ${kind.name} does not say its minions apply it: it may ignore these.`,
-      },
-      ...(kind.maxTasks
+      ...(!bundle
         ? [
+            { key: "connections", detail: "list, required", info: "How the minion reaches its channels, tried in this order." },
             {
-              key: "max_tasks",
-              detail: `number, 0 to ${MAX_TASKS_LIMIT}`,
-              info: `How many tasks the minion runs at once as it starts; 0: none until a session sets more. Left out: ${DEFAULT_MAX_TASKS}. Its sessions change it live.`,
+              key: "failover",
+              detail: "object",
+              info: kind.failover
+                ? "How the minion moves between its connections on its own when the one in use keeps failing."
+                : `How the minion moves between its connections on its own. ${kind.name} does not say its minions apply it: it may ignore these.`,
             },
-          ]
-        : []),
-      ...(kind.compression
-        ? [
-            {
-              key: "compression",
-              detail: "boolean",
-              info: "Whether the build packs its messages: each item that shrinks deflated, both ways. Left out: true. Off shows no compression in the traffic's sizes.",
-            },
-          ]
-        : []),
-      ...(kind.errorCodesPerBuild
-        ? [
-            {
-              key: "unique_error_codes",
-              detail: "boolean",
-              info: "Whether core draws the build's own exit codes, 3 to 255, for the factory's error codes but the fixed ones. Left out: true. Off: the factory's codes.",
-            },
-          ]
-        : []),
-      ...(kind.persistedSessions
-        ? [
-            {
-              key: "persisted_session",
-              detail: "false, true or a session id",
-              info: "A minion that comes back to its session when it restarts. true: a new session, reserved with the build; a session id: that session, which the minion takes over. Chosen now, fixed once built.",
-            },
+            ...(kind.maxTasks
+              ? [
+                  {
+                    key: "max_tasks",
+                    detail: `number, 0 to ${MAX_TASKS_LIMIT}`,
+                    info: `How many tasks the minion runs at once as it starts; 0: none until a session sets more. Left out: ${DEFAULT_MAX_TASKS}. Its sessions change it live.`,
+                  },
+                ]
+              : []),
+            ...(kind.compression
+              ? [
+                  {
+                    key: "compression",
+                    detail: "boolean",
+                    info: "Whether the build packs its messages: each item that shrinks deflated, both ways. Left out: true. Off shows no compression in the traffic's sizes.",
+                  },
+                ]
+              : []),
+            ...(kind.errorCodesPerBuild
+              ? [
+                  {
+                    key: "unique_error_codes",
+                    detail: "boolean",
+                    info: "Whether core draws the build's own exit codes, 3 to 255, for the factory's error codes but the fixed ones. Left out: true. Off: the factory's codes.",
+                  },
+                ]
+              : []),
+            ...(kind.persistedSessions
+              ? [
+                  {
+                    key: "persisted_session",
+                    detail: "false, true or a session id",
+                    info: "A minion that comes back to its session when it restarts. true: a new session, reserved with the build; a session id: that session, which the minion takes over. Chosen now, fixed once built.",
+                  },
+                ]
+              : []),
           ]
         : []),
     ],
+    ...(hasInputs
+      ? {
+          "/inputs": (target?.inputs ?? []).map((slot) => ({
+            key: slot.key,
+            detail: [slot.multiple ? "list of build IDs" : "build ID", slot.required ? "required" : "optional"].join(", "),
+            info: [slot.description, acceptsSummary(slot)].filter(Boolean).join(" — "),
+          })),
+        }
+      : {}),
     "/values": fieldHints(targetFields(kind, target)),
     "/connections/*": [
       {

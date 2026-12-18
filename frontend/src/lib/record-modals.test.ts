@@ -73,6 +73,7 @@ describe("withRecordModal", () => {
       { kind: "new-build", factory: "bob", from: null },
       { kind: "new-build", factory: "bob", from: "b-1" },
       { kind: "new-build", factory: "bob", from: "b-1", session: "s-1" },
+      { kind: "new-build", factory: "archive", from: null, bundle: "b-1", target: "zip" },
       { kind: "endpoint", id: "e-1" },
       { kind: "new-endpoint", channel: "http", from: "e-1" },
     ]

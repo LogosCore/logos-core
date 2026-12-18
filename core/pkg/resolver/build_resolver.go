@@ -61,7 +61,7 @@ type IBuildResolver interface {
 	// check the key's scope against the operation the file is in.
 	BuildFile(ctx context.Context, id string) (*model.BuildFile, error)
 	DeleteBuildFile(ctx context.Context, id string) (bool, error)
-	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
+	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
 	Build(ctx context.Context, id string) (*model.Build, error)
 	BuildLog(ctx context.Context, id string, after *int) (*model.BuildLog, error)
 	CreateBuild(ctx context.Context, operationID string, input model.BuildInput) (*model.Build, error)
@@ -173,7 +173,7 @@ func (r *buildResolver) DeleteBuildFile(ctx context.Context, id string) (bool, e
 
 // --- builds ---
 
-func (r *buildResolver) Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error) {
+func (r *buildResolver) Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error) {
 	op, err := r.authorizeID(ctx, operationID, models.OperationRoleViewer, false)
 	if err != nil {
 		return nil, err
@@ -182,7 +182,10 @@ func (r *buildResolver) Builds(ctx context.Context, operationID string, search *
 	if err != nil {
 		return nil, fmt.Errorf("invalid pagination args: %w", err)
 	}
-	filter := repository.BuildFilter{Search: strings.TrimSpace(deref(search)), States: states, ModuleNames: moduleNames}
+	filter := repository.BuildFilter{
+		Search: strings.TrimSpace(deref(search)), States: states, ModuleNames: moduleNames,
+		Kinds: kinds, Formats: formats, Traits: traits,
+	}
 	total, err := countIfSelected(ctx, func() (int64, error) { return r.builds.CountBuilds(ctx, op, filter) })
 	if err != nil {
 		return nil, fmt.Errorf("count builds: %w", err)
@@ -191,9 +194,10 @@ func (r *buildResolver) Builds(ctx context.Context, operationID string, search *
 	if err != nil {
 		return nil, fmt.Errorf("list builds: %w", err)
 	}
+	wantBundledInto := buildConnectionSelectsField(ctx, "bundledInto")
 	edges, pageInfo := pagination.BuildEdges(bs, args, repository.BuildCursor,
 		func(b *models.Build, cursor string) *model.BuildEdge {
-			return &model.BuildEdge{Node: r.buildModel(ctx, b), Cursor: cursor}
+			return &model.BuildEdge{Node: r.buildModelWithLineage(ctx, b, wantBundledInto), Cursor: cursor}
 		})
 	return &model.BuildConnection{Edges: edges, PageInfo: &pageInfo, TotalCount: int(total)}, nil
 }
@@ -257,9 +261,13 @@ func (r *buildResolver) CreateBuild(ctx context.Context, operationID string, inp
 	if err != nil {
 		return nil, err
 	}
+	inputs, err := parseBuildInputsJSON(ctx, input.Inputs)
+	if err != nil {
+		return nil, err
+	}
 	in := builds.BuildInput{
-		Description: input.Description, ModuleName: input.ModuleName, Target: input.Target, Platform: input.Platform,
-		Values: values, Commands: input.Commands, Connections: conns, Actor: managementActor(gqlctx.AuthFromContext(ctx)),
+		Description: input.Description, ModuleName: input.ModuleName, Target: input.Target, Platform: deref(input.Platform),
+		Values: values, Inputs: inputs, Commands: input.Commands, Connections: conns, Actor: managementActor(gqlctx.AuthFromContext(ctx)),
 	}
 	if input.Failover != nil {
 		// Over the defaults: keys left out keep theirs.
@@ -347,7 +355,10 @@ func (r *buildResolver) DeleteBuilds(ctx context.Context, operationID string, id
 	}
 	var filter *repository.BuildFilter
 	if matching != nil {
-		filter = &repository.BuildFilter{Search: strings.TrimSpace(deref(matching.Search)), States: matching.States, ModuleNames: matching.ModuleNames}
+		filter = &repository.BuildFilter{
+			Search: strings.TrimSpace(deref(matching.Search)), States: matching.States, ModuleNames: matching.ModuleNames,
+			Kinds: matching.Kinds, Formats: matching.Formats, Traits: matching.Traits,
+		}
 	}
 	n, err := r.builds.DeleteBuilds(ctx, op, ids, filter, managementActor(gqlctx.AuthFromContext(ctx)))
 	if err != nil {
@@ -430,6 +441,60 @@ func optionalObject(v any) (map[string]any, bool) {
 	return m, ok
 }
 
+func parseBuildInputsJSON(ctx context.Context, v any) (map[string][]string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	if typed, ok := v.(map[string][]string); ok {
+		return typed, nil
+	}
+	raw, ok := v.(map[string]any)
+	if !ok {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "inputs must be an object mapping input keys to build IDs")
+	}
+	out := make(map[string][]string, len(raw))
+	for k, item := range raw {
+		switch x := item.(type) {
+		case nil:
+			continue
+		case string:
+			if s := strings.TrimSpace(x); s != "" {
+				out[k] = []string{s}
+			}
+		case []string:
+			var list []string
+			for _, s := range x {
+				if t := strings.TrimSpace(s); t != "" {
+					list = append(list, t)
+				}
+			}
+			if len(list) > 0 {
+				out[k] = list
+			}
+		case []any:
+			var list []string
+			for _, elem := range x {
+				if elem == nil {
+					continue
+				}
+				s, ok := elem.(string)
+				if !ok {
+					return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s must hold string build IDs", k))
+				}
+				if t := strings.TrimSpace(s); t != "" {
+					list = append(list, t)
+				}
+			}
+			if len(list) > 0 {
+				out[k] = list
+			}
+		default:
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s must be a build ID string or list of build IDs", k))
+		}
+	}
+	return out, nil
+}
+
 // mapBuildError turns service errors into coded GraphQL errors. Problems
 // travel in extensions.problems as {key, message} pairs.
 func mapBuildError(ctx context.Context, err error) error {
@@ -463,8 +528,10 @@ func toBuildSchemaModel(s *protocol.BuildSchema) *model.BuildSchema {
 	}
 	for _, t := range s.Targets {
 		mt := &model.BuildTarget{
-			ID: t.ID, Label: orKey(t.Label, t.ID), Description: strPtr(t.Description), Format: t.Format,
-			Platforms: t.Platforms, Traits: orEmpty(t.Traits), OptionalTraits: orEmpty(t.OptionalTraits),
+			ID: t.ID, Kind: t.EffectiveKind(), Label: orKey(t.Label, t.ID), Description: strPtr(t.Description), Format: t.Format,
+			Platforms: t.Platforms, PlatformFrom: strPtr(t.PlatformFrom),
+			Traits: orEmpty(t.Traits), OptionalTraits: orEmpty(t.OptionalTraits),
+			Inputs: toBuildTargetInputModels(t.Inputs),
 			Fields: toBuildFieldModels(t.Fields), Metadata: toBuildFieldModels(t.Metadata),
 		}
 		codec := s.TargetCodec(t)
@@ -507,11 +574,37 @@ func toBuildCommandModel(s protocol.BuildSchema, c protocol.BuildCommand) *model
 			Kinds: append([]string{}, sv.Kinds...)})
 	}
 	for _, t := range s.Targets {
-		if c.For(t.ID) {
+		if !t.IsBundle() && c.For(t.ID) {
 			mc.Targets = append(mc.Targets, t.ID)
 		}
 	}
 	return mc
+}
+
+func toBuildTargetInputModels(inputs []protocol.BuildInput) []*model.BuildTargetInput {
+	out := make([]*model.BuildTargetInput, len(inputs))
+	for i, in := range inputs {
+		var accepts *model.BuildArtifactAccepts
+		if in.Accepts != nil {
+			accepts = &model.BuildArtifactAccepts{
+				Formats:       orEmpty(in.Accepts.Formats),
+				Platforms:     orEmpty(in.Accepts.Platforms),
+				Traits:        orEmpty(in.Accepts.Traits),
+				ExcludeTraits: orEmpty(in.Accepts.ExcludeTraits),
+				Metadata:      orEmpty(in.Accepts.Metadata),
+			}
+		}
+		out[i] = &model.BuildTargetInput{
+			Key:         in.Key,
+			Label:       orKey(in.Label, in.Key),
+			Description: strPtr(in.Description),
+			Required:    in.Required,
+			Multiple:    in.Multiple,
+			MaxItems:    in.EffectiveMaxItems(),
+			Accepts:     accepts,
+		}
+	}
+	return out
 }
 
 // toBuildFieldModels maps build fields. Build values are operation data
@@ -538,13 +631,30 @@ func toBuildFileModel(f *models.BuildFile) *model.BuildFile {
 func toBuildModel(b *models.Build) *model.Build {
 	out := &model.Build{
 		ID: b.BuildID.String(), OperationID: b.OperationID.String(), Description: b.Description, ModuleName: b.ModuleName, Target: b.Target,
-		Platform: b.Platform, SchemaVersion: b.SchemaVersion, Values: copyMap(b.Values),
+		Kind: b.EffectiveKind(), Platform: b.Platform, SchemaVersion: b.SchemaVersion, Values: copyMap(b.Values),
+		Inputs: []*model.BuildInputRef{}, BundledInto: []*model.BuildSummary{},
 		Connections: b.Connections.Items, State: b.State, AllowNewSessions: b.AllowNewSessions(),
 		PinnedInstance: strPtr(b.PinnedInstance), Instance: strPtr(b.Instance), FactoryVersion: strPtr(b.FactoryVersion), Request: strPtr(b.Request),
 		Commands: orEmpty(b.Commands), Stages: []*model.BuildStage{}, Warnings: orEmpty(b.Warnings),
 		Log: strPtr(b.Log), CreatedBy: toActorModel(b.CreatedBy),
 		CreatedAt: b.CreatedAt.Format(time.RFC3339), StartedAt: timePtr(b.StartedAt), FinishedAt: timePtr(b.FinishedAt),
 		Deadline: b.Deadline.Format(time.RFC3339),
+	}
+	for _, in := range b.Inputs {
+		out.Inputs = append(out.Inputs, &model.BuildInputRef{
+			Key:         in.Key,
+			BuildID:     in.BuildID.String(),
+			Description: in.Description,
+			ModuleName:  in.ModuleName,
+			Target:      in.Target,
+			Filename:    in.Filename,
+			Size:        int(in.Size),
+			Sha256:      in.SHA256,
+			MediaType:   strPtr(in.MediaType),
+			Format:      in.Format,
+			Platform:    in.Platform,
+			Traits:      orEmpty(in.Traits),
+		})
 	}
 	if b.Crypto != nil {
 		out.Crypto = b.Crypto
@@ -556,7 +666,13 @@ func toBuildModel(b *models.Build) *model.Build {
 	if out.Connections == nil {
 		out.Connections = []protocol.BuildConnection{}
 	}
-	out.Failover = b.FailoverPolicy()
+	if b.IsBundle() {
+		out.Failover = map[string]any{}
+		out.Envelope = ""
+	} else {
+		out.Failover = b.FailoverPolicy()
+		out.Envelope = cmp.Or(b.Envelope, protocol.EnvelopeCBOR)
+	}
 	out.MaxTasks = b.MaxTasks
 	out.Compression = strPtr(b.Compression)
 	out.ErrorCodes = make([]*model.BuildExitCode, len(b.ErrorCodes))
@@ -564,7 +680,6 @@ func toBuildModel(b *models.Build) *model.Build {
 		out.ErrorCodes[i] = &model.BuildExitCode{ExitCode: e.ExitCode, Code: e.Code, Label: e.Label, Description: strPtr(e.Description), Fixed: e.Fixed}
 	}
 	out.UniqueErrorCodes = b.UniqueErrorCodes
-	out.Envelope = cmp.Or(b.Envelope, protocol.EnvelopeCBOR)
 	if b.Codec != nil {
 		out.Codec = b.Codec
 	}
@@ -603,8 +718,52 @@ type buildSchemaLookup interface {
 	BuildSchema(ctx context.Context, b *models.Build) (*models.ModuleBuildSchema, error)
 }
 
+type buildLineageLookup interface {
+	BundledInto(ctx context.Context, op, buildID uuid.UUID) ([]models.Build, error)
+	ExistingBuildIDs(ctx context.Context, op uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error)
+}
+
 func (r *buildResolver) buildModel(ctx context.Context, b *models.Build) *model.Build {
+	return r.buildModelWithLineage(ctx, b, true)
+}
+
+func (r *buildResolver) buildModelWithLineage(ctx context.Context, b *models.Build, includeBundledInto bool) *model.Build {
 	out := toBuildModel(b)
+	if lineage, ok := r.builds.(buildLineageLookup); ok {
+		if len(b.InputBuildIDs) > 0 {
+			if existing, err := lineage.ExistingBuildIDs(ctx, b.OperationID, b.InputBuildIDs); err == nil {
+				for _, ref := range out.Inputs {
+					if uid, perr := uuid.Parse(ref.BuildID); perr == nil && !existing[uid] {
+						ref.BuildDeleted = true
+					}
+				}
+			}
+		}
+		if includeBundledInto {
+			if downstream, err := lineage.BundledInto(ctx, b.OperationID, b.BuildID); err == nil {
+				for i := range downstream {
+					d := &downstream[i]
+					var format, filename *string
+					if d.Artifact != nil {
+						format = strPtr(d.Artifact.Format)
+						filename = strPtr(d.Artifact.Filename)
+					}
+					out.BundledInto = append(out.BundledInto, &model.BuildSummary{
+						ID:          d.BuildID.String(),
+						Description: d.Description,
+						ModuleName:  d.ModuleName,
+						Target:      d.Target,
+						Kind:        d.EffectiveKind(),
+						Platform:    d.Platform,
+						State:       d.State,
+						Format:      format,
+						Filename:    filename,
+						CreatedAt:   d.CreatedAt.Format(time.RFC3339),
+					})
+				}
+			}
+		}
+	}
 	if out.Artifact == nil {
 		return out
 	}
@@ -623,6 +782,35 @@ func (r *buildResolver) buildModel(ctx context.Context, b *models.Build) *model.
 		out.Artifact.MetadataFields = toBuildFieldModels(sc.PlatformMetadata(t, b.Platform))
 	}
 	return out
+}
+
+func buildConnectionSelectsField(ctx context.Context, name string) bool {
+	opCtx := graphql.GetOperationContext(ctx)
+	fc := graphql.GetFieldContext(ctx)
+	if opCtx == nil || fc == nil {
+		return false
+	}
+	for _, f := range graphql.CollectFields(opCtx, fc.Field.Selections, nil) {
+		if f.Name == "nodes" {
+			for _, nf := range graphql.CollectFields(opCtx, f.Selections, nil) {
+				if nf.Name == name {
+					return true
+				}
+			}
+		}
+		if f.Name == "edges" {
+			for _, ef := range graphql.CollectFields(opCtx, f.Selections, nil) {
+				if ef.Name == "node" {
+					for _, nf := range graphql.CollectFields(opCtx, ef.Selections, nil) {
+						if nf.Name == name {
+							return true
+						}
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 func copyMap(m map[string]any) map[string]any {

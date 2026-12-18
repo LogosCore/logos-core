@@ -34,7 +34,7 @@ import type { JsonProblem } from "@/lib/json-edit"
 import { whenIdle } from "@/lib/preloadable"
 import { useEditorModeStore } from "@/stores/editor-mode"
 import { useChannelIcons, useChannelKinds } from "@/graphql/hooks/channel-endpoints"
-import { useBuild, useBuildFiles, useCreateBuild, useFactoryKinds, useInvalidateBuildFiles } from "@/graphql/hooks/builds"
+import { useBuild, useBuildCandidates, useBuildFiles, useCreateBuild, useFactoryIcons, useFactoryKinds, useInvalidateBuildFiles } from "@/graphql/hooks/builds"
 import { useMinionSession } from "@/graphql/hooks/minion-sessions"
 import { uploadBuildFile } from "@/lib/build-file-upload"
 import { errorMessage } from "@/components/modules/management/api-errors"
@@ -47,14 +47,18 @@ import { FailoverSettings } from "@/components/builds/failover-editor"
 import { ConnectionPickerDialog } from "@/components/builds/connection-picker-dialog"
 import { SaveEndpointDialog } from "@/components/builds/save-endpoint-dialog"
 import { CommandPicker } from "@/components/builds/command-picker"
+import { BuildInputsSection } from "@/components/builds/build-inputs-section"
 import {
   channelUnusable,
   connectionDraft,
   connectionNames,
   defaultCommands,
+  derivedPlatformOf,
   evaluateForm,
+  factoryKindsByName,
   fillFromEndpoint,
   initialForm,
+  isBundleTarget,
   move,
   persistedInput,
   schemaFor,
@@ -62,6 +66,8 @@ import {
   pickedCommands,
   platformLabel,
   sourceFromBuild,
+  sourceFromBundle,
+  withInput,
   withKind,
   effectiveKind,
   targetCommands,
@@ -71,6 +77,7 @@ import {
   withTarget,
   type BuildForm as Form,
   type BuildRecordLike,
+  type CandidateBuild,
   type ChannelKind,
   type ConnectionDraft,
   type FactoryInstanceInfo,
@@ -100,21 +107,29 @@ export function BuildEditor({
   factory,
   from: fromId,
   session,
+  bundle: bundleId = null,
+  target: preferredTarget = null,
 }: {
   factory: string
   from: string | null
   /** The session the build persists (Build with persisted session); null for none. */
   session: string | null
+  /** Succeeded build ID to bundle into a compatible input slot ("Bundle…"). */
+  bundle?: string | null
+  /** Preferred target ID when opening the form for a specific target. */
+  target?: string | null
 }) {
   const scopedOperation = useScopedOperation()
   const fromQuery = useBuild(fromId ?? "")
+  const bundleQuery = useBuild(bundleId ?? "")
 
   if (!scopedOperation) {
     return <NotFound text="Builds belong to an operation: pick one first, in the sidebar." />
   }
   // Empty while loading, as the tables are.
-  if (fromQuery.isLoading) return null
+  if (fromQuery.isLoading || bundleQuery.isLoading) return null
   const from = fromQuery.data?.build ?? null
+  const bundleBuild = bundleQuery.data?.build ?? null
   // From a session ("Build with persisted session"): that session, fixed.
   // Build again from a build that persists one: a new session by default,
   // that one offered. Otherwise none by default.
@@ -123,7 +138,16 @@ export function BuildEditor({
     : from?.persistedSession
       ? { initial: { kind: "new" }, same: from.persistedSession, fixed: false }
       : { initial: { kind: "off" }, same: null, fixed: false }
-  return <EditorLoader operationId={scopedOperation.id} kindName={factory} from={from} persisted={persisted} />
+  return (
+    <EditorLoader
+      operationId={scopedOperation.id}
+      kindName={factory}
+      from={from}
+      bundleBuild={bundleBuild}
+      preferredTarget={preferredTarget}
+      persisted={persisted}
+    />
+  )
 }
 
 /** What the persisted-session choice offers: where it starts, the existing session it may keep, and whether it is fixed. */
@@ -133,38 +157,55 @@ interface PersistedOptions {
   fixed: boolean
 }
 
-/** Loads what the form needs: the factory kind, the channels, the files. */
+/** Loads what the form needs: the factory kind, the channels, the files, and candidate input builds. */
 function EditorLoader({
   operationId,
   kindName,
   from,
+  bundleBuild,
+  preferredTarget,
   persisted,
 }: {
   operationId: string
   kindName: string
   /** The earlier build the form starts from, if any. */
   from: BuildRecordLike | null
+  /** The source build to bundle, if opened via "Bundle…". */
+  bundleBuild: CandidateBuild | null
+  preferredTarget: string | null
   persisted: PersistedOptions
 }) {
   const kinds = useFactoryKinds()
   const channelKinds = useChannelKinds()
   const filesQuery = useBuildFiles(operationId)
+  const candidatesQuery = useBuildCandidates(operationId)
 
   if (kinds.isLoading || channelKinds.isLoading || filesQuery.isLoading) return null
-  const raw = (kinds.data?.factoryKinds ?? []).find((k) => k.moduleName === kindName)
+  const rawKinds = kinds.data?.factoryKinds ?? []
+  const raw = rawKinds.find((k) => k.moduleName === kindName)
   if (!raw) return <NotFound text={`No "${kindName}" factory declares what it builds.`} />
+  const allKinds = factoryKindsByName(rawKinds)
   const channels = kindsByName(channelKinds.data?.channelKinds ?? [])
   // A build made again keeps its pin while that instance runs.
   const pin = from?.pinnedInstance
   const initialInstance = pin && raw.instances.some((i) => i.instance === pin) ? pin : ""
+  const candidateNodes = candidatesQuery.data?.builds.nodes ?? []
+  const candidates: CandidateBuild[] =
+    bundleBuild && !candidateNodes.some((b) => b.id === bundleBuild.id)
+      ? [bundleBuild, ...candidateNodes]
+      : [...candidateNodes]
 
   return (
     <InstanceEditor
       operationId={operationId}
       raw={raw}
+      allKinds={allKinds}
       initialInstance={initialInstance}
       from={from}
+      bundleBuild={bundleBuild}
+      preferredTarget={preferredTarget}
       channels={channels}
+      candidates={candidates}
       files={(filesQuery.data?.buildFiles ?? []).map((f) => ({ id: f.id, name: f.name, size: f.size, mediaType: f.mediaType }))}
       persisted={persisted}
     />
@@ -177,17 +218,25 @@ function EditorLoader({
 function InstanceEditor({
   operationId,
   raw,
+  allKinds,
   initialInstance,
   from,
+  bundleBuild,
+  preferredTarget,
   channels,
+  candidates,
   files,
   persisted,
 }: {
   operationId: string
   raw: RawFactoryKind
+  allKinds: ReadonlyMap<string, FactoryKind>
   initialInstance: string
   from: BuildRecordLike | null
+  bundleBuild: CandidateBuild | null
+  preferredTarget: string | null
   channels: ReadonlyMap<string, ChannelKind>
+  candidates: readonly CandidateBuild[]
   files: BuildFilesContextValue["files"]
   persisted: PersistedOptions
 }) {
@@ -197,17 +246,26 @@ function InstanceEditor({
     changed: false,
   })
   const { key, kind } = schemaFor(raw, pick.instance)
+  const source: FormSource | null = from
+    ? sourceFromBuild(kind, from, channels)
+    : bundleBuild
+      ? sourceFromBundle(kind, bundleBuild, preferredTarget, allKinds)
+      : preferredTarget
+        ? { target: preferredTarget }
+        : null
   return (
     <Editor
       key={key}
       operationId={operationId}
       kind={kind}
+      allKinds={allKinds}
       instance={pick.instance}
       onInstance={(instance, carry, changed) => setPick({ instance, carry, changed })}
       carried={pick.carry}
       carriedChanged={pick.changed}
-      source={from && sourceFromBuild(kind, from, channels)}
+      source={source}
       channels={channels}
+      candidates={candidates}
       files={files}
       persistedOptions={kind.persistedSessions ? persisted : null}
     />
@@ -221,17 +279,20 @@ function NotFound({ text }: { text: string }) {
 function Editor({
   operationId,
   kind,
+  allKinds,
   instance,
   onInstance,
   carried,
   carriedChanged,
   source,
   channels,
+  candidates,
   files,
   persistedOptions,
 }: {
   operationId: string
   kind: FactoryKind
+  allKinds: ReadonlyMap<string, FactoryKind>
   /** The instance the build is pinned to; "" for Auto. Not part of the
    * build's document (the JSON tab), as the factory is not. */
   instance: string
@@ -244,6 +305,7 @@ function Editor({
   carriedChanged: boolean
   source: FormSource | null
   channels: ReadonlyMap<string, ChannelKind>
+  candidates: readonly CandidateBuild[]
   files: BuildFilesContextValue["files"]
   /** The persisted-session choice; null where the factory's minions claim none. */
   persistedOptions: PersistedOptions | null
@@ -251,16 +313,22 @@ function Editor({
   const [persisted, setPersisted] = useState<PersistedChoice>(
     (persistedOptions && carried?.persisted) || (persistedOptions?.initial ?? { kind: "off" }),
   )
-  // The document as the JSON tab shows it: with the choice, where there is one.
+  // The document as the JSON tab shows it: with the choice, where there is one (never on bundle targets).
   const documentOf = (f: Form): BuildDocument => {
     const doc = formDocument(kind, channels, f)
-    return persistedOptions ? { ...doc, persisted } : doc
+    const t = kind.targets.find((x) => x.id === f.target)
+    return persistedOptions && !isBundleTarget(t) ? { ...doc, persisted } : doc
   }
   const { replace } = useRecordModals()
   const requestClose = useRequestClose()
   const { canWrite, loading: roleLoading } = useCanBuild(operationId)
   const readOnly = !roleLoading && !canWrite
   const channelIcons = useChannelIcons()
+  const factoryIcons = useFactoryIcons()
+  const candidatesById = useMemo(
+    () => new Map(candidates.flatMap((c) => [[c.id, c], [c.id.toLowerCase(), c]])),
+    [candidates],
+  )
 
   const [form, setForm] = useState<Form>(() =>
     carried ? formFromDocument(kind, channels, carried) : initialForm(kind, source, channels),
@@ -276,7 +344,7 @@ function Editor({
     preferred === "json" ? buildJson(kind, channels, documentOf(form)) : "",
   )
   const [leavingJson, setLeavingJson] = useState(false)
-  const read = tab === "json" ? readBuildJson(jsonText, kind, channels) : null
+  const read = tab === "json" ? readBuildJson(jsonText, kind, channels, candidatesById, allKinds) : null
   // The connections' channels and kinds, as text so the hints keep while they hold.
   const connectionKinds = form.connections.map((c) => `${c.moduleName}:${c.kind}`).join(",")
   const hints = useMemo(
@@ -327,17 +395,21 @@ function Editor({
   const disabled = pending || readOnly
 
   const target = kind.targets.find((t) => t.id === form.target)
+  const bundle = isBundleTarget(target)
+  const activePersistedOptions = bundle ? null : persistedOptions
+  const derivedPlatform = derivedPlatformOf(target, form.inputs, candidatesById, allKinds)
+  const effectivePlatform = derivedPlatform !== null && derivedPlatform !== "" ? derivedPlatform : form.platform
   // The picked platform's: a field for others shows once one of them is.
-  const fields = targetFields(kind, target, form.platform)
-  const { input, errors } = evaluateForm(kind, form, channels)
+  const fields = targetFields(kind, target, effectivePlatform)
+  const { input, errors } = evaluateForm(kind, form, channels, candidatesById, allKinds)
   const shown: Record<string, string> = { ...(submitted ? errors : {}), ...serverErrors }
   const hasErrors = read
-    ? !read.ok || read.problems.length > 0 || persistedJsonProblemOf(read, persistedOptions) !== null
+    ? !read.ok || read.problems.length > 0 || persistedJsonProblemOf(read, activePersistedOptions) !== null
     : Object.keys(errors).length > 0
   // The JSON tab marks problems as they appear, as code editors do, and the
   // server's from the last try at their place.
   const persistedJsonProblem =
-    read?.ok && read.doc.persisted && persistedOptions ? persistedProblem(read.doc.persisted, persistedOptions) : null
+    read?.ok && read.doc.persisted && activePersistedOptions ? persistedProblem(read.doc.persisted, activePersistedOptions) : null
   const jsonProblems: JsonProblem[] = read?.ok
     ? [
         ...read.problems,
@@ -368,10 +440,10 @@ function Editor({
   function editJson(text: string) {
     setJsonText(text)
     setServerErrors({})
-    const next = readBuildJson(text, kind, channels)
+    const next = readBuildJson(text, kind, channels, candidatesById, allKinds)
     if (next.ok) {
       setForm(formFromDocument(kind, channels, next.doc))
-      if (next.doc.persisted && persistedOptions && !persistedProblem(next.doc.persisted, persistedOptions)) {
+      if (next.doc.persisted && activePersistedOptions && !persistedProblem(next.doc.persisted, activePersistedOptions)) {
         setPersisted(next.doc.persisted)
       }
     }
@@ -471,7 +543,9 @@ function Editor({
     if (hasErrors || readOnly) return
     // From the JSON tab, what it holds as it reads, without a trip through
     // the form's fields.
-    const request = read?.ok ? documentInput(read.doc) : input
+    const request = read?.ok ? documentInput(read.doc, kind) : input
+    const reqTarget = kind.targets.find((t) => t.id === request.target)
+    const reqBundle = isBundleTarget(reqTarget)
     try {
       const res = await createBuild.mutateAsync({
         operationId,
@@ -479,19 +553,26 @@ function Editor({
           description: request.description,
           moduleName: kind.name,
           target: request.target,
-          platform: request.platform,
+          platform: request.platform || null,
           values: request.values,
-          commands: request.commands,
-          connections: request.connections,
-          failover: request.failover,
-          maxTasks: kind.maxTasks ? request.maxTasks : null,
-          compression: kind.compression ? request.compression : null,
-          uniqueErrorCodes: kind.errorCodesPerBuild ? request.uniqueErrorCodes : null,
-          ...(persistedOptions ? persistedInput(read?.ok && read.doc.persisted ? read.doc.persisted : persisted) : {}),
+          ...(request.inputs ? { inputs: request.inputs } : {}),
+          ...(reqBundle
+            ? {}
+            : {
+                commands: request.commands,
+                connections: request.connections,
+                failover: request.failover,
+                maxTasks: kind.maxTasks ? request.maxTasks : null,
+                compression: kind.compression ? request.compression : null,
+                uniqueErrorCodes: kind.errorCodesPerBuild ? request.uniqueErrorCodes : null,
+                ...(activePersistedOptions
+                  ? persistedInput(read?.ok && read.doc.persisted ? read.doc.persisted : persisted)
+                  : {}),
+              }),
           instance: instance || null,
         },
       })
-      toast.success("Build queued")
+      toast.success(reqBundle ? "Bundle queued" : "Build queued")
       saved()
       // In the form's place: closing the build goes back where the form would.
       replace({ kind: "build", id: res.createBuild.id })
@@ -570,11 +651,11 @@ function Editor({
           <div className="flex min-w-0 items-center gap-3">
             <ModuleIcon type="factory" icon={kind.icon} className="size-9" />
             <div className="flex min-w-0 flex-col">
-              <RecordModalTitle>New build</RecordModalTitle>
+              <RecordModalTitle>{bundle ? "New bundle" : "New build"}</RecordModalTitle>
               <span className="truncate text-sm text-muted-foreground">
                 <span className="font-mono">{kind.name}</span> factory · {kind.instances} running
-                {persisted.kind === "same" && <PersistedSessionNote id={persisted.id} />}
-                {persisted.kind === "new" && <span className="text-foreground"> · a new persisted session</span>}
+                {!bundle && persisted.kind === "same" && <PersistedSessionNote id={persisted.id} />}
+                {!bundle && persisted.kind === "new" && <span className="text-foreground"> · a new persisted session</span>}
               </span>
             </div>
           </div>
@@ -637,7 +718,7 @@ function Editor({
               <Select
                 value={form.target === "" ? null : form.target}
                 onValueChange={(v) => {
-                  if (typeof v === "string") setForm((f) => withTarget(kind, f, v))
+                  if (typeof v === "string") setForm((f) => withTarget(kind, f, v, candidatesById, allKinds))
                 }}
                 disabled={disabled}
               >
@@ -646,30 +727,61 @@ function Editor({
                 </SelectTrigger>
                 <SelectContent>
                   {kind.targets.map((t) => (
-                    <SelectItem key={t.id} value={t.id} description={t.description ?? `${t.format}`}>
+                    <SelectItem
+                      key={t.id}
+                      value={t.id}
+                      description={[t.kind === "bundle" ? "bundle" : "", t.description ?? t.format].filter(Boolean).join(" · ")}
+                    >
                       {t.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </SettingRow>
-            <SettingRow id="build-platform" label="Platform" required help="Where the minion runs." error={shown.platform}>
-              <Select
-                value={form.platform === "" ? null : form.platform}
-                onValueChange={(v) => setForm((f) => withPlatform(kind, f, typeof v === "string" ? v : ""))}
-                disabled={disabled || !target}
-              >
-                <SelectTrigger id="build-platform" className="w-full max-w-80">
-                  <SelectValue placeholder="Select…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(target?.platforms ?? []).map((p) => (
-                    <SelectItem key={p} value={p} description={p}>
-                      {platformLabel(p)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <SettingRow
+              id="build-platform"
+              label="Platform"
+              required={!target?.platformFrom}
+              help={
+                target?.platformFrom
+                  ? `Derived automatically from input "${target.inputs.find((s) => s.key === target.platformFrom)?.label ?? target.platformFrom}".`
+                  : bundle
+                    ? "Target platform of the produced bundle."
+                    : "Where the minion runs."
+              }
+              error={shown.platform}
+            >
+              {target?.platformFrom ? (
+                <div className="flex h-9 w-full max-w-80 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
+                  {effectivePlatform ? (
+                    <>
+                      <span className="text-foreground">{platformLabel(effectivePlatform)}</span>
+                      <span className="ml-1.5 font-mono text-xs">({effectivePlatform})</span>
+                    </>
+                  ) : (
+                    <span>
+                      From <span className="font-mono">{target.platformFrom}</span> once picked
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <Select
+                  value={form.platform === "" ? null : form.platform}
+                  onValueChange={(v) => setForm((f) => withPlatform(kind, f, typeof v === "string" ? v : ""))}
+                  disabled={disabled || !target}
+                >
+                  <SelectTrigger id="build-platform" className="w-full max-w-80">
+                    <SelectValue placeholder="Select…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(target?.platforms ?? []).map((p) => (
+                      <SelectItem key={p} value={p} description={p}>
+                        {platformLabel(p)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </SettingRow>
             <SettingRow
               id="build-instance"
@@ -699,7 +811,7 @@ function Editor({
                 </SelectContent>
               </Select>
             </SettingRow>
-            {persistedOptions && (
+            {activePersistedOptions && (
               <SettingRow
                 id="build-persisted"
                 label="Persisted session"
@@ -707,14 +819,14 @@ function Editor({
                 error={shown.persistedSession}
               >
                 <PersistedSessionChoice
-                  options={persistedOptions}
+                  options={activePersistedOptions}
                   value={persisted}
                   onChange={setPersisted}
                   disabled={disabled}
                 />
               </SettingRow>
             )}
-            {kind.compression && (
+            {!bundle && kind.compression && (
               <SettingRow
                 id="build-compression"
                 label="Compress messages"
@@ -728,7 +840,7 @@ function Editor({
                 />
               </SettingRow>
             )}
-            {kind.errorCodesPerBuild && (
+            {!bundle && kind.errorCodesPerBuild && (
               <SettingRow
                 id="build-unique-error-codes"
                 label="Unique error codes"
@@ -744,7 +856,27 @@ function Editor({
             )}
           </SettingsSection>
 
-          {kind.commands.length > 0 && (
+          {target && target.inputs.length > 0 && (
+            <BuildInputsSection
+              target={target}
+              inputs={form.inputs}
+              candidates={candidates}
+              candidatesById={candidatesById}
+              allKinds={allKinds}
+              icons={factoryIcons}
+              errors={shown}
+              disabled={disabled}
+              onChange={(slotKey, buildIds) => {
+                setForm((f) => withInput(kind, f, slotKey, buildIds, candidatesById, allKinds))
+                clearServerError(`inputs.${slotKey}`)
+                clearServerError(`inputs.${slotKey}[`)
+                clearServerError("inputs")
+                if (target.platformFrom === slotKey) clearServerError("platform")
+              }}
+            />
+          )}
+
+          {!bundle && kind.commands.length > 0 && (
             <CommandPicker
               id={sectionId(COMMANDS)}
               title={COMMANDS}
@@ -797,107 +929,111 @@ function Editor({
             </SettingsSection>
           ))}
 
-          <section id={sectionId(CONNECTIONS)} className="scroll-mt-6" aria-labelledby={`${sectionId(CONNECTIONS)}-title`}>
-            <h2 id={`${sectionId(CONNECTIONS)}-title`} className="mb-3 border-b pb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {CONNECTIONS}
-            </h2>
-            <div className="flex flex-col gap-3">
-              <p className="text-sm text-muted-foreground">
-                How the minion reaches its channels, tried in this order. Fill the settings in, or from one of the
-                operation's endpoints and then change what you need: they are copied, so editing the endpoint later
-                changes nothing here.
-              </p>
-              {shown.connections && <p className="text-sm text-destructive">{shown.connections}</p>}
-              {/* The cards on their ground (CARD_GROUND), the rest of the form on the modal's surface. */}
-              <div className={cn("flex flex-col gap-3 rounded-xl p-3", CARD_GROUND)}>
-                {form.connections.map((c, i) => {
-                  const at = `connections[${i}]`
-                  const ch = channels.get(c.moduleName)
-                  return (
-                    <ConnectionCard
-                      key={c.key}
-                      id={connectionSectionId(c.key)}
-                      open={openConnections.has(c.key)}
-                      onOpenChange={(open) => showConnection(c.key, open)}
-                      operationId={operationId}
-                      index={i}
-                      count={form.connections.length}
-                      connection={c}
-                      kind={kind}
-                      kinds={usableKinds(target, ch, c.moduleName)}
-                      channel={ch}
-                      channelIcon={channelIcons.get(c.moduleName)}
-                      errors={shown}
-                      disabled={disabled}
-                      onKind={(k) =>
-                        updateConnection(i, (x) => withKind(x, k, ch, kind), `${at}.kind`, `${at}.settings.`, `${at}.values.`)
-                      }
-                      onName={(name) => updateConnection(i, (x) => ({ ...x, name, named: name.trim() !== "" }), `${at}.name`)}
-                      onDescription={(description) =>
-                        updateConnection(i, (x) => ({ ...x, description, described: description.trim() !== "" }), `${at}.description`)
-                      }
-                      onSetting={(key, d) =>
-                        updateConnection(i, (x) => ({ ...x, settings: { ...x.settings, [key]: d } }), `${at}.settings.${key}`)
-                      }
-                      onParam={(key, d) => updateConnection(i, (x) => ({ ...x, drafts: { ...x.drafts, [key]: d } }), `${at}.values.${key}`)}
-                      onFill={() => setPicker({ open: true, fill: c.key })}
-                      onSave={() => setSaving({ open: true, key: c.key })}
-                      onMove={(by) => setConnections((cs) => move(cs, i, by))}
-                      onRemove={() => setConnections((cs) => cs.filter((_, j) => j !== i))}
-                      buildFailAfter={form.failover.fail_after}
-                      onFailover={(failover) => updateConnection(i, (x) => ({ ...x, failover }), `${at}.failover.`)}
-                    />
-                  )
-                })}
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="self-start"
-                  disabled={disabled || speaks.length === 0}
-                  onClick={() => setPicker({ open: true, fill: null })}
-                >
-                  <PlusIcon />
-                  Add connection
-                </Button>
-              </div>
-            </div>
-          </section>
-          <FailoverSettings
-            id={sectionId(FAILOVER)}
-            value={form.failover}
-            onChange={(failover) => {
-              setForm((f) => ({ ...f, failover }))
-              setServerErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith("failover."))))
-            }}
-            errors={shown}
-            disabled={disabled}
-            honored={!!kind.failover}
-            factory={kind.name}
-            connections={form.connections.length}
-          />
-          <ConnectionPickerDialog
-            open={picker.open}
-            onClose={() => setPicker((p) => ({ ...p, open: false }))}
-            operationId={operationId}
-            channels={channels}
-            channelIcons={channelIcons}
-            {...pick}
-          />
-          <SaveEndpointDialog
-            open={saving.open && savingIndex >= 0}
-            onClose={() => setSaving((s) => ({ ...s, open: false }))}
-            operationId={operationId}
-            factory={kind.name}
-            channel={savingConnection && channels.get(savingConnection.moduleName)}
-            channelIcon={savingConnection && channelIcons.get(savingConnection.moduleName)}
-            connection={savingConnection}
-            connectionKind={
-              savingConnection
-                ? effectiveKind(savingConnection, target, channels.get(savingConnection.moduleName))
-                : ""
-            }
-            index={savingIndex}
-          />
+          {!bundle && (
+            <>
+              <section id={sectionId(CONNECTIONS)} className="scroll-mt-6" aria-labelledby={`${sectionId(CONNECTIONS)}-title`}>
+                <h2 id={`${sectionId(CONNECTIONS)}-title`} className="mb-3 border-b pb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {CONNECTIONS}
+                </h2>
+                <div className="flex flex-col gap-3">
+                  <p className="text-sm text-muted-foreground">
+                    How the minion reaches its channels, tried in this order. Fill the settings in, or from one of the
+                    operation&apos;s endpoints and then change what you need: they are copied, so editing the endpoint later
+                    changes nothing here.
+                  </p>
+                  {shown.connections && <p className="text-sm text-destructive">{shown.connections}</p>}
+                  {/* The cards on their ground (CARD_GROUND), the rest of the form on the modal's surface. */}
+                  <div className={cn("flex flex-col gap-3 rounded-xl p-3", CARD_GROUND)}>
+                    {form.connections.map((c, i) => {
+                      const at = `connections[${i}]`
+                      const ch = channels.get(c.moduleName)
+                      return (
+                        <ConnectionCard
+                          key={c.key}
+                          id={connectionSectionId(c.key)}
+                          open={openConnections.has(c.key)}
+                          onOpenChange={(open) => showConnection(c.key, open)}
+                          operationId={operationId}
+                          index={i}
+                          count={form.connections.length}
+                          connection={c}
+                          kind={kind}
+                          kinds={usableKinds(target, ch, c.moduleName)}
+                          channel={ch}
+                          channelIcon={channelIcons.get(c.moduleName)}
+                          errors={shown}
+                          disabled={disabled}
+                          onKind={(k) =>
+                            updateConnection(i, (x) => withKind(x, k, ch, kind), `${at}.kind`, `${at}.settings.`, `${at}.values.`)
+                          }
+                          onName={(name) => updateConnection(i, (x) => ({ ...x, name, named: name.trim() !== "" }), `${at}.name`)}
+                          onDescription={(description) =>
+                            updateConnection(i, (x) => ({ ...x, description, described: description.trim() !== "" }), `${at}.description`)
+                          }
+                          onSetting={(key, d) =>
+                            updateConnection(i, (x) => ({ ...x, settings: { ...x.settings, [key]: d } }), `${at}.settings.${key}`)
+                          }
+                          onParam={(key, d) => updateConnection(i, (x) => ({ ...x, drafts: { ...x.drafts, [key]: d } }), `${at}.values.${key}`)}
+                          onFill={() => setPicker({ open: true, fill: c.key })}
+                          onSave={() => setSaving({ open: true, key: c.key })}
+                          onMove={(by) => setConnections((cs) => move(cs, i, by))}
+                          onRemove={() => setConnections((cs) => cs.filter((_, j) => j !== i))}
+                          buildFailAfter={form.failover.fail_after}
+                          onFailover={(failover) => updateConnection(i, (x) => ({ ...x, failover }), `${at}.failover.`)}
+                        />
+                      )
+                    })}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="self-start"
+                      disabled={disabled || speaks.length === 0}
+                      onClick={() => setPicker({ open: true, fill: null })}
+                    >
+                      <PlusIcon />
+                      Add connection
+                    </Button>
+                  </div>
+                </div>
+              </section>
+              <FailoverSettings
+                id={sectionId(FAILOVER)}
+                value={form.failover}
+                onChange={(failover) => {
+                  setForm((f) => ({ ...f, failover }))
+                  setServerErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith("failover."))))
+                }}
+                errors={shown}
+                disabled={disabled}
+                honored={!!kind.failover}
+                factory={kind.name}
+                connections={form.connections.length}
+              />
+              <ConnectionPickerDialog
+                open={picker.open}
+                onClose={() => setPicker((p) => ({ ...p, open: false }))}
+                operationId={operationId}
+                channels={channels}
+                channelIcons={channelIcons}
+                {...pick}
+              />
+              <SaveEndpointDialog
+                open={saving.open && savingIndex >= 0}
+                onClose={() => setSaving((s) => ({ ...s, open: false }))}
+                operationId={operationId}
+                factory={kind.name}
+                channel={savingConnection && channels.get(savingConnection.moduleName)}
+                channelIcon={savingConnection && channelIcons.get(savingConnection.moduleName)}
+                connection={savingConnection}
+                connectionKind={
+                  savingConnection
+                    ? effectiveKind(savingConnection, target, channels.get(savingConnection.moduleName))
+                    : ""
+                }
+                index={savingIndex}
+              />
+            </>
+          )}
         </div>
         </div>
         </div>

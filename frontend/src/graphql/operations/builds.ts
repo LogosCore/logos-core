@@ -28,12 +28,29 @@ export const BuildSchemaFields = graphql(`
     }
     targets {
       id
+      kind
       label
       description
       format
       platforms
+      platformFrom
       traits
       optionalTraits
+      inputs {
+        key
+        label
+        description
+        required
+        multiple
+        maxItems
+        accepts {
+          formats
+          platforms
+          traits
+          excludeTraits
+          metadata
+        }
+      }
       fields {
         ...ModuleFieldDefFields
       }
@@ -102,6 +119,7 @@ export const BuildFields = graphql(`
     description
     moduleName
     target
+    kind
     platform
     schemaVersion
     state
@@ -109,6 +127,21 @@ export const BuildFields = graphql(`
     pinnedInstance
     instance
     factoryVersion
+    inputs {
+      key
+      buildId
+      description
+      moduleName
+      target
+      filename
+      size
+      sha256
+      mediaType
+      format
+      platform
+      traits
+      buildDeleted
+    }
     stages {
       id
       label
@@ -186,6 +219,7 @@ export const BuildsQuery = graphql(`
     $search: String
     $states: [BuildState!]
     $moduleNames: [String!]
+    $kinds: [String!]
     $first: Int
     $after: String
   ) {
@@ -194,6 +228,7 @@ export const BuildsQuery = graphql(`
       search: $search
       states: $states
       moduleNames: $moduleNames
+      kinds: $kinds
       first: $first
       after: $after
     ) {
@@ -212,10 +247,47 @@ export const BuildsQuery = graphql(`
   }
 `)
 
+export const BuildCandidatesQuery = graphql(`
+  query BuildCandidates($operationId: ID!, $first: Int) {
+    builds(operationId: $operationId, states: [SUCCEEDED], first: $first) {
+      nodes {
+        id
+        description
+        moduleName
+        target
+        kind
+        platform
+        createdAt
+        artifact {
+          filename
+          size
+          format
+          platform
+          traits
+          metadata
+          deleted
+        }
+      }
+    }
+  }
+`)
+
 export const BuildQuery = graphql(`
   query Build($id: ID!) {
     build(id: $id) {
       ...BuildFields
+      bundledInto {
+        id
+        description
+        moduleName
+        target
+        kind
+        platform
+        state
+        format
+        filename
+        createdAt
+      }
       values
       commands
       connections

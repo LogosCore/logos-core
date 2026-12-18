@@ -79,8 +79,8 @@ func (r *queryResolver) BuildFiles(ctx context.Context, operationID string) ([]*
 }
 
 // Builds is the resolver for the builds field.
-func (r *queryResolver) Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error) {
-	return r.BuildResolver.Builds(ctx, operationID, search, states, moduleNames, first, after, last, before)
+func (r *queryResolver) Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error) {
+	return r.BuildResolver.Builds(ctx, operationID, search, states, moduleNames, kinds, formats, traits, first, after, last, before)
 }
 
 // Build is the resolver for the build field.

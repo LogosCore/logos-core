@@ -22,7 +22,7 @@ import {
 } from "@/graphql/hooks/builds"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
-import { useBuildStore } from "@/stores/builds"
+import { useBuildStore, type BuildKindFilter } from "@/stores/builds"
 import { GettingStartedPanel } from "@/components/onboarding/getting-started-panel"
 import { useCanBuild } from "@/components/builds/build-access"
 import { BuildsTable } from "@/components/builds/builds-table"
@@ -65,7 +65,8 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
   const setAllowNewSessions = useSetBuildAllowNewSessions()
   const { canWrite } = useCanBuild(operationId)
   const kindsQuery = useFactoryKinds()
-  const kinds = useMemo(() => [...factoryKindsByName(kindsQuery.data?.factoryKinds ?? []).values()], [kindsQuery.data])
+  const kindsMap = useMemo(() => factoryKindsByName(kindsQuery.data?.factoryKinds ?? []), [kindsQuery.data])
+  const kinds = useMemo(() => [...kindsMap.values()], [kindsMap])
   const icons = useFactoryIcons()
   // The server searches and filters (see the builds query).
   const search = useBuildStore((s) => s.search)
@@ -74,10 +75,13 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
   const setStateFilter = useBuildStore((s) => s.setStateFilter)
   const factoryFilter = useBuildStore((s) => s.factoryFilter)
   const setFactoryFilter = useBuildStore((s) => s.setFactoryFilter)
+  const kindFilter = useBuildStore((s) => s.kindFilter)
+  const setKindFilter = useBuildStore((s) => s.setKindFilter)
   const matching = {
     search: search.trim() || null,
     states: stateFilter ? [stateFilter] : null,
     moduleNames: factoryFilter ? [factoryFilter] : null,
+    kinds: kindFilter ? [kindFilter] : null,
   }
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage, error } = useInfiniteBuilds({
     operationId,
@@ -86,7 +90,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
   useBuildChangedSubscription(operationId)
   const builds = useConnectionNodes(data, (p) => p.builds)
   const total = data?.pages[0]?.builds.totalCount ?? 0
-  const filtered = search.trim() !== "" || stateFilter !== null || factoryFilter !== null
+  const filtered = search.trim() !== "" || stateFilter !== null || factoryFilter !== null || kindFilter !== null
 
   // The selection for bulk actions (as on Sessions: session-selection.ts),
   // made under this search and these filters: a change to either empties it.
@@ -122,6 +126,16 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
                 {label}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+        <Select value={kindFilter ?? "all"} onValueChange={(v) => setKindFilter(v === "all" ? null : (v as BuildKindFilter))}>
+          <SelectTrigger className="w-36" aria-label="Kind">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All kinds</SelectItem>
+            <SelectItem value="minion">Minions</SelectItem>
+            <SelectItem value="bundle">Bundles</SelectItem>
           </SelectContent>
         </Select>
         <Select value={factoryFilter ?? "all"} onValueChange={(v) => setFactoryFilter(v === "all" ? null : v)}>
@@ -161,6 +175,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
         <BuildsTable
           builds={builds}
           icons={icons}
+          allKinds={kindsMap}
           isLoading={isLoading || kindsQuery.isLoading}
           isFetchingNextPage={isFetchingNextPage}
           hasNextPage={hasNextPage}

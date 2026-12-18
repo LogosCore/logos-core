@@ -19,6 +19,7 @@ export interface BuildsMatching {
   search: string | null
   states: BuildState[] | null
   moduleNames: string[] | null
+  kinds?: string[] | null
 }
 
 /**

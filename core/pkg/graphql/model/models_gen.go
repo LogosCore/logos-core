@@ -77,9 +77,12 @@ type Build struct {
 	Description            string            `json:"description"`
 	ModuleName             string            `json:"moduleName"`
 	Target                 string            `json:"target"`
+	Kind                   string            `json:"kind"`
 	Platform               string            `json:"platform"`
 	SchemaVersion          int               `json:"schemaVersion"`
 	Values                 any               `json:"values"`
+	Inputs                 []*BuildInputRef  `json:"inputs"`
+	BundledInto            []*BuildSummary   `json:"bundledInto"`
 	Commands               []string          `json:"commands"`
 	Connections            any               `json:"connections"`
 	ConnectionDescriptions []string          `json:"connectionDescriptions"`
@@ -123,6 +126,14 @@ type BuildArtifact struct {
 	Metadata       any            `json:"metadata"`
 	MetadataFields []*ModuleField `json:"metadataFields"`
 	Deleted        bool           `json:"deleted"`
+}
+
+type BuildArtifactAccepts struct {
+	Formats       []string `json:"formats"`
+	Platforms     []string `json:"platforms"`
+	Traits        []string `json:"traits"`
+	ExcludeTraits []string `json:"excludeTraits"`
+	Metadata      []string `json:"metadata"`
 }
 
 type BuildChannel struct {
@@ -233,10 +244,11 @@ type BuildInput struct {
 	Description         string                  `json:"description"`
 	ModuleName          string                  `json:"moduleName"`
 	Target              string                  `json:"target"`
-	Platform            string                  `json:"platform"`
+	Platform            *string                 `json:"platform,omitempty"`
 	Values              any                     `json:"values"`
+	Inputs              any                     `json:"inputs,omitempty"`
 	Commands            []string                `json:"commands,omitempty"`
-	Connections         []*BuildConnectionInput `json:"connections"`
+	Connections         []*BuildConnectionInput `json:"connections,omitempty"`
 	PersistedSession    *string                 `json:"persistedSession,omitempty"`
 	NewPersistedSession *bool                   `json:"newPersistedSession,omitempty"`
 	Failover            any                     `json:"failover,omitempty"`
@@ -244,6 +256,22 @@ type BuildInput struct {
 	Compression         *bool                   `json:"compression,omitempty"`
 	UniqueErrorCodes    *bool                   `json:"uniqueErrorCodes,omitempty"`
 	Instance            *string                 `json:"instance,omitempty"`
+}
+
+type BuildInputRef struct {
+	Key          string   `json:"key"`
+	BuildID      string   `json:"buildId"`
+	Description  string   `json:"description"`
+	ModuleName   string   `json:"moduleName"`
+	Target       string   `json:"target"`
+	Filename     string   `json:"filename"`
+	Size         int      `json:"size"`
+	Sha256       string   `json:"sha256"`
+	MediaType    *string  `json:"mediaType,omitempty"`
+	Format       string   `json:"format"`
+	Platform     string   `json:"platform"`
+	Traits       []string `json:"traits"`
+	BuildDeleted bool     `json:"buildDeleted"`
 }
 
 type BuildLog struct {
@@ -265,6 +293,9 @@ type BuildMatchInput struct {
 	Search      *string  `json:"search,omitempty"`
 	States      []string `json:"states,omitempty"`
 	ModuleNames []string `json:"moduleNames,omitempty"`
+	Kinds       []string `json:"kinds,omitempty"`
+	Formats     []string `json:"formats,omitempty"`
+	Traits      []string `json:"traits,omitempty"`
 }
 
 type BuildProblem struct {
@@ -305,19 +336,45 @@ type BuildStage struct {
 	FinishedAt *string `json:"finishedAt,omitempty"`
 }
 
+type BuildSummary struct {
+	ID          string  `json:"id"`
+	Description string  `json:"description"`
+	ModuleName  string  `json:"moduleName"`
+	Target      string  `json:"target"`
+	Kind        string  `json:"kind"`
+	Platform    string  `json:"platform"`
+	State       string  `json:"state"`
+	Format      *string `json:"format,omitempty"`
+	Filename    *string `json:"filename,omitempty"`
+	CreatedAt   string  `json:"createdAt"`
+}
+
 type BuildTarget struct {
 	ID             string                  `json:"id"`
+	Kind           string                  `json:"kind"`
 	Label          string                  `json:"label"`
 	Description    *string                 `json:"description,omitempty"`
 	Format         string                  `json:"format"`
 	Platforms      []string                `json:"platforms"`
+	PlatformFrom   *string                 `json:"platformFrom,omitempty"`
 	Traits         []string                `json:"traits"`
 	OptionalTraits []string                `json:"optionalTraits"`
+	Inputs         []*BuildTargetInput     `json:"inputs"`
 	Fields         []*ModuleField          `json:"fields"`
 	Metadata       []*ModuleField          `json:"metadata"`
 	Channels       []*BuildChannelVersions `json:"channels"`
 	Crypto         *string                 `json:"crypto,omitempty"`
 	Envelope       string                  `json:"envelope"`
+}
+
+type BuildTargetInput struct {
+	Key         string                `json:"key"`
+	Label       string                `json:"label"`
+	Description *string               `json:"description,omitempty"`
+	Required    bool                  `json:"required"`
+	Multiple    bool                  `json:"multiple"`
+	MaxItems    int                   `json:"maxItems"`
+	Accepts     *BuildArtifactAccepts `json:"accepts,omitempty"`
 }
 
 type BulkDeleted struct {

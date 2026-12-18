@@ -52,6 +52,33 @@ func (s *Service) FactoryFile(ctx context.Context, build, file uuid.UUID) (io.Re
 	return s.OpenFile(ctx, b, file)
 }
 
+// FactoryInput opens one of build's source input build artifacts for its
+// factory, until the build ends. The caller closes it.
+func (s *Service) FactoryInput(ctx context.Context, build, sourceBuild uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error) {
+	b, err := s.transferBuild(ctx, build)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !slices.Contains(b.InputBuildIDs, sourceBuild) {
+		return nil, nil, ErrTransferNotFound
+	}
+	src, err := s.repos.Builds.FindByBuildID(ctx, sourceBuild)
+	if repository.IsNotFound(err) {
+		return nil, nil, ErrTransferNotFound
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("load input build: %w", err)
+	}
+	if src.OperationID != b.OperationID || src.State != models.BuildStateSucceeded || src.Artifact == nil || src.Artifact.Deleted {
+		return nil, nil, ErrTransferNotFound
+	}
+	r, _, err := s.store.Get(ctx, src.Artifact.ObjectKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open input artifact: %w", err)
+	}
+	return r, src.Artifact, nil
+}
+
 // OpenFile opens one of b's files, whatever b's state: for a factory
 // command's task about one of its sessions (docs: contracts/factory-commands).
 // ErrTransferNotFound for a file b's values do not name. The caller closes it.

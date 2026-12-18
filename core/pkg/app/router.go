@@ -75,6 +75,7 @@ func (a *App) NewRouter() *gin.Engine {
 	// credential), so a factory needs to reach core alone (docs:
 	// minion-build, Files).
 	factory.GET("/builds/:build/files/:file", c.build.FactoryFile)
+	factory.GET("/builds/:build/inputs/:input", c.build.FactoryInput)
 	factory.PUT("/builds/:build/artifact", c.build.FactoryArtifact)
 	// A composite task's, for its factory: what an end returned when it is
 	// larger than a call carries, the files its tasks got, and the files the

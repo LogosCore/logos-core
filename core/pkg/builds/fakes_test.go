@@ -197,12 +197,53 @@ func (f *fakeBuilds) FindByOperationIDWithCursor(_ context.Context, op uuid.UUID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := f.sorted(func(b *models.Build) bool {
-		return b.OperationID == op && (len(filter.States) == 0 || slices.Contains(filter.States, b.State)) &&
-			(len(filter.ModuleNames) == 0 || slices.Contains(filter.ModuleNames, b.ModuleName))
+		if b.OperationID != op {
+			return false
+		}
+		if len(filter.States) > 0 && !slices.Contains(filter.States, b.State) {
+			return false
+		}
+		if len(filter.ModuleNames) > 0 && !slices.Contains(filter.ModuleNames, b.ModuleName) {
+			return false
+		}
+		if len(filter.Kinds) > 0 && !slices.Contains(filter.Kinds, b.EffectiveKind()) {
+			return false
+		}
+		if len(filter.Formats) > 0 && (b.Artifact == nil || !slices.Contains(filter.Formats, b.Artifact.Format)) {
+			return false
+		}
+		for _, tr := range filter.Traits {
+			if b.Artifact == nil || !slices.Contains(b.Artifact.Traits, tr) {
+				return false
+			}
+		}
+		return true
 	})
 	slices.Reverse(out)
 	if limit > 0 && int64(len(out)) > limit {
 		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (f *fakeBuilds) ListByInputBuildID(_ context.Context, op, inputBuildID uuid.UUID) ([]models.Build, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := f.sorted(func(b *models.Build) bool {
+		return b.OperationID == op && slices.Contains(b.InputBuildIDs, inputBuildID)
+	})
+	slices.Reverse(out)
+	return out, nil
+}
+
+func (f *fakeBuilds) ExistingBuildIDs(_ context.Context, op uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		if b, ok := f.rows[id]; ok && b.OperationID == op {
+			out[id] = true
+		}
 	}
 	return out, nil
 }

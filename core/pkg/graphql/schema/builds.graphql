@@ -212,19 +212,44 @@ type BuildChannelVersions {
   kinds: [String!]!
 }
 
-type BuildTarget {
-  id: String!
+type BuildArtifactAccepts {
+  formats: [String!]!
+  platforms: [String!]!
+  traits: [String!]!
+  excludeTraits: [String!]!
+  metadata: [String!]!
+}
+
+type BuildTargetInput {
+  key: String!
   label: String!
   description: String
-  # What the artifact is: exe, dll, elf, bin, json, ...
+  required: Boolean!
+  multiple: Boolean!
+  maxItems: Int!
+  accepts: BuildArtifactAccepts
+}
+
+type BuildTarget {
+  id: String!
+  # "minion" or "bundle"
+  kind: String!
+  label: String!
+  description: String
+  # What the artifact is: exe, dll, elf, bin, zip, ...
   format: String!
   # os/arch pairs, Go names; "any" stands for either half.
   platforms: [String!]!
+  # Input slot key whose artifact platform determines this build's platform;
+  # null when platform is chosen independently.
+  platformFrom: String
   # Capability and ABI traits guaranteed on every artifact of this target.
   traits: [String!]!
   # Traits an artifact of this target may add at build time.
   optionalTraits: [String!]!
-  # The target's own fields; BuildSchema.fields come first.
+  # Artifact input slots consumed by builds of this target.
+  inputs: [BuildTargetInput!]!
+  # The target's own fields; BuildSchema.fields come first (where shared fields apply).
   fields: [ModuleField!]!
   # The target's own artifact metadata fields; BuildSchema.metadata come first.
   metadata: [ModuleField!]!
@@ -331,15 +356,20 @@ input BuildInput {
   description: String!
   moduleName: String!
   target: String!
-  platform: String!
+  # Optional when the target declares platformFrom (derived from that input).
+  platform: String
   # Values by field key; null, "" and [] leave a field unset (its default
   # applies). File fields take build file ids.
   values: JSON!
+  # Artifact input bindings by slot key (string build ID or array of build IDs).
+  inputs: JSON
   # The commands picked for the minion, by id, each one of the target's; the
-  # target's required ones are added. null: the target's default ones.
+  # target's required ones are added. null: the target's default ones. Omitted
+  # on bundle targets.
   commands: [String!]
-  # The connections, in the order the minion tries them.
-  connections: [BuildConnectionInput!]!
+  # The connections, in the order the minion tries them. Omitted on bundle
+  # targets.
+  connections: [BuildConnectionInput!]
   # The session the minion claims when it starts (a persisted session): an
   # open session of the operation, for a factory with persistedSessions. One
   # per build.
@@ -431,6 +461,35 @@ type BuildConnection {
   totalCount: Int!
 }
 
+type BuildInputRef {
+  key: String!
+  buildId: ID!
+  description: String!
+  moduleName: String!
+  target: String!
+  filename: String!
+  size: Int!
+  sha256: String!
+  mediaType: String
+  format: String!
+  platform: String!
+  traits: [String!]!
+  buildDeleted: Boolean!
+}
+
+type BuildSummary {
+  id: ID!
+  description: String!
+  moduleName: String!
+  target: String!
+  kind: String!
+  platform: String!
+  state: BuildState!
+  format: String
+  filename: String
+  createdAt: DateTime!
+}
+
 type Build {
   # The build id: factories know the build by it, and the minion it makes
   # sends it on the data plane.
@@ -442,10 +501,18 @@ type Build {
   # The factory kind.
   moduleName: String!
   target: String!
+  # "minion" or "bundle"
+  kind: String!
   platform: String!
   schemaVersion: Int!
   # Every field with a value or a default, as the factory got them.
   values: JSON!
+  # Immutable snapshots of the source builds bound to this build's input slots
+  # ("Built from").
+  inputs: [BuildInputRef!]!
+  # Downstream builds in this operation whose inputs reference this build
+  # ("Bundled into").
+  bundledInto: [BuildSummary!]!
   # What the minion can do: the commands picked, with the target's required
   # ones, in the factory's order. The minion has these and no others.
   commands: [String!]!
@@ -582,6 +649,9 @@ extend type Query {
     search: String
     states: [BuildState!]
     moduleNames: [String!]
+    kinds: [String!]
+    formats: [String!]
+    traits: [String!]
     first: Int = 20
     after: String
     last: Int
@@ -655,6 +725,9 @@ input BuildMatchInput {
   search: String
   states: [BuildState!]
   moduleNames: [String!]
+  kinds: [String!]
+  formats: [String!]
+  traits: [String!]
 }
 
 # A build that changed: made, claimed, offered back, building, a plan, a
