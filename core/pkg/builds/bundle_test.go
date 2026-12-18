@@ -28,13 +28,23 @@ func pureBundleSchema() protocol.BuildSchema {
 				PlatformFrom:   "payload",
 				OptionalTraits: []string{protocol.TraitGUI},
 				Inputs: []protocol.BuildInput{{
-					Key:      "payload",
-					Required: true,
+					Key:         "payload",
+					Required:    true,
+					AllowFiles:  true,
+					AcceptFiles: []string{".bin", "application/octet-stream"},
 					Accepts: &protocol.ArtifactAccepts{
 						Formats:   []string{protocol.FormatBin},
 						Platforms: []string{"windows/amd64", "windows/386"},
 						Traits:    []string{protocol.TraitPIC},
+						Metadata:  []string{protocol.MetadataEntryOffset},
 					},
+					FileMetadata: []protocol.FieldSpec{{
+						Key:      protocol.MetadataEntryOffset,
+						Type:     protocol.FieldInt,
+						Label:    "Entry offset",
+						Min:      0,
+						Required: true,
+					}},
 				}},
 				Fields: []protocol.FieldSpec{{
 					Key: "subsystem", Type: protocol.FieldEnum, Default: "gui",
@@ -108,7 +118,7 @@ func TestBundleBuildLifecycleLineageAndTransfers(t *testing.T) {
 		ModuleName:  "bundler",
 		Target:      "pic-to-exe",
 		Platform:    "windows/386",
-		Inputs:      map[string][]string{"payload": {picID.String()}},
+		Inputs:      map[string][]InputItem{"payload": {{BuildID: picID.String()}}},
 		Actor:       alice,
 	}); err == nil || !strings.Contains(err.Error(), "the build does not fit") {
 		t.Fatalf("expected platform_from mismatch error, got %v", err)
@@ -119,7 +129,7 @@ func TestBundleBuildLifecycleLineageAndTransfers(t *testing.T) {
 		Description: "Loader EXE around PIC",
 		ModuleName:  "bundler",
 		Target:      "pic-to-exe",
-		Inputs:      map[string][]string{"payload": {picID.String()}},
+		Inputs:      map[string][]InputItem{"payload": {{BuildID: picID.String()}}},
 		Actor:       alice,
 	})
 	if err != nil {
@@ -217,7 +227,7 @@ func TestBundleBuildLifecycleLineageAndTransfers(t *testing.T) {
 		ModuleName:  "bundler",
 		Target:      "zip-archive",
 		Platform:    "any/any",
-		Inputs:      map[string][]string{"items": {bundle.BuildID.String()}},
+		Inputs:      map[string][]InputItem{"items": {{BuildID: bundle.BuildID.String()}}},
 		Actor:       alice,
 	})
 	if err != nil {
@@ -230,5 +240,56 @@ func TestBundleBuildLifecycleLineageAndTransfers(t *testing.T) {
 	failedChain, _ := r.svc.Build(ctx, chained.BuildID.String())
 	if failedChain.State != models.BuildStateFailed || failedChain.Error == nil || failedChain.Error.Code != models.BuildErrorInputs {
 		t.Fatalf("expected BuildErrorInputs when input deleted while queued, got %+v", failedChain)
+	}
+
+	// User-provided BuildFile input with FileMetadata and explicit platform on a platform_from slot.
+	customFile, err := r.svc.UploadFile(ctx, op, "custom_pic.bin", "application/octet-stream", strings.NewReader("custom-pic-bytes"), 16, alice)
+	if err != nil {
+		t.Fatalf("UploadFile: %v", err)
+	}
+	// Missing required FileMetadata entry_offset is rejected.
+	if _, err := r.svc.CreateBuild(ctx, op, BuildInput{
+		Description: "Missing offset",
+		ModuleName:  "bundler",
+		Target:      "pic-to-exe",
+		Platform:    "windows/amd64",
+		Inputs:      map[string][]InputItem{"payload": {{FileID: customFile.FileID.String()}}},
+		Actor:       alice,
+	}); err == nil {
+		t.Fatalf("expected validation error when required file_metadata is omitted")
+	}
+	fileBundle, err := r.svc.CreateBuild(ctx, op, BuildInput{
+		Description: "Loader EXE around uploaded PIC",
+		ModuleName:  "bundler",
+		Target:      "pic-to-exe",
+		Platform:    "windows/amd64",
+		Inputs: map[string][]InputItem{"payload": {{
+			FileID:   customFile.FileID.String(),
+			Metadata: map[string]any{protocol.MetadataEntryOffset: 64},
+		}}},
+		Actor: alice,
+	})
+	if err != nil {
+		t.Fatalf("CreateBuild with file input: %v", err)
+	}
+	if len(fileBundle.Inputs) != 1 || !fileBundle.Inputs[0].IsFile() || fileBundle.Inputs[0].FileID == nil || *fileBundle.Inputs[0].FileID != customFile.FileID {
+		t.Fatalf("unexpected file input snapshot: %+v", fileBundle.Inputs)
+	}
+	if fileBundle.Inputs[0].Platform != "windows/amd64" || fileBundle.Inputs[0].Metadata[protocol.MetadataEntryOffset] != 64 {
+		t.Fatalf("unexpected file input platform/metadata: %+v", fileBundle.Inputs[0])
+	}
+	// File cannot be deleted while referenced by the bundle build.
+	if err := r.svc.DeleteFile(ctx, customFile.FileID.String()); err == nil {
+		t.Fatalf("expected DeleteFile to fail while referenced by bundle input")
+	}
+	r.svc.Tick(ctx)
+	callsAfter := r.rpc.recorded()
+	if len(callsAfter) != 2 {
+		t.Fatalf("expected 2 RPC offers total, got %d", len(callsAfter))
+	}
+	fileReq := callsAfter[1].payload.(protocol.BuildRequest)
+	fileArt, ok := fileReq.InputArtifacts[customFile.FileID.String()]
+	if !ok || !fileArt.IsFile() || fileArt.Platform != "windows/amd64" || fileArt.Metadata[protocol.MetadataEntryOffset] != float64(64) || !strings.Contains(fileArt.URL, "/files/") {
+		t.Fatalf("unexpected offered file InputArtifact: %+v", fileReq.InputArtifacts)
 	}
 }

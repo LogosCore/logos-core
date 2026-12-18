@@ -418,22 +418,43 @@ func (b *Build) DrawnErrorCodes() []protocol.BuildErrorCode {
 	return out
 }
 
-// BuildInputSnapshot records one source build bound to an input slot of a
-// build when queued, keeping its provenance even after the upstream build
-// record or its artifact bytes are deleted.
+// BuildInputSnapshot records one input item (either a succeeded source build
+// or a user-provided BuildFile) bound to an input slot of a build when queued,
+// keeping its provenance even after the upstream build record or its artifact
+// bytes are deleted.
 type BuildInputSnapshot struct {
-	Key         string    `bson:"key" json:"key"`
-	BuildID     uuid.UUID `bson:"build_id" json:"build_id"`
-	Description string    `bson:"description,omitempty" json:"description,omitempty"`
-	ModuleName  string    `bson:"module_name" json:"module_name"`
-	Target      string    `bson:"target" json:"target"`
-	Filename    string    `bson:"filename" json:"filename"`
-	Size        int64     `bson:"size" json:"size"`
-	SHA256      string    `bson:"sha256" json:"sha256"`
-	MediaType   string    `bson:"media_type,omitempty" json:"media_type,omitempty"`
-	Format      string    `bson:"format" json:"format"`
-	Platform    string    `bson:"platform" json:"platform"`
-	Traits      []string  `bson:"traits,omitempty" json:"traits,omitempty"`
+	Key string `bson:"key" json:"key"`
+	// Source is protocol.BuildInputSourceBuild (default when omitted) or
+	// protocol.BuildInputSourceFile.
+	Source      string     `bson:"source,omitempty" json:"source,omitempty"`
+	BuildID     uuid.UUID  `bson:"build_id,omitempty" json:"build_id,omitempty"`
+	FileID      *uuid.UUID `bson:"file_id,omitempty" json:"file_id,omitempty"`
+	Description string     `bson:"description,omitempty" json:"description,omitempty"`
+	ModuleName  string     `bson:"module_name,omitempty" json:"module_name,omitempty"`
+	Target      string     `bson:"target,omitempty" json:"target,omitempty"`
+	Filename    string     `bson:"filename" json:"filename"`
+	Size        int64      `bson:"size" json:"size"`
+	SHA256      string     `bson:"sha256" json:"sha256"`
+	MediaType   string     `bson:"media_type,omitempty" json:"media_type,omitempty"`
+	Format      string     `bson:"format,omitempty" json:"format,omitempty"`
+	Platform    string     `bson:"platform" json:"platform"`
+	Traits      []string   `bson:"traits,omitempty" json:"traits,omitempty"`
+	// Metadata holds validated FileMetadata values for file inputs.
+	Metadata JSONMap `bson:"metadata,omitempty" json:"metadata,omitempty"`
+}
+
+// EffectiveSource returns BuildInputSourceFile when Source is
+// BuildInputSourceFile, or BuildInputSourceBuild otherwise.
+func (s BuildInputSnapshot) EffectiveSource() string {
+	if s.Source == protocol.BuildInputSourceFile {
+		return protocol.BuildInputSourceFile
+	}
+	return protocol.BuildInputSourceBuild
+}
+
+// IsFile reports whether s represents a user-provided BuildFile input.
+func (s BuildInputSnapshot) IsFile() bool {
+	return s.Source == protocol.BuildInputSourceFile
 }
 
 // EffectiveKind returns b's target kind: BuildKindBundle for bundle builds, or

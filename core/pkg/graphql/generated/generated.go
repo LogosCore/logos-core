@@ -349,19 +349,23 @@ type ComplexityRoot struct {
 	}
 
 	BuildInputRef struct {
-		BuildDeleted func(childComplexity int) int
-		BuildID      func(childComplexity int) int
-		Description  func(childComplexity int) int
-		Filename     func(childComplexity int) int
-		Format       func(childComplexity int) int
-		Key          func(childComplexity int) int
-		MediaType    func(childComplexity int) int
-		ModuleName   func(childComplexity int) int
-		Platform     func(childComplexity int) int
-		Sha256       func(childComplexity int) int
-		Size         func(childComplexity int) int
-		Target       func(childComplexity int) int
-		Traits       func(childComplexity int) int
+		BuildDeleted   func(childComplexity int) int
+		BuildID        func(childComplexity int) int
+		Description    func(childComplexity int) int
+		FileID         func(childComplexity int) int
+		Filename       func(childComplexity int) int
+		Format         func(childComplexity int) int
+		Key            func(childComplexity int) int
+		MediaType      func(childComplexity int) int
+		Metadata       func(childComplexity int) int
+		MetadataFields func(childComplexity int) int
+		ModuleName     func(childComplexity int) int
+		Platform       func(childComplexity int) int
+		Sha256         func(childComplexity int) int
+		Size           func(childComplexity int) int
+		Source         func(childComplexity int) int
+		Target         func(childComplexity int) int
+		Traits         func(childComplexity int) int
 	}
 
 	BuildLog struct {
@@ -449,13 +453,17 @@ type ComplexityRoot struct {
 	}
 
 	BuildTargetInput struct {
-		Accepts     func(childComplexity int) int
-		Description func(childComplexity int) int
-		Key         func(childComplexity int) int
-		Label       func(childComplexity int) int
-		MaxItems    func(childComplexity int) int
-		Multiple    func(childComplexity int) int
-		Required    func(childComplexity int) int
+		AcceptFiles  func(childComplexity int) int
+		Accepts      func(childComplexity int) int
+		AllowFiles   func(childComplexity int) int
+		Description  func(childComplexity int) int
+		FileMetadata func(childComplexity int) int
+		Key          func(childComplexity int) int
+		Label        func(childComplexity int) int
+		MaxFileSize  func(childComplexity int) int
+		MaxItems     func(childComplexity int) int
+		Multiple     func(childComplexity int) int
+		Required     func(childComplexity int) int
 	}
 
 	BulkDeleted struct {
@@ -5033,6 +5041,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildInputRef.Description(childComplexity), true
+	case "BuildInputRef.fileId":
+		if e.ComplexityRoot.BuildInputRef.FileID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.FileID(childComplexity), true
 	case "BuildInputRef.filename":
 		if e.ComplexityRoot.BuildInputRef.Filename == nil {
 			break
@@ -5057,6 +5071,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildInputRef.MediaType(childComplexity), true
+	case "BuildInputRef.metadata":
+		if e.ComplexityRoot.BuildInputRef.Metadata == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Metadata(childComplexity), true
+	case "BuildInputRef.metadataFields":
+		if e.ComplexityRoot.BuildInputRef.MetadataFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.MetadataFields(childComplexity), true
 	case "BuildInputRef.moduleName":
 		if e.ComplexityRoot.BuildInputRef.ModuleName == nil {
 			break
@@ -5081,6 +5107,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildInputRef.Size(childComplexity), true
+	case "BuildInputRef.source":
+		if e.ComplexityRoot.BuildInputRef.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildInputRef.Source(childComplexity), true
 	case "BuildInputRef.target":
 		if e.ComplexityRoot.BuildInputRef.Target == nil {
 			break
@@ -5462,18 +5494,36 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BuildTarget.Traits(childComplexity), true
 
+	case "BuildTargetInput.acceptFiles":
+		if e.ComplexityRoot.BuildTargetInput.AcceptFiles == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.AcceptFiles(childComplexity), true
 	case "BuildTargetInput.accepts":
 		if e.ComplexityRoot.BuildTargetInput.Accepts == nil {
 			break
 		}
 
 		return e.ComplexityRoot.BuildTargetInput.Accepts(childComplexity), true
+	case "BuildTargetInput.allowFiles":
+		if e.ComplexityRoot.BuildTargetInput.AllowFiles == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.AllowFiles(childComplexity), true
 	case "BuildTargetInput.description":
 		if e.ComplexityRoot.BuildTargetInput.Description == nil {
 			break
 		}
 
 		return e.ComplexityRoot.BuildTargetInput.Description(childComplexity), true
+	case "BuildTargetInput.fileMetadata":
+		if e.ComplexityRoot.BuildTargetInput.FileMetadata == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.FileMetadata(childComplexity), true
 	case "BuildTargetInput.key":
 		if e.ComplexityRoot.BuildTargetInput.Key == nil {
 			break
@@ -5486,6 +5536,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTargetInput.Label(childComplexity), true
+	case "BuildTargetInput.maxFileSize":
+		if e.ComplexityRoot.BuildTargetInput.MaxFileSize == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.MaxFileSize(childComplexity), true
 	case "BuildTargetInput.maxItems":
 		if e.ComplexityRoot.BuildTargetInput.MaxItems == nil {
 			break
@@ -19981,6 +20037,10 @@ type BuildTargetInput {
   multiple: Boolean!
   maxItems: Int!
   accepts: BuildArtifactAccepts
+  allowFiles: Boolean!
+  acceptFiles: [String!]!
+  maxFileSize: Int!
+  fileMetadata: [ModuleField!]!
 }
 
 type BuildTarget {
@@ -20216,7 +20276,10 @@ type BuildConnection {
 
 type BuildInputRef {
   key: String!
-  buildId: ID!
+  # "build" or "file"
+  source: String!
+  buildId: ID
+  fileId: ID
   description: String!
   moduleName: String!
   target: String!
@@ -20227,6 +20290,9 @@ type BuildInputRef {
   format: String!
   platform: String!
   traits: [String!]!
+  # Validated file_metadata values when source == "file" (empty object for build inputs).
+  metadata: JSON!
+  metadataFields: [ModuleField!]!
   buildDeleted: Boolean!
 }
 
@@ -35814,8 +35880,12 @@ func (ec *executionContext) fieldContext_Build_inputs(_ context.Context, field g
 			switch field.Name {
 			case "key":
 				return ec.fieldContext_BuildInputRef_key(ctx, field)
+			case "source":
+				return ec.fieldContext_BuildInputRef_source(ctx, field)
 			case "buildId":
 				return ec.fieldContext_BuildInputRef_buildId(ctx, field)
+			case "fileId":
+				return ec.fieldContext_BuildInputRef_fileId(ctx, field)
 			case "description":
 				return ec.fieldContext_BuildInputRef_description(ctx, field)
 			case "moduleName":
@@ -35836,6 +35906,10 @@ func (ec *executionContext) fieldContext_Build_inputs(_ context.Context, field g
 				return ec.fieldContext_BuildInputRef_platform(ctx, field)
 			case "traits":
 				return ec.fieldContext_BuildInputRef_traits(ctx, field)
+			case "metadata":
+				return ec.fieldContext_BuildInputRef_metadata(ctx, field)
+			case "metadataFields":
+				return ec.fieldContext_BuildInputRef_metadataFields(ctx, field)
 			case "buildDeleted":
 				return ec.fieldContext_BuildInputRef_buildDeleted(ctx, field)
 			}
@@ -39581,6 +39655,35 @@ func (ec *executionContext) fieldContext_BuildInputRef_key(_ context.Context, fi
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildInputRef_source(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_source,
+		func(ctx context.Context) (any, error) {
+			return obj.Source, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_source(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildInputRef_buildId(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39591,13 +39694,42 @@ func (ec *executionContext) _BuildInputRef_buildId(ctx context.Context, field gr
 			return obj.BuildID, nil
 		},
 		nil,
-		ec.marshalNID2string,
+		ec.marshalOID2ᚖstring,
 		true,
-		true,
+		false,
 	)
 }
 
 func (ec *executionContext) fieldContext_BuildInputRef_buildId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_fileId(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_fileId,
+		func(ctx context.Context) (any, error) {
+			return obj.FileID, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_fileId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "BuildInputRef",
 		Field:      field,
@@ -39895,6 +40027,114 @@ func (ec *executionContext) fieldContext_BuildInputRef_traits(_ context.Context,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_metadata(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_metadata,
+		func(ctx context.Context) (any, error) {
+			return obj.Metadata, nil
+		},
+		nil,
+		ec.marshalNJSON2interface,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_metadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildInputRef_metadataFields(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildInputRef_metadataFields,
+		func(ctx context.Context) (any, error) {
+			return obj.MetadataFields, nil
+		},
+		nil,
+		ec.marshalNModuleField2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleFieldᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildInputRef_metadataFields(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildInputRef",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_ModuleField_key(ctx, field)
+			case "num":
+				return ec.fieldContext_ModuleField_num(ctx, field)
+			case "type":
+				return ec.fieldContext_ModuleField_type(ctx, field)
+			case "label":
+				return ec.fieldContext_ModuleField_label(ctx, field)
+			case "description":
+				return ec.fieldContext_ModuleField_description(ctx, field)
+			case "group":
+				return ec.fieldContext_ModuleField_group(ctx, field)
+			case "order":
+				return ec.fieldContext_ModuleField_order(ctx, field)
+			case "unit":
+				return ec.fieldContext_ModuleField_unit(ctx, field)
+			case "placeholder":
+				return ec.fieldContext_ModuleField_placeholder(ctx, field)
+			case "format":
+				return ec.fieldContext_ModuleField_format(ctx, field)
+			case "required":
+				return ec.fieldContext_ModuleField_required(ctx, field)
+			case "default":
+				return ec.fieldContext_ModuleField_default(ctx, field)
+			case "min":
+				return ec.fieldContext_ModuleField_min(ctx, field)
+			case "max":
+				return ec.fieldContext_ModuleField_max(ctx, field)
+			case "pattern":
+				return ec.fieldContext_ModuleField_pattern(ctx, field)
+			case "maxLength":
+				return ec.fieldContext_ModuleField_maxLength(ctx, field)
+			case "keyPattern":
+				return ec.fieldContext_ModuleField_keyPattern(ctx, field)
+			case "maxItems":
+				return ec.fieldContext_ModuleField_maxItems(ctx, field)
+			case "options":
+				return ec.fieldContext_ModuleField_options(ctx, field)
+			case "accept":
+				return ec.fieldContext_ModuleField_accept(ctx, field)
+			case "maxSize":
+				return ec.fieldContext_ModuleField_maxSize(ctx, field)
+			case "when":
+				return ec.fieldContext_ModuleField_when(ctx, field)
+			case "advanced":
+				return ec.fieldContext_ModuleField_advanced(ctx, field)
+			case "platforms":
+				return ec.fieldContext_ModuleField_platforms(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleField", field.Name)
 		},
 	}
 	return fc, nil
@@ -41791,6 +42031,14 @@ func (ec *executionContext) fieldContext_BuildTarget_inputs(_ context.Context, f
 				return ec.fieldContext_BuildTargetInput_maxItems(ctx, field)
 			case "accepts":
 				return ec.fieldContext_BuildTargetInput_accepts(ctx, field)
+			case "allowFiles":
+				return ec.fieldContext_BuildTargetInput_allowFiles(ctx, field)
+			case "acceptFiles":
+				return ec.fieldContext_BuildTargetInput_acceptFiles(ctx, field)
+			case "maxFileSize":
+				return ec.fieldContext_BuildTargetInput_maxFileSize(ctx, field)
+			case "fileMetadata":
+				return ec.fieldContext_BuildTargetInput_fileMetadata(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildTargetInput", field.Name)
 		},
@@ -42261,6 +42509,172 @@ func (ec *executionContext) fieldContext_BuildTargetInput_accepts(_ context.Cont
 				return ec.fieldContext_BuildArtifactAccepts_metadata(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildArtifactAccepts", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_allowFiles(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_allowFiles,
+		func(ctx context.Context) (any, error) {
+			return obj.AllowFiles, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_allowFiles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_acceptFiles(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_acceptFiles,
+		func(ctx context.Context) (any, error) {
+			return obj.AcceptFiles, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_acceptFiles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_maxFileSize(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_maxFileSize,
+		func(ctx context.Context) (any, error) {
+			return obj.MaxFileSize, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_maxFileSize(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_fileMetadata(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_fileMetadata,
+		func(ctx context.Context) (any, error) {
+			return obj.FileMetadata, nil
+		},
+		nil,
+		ec.marshalNModuleField2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleFieldᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_fileMetadata(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_ModuleField_key(ctx, field)
+			case "num":
+				return ec.fieldContext_ModuleField_num(ctx, field)
+			case "type":
+				return ec.fieldContext_ModuleField_type(ctx, field)
+			case "label":
+				return ec.fieldContext_ModuleField_label(ctx, field)
+			case "description":
+				return ec.fieldContext_ModuleField_description(ctx, field)
+			case "group":
+				return ec.fieldContext_ModuleField_group(ctx, field)
+			case "order":
+				return ec.fieldContext_ModuleField_order(ctx, field)
+			case "unit":
+				return ec.fieldContext_ModuleField_unit(ctx, field)
+			case "placeholder":
+				return ec.fieldContext_ModuleField_placeholder(ctx, field)
+			case "format":
+				return ec.fieldContext_ModuleField_format(ctx, field)
+			case "required":
+				return ec.fieldContext_ModuleField_required(ctx, field)
+			case "default":
+				return ec.fieldContext_ModuleField_default(ctx, field)
+			case "min":
+				return ec.fieldContext_ModuleField_min(ctx, field)
+			case "max":
+				return ec.fieldContext_ModuleField_max(ctx, field)
+			case "pattern":
+				return ec.fieldContext_ModuleField_pattern(ctx, field)
+			case "maxLength":
+				return ec.fieldContext_ModuleField_maxLength(ctx, field)
+			case "keyPattern":
+				return ec.fieldContext_ModuleField_keyPattern(ctx, field)
+			case "maxItems":
+				return ec.fieldContext_ModuleField_maxItems(ctx, field)
+			case "options":
+				return ec.fieldContext_ModuleField_options(ctx, field)
+			case "accept":
+				return ec.fieldContext_ModuleField_accept(ctx, field)
+			case "maxSize":
+				return ec.fieldContext_ModuleField_maxSize(ctx, field)
+			case "when":
+				return ec.fieldContext_ModuleField_when(ctx, field)
+			case "advanced":
+				return ec.fieldContext_ModuleField_advanced(ctx, field)
+			case "platforms":
+				return ec.fieldContext_ModuleField_platforms(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleField", field.Name)
 		},
 	}
 	return fc, nil
@@ -134264,11 +134678,15 @@ func (ec *executionContext) _BuildInputRef(ctx context.Context, sel ast.Selectio
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "buildId":
-			out.Values[i] = ec._BuildInputRef_buildId(ctx, field, obj)
+		case "source":
+			out.Values[i] = ec._BuildInputRef_source(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "buildId":
+			out.Values[i] = ec._BuildInputRef_buildId(ctx, field, obj)
+		case "fileId":
+			out.Values[i] = ec._BuildInputRef_fileId(ctx, field, obj)
 		case "description":
 			out.Values[i] = ec._BuildInputRef_description(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -134313,6 +134731,16 @@ func (ec *executionContext) _BuildInputRef(ctx context.Context, sel ast.Selectio
 			}
 		case "traits":
 			out.Values[i] = ec._BuildInputRef_traits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "metadata":
+			out.Values[i] = ec._BuildInputRef_metadata(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "metadataFields":
+			out.Values[i] = ec._BuildInputRef_metadataFields(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -134917,6 +135345,26 @@ func (ec *executionContext) _BuildTargetInput(ctx context.Context, sel ast.Selec
 			}
 		case "accepts":
 			out.Values[i] = ec._BuildTargetInput_accepts(ctx, field, obj)
+		case "allowFiles":
+			out.Values[i] = ec._BuildTargetInput_allowFiles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "acceptFiles":
+			out.Values[i] = ec._BuildTargetInput_acceptFiles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "maxFileSize":
+			out.Values[i] = ec._BuildTargetInput_maxFileSize(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fileMetadata":
+			out.Values[i] = ec._BuildTargetInput_fileMetadata(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

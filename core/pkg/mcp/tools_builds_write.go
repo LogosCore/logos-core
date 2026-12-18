@@ -136,11 +136,26 @@ func inputFromBuild(b *model.Build) model.BuildInput {
 	input := model.BuildInput{Description: b.Description, ModuleName: b.ModuleName, Target: b.Target, Platform: &platform,
 		Values: valuesOf(b.Values)}
 	if len(b.Inputs) > 0 {
-		inputs := map[string][]string{}
+		inputs := map[string][]any{}
 		for _, in := range b.Inputs {
-			inputs[in.Key] = append(inputs[in.Key], in.BuildID)
+			if in.Source == protocol.BuildInputSourceFile && in.FileID != nil {
+				entry := map[string]any{"file_id": *in.FileID}
+				if in.Platform != "" && in.Platform != "any/any" {
+					entry["platform"] = in.Platform
+				}
+				if m, ok := in.Metadata.(map[string]any); ok && len(m) > 0 {
+					entry["metadata"] = m
+				}
+				inputs[in.Key] = append(inputs[in.Key], entry)
+			} else if in.BuildID != nil {
+				inputs[in.Key] = append(inputs[in.Key], *in.BuildID)
+			}
 		}
-		input.Inputs = inputs
+		out := make(map[string]any, len(inputs))
+		for k, list := range inputs {
+			out[k] = list
+		}
+		input.Inputs = out
 	}
 	if isBundle {
 		if p := b.PinnedInstance; p != nil && *p != "" {

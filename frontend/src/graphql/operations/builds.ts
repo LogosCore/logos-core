@@ -43,6 +43,12 @@ export const BuildSchemaFields = graphql(`
         required
         multiple
         maxItems
+        allowFiles
+        acceptFiles
+        maxFileSize
+        fileMetadata {
+          ...ModuleFieldDefFields
+        }
         accepts {
           formats
           platforms
@@ -129,7 +135,9 @@ export const BuildFields = graphql(`
     factoryVersion
     inputs {
       key
+      source
       buildId
+      fileId
       description
       moduleName
       target
@@ -140,6 +148,10 @@ export const BuildFields = graphql(`
       format
       platform
       traits
+      metadata
+      metadataFields {
+        ...ModuleFieldDefFields
+      }
       buildDeleted
     }
     stages {

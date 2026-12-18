@@ -19,6 +19,16 @@ import (
 	"go.uber.org/zap"
 )
 
+// InputItem is one item bound to a BuildTarget.Inputs slot: either a succeeded
+// Logos build (BuildID) or a user-provided BuildFile (FileID, with optional
+// Platform and Metadata for slots declaring AllowFiles: true).
+type InputItem struct {
+	BuildID  string
+	FileID   string
+	Platform string
+	Metadata map[string]any
+}
+
 // BuildInput is what an operator asks to build.
 type BuildInput struct {
 	// Description is what the build is for, required: the operators' note.
@@ -29,8 +39,8 @@ type BuildInput struct {
 	Target      string
 	Platform    string
 	Values      map[string]any
-	// Inputs maps each input slot key to ordered source build IDs.
-	Inputs map[string][]string
+	// Inputs maps each input slot key to ordered build or file items.
+	Inputs map[string][]InputItem
 	// Commands are the commands picked for the minion, by id; the target's
 	// required ones are added. nil: the target's default ones.
 	Commands    []string

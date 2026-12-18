@@ -60,6 +60,7 @@ import {
   initialForm,
   isBundleTarget,
   move,
+  onPlatform,
   persistedInput,
   schemaFor,
   type RawFactoryKind,
@@ -329,6 +330,10 @@ function Editor({
     () => new Map(candidates.flatMap((c) => [[c.id, c], [c.id.toLowerCase(), c]])),
     [candidates],
   )
+  const filesById = useMemo(
+    () => new Map(files.flatMap((f) => [[f.id, f], [f.id.toLowerCase(), f]])),
+    [files],
+  )
 
   const [form, setForm] = useState<Form>(() =>
     carried ? formFromDocument(kind, channels, carried) : initialForm(kind, source, channels),
@@ -344,7 +349,7 @@ function Editor({
     preferred === "json" ? buildJson(kind, channels, documentOf(form)) : "",
   )
   const [leavingJson, setLeavingJson] = useState(false)
-  const read = tab === "json" ? readBuildJson(jsonText, kind, channels, candidatesById, allKinds) : null
+  const read = tab === "json" ? readBuildJson(jsonText, kind, channels, candidatesById, allKinds, filesById) : null
   // The connections' channels and kinds, as text so the hints keep while they hold.
   const connectionKinds = form.connections.map((c) => `${c.moduleName}:${c.kind}`).join(",")
   const hints = useMemo(
@@ -398,10 +403,17 @@ function Editor({
   const bundle = isBundleTarget(target)
   const activePersistedOptions = bundle ? null : persistedOptions
   const derivedPlatform = derivedPlatformOf(target, form.inputs, candidatesById, allKinds)
+  const platformFromFile = !!(target?.platformFrom && form.inputs[target.platformFrom]?.[0]?.source === "file")
+  const platformLocked = !!(target?.platformFrom && !platformFromFile)
+  const platformFromSlot = target?.platformFrom ? target.inputs.find((s) => s.key === target.platformFrom) : undefined
+  const selectablePlatforms =
+    platformFromFile && (platformFromSlot?.accepts?.platforms.length ?? 0) > 0
+      ? (target?.platforms ?? []).filter((p) => onPlatform({ platforms: platformFromSlot!.accepts!.platforms }, p))
+      : (target?.platforms ?? [])
   const effectivePlatform = derivedPlatform !== null && derivedPlatform !== "" ? derivedPlatform : form.platform
   // The picked platform's: a field for others shows once one of them is.
   const fields = targetFields(kind, target, effectivePlatform)
-  const { input, errors } = evaluateForm(kind, form, channels, candidatesById, allKinds)
+  const { input, errors } = evaluateForm(kind, form, channels, candidatesById, allKinds, filesById)
   const shown: Record<string, string> = { ...(submitted ? errors : {}), ...serverErrors }
   const hasErrors = read
     ? !read.ok || read.problems.length > 0 || persistedJsonProblemOf(read, activePersistedOptions) !== null
@@ -440,7 +452,7 @@ function Editor({
   function editJson(text: string) {
     setJsonText(text)
     setServerErrors({})
-    const next = readBuildJson(text, kind, channels, candidatesById, allKinds)
+    const next = readBuildJson(text, kind, channels, candidatesById, allKinds, filesById)
     if (next.ok) {
       setForm(formFromDocument(kind, channels, next.doc))
       if (next.doc.persisted && activePersistedOptions && !persistedProblem(next.doc.persisted, activePersistedOptions)) {
@@ -741,17 +753,19 @@ function Editor({
             <SettingRow
               id="build-platform"
               label="Platform"
-              required={!target?.platformFrom}
+              required={!platformLocked}
               help={
-                target?.platformFrom
-                  ? `Derived automatically from input "${target.inputs.find((s) => s.key === target.platformFrom)?.label ?? target.platformFrom}".`
-                  : bundle
-                    ? "Target platform of the produced bundle."
-                    : "Where the minion runs."
+                platformLocked
+                  ? `Derived automatically from input "${platformFromSlot?.label ?? target?.platformFrom}".`
+                  : platformFromFile
+                    ? `Raw files carry no verified platform: choose the platform of "${platformFromSlot?.label ?? target?.platformFrom}".`
+                    : bundle
+                      ? "Target platform of the produced bundle."
+                      : "Where the minion runs."
               }
               error={shown.platform}
             >
-              {target?.platformFrom ? (
+              {platformLocked ? (
                 <div className="flex h-9 w-full max-w-80 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
                   {effectivePlatform ? (
                     <>
@@ -760,7 +774,7 @@ function Editor({
                     </>
                   ) : (
                     <span>
-                      From <span className="font-mono">{target.platformFrom}</span> once picked
+                      From <span className="font-mono">{target?.platformFrom}</span> once picked
                     </span>
                   )}
                 </div>
@@ -774,7 +788,7 @@ function Editor({
                     <SelectValue placeholder="Select…" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(target?.platforms ?? []).map((p) => (
+                    {selectablePlatforms.map((p) => (
                       <SelectItem key={p} value={p} description={p}>
                         {platformLabel(p)}
                       </SelectItem>
@@ -866,9 +880,10 @@ function Editor({
               icons={factoryIcons}
               errors={shown}
               disabled={disabled}
-              onChange={(slotKey, buildIds) => {
-                setForm((f) => withInput(kind, f, slotKey, buildIds, candidatesById, allKinds))
+              onChange={(slotKey, items) => {
+                setForm((f) => withInput(kind, f, slotKey, items, candidatesById, allKinds))
                 clearServerError(`inputs.${slotKey}`)
+                clearServerError(`inputs.${slotKey}.`)
                 clearServerError(`inputs.${slotKey}[`)
                 clearServerError("inputs")
                 if (target.platformFrom === slotKey) clearServerError("platform")

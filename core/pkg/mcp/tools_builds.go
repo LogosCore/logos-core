@@ -269,18 +269,21 @@ type buildLogView struct {
 }
 
 type buildInputRefView struct {
-	Key          string   `json:"key"`
-	BuildID      string   `json:"buildId"`
-	Description  string   `json:"description,omitempty"`
-	Factory      string   `json:"factory"`
-	Target       string   `json:"target"`
-	Filename     string   `json:"filename"`
-	Size         int      `json:"size"`
-	SHA256       string   `json:"sha256"`
-	Format       string   `json:"format"`
-	Platform     string   `json:"platform"`
-	Traits       []string `json:"traits,omitempty"`
-	BuildDeleted bool     `json:"buildDeleted,omitempty"`
+	Key          string         `json:"key"`
+	Source       string         `json:"source,omitempty"`
+	BuildID      string         `json:"buildId,omitempty"`
+	FileID       string         `json:"fileId,omitempty"`
+	Description  string         `json:"description,omitempty"`
+	Factory      string         `json:"factory,omitempty"`
+	Target       string         `json:"target,omitempty"`
+	Filename     string         `json:"filename"`
+	Size         int            `json:"size"`
+	SHA256       string         `json:"sha256"`
+	Format       string         `json:"format,omitempty"`
+	Platform     string         `json:"platform"`
+	Traits       []string       `json:"traits,omitempty"`
+	Metadata     map[string]any `json:"metadata,omitempty"`
+	BuildDeleted bool           `json:"buildDeleted,omitempty"`
 }
 
 type buildSummaryView struct {
@@ -392,11 +395,16 @@ func toBuildDetailRow(b *model.Build) *buildDetailView {
 		v.ErrorCodes = append(v.ErrorCodes, buildExitCodeView{ExitCode: e.ExitCode, Code: e.Code, Label: e.Label, Description: deref(e.Description)})
 	}
 	for _, in := range b.Inputs {
-		v.Inputs = append(v.Inputs, buildInputRefView{
-			Key: in.Key, BuildID: in.BuildID, Description: in.Description, Factory: in.ModuleName, Target: in.Target,
+		ir := buildInputRefView{
+			Key: in.Key, Source: in.Source, BuildID: deref(in.BuildID), FileID: deref(in.FileID),
+			Description: in.Description, Factory: in.ModuleName, Target: in.Target,
 			Filename: in.Filename, Size: in.Size, SHA256: in.Sha256, Format: in.Format, Platform: in.Platform,
 			Traits: in.Traits, BuildDeleted: in.BuildDeleted,
-		})
+		}
+		if m, ok := in.Metadata.(map[string]any); ok && len(m) > 0 {
+			ir.Metadata = m
+		}
+		v.Inputs = append(v.Inputs, ir)
 	}
 	for _, d := range b.BundledInto {
 		v.BundledInto = append(v.BundledInto, buildSummaryView{
@@ -536,13 +544,17 @@ type buildArtifactAcceptsView struct {
 }
 
 type buildTargetInputView struct {
-	Key         string                    `json:"key"`
-	Label       string                    `json:"label"`
-	Description string                    `json:"description,omitempty"`
-	Required    bool                      `json:"required,omitempty"`
-	Multiple    bool                      `json:"multiple,omitempty"`
-	MaxItems    int                       `json:"maxItems,omitempty"`
-	Accepts     *buildArtifactAcceptsView `json:"accepts,omitempty"`
+	Key          string                    `json:"key"`
+	Label        string                    `json:"label"`
+	Description  string                    `json:"description,omitempty"`
+	Required     bool                      `json:"required,omitempty"`
+	Multiple     bool                      `json:"multiple,omitempty"`
+	MaxItems     int                       `json:"maxItems,omitempty"`
+	Accepts      *buildArtifactAcceptsView `json:"accepts,omitempty"`
+	AllowFiles   bool                      `json:"allowFiles,omitempty"`
+	AcceptFiles  []string                  `json:"acceptFiles,omitempty"`
+	MaxFileSize  int                       `json:"maxFileSize,omitempty"`
+	FileMetadata []fieldView               `json:"fileMetadata,omitempty"`
 }
 
 type buildTargetView struct {
@@ -683,8 +695,12 @@ func toBuildSchemaView(factory, instance string, schema *model.BuildSchema, targ
 			PlatformFrom: deref(t.PlatformFrom), Traits: t.Traits, OptionalTraits: t.OptionalTraits,
 			Fields: fieldViews(t.Fields), Metadata: fieldViews(t.Metadata)}
 		for _, in := range t.Inputs {
-			iv := buildTargetInputView{Key: in.Key, Label: in.Label, Description: deref(in.Description), Required: in.Required,
-				Multiple: in.Multiple, MaxItems: in.MaxItems}
+			iv := buildTargetInputView{
+				Key: in.Key, Label: in.Label, Description: deref(in.Description), Required: in.Required,
+				Multiple: in.Multiple, MaxItems: in.MaxItems,
+				AllowFiles: in.AllowFiles, AcceptFiles: in.AcceptFiles, MaxFileSize: in.MaxFileSize,
+				FileMetadata: fieldViews(in.FileMetadata),
+			}
 			if in.Accepts != nil {
 				iv.Accepts = &buildArtifactAcceptsView{
 					Formats: in.Accepts.Formats, Platforms: in.Accepts.Platforms,

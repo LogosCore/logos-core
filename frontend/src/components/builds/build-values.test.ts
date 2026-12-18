@@ -1015,6 +1015,10 @@ describe("bundle targets and artifact inputs", () => {
             required: true,
             multiple: false,
             maxItems: 0,
+            allowFiles: true,
+            acceptFiles: [".bin"],
+            maxFileSize: 1 << 20,
+            fileMetadata: [field({ key: "entry_offset", type: "int", required: true, min: 0 })],
             accepts: {
               formats: ["bin"],
               platforms: ["windows/any"],
@@ -1046,6 +1050,10 @@ describe("bundle targets and artifact inputs", () => {
             required: true,
             multiple: true,
             maxItems: 4,
+            allowFiles: true,
+            acceptFiles: [],
+            maxFileSize: 0,
+            fileMetadata: [],
             accepts: null,
           },
         ],
@@ -1155,7 +1163,7 @@ describe("bundle targets and artifact inputs", () => {
     let form = initialForm(packer, source, new Map())
     expect(form.target).toBe("pe-loader")
     expect(form.platform).toBe("windows/amd64")
-    expect(form.inputs).toEqual({ payload: [BUILD_A] })
+    expect(form.inputs).toEqual({ payload: [{ source: "build", buildId: BUILD_A }] })
 
     form.description = "Loader EXE for Windows"
     const { input, errors } = evaluateForm(packer, form, new Map(), candidatesById, allKinds)
@@ -1194,5 +1202,41 @@ describe("bundle targets and artifact inputs", () => {
     expect(targetFields(mixed, zipTarget).map((f) => f.key)).toEqual([])
     // Pure-bundle factory shares its top-level unnumbered fields across all bundle targets.
     expect(targetFields(packer, packer.targets[0]).map((f) => f.key)).toEqual(["comment", "section_name"])
+  })
+
+  it("validates user-provided file inputs, file_metadata, and explicit platform on platformFrom slots", () => {
+    const FILE_ID = "99999999-9999-4999-8999-999999999999"
+    const filesById = new Map([[FILE_ID, { name: "custom.bin", size: 512, mediaType: "application/octet-stream" }]])
+    let form = initialForm(packer, { target: "pe-loader" }, new Map())
+    form.description = "Custom PIC loader"
+    form = withInput(
+      packer,
+      form,
+      "payload",
+      [{ source: "file", fileId: FILE_ID, metadataValues: {} }],
+      candidatesById,
+      allKinds,
+    )
+    // Raw file unlocks platform selection and requires file_metadata entry_offset.
+    const missing = evaluateForm(packer, form, new Map(), candidatesById, allKinds, filesById)
+    expect(missing.errors).toEqual({
+      platform: "Pick a platform",
+      "inputs.payload.metadata.entry_offset": "Required",
+    })
+
+    form.platform = "windows/amd64"
+    form = withInput(
+      packer,
+      form,
+      "payload",
+      [{ source: "file", fileId: FILE_ID, metadataValues: { entry_offset: 64 } }],
+      candidatesById,
+      allKinds,
+    )
+    const ok = evaluateForm(packer, form, new Map(), candidatesById, allKinds, filesById)
+    expect(ok.errors).toEqual({})
+    expect(ok.input.inputs).toEqual({
+      payload: { file_id: FILE_ID, metadata: { entry_offset: 64 } },
+    })
   })
 })

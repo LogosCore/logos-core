@@ -23,10 +23,9 @@ import {
   derivedPlatformOf,
   draftsFor,
   effectiveKind,
-  inputsForTarget,
+  fileInputBinding,
   isBundleTarget,
   paramFields,
-  serializeInputs,
   settingFields,
   pickedCommands,
   targetCommands,
@@ -36,9 +35,13 @@ import {
   type CandidateBuild,
   type ChannelKind,
   type FactoryKind,
+  type FileLike,
   type FormInput,
+  type InputBinding,
+  type InputBindingJSON,
   type PersistedChoice,
   type Target,
+  type TargetInput,
 } from "./build-values"
 import {
   DEFAULT_FAILOVER,
@@ -99,13 +102,18 @@ export interface ConnectionDocument {
   failover?: ConnectionFailover
 }
 
+/** One input item as the JSON tab's BuildDocument holds it. */
+export type DocumentInputItem =
+  | { source: "build"; buildId: string }
+  | { source: "file"; fileId: string; platform?: string; metadata?: Record<string, unknown> }
+
 /** What the JSON tab and the form share; values hold set ones only. */
 export interface BuildDocument {
   description: string
   target: string
   platform: string
-  /** Bound source build IDs by input slot key, when the target declares inputs. */
-  inputs?: Record<string, string[]>
+  /** Bound source builds or files by input slot key, when the target declares inputs. */
+  inputs?: Record<string, DocumentInputItem[]>
   /** The commands listed that the target has, as listed. */
   commands: string[]
   values: Record<string, unknown>
@@ -157,10 +165,36 @@ function connectionFields(
   return { settings: settingFields(ch, connKind), values: paramFields(kind, c.moduleName, connKind) }
 }
 
+function jsonInputObject(
+  target: Target | undefined,
+  inputs: Record<string, readonly DocumentInputItem[]> | undefined,
+  withDefaults: boolean,
+): Record<string, InputBindingJSON | InputBindingJSON[]> | null {
+  if (!target || target.inputs.length === 0) return null
+  const out: Record<string, InputBindingJSON | InputBindingJSON[]> = {}
+  for (const slot of target.inputs) {
+    const items = inputs?.[slot.key] ?? []
+    const list: InputBindingJSON[] = items.map((item) => {
+      if (item.source === "build") return item.buildId
+      const meta = withDefaults
+        ? jsonFieldValues(slot.fileMetadata, item.metadata ?? {})
+        : (item.metadata ?? {})
+      return {
+        file_id: item.fileId,
+        ...(item.platform ? { platform: item.platform } : {}),
+        ...(Object.keys(meta).length > 0 ? { metadata: meta } : {}),
+      }
+    })
+    if (list.length === 0) continue
+    out[slot.key] = slot.multiple ? list : list[0]
+  }
+  return out
+}
+
 /** The JSON tab's text for a build of kind. */
 export function buildJson(kind: FactoryKind, channels: ReadonlyMap<string, ChannelKind>, doc: BuildDocument): string {
   const target = kind.targets.find((t) => t.id === doc.target)
-  const inputs = serializeInputs(target, doc.inputs ?? {})
+  const inputs = jsonInputObject(target, doc.inputs, true)
   if (isBundleTarget(target)) {
     return formatJson({
       factory: { module_name: kind.name, schema_version: kind.version },
@@ -215,6 +249,42 @@ function readPersisted(raw: unknown, at: (path: string, message: string) => void
   return undefined
 }
 
+function documentInputsFromForm(
+  target: Target | undefined,
+  inputs: Record<string, readonly InputBinding[]>,
+): Record<string, DocumentInputItem[]> {
+  const out: Record<string, DocumentInputItem[]> = {}
+  for (const slot of target?.inputs ?? []) {
+    out[slot.key] = (inputs[slot.key] ?? []).map((item): DocumentInputItem =>
+      item.source === "build"
+        ? { source: "build", buildId: item.buildId }
+        : {
+            source: "file",
+            fileId: item.fileId,
+            ...(item.platform ? { platform: item.platform } : {}),
+            ...(slot.fileMetadata.length > 0 ? { metadata: formValues(slot.fileMetadata, item.metadata ?? {}) } : {}),
+          },
+    )
+  }
+  return out
+}
+
+function formInputsFromDocument(
+  target: Target | undefined,
+  inputs: Record<string, readonly DocumentInputItem[]> | undefined,
+): Record<string, InputBinding[]> {
+  const out: Record<string, InputBinding[]> = {}
+  for (const slot of target?.inputs ?? []) {
+    const items = (inputs?.[slot.key] ?? []).map((item): InputBinding =>
+      item.source === "build"
+        ? { source: "build", buildId: item.buildId }
+        : fileInputBinding(slot, item.fileId, item.platform, item.metadata),
+    )
+    out[slot.key] = slot.multiple ? items : items.slice(0, 1)
+  }
+  return out
+}
+
 /** The form as the JSON tab's document: what it holds, typed text that does not parse kept as typed. */
 export function formDocument(kind: FactoryKind, channels: ReadonlyMap<string, ChannelKind>, form: BuildForm): BuildDocument {
   const target = kind.targets.find((t) => t.id === form.target)
@@ -224,7 +294,7 @@ export function formDocument(kind: FactoryKind, channels: ReadonlyMap<string, Ch
       description: form.description,
       target: form.target,
       platform: form.platform,
-      inputs: inputsForTarget(target, form.inputs),
+      inputs: documentInputsFromForm(target, form.inputs),
       commands: [],
       values: formValues(targetFields(kind, target, form.platform), form.drafts),
       connections: [],
@@ -235,7 +305,7 @@ export function formDocument(kind: FactoryKind, channels: ReadonlyMap<string, Ch
     description: form.description,
     target: form.target,
     platform: form.platform,
-    ...(hasInputs ? { inputs: inputsForTarget(target, form.inputs) } : {}),
+    ...(hasInputs ? { inputs: documentInputsFromForm(target, form.inputs) } : {}),
     commands: form.commands,
     values: formValues(targetFields(kind, target, form.platform), form.drafts),
     connections: form.connections.map((c) => {
@@ -272,7 +342,7 @@ export function formFromDocument(kind: FactoryKind, channels: ReadonlyMap<string
     target: doc.target,
     platform: doc.platform,
     drafts: draftsFor(targetFields(kind, target), doc.values),
-    inputs: inputsForTarget(target, doc.inputs),
+    inputs: formInputsFromDocument(target, doc.inputs),
     commands: bundle ? [] : pickedCommands(kind, target, doc.commands, doc.platform),
     connections: bundle
       ? []
@@ -303,12 +373,23 @@ export function formFromDocument(kind: FactoryKind, channels: ReadonlyMap<string
 export function documentInput(doc: BuildDocument, kind?: FactoryKind): FormInput {
   const target = kind?.targets.find((t) => t.id === doc.target)
   const inputs = target
-    ? serializeInputs(target, doc.inputs ?? {})
+    ? jsonInputObject(target, doc.inputs, false)
     : doc.inputs && Object.keys(doc.inputs).length > 0
       ? Object.fromEntries(
           Object.entries(doc.inputs)
-            .filter(([, ids]) => ids.length > 0)
-            .map(([k, ids]) => [k, ids.length === 1 ? ids[0] : [...ids]]),
+            .filter(([, items]) => items.length > 0)
+            .map(([k, items]) => {
+              const list: InputBindingJSON[] = items.map((it) =>
+                it.source === "build"
+                  ? it.buildId
+                  : {
+                      file_id: it.fileId,
+                      ...(it.platform ? { platform: it.platform } : {}),
+                      ...(it.metadata && Object.keys(it.metadata).length > 0 ? { metadata: it.metadata } : {}),
+                    },
+              )
+              return [k, list.length === 1 ? list[0] : list]
+            }),
         )
       : null
   if (isBundleTarget(target)) {
@@ -359,6 +440,7 @@ export function readBuildJson(
   channels: ReadonlyMap<string, ChannelKind>,
   candidates?: ReadonlyMap<string, CandidateBuild>,
   allKinds?: ReadonlyMap<string, FactoryKind>,
+  filesById?: ReadonlyMap<string, FileLike>,
 ): BuildJsonRead {
   const parsed = parseJson(text)
   if (!parsed.ok) return { ok: false, message: parsed.message }
@@ -380,8 +462,9 @@ export function readBuildJson(
   const rawPlatform = textOf(root.platform, "/platform", at)
   const target = kind.targets.find((t) => t.id === targetId)
   const bundle = isBundleTarget(target)
-  const inputs = readInputs(root.inputs, target, at)
-  const derivedPlatform = derivedPlatformOf(target, inputs, candidates, allKinds)
+  const inputs = readInputs(root.inputs, target, at, problems)
+  const inputBindings = formInputsFromDocument(target, inputs)
+  const derivedPlatform = derivedPlatformOf(target, inputBindings, candidates, allKinds)
   const platform = rawPlatform === "" && derivedPlatform ? derivedPlatform : rawPlatform
   const commands = bundle ? readBundleCommands(root.commands, at) : readCommands(root.commands, kind, target, platform, at)
   const values = readFieldValues(
@@ -501,7 +584,7 @@ export function readBuildJson(
     } else if (!kind.persistedSessions) at("/persisted_session", `${kind.name}'s minions do not claim persisted sessions`)
     else doc.persisted = readPersisted(root.persisted_session, at)
   }
-  checkBuild(kind, doc, channels, errors, candidates, allKinds)
+  checkBuild(kind, { ...doc, inputs: inputBindings }, channels, errors, candidates, allKinds, filesById)
   for (const [key, message] of Object.entries(errors)) {
     if (key === "target" && targetId !== "") {
       at("/target", `Not a target of ${kind.name}: ${kind.targets.map((t) => t.id).join(", ")}`)
@@ -521,17 +604,73 @@ function readBundleCommands(raw: unknown, at: (path: string, message: string) =>
   return []
 }
 
+const INPUT_ITEM_KEYS = ["build_id", "file_id", "platform", "metadata"]
+
+function readInputItem(
+  raw: unknown,
+  slot: TargetInput | undefined,
+  here: string,
+  at: (path: string, message: string) => void,
+  problems: JsonProblem[],
+): DocumentInputItem | null {
+  if (raw === null || raw === undefined || raw === "") return null
+  if (typeof raw === "string") return { source: "build", buildId: raw }
+  if (!isRecord(raw)) {
+    at(here, slot?.allowFiles ? "Must be a build ID or {file_id, ...} object" : "Must be a build ID")
+    return null
+  }
+  for (const k of Object.keys(raw)) {
+    if (!INPUT_ITEM_KEYS.includes(k)) {
+      at(childPointer(here, k), `Not part of an input item, which has ${INPUT_ITEM_KEYS.join(", ")}`)
+    }
+  }
+  const buildId = textOf(raw.build_id, childPointer(here, "build_id"), at).trim()
+  const fileId = textOf(raw.file_id, childPointer(here, "file_id"), at).trim()
+  if (buildId && fileId) {
+    at(here, "Specify either build_id or file_id, not both")
+    return null
+  }
+  if (buildId) return { source: "build", buildId }
+  if (fileId) {
+    const platform = textOf(raw.platform, childPointer(here, "platform"), at).trim()
+    const metadata =
+      slot && slot.fileMetadata.length > 0
+        ? readFieldValues(
+            slot.fileMetadata,
+            raw.metadata,
+            childPointer(here, "metadata"),
+            {
+              unknown: (k) => `Not a file_metadata field of ${slot.key}: ${k}`,
+              notObject: "Must be an object of metadata values",
+            },
+            problems,
+          )
+        : raw.metadata !== undefined && raw.metadata !== null && (!isRecord(raw.metadata) || Object.keys(raw.metadata).length > 0)
+          ? (at(childPointer(here, "metadata"), "This input slot declares no file_metadata fields"), {})
+          : {}
+    return {
+      source: "file",
+      fileId,
+      ...(platform ? { platform } : {}),
+      ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+    }
+  }
+  at(here, slot?.allowFiles ? "Must specify build_id or file_id" : "Must specify build_id")
+  return null
+}
+
 function readInputs(
   raw: unknown,
   target: Target | undefined,
   at: (path: string, message: string) => void,
-): Record<string, string[]> {
+  problems: JsonProblem[],
+): Record<string, DocumentInputItem[]> {
   if (raw === undefined || raw === null) return {}
   if (!isRecord(raw)) {
-    at("/inputs", "Must be an object mapping input keys to build IDs")
+    at("/inputs", "Must be an object mapping input keys to build IDs or file objects")
     return {}
   }
-  const out: Record<string, string[]> = {}
+  const out: Record<string, DocumentInputItem[]> = {}
   for (const [key, value] of Object.entries(raw)) {
     const here = childPointer("/inputs", key)
     const slot = target?.inputs.find((s) => s.key === key)
@@ -546,20 +685,19 @@ function readInputs(
     }
     if (value === null || value === undefined || value === "") {
       out[key] = []
-    } else if (typeof value === "string") {
-      out[key] = [value]
     } else if (Array.isArray(value)) {
-      const ids: string[] = []
-      value.forEach((item: unknown, i) => {
-        if (typeof item !== "string") at(childPointer(here, i), "Must be a build ID")
-        else ids.push(item)
+      const items: DocumentInputItem[] = []
+      value.forEach((elem: unknown, i) => {
+        const parsed = readInputItem(elem, slot, childPointer(here, i), at, problems)
+        if (parsed) items.push(parsed)
       })
-      if (slot && !slot.multiple && ids.length > 1) {
-        at(here, "Takes a single build ID")
+      if (slot && !slot.multiple && items.length > 1) {
+        at(here, "Takes a single item")
       }
-      out[key] = ids
+      out[key] = items
     } else {
-      at(here, slot?.multiple ? "Must be a build ID or list of build IDs" : "Must be a build ID")
+      const parsed = readInputItem(value, slot, here, at, problems)
+      out[key] = parsed ? [parsed] : []
     }
   }
   return out
@@ -612,8 +750,16 @@ export function buildProblemPointer(key: string): string {
   if (key === "") return ""
   const command = /^commands\[(\d+)\]$/.exec(key)
   if (command) return childPointer("/commands", command[1])
+  const inputItemMeta = /^inputs\.([^.[]+)\[(\d+)\]\.metadata\.(.+)$/.exec(key)
+  if (inputItemMeta) return childPointer(childPointer(childPointer(childPointer("/inputs", inputItemMeta[1]), inputItemMeta[2]), "metadata"), inputItemMeta[3])
+  const inputItemPlatform = /^inputs\.([^.[]+)\[(\d+)\]\.platform$/.exec(key)
+  if (inputItemPlatform) return childPointer(childPointer(childPointer("/inputs", inputItemPlatform[1]), inputItemPlatform[2]), "platform")
   const inputItem = /^inputs\.([^.[]+)\[(\d+)\]$/.exec(key)
   if (inputItem) return childPointer(childPointer("/inputs", inputItem[1]), inputItem[2])
+  const inputSlotMeta = /^inputs\.([^.[]+)\.metadata\.(.+)$/.exec(key)
+  if (inputSlotMeta) return childPointer(childPointer(childPointer("/inputs", inputSlotMeta[1]), "metadata"), inputSlotMeta[2])
+  const inputSlotPlatform = /^inputs\.([^.[]+)\.platform$/.exec(key)
+  if (inputSlotPlatform) return childPointer(childPointer("/inputs", inputSlotPlatform[1]), "platform")
   const inputSlot = /^inputs\.(.+)$/.exec(key)
   if (inputSlot) return childPointer("/inputs", inputSlot[1])
   const value = /^values\.(.+)$/.exec(key)

@@ -580,8 +580,8 @@ describe("bundle build JSON", () => {
         traits: [],
         optionalTraits: [],
         inputs: [
-          { key: "primary", label: "Primary", description: null, required: true, multiple: false, maxItems: 0, accepts: null },
-          { key: "extras", label: "Extras", description: null, required: false, multiple: true, maxItems: 4, accepts: null },
+          { key: "primary", label: "Primary", description: null, required: true, multiple: false, maxItems: 0, allowFiles: true, acceptFiles: [".bin"], maxFileSize: 0, fileMetadata: [field({ key: "entry_offset", type: "int", required: true })], accepts: null },
+          { key: "extras", label: "Extras", description: null, required: false, multiple: true, maxItems: 4, allowFiles: true, acceptFiles: [], maxFileSize: 0, fileMetadata: [], accepts: null },
         ],
         fields: [field({ key: "password", type: "string", default: "" })],
         metadata: [],
@@ -644,6 +644,31 @@ describe("bundle build JSON", () => {
     expect(bad.ok && bad.problems.map((p) => p.path)).toEqual(["/commands", "/connections"])
     expect(buildProblemPointer("inputs.primary")).toBe("/inputs/primary")
     expect(buildProblemPointer("inputs.extras[2]")).toBe("/inputs/extras/2")
+    expect(buildProblemPointer("inputs.primary.metadata.entry_offset")).toBe("/inputs/primary/metadata/entry_offset")
+
+    const FILE_ID = "99999999-9999-4999-8999-999999999999"
+    const fileJson = readBuildJson(
+      JSON.stringify({
+        factory: { module_name: "archive", schema_version: 1 },
+        description: "File ZIP",
+        target: "zip",
+        platform: "any/any",
+        inputs: {
+          primary: { file_id: FILE_ID, metadata: { entry_offset: 32 } },
+          extras: [BUILD_A, { file_id: FILE_ID }],
+        },
+        values: {},
+      }),
+      archiveKind,
+      new Map(),
+    )
+    expect(fileJson.ok && fileJson.problems).toEqual([])
+    if (fileJson.ok) {
+      expect(documentInput(fileJson.doc, archiveKind).inputs).toEqual({
+        primary: { file_id: FILE_ID, metadata: { entry_offset: 32 } },
+        extras: [BUILD_A, { file_id: FILE_ID }],
+      })
+    }
   })
 })
 

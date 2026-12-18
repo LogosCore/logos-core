@@ -504,8 +504,37 @@ func (s *Service) baseRequest(ctx context.Context, b *models.Build, deadline tim
 	}
 	if len(b.Inputs) > 0 {
 		req.Inputs = make(map[string][]string)
-		req.InputArtifacts = make(map[string]protocol.BuildInputArtifact, len(b.InputBuildIDs))
+		req.InputArtifacts = make(map[string]protocol.BuildInputArtifact, len(b.Inputs))
 		for _, snap := range b.Inputs {
+			if snap.IsFile() {
+				if snap.FileID == nil {
+					return req, nil, &InputUnusable{Why: "input file is missing its file ID"}
+				}
+				idStr := snap.FileID.String()
+				req.Inputs[snap.Key] = append(req.Inputs[snap.Key], idStr)
+				if _, loaded := req.InputArtifacts[idStr]; loaded {
+					continue
+				}
+				f, err := s.file(ctx, b.OperationID, *snap.FileID)
+				if errors.Is(err, ErrFileNotFound) {
+					return req, nil, &InputUnusable{Why: fmt.Sprintf("input file %s was deleted", snap.FileID)}
+				}
+				if err != nil {
+					return req, nil, fmt.Errorf("input file %s: %w", snap.FileID, err)
+				}
+				req.InputArtifacts[idStr] = protocol.BuildInputArtifact{
+					Source:    protocol.BuildInputSourceFile,
+					FileID:    idStr,
+					Filename:  snap.Filename,
+					Size:      snap.Size,
+					SHA256:    snap.SHA256,
+					MediaType: snap.MediaType,
+					Platform:  snap.Platform,
+					Metadata:  maps.Clone(map[string]any(snap.Metadata)),
+					URL:       s.links.Sign(FilePath(b.BuildID, f.FileID), expires),
+				}
+				continue
+			}
 			idStr := snap.BuildID.String()
 			req.Inputs[snap.Key] = append(req.Inputs[snap.Key], idStr)
 			if _, loaded := req.InputArtifacts[idStr]; loaded {
@@ -522,6 +551,7 @@ func (s *Service) baseRequest(ctx context.Context, b *models.Build, deadline tim
 				return req, nil, &InputUnusable{Why: fmt.Sprintf("input build %s no longer has an artifact", snap.BuildID)}
 			}
 			req.InputArtifacts[idStr] = protocol.BuildInputArtifact{
+				Source:    protocol.BuildInputSourceBuild,
 				BuildID:   idStr,
 				Factory:   snap.ModuleName,
 				Target:    snap.Target,

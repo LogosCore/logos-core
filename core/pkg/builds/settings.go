@@ -76,7 +76,7 @@ type settings struct {
 	Target   string
 	Platform string
 	Values   map[string]any
-	Inputs   map[string][]string
+	Inputs   map[string][]InputItem
 	// Commands are the ones picked, by id; nil for the target's defaults.
 	Commands    []string
 	Connections []ConnectionInput
@@ -125,7 +125,9 @@ func (s *Service) check(ctx context.Context, op uuid.UUID, schema protocol.Build
 		out.add("target", "not a target of this factory")
 		return c, out, nil
 	}
-	derivedPlatform, err := s.checkInputs(ctx, op, t, st.Inputs, &c, out)
+	files := map[uuid.UUID]bool{}
+	creds := map[uuid.UUID]bool{}
+	derivedPlatform, err := s.checkInputs(ctx, op, t, strings.TrimSpace(st.Platform), st.Inputs, &c, out, files)
 	if err != nil {
 		return c, out, err
 	}
@@ -149,8 +151,6 @@ func (s *Service) check(ctx context.Context, op uuid.UUID, schema protocol.Build
 		}
 	}
 
-	files := map[uuid.UUID]bool{}
-	creds := map[uuid.UUID]bool{}
 	if err := s.checkValues(ctx, op, "values.", c.fields, st.Values, out, files, creds); err != nil {
 		return c, out, err
 	}
@@ -391,9 +391,18 @@ func compact(values map[string]any) map[string]any {
 }
 
 // checkInputs validates st.Inputs against t.Inputs, records snapshots and
-// distinct IDs on c, and returns the platform of t.PlatformFrom's source build
-// when resolved.
-func (s *Service) checkInputs(ctx context.Context, op uuid.UUID, t protocol.BuildTarget, given map[string][]string, c *checked, out problems) (string, error) {
+// distinct build/file IDs on c and files, and returns the platform of
+// t.PlatformFrom's bound input when resolved.
+func (s *Service) checkInputs(
+	ctx context.Context,
+	op uuid.UUID,
+	t protocol.BuildTarget,
+	buildPlatform string,
+	given map[string][]InputItem,
+	c *checked,
+	out problems,
+	files map[uuid.UUID]bool,
+) (string, error) {
 	declared := make(map[string]protocol.BuildInput, len(t.Inputs))
 	for _, in := range t.Inputs {
 		declared[in.Key] = in
@@ -404,47 +413,143 @@ func (s *Service) checkInputs(ctx context.Context, op uuid.UUID, t protocol.Buil
 		}
 	}
 
-	distinct := map[uuid.UUID]bool{}
+	distinctBuilds := map[uuid.UUID]bool{}
+	distinctItems := map[string]bool{}
 	totalSupplied := 0
 	derivedPlatform := ""
 	for _, in := range t.Inputs {
-		var ids []string
+		var items []InputItem
 		for _, raw := range given[in.Key] {
-			if trimmed := strings.TrimSpace(raw); trimmed != "" {
-				ids = append(ids, trimmed)
+			raw.BuildID = strings.TrimSpace(raw.BuildID)
+			raw.FileID = strings.TrimSpace(raw.FileID)
+			raw.Platform = strings.TrimSpace(raw.Platform)
+			if raw.BuildID == "" && raw.FileID == "" {
+				continue
 			}
+			items = append(items, raw)
 		}
-		if len(ids) == 0 {
+		if len(items) == 0 {
 			if in.Required {
-				out.add("inputs."+in.Key, "an input build is required")
+				if in.AllowFiles {
+					out.add("inputs."+in.Key, "an input build or file is required")
+				} else {
+					out.add("inputs."+in.Key, "an input build is required")
+				}
 			}
 			continue
 		}
-		totalSupplied += len(ids)
-		if !in.Multiple && len(ids) > 1 {
-			out.add("inputs."+in.Key, "takes a single build, got %d", len(ids))
+		totalSupplied += len(items)
+		if !in.Multiple && len(items) > 1 {
+			out.add("inputs."+in.Key, "takes a single item, got %d", len(items))
 			continue
 		}
-		if in.Multiple && len(ids) > in.EffectiveMaxItems() {
-			out.add("inputs."+in.Key, "at most %d builds", in.EffectiveMaxItems())
+		if in.Multiple && len(items) > in.EffectiveMaxItems() {
+			out.add("inputs."+in.Key, "at most %d items", in.EffectiveMaxItems())
 			continue
 		}
-		var seenInSlot []uuid.UUID
-		for i, rawID := range ids {
+		seenInSlot := map[string]bool{}
+		for i, item := range items {
 			itemKey := fmt.Sprintf("inputs.%s[%d]", in.Key, i)
 			if !in.Multiple {
 				itemKey = "inputs." + in.Key
 			}
-			bid, err := uuid.Parse(rawID)
+			if item.BuildID != "" && item.FileID != "" {
+				out.add(itemKey, "specify either build_id or file_id, not both")
+				continue
+			}
+			if item.FileID != "" {
+				if !in.AllowFiles {
+					out.add(itemKey, "slot %q does not accept raw files", in.Key)
+					continue
+				}
+				fid, err := uuid.Parse(item.FileID)
+				if err != nil {
+					out.add(itemKey, "invalid file ID")
+					continue
+				}
+				seenKey := "file:" + fid.String()
+				if seenInSlot[seenKey] {
+					out.add(itemKey, "%q is listed twice", fid.String())
+					continue
+				}
+				seenInSlot[seenKey] = true
+				f, err := s.file(ctx, op, fid)
+				if errors.Is(err, ErrFileNotFound) {
+					out.add(itemKey, "no such build file in this operation")
+					continue
+				}
+				if err != nil {
+					return "", err
+				}
+				if err := protocol.ValidateFile(protocol.FieldSpec{
+					Key:     in.Key,
+					Type:    protocol.FieldFile,
+					Accept:  in.AcceptFiles,
+					MaxSize: in.MaxFileSize,
+				}, f.Protocol()); err != nil {
+					out.add(itemKey, "%s: %v", f.Name, err)
+					continue
+				}
+				metaInput := compact(item.Metadata)
+				metaProbs := protocol.ValidateFieldValues(in.FileMetadata, metaInput)
+				for mk, msg := range metaProbs {
+					out.add(itemKey+".metadata."+mk, "%s", msg)
+				}
+				resolvedMeta := protocol.ResolveFieldValues(in.FileMetadata, metaInput)
+				itemPlatform := item.Platform
+				if in.Key == t.PlatformFrom && len(items) == 1 {
+					if itemPlatform != "" && buildPlatform != "" && itemPlatform != buildPlatform {
+						out.add("platform", "must match input %q platform %q (got %q)", t.PlatformFrom, itemPlatform, buildPlatform)
+					}
+					itemPlatform = cmp.Or(buildPlatform, itemPlatform)
+					if itemPlatform != "" {
+						derivedPlatform = itemPlatform
+						if in.Accepts != nil && len(in.Accepts.Platforms) > 0 {
+							if err := (&protocol.ArtifactAccepts{Platforms: in.Accepts.Platforms}).Matches(protocol.BuildArtifact{Platform: itemPlatform}); err != nil {
+								out.add("platform", "%v", err)
+							}
+						}
+					}
+				} else if in.Accepts != nil && len(in.Accepts.Platforms) > 0 {
+					if itemPlatform == "" {
+						out.add(itemKey+".platform", "a platform is required")
+					} else if err := (&protocol.ArtifactAccepts{Platforms: in.Accepts.Platforms}).Matches(protocol.BuildArtifact{Platform: itemPlatform}); err != nil {
+						out.add(itemKey+".platform", "%v", err)
+					}
+				} else {
+					itemPlatform = cmp.Or(itemPlatform, "any/any")
+				}
+				if len(metaProbs) > 0 {
+					continue
+				}
+				distinctItems[seenKey] = true
+				files[f.FileID] = true
+				fidCopy := f.FileID
+				c.inputs = append(c.inputs, models.BuildInputSnapshot{
+					Key:       in.Key,
+					Source:    protocol.BuildInputSourceFile,
+					FileID:    &fidCopy,
+					Filename:  f.Name,
+					Size:      f.Size,
+					SHA256:    f.SHA256,
+					MediaType: f.MediaType,
+					Platform:  itemPlatform,
+					Metadata:  models.JSONMap(resolvedMeta),
+				})
+				continue
+			}
+
+			bid, err := uuid.Parse(item.BuildID)
 			if err != nil {
 				out.add(itemKey, "invalid build ID")
 				continue
 			}
-			if slices.Contains(seenInSlot, bid) {
+			seenKey := "build:" + bid.String()
+			if seenInSlot[seenKey] {
 				out.add(itemKey, "%q is listed twice", bid.String())
 				continue
 			}
-			seenInSlot = append(seenInSlot, bid)
+			seenInSlot[seenKey] = true
 			src, err := s.repos.Builds.FindByBuildID(ctx, bid)
 			if repository.IsNotFound(err) || (err == nil && src.OperationID != op) {
 				out.add(itemKey, "no such build in this operation")
@@ -462,16 +567,18 @@ func (s *Service) checkInputs(ctx context.Context, op uuid.UUID, t protocol.Buil
 				continue
 			}
 			desc := s.artifactDescriptorOf(ctx, src)
-			if in.Key == t.PlatformFrom && len(ids) == 1 {
+			if in.Key == t.PlatformFrom && len(items) == 1 {
 				derivedPlatform = desc.Platform
 			}
 			if err := in.Accepts.Matches(desc); err != nil {
 				out.add(itemKey, "%v", err)
 				continue
 			}
-			distinct[src.BuildID] = true
+			distinctBuilds[src.BuildID] = true
+			distinctItems[seenKey] = true
 			c.inputs = append(c.inputs, models.BuildInputSnapshot{
 				Key:         in.Key,
+				Source:      protocol.BuildInputSourceBuild,
 				BuildID:     src.BuildID,
 				Description: src.Description,
 				ModuleName:  src.ModuleName,
@@ -486,8 +593,8 @@ func (s *Service) checkInputs(ctx context.Context, op uuid.UUID, t protocol.Buil
 			})
 		}
 	}
-	if len(distinct) > protocol.MaxBuildTotalInputs {
-		out.add("inputs", "at most %d distinct input builds (%d given)", protocol.MaxBuildTotalInputs, len(distinct))
+	if len(distinctItems) > protocol.MaxBuildTotalInputs {
+		out.add("inputs", "at most %d distinct inputs (%d given)", protocol.MaxBuildTotalInputs, len(distinctItems))
 	}
 	if t.IsBundle() && totalSupplied == 0 && len(t.Inputs) > 0 {
 		anyRequired := slices.ContainsFunc(t.Inputs, func(x protocol.BuildInput) bool { return x.Required })
@@ -495,7 +602,7 @@ func (s *Service) checkInputs(ctx context.Context, op uuid.UUID, t protocol.Buil
 			out.add("inputs", "a bundle build requires at least one input")
 		}
 	}
-	c.inputBuildIDs = slices.SortedFunc(maps.Keys(distinct), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	c.inputBuildIDs = slices.SortedFunc(maps.Keys(distinctBuilds), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 	return derivedPlatform, nil
 }
 

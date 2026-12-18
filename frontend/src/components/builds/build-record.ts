@@ -38,18 +38,42 @@ export function defaultBuildTab(state: string): BuildTab {
  */
 /** Recorded build inputs grouped by slot key, matching what BuildInput.inputs and the JSON tab take. */
 function recordedInputsJson(
-  inputs: readonly { key: string; buildId: string }[] | null | undefined,
-): Record<string, string | string[]> | null {
+  inputs:
+    | readonly {
+        key: string
+        source?: string
+        buildId?: string | null
+        fileId?: string | null
+        platform?: string
+        metadata?: unknown
+      }[]
+    | null
+    | undefined,
+): Record<string, unknown> | null {
   if (!inputs || inputs.length === 0) return null
-  const grouped = new Map<string, string[]>()
+  const grouped = new Map<string, unknown[]>()
   for (const ref of inputs) {
+    let item: unknown
+    if (ref.source === "file" && ref.fileId) {
+      const meta = isRecord(ref.metadata) && Object.keys(ref.metadata).length > 0 ? ref.metadata : null
+      item = {
+        file_id: ref.fileId,
+        ...(ref.platform && ref.platform !== "any/any" ? { platform: ref.platform } : {}),
+        ...(meta ? { metadata: meta } : {}),
+      }
+    } else if (ref.buildId) {
+      item = ref.buildId
+    } else {
+      continue
+    }
     const list = grouped.get(ref.key)
-    if (list) list.push(ref.buildId)
-    else grouped.set(ref.key, [ref.buildId])
+    if (list) list.push(item)
+    else grouped.set(ref.key, [item])
   }
-  const out: Record<string, string | string[]> = {}
-  for (const [key, ids] of grouped) {
-    out[key] = ids.length === 1 ? ids[0] : ids
+  if (grouped.size === 0) return null
+  const out: Record<string, unknown> = {}
+  for (const [key, items] of grouped) {
+    out[key] = items.length === 1 ? items[0] : items
   }
   return out
 }

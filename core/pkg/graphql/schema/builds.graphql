@@ -228,6 +228,10 @@ type BuildTargetInput {
   multiple: Boolean!
   maxItems: Int!
   accepts: BuildArtifactAccepts
+  allowFiles: Boolean!
+  acceptFiles: [String!]!
+  maxFileSize: Int!
+  fileMetadata: [ModuleField!]!
 }
 
 type BuildTarget {
@@ -463,7 +467,10 @@ type BuildConnection {
 
 type BuildInputRef {
   key: String!
-  buildId: ID!
+  # "build" or "file"
+  source: String!
+  buildId: ID
+  fileId: ID
   description: String!
   moduleName: String!
   target: String!
@@ -474,6 +481,9 @@ type BuildInputRef {
   format: String!
   platform: String!
   traits: [String!]!
+  # Validated file_metadata values when source == "file" (empty object for build inputs).
+  metadata: JSON!
+  metadataFields: [ModuleField!]!
   buildDeleted: Boolean!
 }
 

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { ArrowUpRightIcon, CopyIcon, EyeIcon, EyeOffIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { ArrowUpRightIcon, CopyIcon, EyeIcon, EyeOffIcon, FileIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { CardColumns } from "@/components/ui/card-columns"
@@ -259,27 +259,67 @@ export function BuildOverview({
             <IdRows
               rows={b.inputs.map((ref, idx): IdRow => {
                 const slotLabel = target?.inputs.find((s) => s.key === ref.key)?.label
+                const slotBadge = slotLabel && slotLabel !== ref.key ? `${slotLabel} (${ref.key})` : ref.key
+                if (ref.source === "file") {
+                  const fileMetaRows = valueRows(ref.metadataFields, ref.metadata).filter((r) => r.value !== undefined)
+                  return {
+                    id: `${ref.key}:file:${ref.fileId ?? idx}:${idx}`,
+                    content: (
+                      <div className="flex flex-col gap-1">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <FileIcon className="size-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate font-mono font-medium">{ref.filename}</span>
+                          <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">
+                            file
+                          </Badge>
+                          <Badge variant="outline" className="ml-auto shrink-0 font-mono text-[10px]">
+                            {slotBadge}
+                          </Badge>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {formatBytes(ref.size)}
+                          {ref.mediaType && <> · {ref.mediaType}</>}
+                          {ref.platform && ref.platform !== "any/any" && <> · {platformLabel(ref.platform)}</>}
+                        </div>
+                        {fileMetaRows.length > 0 && (
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                            {fileMetaRows.map((r) => (
+                              <span key={r.key}>
+                                {r.field?.label ?? r.key}:{" "}
+                                <span className="font-mono text-foreground">
+                                  {r.field?.type === "secret"
+                                    ? "••••••••"
+                                    : formatValue(r.field?.type ?? "", r.value, r.field?.unit)}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ),
+                  }
+                }
                 const name = ref.description || `${ref.moduleName} · ${ref.target}`
                 return {
-                  id: `${ref.key}:${ref.buildId}:${idx}`,
+                  id: `${ref.key}:${ref.buildId ?? idx}:${idx}`,
                   content: (
                     <div className="flex flex-col gap-1">
                       <div className="flex min-w-0 items-center gap-2">
                         <ModuleIcon type="factory" icon={icons.get(ref.moduleName)} className="size-4 shrink-0" />
-                        {ref.buildDeleted ? (
+                        {ref.buildDeleted || !ref.buildId ? (
                           <span className="truncate font-medium text-muted-foreground">{name}</span>
                         ) : (
                           <button
                             type="button"
                             className="inline-flex min-w-0 items-center gap-1 truncate text-left font-medium hover:underline"
-                            onClick={() => modals.open({ kind: "build", id: ref.buildId })}
+                            onClick={() => modals.open({ kind: "build", id: ref.buildId! })}
                           >
                             <span className="truncate">{name}</span>
                             <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
                           </button>
                         )}
                         <Badge variant="outline" className="ml-auto shrink-0 font-mono text-[10px]">
-                          {slotLabel && slotLabel !== ref.key ? `${slotLabel} (${ref.key})` : ref.key}
+                          {slotBadge}
                         </Badge>
                       </div>
                       <div className="text-xs text-muted-foreground">

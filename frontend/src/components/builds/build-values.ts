@@ -111,7 +111,34 @@ export interface TargetInput {
   multiple: boolean
   maxItems: number
   accepts: ArtifactAccepts | null
+  allowFiles: boolean
+  acceptFiles: string[]
+  maxFileSize: number
+  fileMetadata: FieldDef[]
 }
+
+/** One item bound to a TargetInput slot in the form. */
+export type InputBinding =
+  | { source: "build"; buildId: string }
+  | {
+      source: "file"
+      fileId: string
+      /** Declared platform for raw files when accepts.platforms is set (and slot is not platformFrom). */
+      platform?: string
+      /** Draft values for slot.fileMetadata fields. */
+      metadata?: Record<string, Draft>
+    }
+
+/** One item bound to a TargetInput slot as JSON / BuildInput.inputs carries it. */
+export type InputBindingJSON =
+  | string
+  | { file_id: string; platform?: string; metadata?: Record<string, unknown> }
+
+/** Input source value accepted by FormSource / initialForm (strings for builds, or full InputBinding). */
+export type FormInputSourceItem =
+  | string
+  | InputBinding
+  | { source: "file"; fileId: string; platform?: string; metadataValues?: Record<string, unknown> }
 
 export interface Target {
   id: string
@@ -309,6 +336,10 @@ export function factoryKindsByName(
                 metadata: [...inSlot.accepts.metadata],
               }
             : null,
+          allowFiles: Boolean(inSlot.allowFiles),
+          acceptFiles: [...(inSlot.acceptFiles ?? [])],
+          maxFileSize: inSlot.maxFileSize ?? 0,
+          fileMetadata: sorted(inSlot.fileMetadata ?? []),
         })),
         fields: sorted(t.fields),
         channels: t.channels.map((c) => ({ moduleName: c.moduleName, versions: c.versions, kinds: c.kinds })),
@@ -632,7 +663,10 @@ export function artifactMatchesAccepts(
 }
 
 /** Human-readable accepts summary shown under an artifact input slot. */
-export function acceptsSummary(input: Pick<TargetInput, "multiple" | "maxItems" | "accepts">): string {
+export function acceptsSummary(
+  input: Pick<TargetInput, "multiple" | "maxItems" | "accepts"> &
+    Partial<Pick<TargetInput, "allowFiles" | "acceptFiles" | "maxFileSize">>,
+): string {
   const parts: string[] = []
   const a = input.accepts
   if (a) {
@@ -642,9 +676,52 @@ export function acceptsSummary(input: Pick<TargetInput, "multiple" | "maxItems" 
     if (a.excludeTraits.length > 0) parts.push(`excludes: ${a.excludeTraits.join(", ")}`)
     if (a.metadata.length > 0) parts.push(`metadata: ${a.metadata.join(", ")}`)
   }
-  if (parts.length === 0) parts.push("Any build artifact")
-  if (input.multiple) parts.push(`up to ${effectiveInputMaxItems(input)} builds`)
+  if (parts.length === 0) parts.push(input.allowFiles ? "Any build artifact or uploaded file" : "Any build artifact")
+  else if (input.allowFiles) {
+    const fileParts: string[] = []
+    if (input.acceptFiles && input.acceptFiles.length > 0) fileParts.push(input.acceptFiles.join(", "))
+    if (input.maxFileSize && input.maxFileSize > 0) fileParts.push(`up to ${humanizeBytes(input.maxFileSize)}`)
+    parts.push(fileParts.length > 0 ? `or file (${fileParts.join(" · ")})` : "or uploaded file")
+  }
+  if (input.multiple) parts.push(`up to ${effectiveInputMaxItems(input)} items`)
   return parts.join(" · ")
+}
+
+/** Checks whether an uploaded file fits a TargetInput slot's acceptFiles and maxFileSize. */
+export function fileInputFits(slot: Pick<TargetInput, "key" | "label" | "acceptFiles" | "maxFileSize">, file: FileLike): string | null {
+  return fileFits(
+    {
+      key: slot.key,
+      type: "file",
+      label: slot.label,
+      order: 0,
+      required: false,
+      accept: slot.acceptFiles,
+      maxSize: slot.maxFileSize > 0 ? slot.maxFileSize : null,
+    } as FieldDef,
+    file,
+  )
+}
+
+const COMMON_PLATFORMS = [
+  "windows/amd64",
+  "windows/386",
+  "windows/arm64",
+  "linux/amd64",
+  "linux/386",
+  "linux/arm64",
+  "linux/arm",
+  "darwin/amd64",
+  "darwin/arm64",
+]
+
+/** Concrete platform options a raw file can declare for a slot with accepts.platforms. */
+export function filePlatformOptions(acceptsPlatforms: readonly string[], targetPlatforms: readonly string[] = []): string[] {
+  if (acceptsPlatforms.length === 0) return []
+  const concrete = acceptsPlatforms.filter((p) => !p.includes("any"))
+  if (concrete.length === acceptsPlatforms.length) return [...concrete]
+  const pool = [...new Set([...concrete, ...targetPlatforms.filter((p) => !p.includes("any")), ...COMMON_PLATFORMS])]
+  return pool.filter((p) => onPlatform({ platforms: [...acceptsPlatforms] }, p))
 }
 
 export interface BundleTargetOption {
@@ -720,8 +797,8 @@ export interface BuildForm {
   target: string
   platform: string
   drafts: Record<string, Draft>
-  /** Selected upstream build IDs by declared TargetInput key. */
-  inputs: Record<string, string[]>
+  /** Selected upstream builds or uploaded files by declared TargetInput key. */
+  inputs: Record<string, InputBinding[]>
   /** The commands picked, the target's required ones among them, in the factory's order. */
   commands: string[]
   connections: ConnectionDraft[]
@@ -755,8 +832,8 @@ export interface FormSource {
   target: string
   platform?: string | null
   values?: Record<string, unknown> | null
-  /** Bound source build IDs by input slot key. */
-  inputs?: Record<string, readonly string[]> | null
+  /** Bound source builds or files by input slot key. */
+  inputs?: Record<string, readonly FormInputSourceItem[]> | null
   /** The commands it had; none named: the target's defaults. */
   commands?: readonly string[] | null
   connections?: readonly ConnectionSource[]
@@ -769,49 +846,121 @@ export interface FormSource {
   uniqueErrorCodes?: boolean | null
 }
 
+/** Creates a file InputBinding with initialized drafts for slot.fileMetadata. */
+export function fileInputBinding(
+  slot: TargetInput | undefined,
+  fileId: string,
+  platform?: string,
+  metadataValues?: Record<string, unknown> | null,
+): Extract<InputBinding, { source: "file" }> {
+  return {
+    source: "file",
+    fileId: fileId.trim(),
+    ...(platform ? { platform } : {}),
+    metadata: draftsFor(slot?.fileMetadata ?? [], metadataValues),
+  }
+}
+
 /** Normalizes input bindings for target's declared input slots. */
 export function inputsForTarget(
   target: Target | undefined,
-  raw?: Record<string, readonly string[]> | null,
-): Record<string, string[]> {
-  const out: Record<string, string[]> = {}
+  raw?: Record<string, readonly FormInputSourceItem[]> | null,
+): Record<string, InputBinding[]> {
+  const out: Record<string, InputBinding[]> = {}
   for (const slot of target?.inputs ?? []) {
-    const ids = (raw?.[slot.key] ?? []).map((id) => id.trim()).filter(Boolean)
-    out[slot.key] = slot.multiple ? ids : ids.slice(0, 1)
+    const items: InputBinding[] = []
+    for (const entry of raw?.[slot.key] ?? []) {
+      if (typeof entry === "string") {
+        const id = entry.trim()
+        if (id) items.push({ source: "build", buildId: id })
+      } else if (entry.source === "build") {
+        const id = entry.buildId.trim()
+        if (id) items.push({ source: "build", buildId: id })
+      } else if (entry.source === "file") {
+        const id = entry.fileId.trim()
+        if (!id) continue
+        if ("metadataValues" in entry) {
+          items.push(fileInputBinding(slot, id, entry.platform, entry.metadataValues))
+        } else {
+          const drafts = draftsFor(slot.fileMetadata, null)
+          const existingMeta = "metadata" in entry ? entry.metadata : undefined
+          for (const f of slot.fileMetadata) {
+            if (existingMeta?.[f.key]) drafts[f.key] = existingMeta[f.key]
+          }
+          items.push({
+            source: "file",
+            fileId: id,
+            ...(entry.platform ? { platform: entry.platform } : {}),
+            metadata: drafts,
+          })
+        }
+      }
+    }
+    out[slot.key] = slot.multiple ? items : items.slice(0, 1)
   }
   return out
 }
 
-/** Serializes form input slots into the JSON object BuildInput.inputs takes, or null when target declares no inputs. */
+/**
+ * Serializes form input slots into the JSON object BuildInput.inputs takes,
+ * evaluating any file_metadata drafts into values (and recording errors when
+ * errors map is passed), or null when target declares no inputs.
+ */
 export function serializeInputs(
   target: Target | undefined,
-  inputs: Record<string, readonly string[]>,
-): Record<string, string | string[]> | null {
+  inputs: Record<string, readonly InputBinding[]>,
+  errors?: Record<string, string>,
+): Record<string, InputBindingJSON | InputBindingJSON[]> | null {
   if (!target || target.inputs.length === 0) return null
-  const out: Record<string, string | string[]> = {}
+  const out: Record<string, InputBindingJSON | InputBindingJSON[]> = {}
   for (const slot of target.inputs) {
-    const ids = (inputs[slot.key] ?? []).map((id) => id.trim()).filter(Boolean)
-    if (ids.length === 0) continue
-    out[slot.key] = slot.multiple ? ids : ids[0]
+    const items = inputs[slot.key] ?? []
+    const serialized: InputBindingJSON[] = []
+    items.forEach((item, i) => {
+      const at = slot.multiple ? `inputs.${slot.key}[${i}]` : `inputs.${slot.key}`
+      if (item.source === "build") {
+        const id = item.buildId.trim()
+        if (id) serialized.push(id)
+      } else {
+        const id = item.fileId.trim()
+        if (!id) return
+        const errs: Record<string, string> = errors ?? {}
+        const meta =
+          slot.fileMetadata.length > 0
+            ? evaluateFields(`${at}.metadata.`, slot.fileMetadata, item.metadata ?? {}, errs)
+            : {}
+        serialized.push({
+          file_id: id,
+          ...(item.platform ? { platform: item.platform } : {}),
+          ...(Object.keys(meta).length > 0 ? { metadata: meta } : {}),
+        })
+      }
+    })
+    if (serialized.length === 0) continue
+    out[slot.key] = slot.multiple ? serialized : serialized[0]
   }
   return out
 }
 
 /**
  * When target declares platformFrom, returns the platform derived from the
- * build bound to that slot ("" when none is selected yet, null when target has
- * no platformFrom or the bound build is not in candidates).
+ * Logos build bound to that slot ("" when none is selected yet, null when
+ * target has no platformFrom, when a raw file is bound to that slot so the
+ * operator chooses platform explicitly, or when the bound build is not in
+ * candidates).
  */
 export function derivedPlatformOf(
   target: Target | undefined,
-  inputs: Record<string, readonly string[]>,
+  inputs: Record<string, readonly InputBinding[]>,
   candidates?: ReadonlyMap<string, CandidateBuild>,
   allKinds?: ReadonlyMap<string, FactoryKind>,
 ): string | null {
   if (!target?.platformFrom) return null
-  const ids = inputs[target.platformFrom] ?? []
-  if (ids.length === 0) return ""
-  const cand = candidates?.get(ids[0])
+  const items = inputs[target.platformFrom] ?? []
+  if (items.length === 0) return ""
+  const first = items[0]
+  if (first.source === "file") return null
+  const cand = candidates?.get(first.buildId) ?? candidates?.get(first.buildId.toLowerCase())
   if (!cand) return null
   return candidateDescriptor(cand, allKinds)?.platform ?? cand.platform
 }
@@ -1052,7 +1201,14 @@ export interface BuildRecordLike {
   kind?: string | null
   platform: string
   values?: unknown
-  inputs?: readonly { key: string; buildId: string }[] | null
+  inputs?: readonly {
+    key: string
+    source?: string
+    buildId?: string | null
+    fileId?: string | null
+    platform?: string
+    metadata?: unknown
+  }[] | null
   /** The commands the minion was built with. */
   commands?: readonly string[] | null
   /** What the factory got: [{endpoint: <export>, values}]. */
@@ -1153,10 +1309,22 @@ export function sourceFromBuild(
       ...(failover ? { failover } : {}),
     }
   })
-  const inputs: Record<string, string[]> = {}
+  const inputs: Record<string, FormInputSourceItem[]> = {}
   for (const ref of build.inputs ?? []) {
-    if (!inputs[ref.key]) inputs[ref.key] = [ref.buildId]
-    else inputs[ref.key].push(ref.buildId)
+    let item: FormInputSourceItem | null = null
+    if (ref.source === "file" && ref.fileId) {
+      item = {
+        source: "file",
+        fileId: ref.fileId,
+        ...(ref.platform && ref.platform !== "any/any" ? { platform: ref.platform } : {}),
+        metadataValues: isRecord(ref.metadata) ? ref.metadata : {},
+      }
+    } else if (ref.buildId) {
+      item = { source: "build", buildId: ref.buildId }
+    }
+    if (!item) continue
+    if (!inputs[ref.key]) inputs[ref.key] = [item]
+    else inputs[ref.key].push(item)
   }
   const bundle = isBundleTarget(target) || build.kind === "bundle"
   return {
@@ -1219,7 +1387,7 @@ export interface FormInput {
   target: string
   platform: string
   values: Record<string, unknown>
-  inputs?: Record<string, string | string[]> | null
+  inputs?: Record<string, InputBindingJSON | InputBindingJSON[]> | null
   commands: string[] | null
   connections: ConnectionInput[] | null
   failover: FailoverPolicy | null
@@ -1270,7 +1438,7 @@ export interface BuildShape {
   description: string
   target: string
   platform: string
-  inputs?: Record<string, readonly string[]>
+  inputs?: Record<string, readonly InputBinding[]>
   commands: readonly string[]
   connections: readonly { moduleName: string; kind: string; name: string; description: string }[]
 }
@@ -1278,9 +1446,8 @@ export interface BuildShape {
 /**
  * Adds to errors what a build needs besides valid values: a description, a
  * target and one of its platforms (or a derived platformFrom input), valid
- * artifact inputs, and on minion targets the target's required commands and
- * at least one valid connection. Keyed like the server's problems
- * ("connections[1].name", "inputs.payload").
+ * artifact/file inputs, and on minion targets the target's required commands and
+ * at least one valid connection.
  */
 export function checkBuild(
   kind: FactoryKind,
@@ -1289,6 +1456,7 @@ export function checkBuild(
   errors: Record<string, string>,
   candidates?: ReadonlyMap<string, CandidateBuild>,
   allKinds?: ReadonlyMap<string, FactoryKind>,
+  filesById?: ReadonlyMap<string, FileLike>,
 ) {
   const description = b.description.trim()
   if (description === "") errors.description = "Required"
@@ -1300,36 +1468,68 @@ export function checkBuild(
     const distinct = new Set<string>()
     let totalSupplied = 0
     for (const slot of target.inputs) {
-      const ids = (b.inputs?.[slot.key] ?? []).map((id) => id.trim()).filter(Boolean)
-      if (ids.length === 0) {
+      const items = b.inputs?.[slot.key] ?? []
+      if (items.length === 0) {
         if (slot.required) errors[`inputs.${slot.key}`] = "Required"
         continue
       }
-      totalSupplied += ids.length
-      if (!slot.multiple && ids.length > 1) {
-        errors[`inputs.${slot.key}`] = "Takes a single build"
+      totalSupplied += items.length
+      if (!slot.multiple && items.length > 1) {
+        errors[`inputs.${slot.key}`] = "Takes a single item"
         continue
       }
       const max = effectiveInputMaxItems(slot)
-      if (slot.multiple && ids.length > max) {
-        errors[`inputs.${slot.key}`] = `At most ${max} builds`
+      if (slot.multiple && items.length > max) {
+        errors[`inputs.${slot.key}`] = `At most ${max} items`
         continue
       }
       const seenInSlot = new Set<string>()
-      ids.forEach((id, i) => {
+      items.forEach((item, i) => {
         const at = slot.multiple ? `inputs.${slot.key}[${i}]` : `inputs.${slot.key}`
+        if (item.source === "file") {
+          if (!slot.allowFiles) {
+            errors[at] = `Slot "${slot.key}" does not accept raw files`
+            return
+          }
+          const id = item.fileId.trim()
+          if (!BUILD_UUID.test(id)) {
+            errors[at] = "Must be a file ID (UUID)"
+            return
+          }
+          const seenKey = `file:${id.toLowerCase()}`
+          if (seenInSlot.has(seenKey)) {
+            errors[at] = "Listed twice"
+            return
+          }
+          seenInSlot.add(seenKey)
+          distinct.add(seenKey)
+          const file = filesById?.get(id) ?? filesById?.get(id.toLowerCase())
+          if (file) {
+            const misfit = fileInputFits(slot, file)
+            if (misfit) errors[at] = misfit
+          }
+          if (target.platformFrom !== slot.key && (slot.accepts?.platforms.length ?? 0) > 0) {
+            if (!item.platform) {
+              errors[`${at}.platform`] = "Pick a platform"
+            } else if (!onPlatform({ platforms: slot.accepts!.platforms }, item.platform)) {
+              errors[`${at}.platform`] = `Platform "${item.platform}" does not match ${slot.accepts!.platforms.join(", ")}`
+            }
+          }
+          return
+        }
+        const id = item.buildId.trim()
         if (!BUILD_UUID.test(id)) {
           errors[at] = "Must be a build ID (UUID)"
           return
         }
-        const lower = id.toLowerCase()
-        if (seenInSlot.has(lower)) {
+        const seenKey = `build:${id.toLowerCase()}`
+        if (seenInSlot.has(seenKey)) {
           errors[at] = "Listed twice"
           return
         }
-        seenInSlot.add(lower)
-        distinct.add(lower)
-        const cand = candidates?.get(lower) ?? candidates?.get(id)
+        seenInSlot.add(seenKey)
+        distinct.add(seenKey)
+        const cand = candidates?.get(id.toLowerCase()) ?? candidates?.get(id)
         if (cand) {
           const desc = candidateDescriptor(cand, allKinds)
           if (!desc) {
@@ -1342,21 +1542,31 @@ export function checkBuild(
       })
     }
     if (distinct.size > MAX_BUILD_TOTAL_INPUTS) {
-      errors.inputs = `At most ${MAX_BUILD_TOTAL_INPUTS} distinct input builds`
+      errors.inputs = `At most ${MAX_BUILD_TOTAL_INPUTS} distinct inputs`
     } else if (target.kind === "bundle" && totalSupplied === 0 && !target.inputs.some((s) => s.required)) {
-      errors.inputs = "Pick at least one input build"
+      errors.inputs = "Pick at least one input"
     }
   }
 
   if (target) {
     if (target.platformFrom) {
-      const derived = derivedPlatformOf(target, b.inputs ?? {}, candidates, allKinds)
-      if (derived && !target.platforms.includes(derived)) {
-        errors[`inputs.${target.platformFrom}`] ??= `Platform "${derived}" is not supported by this target`
-      } else if (b.platform !== "" && !target.platforms.includes(b.platform)) {
-        errors.platform = "Not a platform of this target"
-      } else if (derived && b.platform !== "" && b.platform !== derived) {
-        errors.platform = `Must match ${target.platformFrom} (${derived})`
+      const bound = b.inputs?.[target.platformFrom]?.[0]
+      if (bound?.source === "file") {
+        const slot = target.inputs.find((s) => s.key === target.platformFrom)
+        if (b.platform === "") errors.platform = "Pick a platform"
+        else if (!target.platforms.includes(b.platform)) errors.platform = "Not a platform of this target"
+        else if ((slot?.accepts?.platforms.length ?? 0) > 0 && !onPlatform({ platforms: slot!.accepts!.platforms }, b.platform)) {
+          errors.platform = `Platform "${b.platform}" does not match ${slot!.accepts!.platforms.join(", ")}`
+        }
+      } else {
+        const derived = derivedPlatformOf(target, b.inputs ?? {}, candidates, allKinds)
+        if (derived && !target.platforms.includes(derived)) {
+          errors[`inputs.${target.platformFrom}`] ??= `Platform "${derived}" is not supported by this target`
+        } else if (b.platform !== "" && !target.platforms.includes(b.platform)) {
+          errors.platform = "Not a platform of this target"
+        } else if (derived && b.platform !== "" && b.platform !== derived) {
+          errors.platform = `Must match ${target.platformFrom} (${derived})`
+        }
       }
     } else if (b.platform === "") {
       errors.platform = "Pick a platform"
@@ -1408,14 +1618,15 @@ export function evaluateForm(
   channels: ReadonlyMap<string, ChannelKind>,
   candidates?: ReadonlyMap<string, CandidateBuild>,
   allKinds?: ReadonlyMap<string, FactoryKind>,
+  filesById?: ReadonlyMap<string, FileLike>,
 ): { input: FormInput; errors: Record<string, string> } {
   const errors: Record<string, string> = {}
   const target = kind.targets.find((t) => t.id === form.target)
   const derived = derivedPlatformOf(target, form.inputs, candidates, allKinds)
   const effectivePlatform = derived !== null && derived !== "" ? derived : form.platform
-  checkBuild(kind, { ...form, platform: effectivePlatform }, channels, errors, candidates, allKinds)
+  checkBuild(kind, { ...form, platform: effectivePlatform }, channels, errors, candidates, allKinds, filesById)
   const values = evaluateFields("values.", targetFields(kind, target, effectivePlatform), form.drafts, errors)
-  const serializedInputs = serializeInputs(target, form.inputs)
+  const serializedInputs = serializeInputs(target, form.inputs, errors)
   if (isBundleTarget(target)) {
     return {
       input: {
@@ -1523,16 +1734,26 @@ export function withInput(
   kind: FactoryKind,
   form: BuildForm,
   slotKey: string,
-  buildIds: readonly string[],
+  items: readonly FormInputSourceItem[],
   candidates?: ReadonlyMap<string, CandidateBuild>,
   allKinds?: ReadonlyMap<string, FactoryKind>,
 ): BuildForm {
   const target = kind.targets.find((t) => t.id === form.target)
-  const nextInputs = inputsForTarget(target, { ...form.inputs, [slotKey]: buildIds })
+  const nextInputs = inputsForTarget(target, { ...form.inputs, [slotKey]: items })
   const next = { ...form, inputs: nextInputs }
   if (target?.platformFrom === slotKey) {
-    const derived = derivedPlatformOf(target, nextInputs, candidates, allKinds) ?? ""
-    return isBundleTarget(target) ? { ...next, platform: derived } : withPlatform(kind, next, derived)
+    const derived = derivedPlatformOf(target, nextInputs, candidates, allKinds)
+    if (derived !== null) {
+      return isBundleTarget(target) ? { ...next, platform: derived } : withPlatform(kind, next, derived)
+    }
+    // Raw file bound to platformFrom: keep existing valid platform or auto-pick if only one target platform fits.
+    const slot = target.inputs.find((s) => s.key === slotKey)
+    const allowed =
+      (slot?.accepts?.platforms.length ?? 0) > 0
+        ? target.platforms.filter((p) => onPlatform({ platforms: slot!.accepts!.platforms }, p))
+        : target.platforms
+    const keep = allowed.includes(form.platform) ? form.platform : allowed.length === 1 ? allowed[0] : ""
+    return isBundleTarget(target) ? { ...next, platform: keep } : withPlatform(kind, next, keep)
   }
   return next
 }

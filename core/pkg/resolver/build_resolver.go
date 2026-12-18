@@ -441,58 +441,135 @@ func optionalObject(v any) (map[string]any, bool) {
 	return m, ok
 }
 
-func parseBuildInputsJSON(ctx context.Context, v any) (map[string][]string, error) {
+func parseBuildInputsJSON(ctx context.Context, v any) (map[string][]builds.InputItem, error) {
 	if v == nil {
 		return nil, nil
 	}
-	if typed, ok := v.(map[string][]string); ok {
+	if typed, ok := v.(map[string][]builds.InputItem); ok {
 		return typed, nil
+	}
+	if typed, ok := v.(map[string][]string); ok {
+		out := make(map[string][]builds.InputItem, len(typed))
+		for k, ids := range typed {
+			for _, id := range ids {
+				if s := strings.TrimSpace(id); s != "" {
+					out[k] = append(out[k], builds.InputItem{BuildID: s})
+				}
+			}
+		}
+		return out, nil
 	}
 	raw, ok := v.(map[string]any)
 	if !ok {
-		return nil, moduleGQLError(ctx, errCodeBadUserInput, "inputs must be an object mapping input keys to build IDs")
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "inputs must be an object mapping input keys to build or file items")
 	}
-	out := make(map[string][]string, len(raw))
+	out := make(map[string][]builds.InputItem, len(raw))
 	for k, item := range raw {
 		switch x := item.(type) {
 		case nil:
 			continue
 		case string:
 			if s := strings.TrimSpace(x); s != "" {
-				out[k] = []string{s}
+				out[k] = []builds.InputItem{{BuildID: s}}
+			}
+		case map[string]any:
+			parsed, err := parseBuildInputItem(ctx, k, x)
+			if err != nil {
+				return nil, err
+			}
+			if parsed != nil {
+				out[k] = []builds.InputItem{*parsed}
 			}
 		case []string:
-			var list []string
+			var list []builds.InputItem
 			for _, s := range x {
 				if t := strings.TrimSpace(s); t != "" {
-					list = append(list, t)
+					list = append(list, builds.InputItem{BuildID: t})
 				}
 			}
 			if len(list) > 0 {
 				out[k] = list
 			}
 		case []any:
-			var list []string
+			var list []builds.InputItem
 			for _, elem := range x {
-				if elem == nil {
+				switch e := elem.(type) {
+				case nil:
 					continue
-				}
-				s, ok := elem.(string)
-				if !ok {
-					return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s must hold string build IDs", k))
-				}
-				if t := strings.TrimSpace(s); t != "" {
-					list = append(list, t)
+				case string:
+					if t := strings.TrimSpace(e); t != "" {
+						list = append(list, builds.InputItem{BuildID: t})
+					}
+				case map[string]any:
+					parsed, err := parseBuildInputItem(ctx, k, e)
+					if err != nil {
+						return nil, err
+					}
+					if parsed != nil {
+						list = append(list, *parsed)
+					}
+				default:
+					return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s items must be build ID strings or {build_id|file_id} objects", k))
 				}
 			}
 			if len(list) > 0 {
 				out[k] = list
 			}
 		default:
-			return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s must be a build ID string or list of build IDs", k))
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s must be a build ID, input object, or list of them", k))
 		}
 	}
 	return out, nil
+}
+
+func parseBuildInputItem(ctx context.Context, slotKey string, m map[string]any) (*builds.InputItem, error) {
+	var item builds.InputItem
+	for k, val := range m {
+		switch k {
+		case "build_id", "buildId":
+			if val == nil {
+				continue
+			}
+			s, ok := val.(string)
+			if !ok {
+				return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s.build_id must be a string", slotKey))
+			}
+			item.BuildID = strings.TrimSpace(s)
+		case "file_id", "fileId":
+			if val == nil {
+				continue
+			}
+			s, ok := val.(string)
+			if !ok {
+				return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s.file_id must be a string", slotKey))
+			}
+			item.FileID = strings.TrimSpace(s)
+		case "platform":
+			if val == nil {
+				continue
+			}
+			s, ok := val.(string)
+			if !ok {
+				return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s.platform must be a string", slotKey))
+			}
+			item.Platform = strings.TrimSpace(s)
+		case "metadata":
+			if val == nil {
+				continue
+			}
+			meta, ok := val.(map[string]any)
+			if !ok {
+				return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s.metadata must be an object", slotKey))
+			}
+			item.Metadata = meta
+		default:
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s: unknown key %q", slotKey, k))
+		}
+	}
+	if item.BuildID == "" && item.FileID == "" {
+		return nil, nil
+	}
+	return &item, nil
 }
 
 // mapBuildError turns service errors into coded GraphQL errors. Problems
@@ -595,13 +672,17 @@ func toBuildTargetInputModels(inputs []protocol.BuildInput) []*model.BuildTarget
 			}
 		}
 		out[i] = &model.BuildTargetInput{
-			Key:         in.Key,
-			Label:       orKey(in.Label, in.Key),
-			Description: strPtr(in.Description),
-			Required:    in.Required,
-			Multiple:    in.Multiple,
-			MaxItems:    in.EffectiveMaxItems(),
-			Accepts:     accepts,
+			Key:          in.Key,
+			Label:        orKey(in.Label, in.Key),
+			Description:  strPtr(in.Description),
+			Required:     in.Required,
+			Multiple:     in.Multiple,
+			MaxItems:     in.EffectiveMaxItems(),
+			Accepts:      accepts,
+			AllowFiles:   in.AllowFiles,
+			AcceptFiles:  orEmpty(in.AcceptFiles),
+			MaxFileSize:  int(in.MaxFileSize),
+			FileMetadata: toBuildFieldModels(in.FileMetadata),
 		}
 	}
 	return out
@@ -641,19 +722,33 @@ func toBuildModel(b *models.Build) *model.Build {
 		Deadline: b.Deadline.Format(time.RFC3339),
 	}
 	for _, in := range b.Inputs {
+		var buildID, fileID *string
+		if in.IsFile() {
+			if in.FileID != nil {
+				s := in.FileID.String()
+				fileID = &s
+			}
+		} else if in.BuildID != uuid.Nil {
+			s := in.BuildID.String()
+			buildID = &s
+		}
 		out.Inputs = append(out.Inputs, &model.BuildInputRef{
-			Key:         in.Key,
-			BuildID:     in.BuildID.String(),
-			Description: in.Description,
-			ModuleName:  in.ModuleName,
-			Target:      in.Target,
-			Filename:    in.Filename,
-			Size:        int(in.Size),
-			Sha256:      in.SHA256,
-			MediaType:   strPtr(in.MediaType),
-			Format:      in.Format,
-			Platform:    in.Platform,
-			Traits:      orEmpty(in.Traits),
+			Key:            in.Key,
+			Source:         in.EffectiveSource(),
+			BuildID:        buildID,
+			FileID:         fileID,
+			Description:    in.Description,
+			ModuleName:     in.ModuleName,
+			Target:         in.Target,
+			Filename:       in.Filename,
+			Size:           int(in.Size),
+			Sha256:         in.SHA256,
+			MediaType:      strPtr(in.MediaType),
+			Format:         in.Format,
+			Platform:       in.Platform,
+			Traits:         orEmpty(in.Traits),
+			Metadata:       copyMap(in.Metadata),
+			MetadataFields: []*model.ModuleField{},
 		})
 	}
 	if b.Crypto != nil {
@@ -733,8 +828,10 @@ func (r *buildResolver) buildModelWithLineage(ctx context.Context, b *models.Bui
 		if len(b.InputBuildIDs) > 0 {
 			if existing, err := lineage.ExistingBuildIDs(ctx, b.OperationID, b.InputBuildIDs); err == nil {
 				for _, ref := range out.Inputs {
-					if uid, perr := uuid.Parse(ref.BuildID); perr == nil && !existing[uid] {
-						ref.BuildDeleted = true
+					if ref.BuildID != nil {
+						if uid, perr := uuid.Parse(*ref.BuildID); perr == nil && !existing[uid] {
+							ref.BuildDeleted = true
+						}
 					}
 				}
 			}
@@ -764,7 +861,14 @@ func (r *buildResolver) buildModelWithLineage(ctx context.Context, b *models.Bui
 			}
 		}
 	}
-	if out.Artifact == nil {
+	hasFileInputs := false
+	for _, ref := range out.Inputs {
+		if ref.Source == protocol.BuildInputSourceFile {
+			hasFileInputs = true
+			break
+		}
+	}
+	if out.Artifact == nil && !hasFileInputs {
 		return out
 	}
 	lookup, ok := r.builds.(buildSchemaLookup)
@@ -776,10 +880,21 @@ func (r *buildResolver) buildModelWithLineage(ctx context.Context, b *models.Bui
 		return out
 	}
 	if t, ok := sc.Target(b.Target); ok {
-		if out.Artifact.Format == "" {
-			out.Artifact.Format = t.Format
+		if out.Artifact != nil {
+			if out.Artifact.Format == "" {
+				out.Artifact.Format = t.Format
+			}
+			out.Artifact.MetadataFields = toBuildFieldModels(sc.PlatformMetadata(t, b.Platform))
 		}
-		out.Artifact.MetadataFields = toBuildFieldModels(sc.PlatformMetadata(t, b.Platform))
+		if hasFileInputs {
+			for _, ref := range out.Inputs {
+				if ref.Source == protocol.BuildInputSourceFile {
+					if slot, ok := t.Input(ref.Key); ok {
+						ref.MetadataFields = toBuildFieldModels(slot.FileMetadata)
+					}
+				}
+			}
+		}
 	}
 	return out
 }

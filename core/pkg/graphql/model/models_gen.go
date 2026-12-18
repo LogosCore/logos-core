@@ -259,19 +259,23 @@ type BuildInput struct {
 }
 
 type BuildInputRef struct {
-	Key          string   `json:"key"`
-	BuildID      string   `json:"buildId"`
-	Description  string   `json:"description"`
-	ModuleName   string   `json:"moduleName"`
-	Target       string   `json:"target"`
-	Filename     string   `json:"filename"`
-	Size         int      `json:"size"`
-	Sha256       string   `json:"sha256"`
-	MediaType    *string  `json:"mediaType,omitempty"`
-	Format       string   `json:"format"`
-	Platform     string   `json:"platform"`
-	Traits       []string `json:"traits"`
-	BuildDeleted bool     `json:"buildDeleted"`
+	Key            string         `json:"key"`
+	Source         string         `json:"source"`
+	BuildID        *string        `json:"buildId,omitempty"`
+	FileID         *string        `json:"fileId,omitempty"`
+	Description    string         `json:"description"`
+	ModuleName     string         `json:"moduleName"`
+	Target         string         `json:"target"`
+	Filename       string         `json:"filename"`
+	Size           int            `json:"size"`
+	Sha256         string         `json:"sha256"`
+	MediaType      *string        `json:"mediaType,omitempty"`
+	Format         string         `json:"format"`
+	Platform       string         `json:"platform"`
+	Traits         []string       `json:"traits"`
+	Metadata       any            `json:"metadata"`
+	MetadataFields []*ModuleField `json:"metadataFields"`
+	BuildDeleted   bool           `json:"buildDeleted"`
 }
 
 type BuildLog struct {
@@ -368,13 +372,17 @@ type BuildTarget struct {
 }
 
 type BuildTargetInput struct {
-	Key         string                `json:"key"`
-	Label       string                `json:"label"`
-	Description *string               `json:"description,omitempty"`
-	Required    bool                  `json:"required"`
-	Multiple    bool                  `json:"multiple"`
-	MaxItems    int                   `json:"maxItems"`
-	Accepts     *BuildArtifactAccepts `json:"accepts,omitempty"`
+	Key          string                `json:"key"`
+	Label        string                `json:"label"`
+	Description  *string               `json:"description,omitempty"`
+	Required     bool                  `json:"required"`
+	Multiple     bool                  `json:"multiple"`
+	MaxItems     int                   `json:"maxItems"`
+	Accepts      *BuildArtifactAccepts `json:"accepts,omitempty"`
+	AllowFiles   bool                  `json:"allowFiles"`
+	AcceptFiles  []string              `json:"acceptFiles"`
+	MaxFileSize  int                   `json:"maxFileSize"`
+	FileMetadata []*ModuleField        `json:"fileMetadata"`
 }
 
 type BulkDeleted struct {
