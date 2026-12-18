@@ -92,6 +92,24 @@ export const OperationFilesQuery = graphql(`
   }
 `)
 
+export const SendBuildArtifactsToDistributionMutation = graphql(`
+  mutation SendBuildArtifactsToDistribution(
+    $operationId: ID!
+    $items: [SendBuildArtifactInput!]!
+    $groupId: ID
+    $groupName: String
+  ) {
+    sendBuildArtifactsToDistribution(
+      operationId: $operationId
+      items: $items
+      groupId: $groupId
+      groupName: $groupName
+    ) {
+      ...OperationFileFields
+    }
+  }
+`)
+
 export const RenameOperationFileGroupMutation = graphql(`
   mutation RenameOperationFileGroup($id: ID!, $name: String!) {
     renameOperationFileGroup(id: $id, name: $name) {

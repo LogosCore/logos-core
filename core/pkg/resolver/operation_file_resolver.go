@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/authorization"
+	"github.com/logoscore/logos-core/core/pkg/builds"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
@@ -36,6 +38,7 @@ import (
 // *operationfiles.Service.
 type OperationFiles interface {
 	MaxSize() int64
+	Put(ctx context.Context, operationID uuid.UUID, target operationfiles.Target, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error)
 	Get(ctx context.Context, fileID uuid.UUID) (*models.OperationFile, error)
 	Group(ctx context.Context, groupID uuid.UUID) (*models.OperationFileGroup, error)
 	GroupFilter(ctx context.Context, operationID uuid.UUID, search string) (repository.OperationFileGroupFilter, error)
@@ -69,6 +72,7 @@ type IOperationFileResolver interface {
 	OperationFileGroups(ctx context.Context, operationID string, search *string, includeEphemeral *bool, first *int, after *string, last *int, before *string) (*model.OperationFileGroupConnection, error)
 	OperationFileGroup(ctx context.Context, id string) (*model.OperationFileGroup, error)
 	OperationFiles(ctx context.Context, groupID string, search *string, first *int, after *string, last *int, before *string) (*model.OperationFileConnection, error)
+	SendBuildArtifactsToDistribution(ctx context.Context, operationID string, items []*model.SendBuildArtifactInput, groupID *string, groupName *string) ([]*model.OperationFile, error)
 	RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error)
 	SetOperationFileGroupKeep(ctx context.Context, id string, keep bool) (*model.OperationFileGroup, error)
 	DeleteOperationFileGroup(ctx context.Context, id string) (bool, error)
@@ -93,10 +97,18 @@ type Distributors interface {
 	Distributors(ctx context.Context, registeredOnly bool) ([]models.Module, error)
 }
 
+// BuildArtifacts is the builds surface needed to copy build artifacts into
+// distribution groups. Satisfied by *builds.Service.
+type BuildArtifacts interface {
+	Build(ctx context.Context, id string) (*models.Build, error)
+	OpenArtifact(ctx context.Context, id string) (io.ReadCloser, *models.Build, error)
+}
+
 type operationFileResolver struct {
 	files         OperationFiles
 	operationRepo repository.IOperationRepository
 	distributors  Distributors
+	builds        BuildArtifacts
 }
 
 // NewOperationFileResolver serves operation_files.graphql and
@@ -104,6 +116,15 @@ type operationFileResolver struct {
 // shows its channel).
 func NewOperationFileResolver(files OperationFiles, operationRepo repository.IOperationRepository, distributors Distributors) IOperationFileResolver {
 	return &operationFileResolver{files: files, operationRepo: operationRepo, distributors: distributors}
+}
+
+// WithOperationFileBuildArtifacts wires build artifact access so operators can
+// copy build/bundle artifacts directly into distribution groups.
+func WithOperationFileBuildArtifacts(r IOperationFileResolver, b BuildArtifacts) IOperationFileResolver {
+	if ofr, ok := r.(*operationFileResolver); ok {
+		ofr.builds = b
+	}
+	return r
 }
 
 // authorize enforces a minimum operation role; writes need an agent key's
@@ -174,6 +195,8 @@ func (r *operationFileResolver) writeErr(ctx context.Context, err error) error {
 		return e
 	case errors.As(err, &refused):
 		return moduleGQLError(ctx, errCodeBadUserInput, refused.Reason)
+	case errors.Is(err, operationfiles.ErrTooLarge):
+		return moduleGQLError(ctx, errCodeBadUserInput, err.Error())
 	case errors.Is(err, operationfiles.ErrStrategyGone):
 		return moduleGQLError(ctx, errCodeNotFound, "the distribution strategy is gone")
 	case errors.Is(err, operationfiles.ErrNotFound):
@@ -352,6 +375,122 @@ func (r *operationFileResolver) DeleteOperationFile(ctx context.Context, id stri
 		return false, r.writeErr(ctx, err)
 	}
 	return true, nil
+}
+
+const maxSendBuildArtifacts = 100
+
+func (r *operationFileResolver) SendBuildArtifactsToDistribution(ctx context.Context, operationID string, items []*model.SendBuildArtifactInput, groupID *string, groupName *string) ([]*model.OperationFile, error) {
+	if r.builds == nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "sending build artifacts to distribution is not configured")
+	}
+	op, err := uuid.Parse(operationID)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid operation ID")
+	}
+	if err := r.authorize(ctx, op, models.OperationRoleOperator, true); err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "pick at least one build artifact to send")
+	}
+	if len(items) > maxSendBuildArtifacts {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("at most %d build artifacts may be sent at once", maxSendBuildArtifacts))
+	}
+
+	rawGID := strings.TrimSpace(deref(groupID))
+	rawGName := strings.TrimSpace(deref(groupName))
+	if (rawGID == "") == (rawGName == "") {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "provide either an existing group or a new group name")
+	}
+
+	var target operationfiles.Target
+	if rawGID != "" {
+		gid, err := uuid.Parse(rawGID)
+		if err != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid group ID")
+		}
+		g, err := r.files.Group(ctx, gid)
+		if errors.Is(err, operationfiles.ErrGroupGone) {
+			return nil, moduleGQLError(ctx, errCodeNotFound, "the group is gone")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if g.OperationID != op {
+			return nil, moduleGQLError(ctx, errCodeNotFound, "the group is gone")
+		}
+		target = operationfiles.Target{GroupID: g.GroupID}
+	} else {
+		cleanGroup, err := operationfiles.CleanGroupName(rawGName)
+		if err != nil {
+			return nil, r.writeErr(ctx, err)
+		}
+		target = operationfiles.Target{GroupName: cleanGroup}
+	}
+
+	type validatedItem struct {
+		buildID string
+		name    string
+	}
+	plan := make([]validatedItem, 0, len(items))
+	maxSize := r.files.MaxSize()
+	for _, it := range items {
+		if it == nil || strings.TrimSpace(it.BuildID) == "" {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "build ID is required")
+		}
+		b, err := r.builds.Build(ctx, it.BuildID)
+		if err != nil {
+			if errors.Is(err, builds.ErrBuildNotFound) {
+				return nil, moduleGQLError(ctx, errCodeNotFound, "build not found")
+			}
+			return nil, err
+		}
+		if b.OperationID != op {
+			return nil, moduleGQLError(ctx, errCodeNotFound, "build not found")
+		}
+		if b.State != models.BuildStateSucceeded || b.Artifact == nil || b.Artifact.Deleted {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "the build has no artifact to send")
+		}
+		if maxSize > 0 && b.Artifact.Size > maxSize {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, operationfiles.ErrTooLarge.Error())
+		}
+		name := strings.TrimSpace(deref(it.FileName))
+		if name == "" {
+			name = b.Artifact.Filename
+		}
+		cleanName, err := operationfiles.CleanName(name)
+		if err != nil {
+			return nil, r.writeErr(ctx, err)
+		}
+		plan = append(plan, validatedItem{buildID: b.BuildID.String(), name: cleanName})
+	}
+
+	actor := managementActor(gqlctx.AuthFromContext(ctx))
+	out := make([]*model.OperationFile, 0, len(plan))
+	for _, it := range plan {
+		created, err := r.copyBuildArtifact(ctx, op, target, actor, it.buildID, it.name)
+		if err != nil {
+			return nil, r.writeErr(ctx, err)
+		}
+		// When creating a new group, place subsequent items in the same group.
+		if target.GroupID == uuid.Nil {
+			target = operationfiles.Target{GroupID: created.GroupID}
+		}
+		out = append(out, toOperationFileModel(created))
+	}
+	return out, nil
+}
+
+func (r *operationFileResolver) copyBuildArtifact(ctx context.Context, op uuid.UUID, target operationfiles.Target, actor models.ModuleActor, buildID, name string) (*models.OperationFile, error) {
+	rc, _, err := r.builds.OpenArtifact(ctx, buildID)
+	if err != nil {
+		if errors.Is(err, builds.ErrBuildNotFound) {
+			return nil, moduleGQLError(ctx, errCodeNotFound, "build not found")
+		}
+		return nil, err
+	}
+	defer func() { _ = rc.Close() }()
+	return r.files.Put(ctx, op, target, actor, name, rc)
 }
 
 func (r *operationFileResolver) DistributionStrategies(ctx context.Context, groupID string) ([]*model.DistributionStrategy, error) {

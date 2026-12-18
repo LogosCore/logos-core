@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ListChecksIcon, Trash2Icon } from "lucide-react"
+import { ListChecksIcon, Trash2Icon, TruckIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
@@ -35,6 +35,8 @@ export function DeleteBuildsBar({
   loaded,
   total,
   matching,
+  sendableCount = 0,
+  onSendToDistribution,
   onSelectAll,
   onDone,
 }: {
@@ -45,6 +47,9 @@ export function DeleteBuildsBar({
   loaded: number
   total: number
   matching: BuildsMatching
+  /** Loaded selected builds that have an available artifact to distribute. */
+  sendableCount?: number
+  onSendToDistribution?: () => void
   onSelectAll: () => void
   onDone: () => void
 }) {
@@ -72,6 +77,22 @@ export function DeleteBuildsBar({
       {!all && picked.length === loaded && total > loaded && (
         <Button variant="link" size="xs" className="h-auto px-0 text-xs" onClick={onSelectAll}>
           Select all {total} matching
+        </Button>
+      )}
+      {onSendToDistribution && sendableCount > 0 && (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={del.isPending}
+          onClick={onSendToDistribution}
+          title={
+            all && total > loaded
+              ? `Send ${sendableCount} loaded ${sendableCount === 1 ? "artifact" : "artifacts"} to distribution`
+              : undefined
+          }
+        >
+          <TruckIcon />
+          Send to distribution ({sendableCount})
         </Button>
       )}
       <Button size="xs" variant="destructive" disabled={count === 0 || del.isPending} onClick={() => setConfirming(true)}>

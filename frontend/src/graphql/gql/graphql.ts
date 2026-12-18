@@ -2604,6 +2604,7 @@ export type Mutation = {
   revokeAllMySessions: Scalars['Int']['output'];
   revokeSession: Scalars['Boolean']['output'];
   runMinionTaskNow: MinionTask;
+  sendBuildArtifactsToDistribution: Array<OperationFile>;
   setAgentKeyEnabled: AgentKey;
   setBuildAllowNewSessions: Build;
   setHiddenIdentities: User;
@@ -3231,6 +3232,14 @@ export type MutationRevokeSessionArgs = {
 
 export type MutationRunMinionTaskNowArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationSendBuildArtifactsToDistributionArgs = {
+  groupId?: InputMaybe<Scalars['ID']['input']>;
+  groupName?: InputMaybe<Scalars['String']['input']>;
+  items: Array<SendBuildArtifactInput>;
+  operationId: Scalars['ID']['input'];
 };
 
 
@@ -4953,6 +4962,11 @@ export type RouteInput = {
   destination: Scalars['String']['input'];
   gateway?: InputMaybe<Scalars['String']['input']>;
   interface?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type SendBuildArtifactInput = {
+  buildId: Scalars['ID']['input'];
+  fileName?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type Session = {
@@ -7318,6 +7332,16 @@ export type OperationFilesQueryVariables = Exact<{
 
 
 export type OperationFilesQuery = { operationFiles: { totalCount: number, maxSize: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+
+export type SendBuildArtifactsToDistributionMutationVariables = Exact<{
+  operationId: Scalars['ID']['input'];
+  items: Array<SendBuildArtifactInput> | SendBuildArtifactInput;
+  groupId?: InputMaybe<Scalars['ID']['input']>;
+  groupName?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type SendBuildArtifactsToDistributionMutation = { sendBuildArtifactsToDistribution: Array<{ id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } }> };
 
 export type RenameOperationFileGroupMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -19453,6 +19477,32 @@ export const OperationFilesDocument = new TypedDocumentString(`
   }
   createdAt
 }`) as unknown as TypedDocumentString<OperationFilesQuery, OperationFilesQueryVariables>;
+export const SendBuildArtifactsToDistributionDocument = new TypedDocumentString(`
+    mutation SendBuildArtifactsToDistribution($operationId: ID!, $items: [SendBuildArtifactInput!]!, $groupId: ID, $groupName: String) {
+  sendBuildArtifactsToDistribution(
+    operationId: $operationId
+    items: $items
+    groupId: $groupId
+    groupName: $groupName
+  ) {
+    ...OperationFileFields
+  }
+}
+    fragment OperationFileFields on OperationFile {
+  id
+  operationId
+  groupId
+  name
+  size
+  sha256
+  contentType
+  uploadedBy {
+    type
+    id
+    name
+  }
+  createdAt
+}`) as unknown as TypedDocumentString<SendBuildArtifactsToDistributionMutation, SendBuildArtifactsToDistributionMutationVariables>;
 export const RenameOperationFileGroupDocument = new TypedDocumentString(`
     mutation RenameOperationFileGroup($id: ID!, $name: String!) {
   renameOperationFileGroup(id: $id, name: $name) {

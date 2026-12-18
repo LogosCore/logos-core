@@ -2416,6 +2416,11 @@ type RouteInput struct {
 	Interface   *string `json:"interface,omitempty"`
 }
 
+type SendBuildArtifactInput struct {
+	BuildID  string  `json:"buildId"`
+	FileName *string `json:"fileName,omitempty"`
+}
+
 type SessionConnection struct {
 	Edges      []*SessionEdge       `json:"edges"`
 	Nodes      []*models.Session    `json:"nodes"`

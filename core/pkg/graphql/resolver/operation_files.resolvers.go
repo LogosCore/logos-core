@@ -14,6 +14,11 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
 
+// SendBuildArtifactsToDistribution is the resolver for the sendBuildArtifactsToDistribution field.
+func (r *mutationResolver) SendBuildArtifactsToDistribution(ctx context.Context, operationID string, items []*model.SendBuildArtifactInput, groupID *string, groupName *string) ([]*model.OperationFile, error) {
+	return r.OperationFileResolver.SendBuildArtifactsToDistribution(ctx, operationID, items, groupID, groupName)
+}
+
 // RenameOperationFileGroup is the resolver for the renameOperationFileGroup field.
 func (r *mutationResolver) RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error) {
 	return r.OperationFileResolver.RenameOperationFileGroup(ctx, id, name)

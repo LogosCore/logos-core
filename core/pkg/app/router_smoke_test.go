@@ -51,6 +51,7 @@ func TestRouteTable(t *testing.T) {
 		"GET /api/channel/distribution/:strategy/:file",
 		"GET /api/channel/link",
 		"GET /api/factory/builds/:build/files/:file",
+		"GET /api/factory/builds/:build/inputs/:input",
 		"GET /api/factory/link",
 		"GET /api/factory/tasks/:task/artifact",
 		"GET /api/factory/tasks/:task/build",
@@ -227,8 +228,9 @@ func TestRouteAuthTiers(t *testing.T) {
 		// A factory's build transfers: the link is the credential, checked
 		// by the handler (an unsigned one is refused, 403); a path naming no
 		// build ends there first.
-		"GET /api/factory/builds/:build/files/:file": 404,
-		"PUT /api/factory/builds/:build/artifact":    404,
+		"GET /api/factory/builds/:build/files/:file":   404,
+		"GET /api/factory/builds/:build/inputs/:input": 404,
+		"PUT /api/factory/builds/:build/artifact":      404,
 		// A composite task's links, the same: a path naming no task ends
 		// there first.
 		"GET /api/factory/tasks/:task/data":        404,

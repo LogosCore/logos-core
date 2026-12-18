@@ -1,8 +1,14 @@
 import type { ReactNode } from "react"
-import { BanIcon, CircleCheckIcon, DownloadIcon, ExternalLinkIcon, ListChecksIcon, PackageIcon, PencilIcon, PinIcon, RotateCcwIcon, Trash2Icon } from "lucide-react"
+import { BanIcon, CircleCheckIcon, DownloadIcon, ExternalLinkIcon, ListChecksIcon, PackageIcon, PencilIcon, PinIcon, RotateCcwIcon, Trash2Icon, TruckIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
-import { ContextMenuItem, ContextMenuSeparator } from "@/components/ui/context-menu"
+import {
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+} from "@/components/ui/context-menu"
 import { ContextMenuRow } from "@/components/ui/context-menu-row"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import { VirtualizedDataTable } from "@/components/ui/virtualized-data-table"
@@ -11,7 +17,7 @@ import { isUnfinished } from "@/graphql/hooks/builds"
 import { useNow } from "@/hooks/use-now"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { artifactUrl } from "@/lib/build-file-upload"
-import { ModuleIconCell } from "@/components/modules/module-icon"
+import { ModuleIcon, ModuleIconCell } from "@/components/modules/module-icon"
 import { cn } from "@/lib/utils"
 import { PipelineDots } from "./build-pipeline"
 import { compatibleBundleTargets, currentStage, platformLabel, type FactoryKind } from "./build-values"
@@ -52,6 +58,7 @@ export function BuildsTable({
   hasNextPage,
   fetchNextPage,
   canWrite,
+  onSendToDistribution,
   onEditDescription,
   onToggleAllowNewSessions,
   onDelete,
@@ -66,6 +73,7 @@ export function BuildsTable({
   hasNextPage: boolean
   fetchNextPage: () => void
   canWrite: boolean
+  onSendToDistribution?: (build: BuildFieldsFragment) => void
   onEditDescription: (build: BuildFieldsFragment) => void
   onToggleAllowNewSessions: (build: BuildFieldsFragment, allow: boolean) => void
   onDelete: (build: BuildFieldsFragment) => void
@@ -145,6 +153,12 @@ export function BuildsTable({
                     Download artifact
                   </ContextMenuItem>
                 )}
+                {canWrite && onSendToDistribution && b.artifact && !b.artifact.deleted && (
+                  <ContextMenuItem onClick={() => onSendToDistribution(b)}>
+                    <TruckIcon className="size-4" />
+                    Send to distribution…
+                  </ContextMenuItem>
+                )}
                 {bundleOptions.length === 1 && (
                   <ContextMenuItem
                     onClick={() =>
@@ -161,24 +175,36 @@ export function BuildsTable({
                     Bundle ({bundleOptions[0].factory.name} · {bundleOptions[0].target.label})
                   </ContextMenuItem>
                 )}
-                {bundleOptions.length > 1 &&
-                  bundleOptions.slice(0, 4).map((opt) => (
-                    <ContextMenuItem
-                      key={`${opt.factory.name}:${opt.target.id}`}
-                      onClick={() =>
-                        modals.open({
-                          kind: "new-build",
-                          factory: opt.factory.name,
-                          from: null,
-                          bundle: b.id,
-                          target: opt.target.id,
-                        })
-                      }
-                    >
+                {bundleOptions.length > 1 && (
+                  <ContextMenuSub>
+                    <ContextMenuSubTrigger>
                       <PackageIcon className="size-4" />
-                      Bundle ({opt.factory.name} · {opt.target.label})
-                    </ContextMenuItem>
-                  ))}
+                      Bundle
+                    </ContextMenuSubTrigger>
+                    <ContextMenuSubContent className="max-h-[min(18rem,var(--available-height))] w-max min-w-56 max-w-80 overflow-x-hidden overflow-y-auto">
+                      {bundleOptions.map((opt) => (
+                        <ContextMenuItem
+                          key={`${opt.factory.name}:${opt.target.id}`}
+                          onClick={() =>
+                            modals.open({
+                              kind: "new-build",
+                              factory: opt.factory.name,
+                              from: null,
+                              bundle: b.id,
+                              target: opt.target.id,
+                            })
+                          }
+                        >
+                          <ModuleIcon type="factory" icon={opt.factory.icon} className="size-4" />
+                          <span className="truncate">
+                            <span className="font-mono">{opt.factory.name}</span> · {opt.target.label}
+                          </span>
+                          <span className="ml-auto pl-3 font-mono text-xs text-muted-foreground">{opt.target.format}</span>
+                        </ContextMenuItem>
+                      ))}
+                    </ContextMenuSubContent>
+                  </ContextMenuSub>
+                )}
                 {canWrite && !isUnfinished(b.state) && (
                   <ContextMenuItem onClick={() => again(b)}>
                     <RotateCcwIcon className="size-4" />

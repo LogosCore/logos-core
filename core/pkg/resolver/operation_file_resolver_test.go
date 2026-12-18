@@ -1,8 +1,10 @@
 package resolver
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"maps"
 	"reflect"
 	"slices"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/builds"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
@@ -34,6 +37,45 @@ type fakeOperationFiles struct {
 	by models.ModuleActor
 	// patch is the last change of a strategy.
 	patch operationfiles.StrategyPatch
+	// blobs keeps bytes written by Put, keyed by FileID.
+	blobs map[uuid.UUID][]byte
+}
+
+func (f *fakeOperationFiles) Put(ctx context.Context, operationID uuid.UUID, target operationfiles.Target, by models.ModuleActor, name string, body io.Reader) (*models.OperationFile, error) {
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, err
+	}
+	gid := target.GroupID
+	if gid == uuid.Nil {
+		gid = uuid.New()
+		f.groups = append(f.groups, models.OperationFileGroup{
+			GroupID:     gid,
+			OperationID: operationID,
+			Name:        target.GroupName,
+			CreatedBy:   by,
+		})
+	} else if _, err := f.Group(ctx, gid); err != nil {
+		return nil, err
+	}
+	fid := uuid.New()
+	file := models.OperationFile{
+		FileID:      fid,
+		OperationID: operationID,
+		GroupID:     gid,
+		Name:        name,
+		Size:        int64(len(data)),
+		SHA256:      "deadbeef",
+		ContentType: "application/octet-stream",
+		UploadedBy:  by,
+	}
+	f.files = append(f.files, file)
+	if f.blobs == nil {
+		f.blobs = map[uuid.UUID][]byte{}
+	}
+	f.blobs[fid] = data
+	f.writes++
+	return &file, nil
 }
 
 func (f *fakeOperationFiles) Strategies(ctx context.Context, group uuid.UUID) ([]models.DistributionStrategy, error) {
@@ -939,5 +981,149 @@ func TestEphemeralGroupFactoryDeleteGuard(t *testing.T) {
 	ok, err := r.DeleteOperationFileGroup(ftCtx, ownEphG.GroupID.String())
 	if err != nil || !ok {
 		t.Fatalf("expected own ephemeral group delete to succeed, got ok=%v err=%v", ok, err)
+	}
+}
+
+type fakeBuildArtifacts struct {
+	builds map[string]models.Build
+	bytes  map[string][]byte
+}
+
+func (f *fakeBuildArtifacts) Build(_ context.Context, id string) (*models.Build, error) {
+	b, ok := f.builds[id]
+	if !ok {
+		return nil, builds.ErrBuildNotFound
+	}
+	return &b, nil
+}
+
+func (f *fakeBuildArtifacts) OpenArtifact(_ context.Context, id string) (io.ReadCloser, *models.Build, error) {
+	b, ok := f.builds[id]
+	if !ok {
+		return nil, nil, builds.ErrBuildNotFound
+	}
+	return io.NopCloser(bytes.NewReader(f.bytes[id])), &b, nil
+}
+
+func TestSendBuildArtifactsToDistribution(t *testing.T) {
+	opID := uuid.New()
+	otherOpID := uuid.New()
+	operatorID := uuid.New()
+	viewerID := uuid.New()
+
+	op := models.Operation{
+		OperationID: opID,
+		Members: []models.OperationMember{
+			{UserID: operatorID, Role: models.OperationRoleOperator},
+			{UserID: viewerID, Role: models.OperationRoleViewer},
+		},
+	}
+	existingGroup := models.OperationFileGroup{GroupID: uuid.New(), OperationID: opID, Name: "dropzone", Files: 1}
+	otherGroup := models.OperationFileGroup{GroupID: uuid.New(), OperationID: otherOpID, Name: "other", Files: 1}
+
+	b1 := models.Build{
+		BuildID:     uuid.New(),
+		OperationID: opID,
+		State:       models.BuildStateSucceeded,
+		Artifact:    &models.BuildArtifact{Filename: "payload.zip", Size: 5, ObjectKey: "k1"},
+	}
+	b2 := models.Build{
+		BuildID:     uuid.New(),
+		OperationID: opID,
+		State:       models.BuildStateSucceeded,
+		Artifact:    &models.BuildArtifact{Filename: "loader.exe", Size: 6, ObjectKey: "k2"},
+	}
+	deletedArt := models.Build{
+		BuildID:     uuid.New(),
+		OperationID: opID,
+		State:       models.BuildStateSucceeded,
+		Artifact:    &models.BuildArtifact{Filename: "gone.zip", Size: 3, Deleted: true},
+	}
+	otherBuild := models.Build{
+		BuildID:     uuid.New(),
+		OperationID: otherOpID,
+		State:       models.BuildStateSucceeded,
+		Artifact:    &models.BuildArtifact{Filename: "secret.zip", Size: 3},
+	}
+
+	files := &fakeOperationFiles{groups: []models.OperationFileGroup{existingGroup, otherGroup}}
+	art := &fakeBuildArtifacts{
+		builds: map[string]models.Build{
+			b1.BuildID.String():         b1,
+			b2.BuildID.String():         b2,
+			deletedArt.BuildID.String(): deletedArt,
+			otherBuild.BuildID.String(): otherBuild,
+		},
+		bytes: map[string][]byte{
+			b1.BuildID.String(): []byte("hello"),
+			b2.BuildID.String(): []byte("world!"),
+		},
+	}
+	r := WithOperationFileBuildArtifacts(
+		NewOperationFileResolver(files, &mockOpRepo{findByIDFn: func(_ context.Context, id uuid.UUID) (models.Operation, error) {
+			if id == opID {
+				return op, nil
+			}
+			return models.Operation{}, repository.ErrNotFound
+		}}, nil),
+		art,
+	)
+
+	opCtx := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: operatorID.String(), Username: "alice", Roles: []string{"user"}})
+	viewCtx := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: viewerID.String(), Username: "bob", Roles: []string{"user"}})
+
+	strPtr := func(s string) *string { return &s }
+
+	// Bulk send into a new group: both files land in the same newly created group, with optional rename.
+	out, err := r.SendBuildArtifactsToDistribution(opCtx, opID.String(), []*model.SendBuildArtifactInput{
+		{BuildID: b1.BuildID.String(), FileName: strPtr("invoice.zip")},
+		{BuildID: b2.BuildID.String()},
+	}, nil, strPtr("Q4 campaign"))
+	if err != nil {
+		t.Fatalf("bulk send to new group: %v", err)
+	}
+	if len(out) != 2 {
+		t.Fatalf("expected 2 files, got %d", len(out))
+	}
+	if out[0].GroupID != out[1].GroupID {
+		t.Fatalf("expected both files in same new group, got %s vs %s", out[0].GroupID, out[1].GroupID)
+	}
+	if out[0].Name != "invoice.zip" || out[1].Name != "loader.exe" {
+		t.Fatalf("unexpected names: %q, %q", out[0].Name, out[1].Name)
+	}
+	if got := string(files.blobs[uuid.MustParse(out[0].ID)]); got != "hello" {
+		t.Fatalf("blob 0: got %q, want %q", got, "hello")
+	}
+	if got := string(files.blobs[uuid.MustParse(out[1].ID)]); got != "world!" {
+		t.Fatalf("blob 1: got %q, want %q", got, "world!")
+	}
+
+	// Send into an existing group.
+	out2, err := r.SendBuildArtifactsToDistribution(opCtx, opID.String(), []*model.SendBuildArtifactInput{
+		{BuildID: b1.BuildID.String()},
+	}, strPtr(existingGroup.GroupID.String()), nil)
+	if err != nil || len(out2) != 1 || out2[0].GroupID != existingGroup.GroupID.String() {
+		t.Fatalf("existing group send: out=%+v err=%v", out2, err)
+	}
+
+	// Viewer cannot send.
+	if _, err := r.SendBuildArtifactsToDistribution(viewCtx, opID.String(), []*model.SendBuildArtifactInput{{BuildID: b1.BuildID.String()}}, strPtr(existingGroup.GroupID.String()), nil); err == nil {
+		t.Fatal("expected viewer to be forbidden")
+	}
+	// Deleted artifact rejected.
+	if _, err := r.SendBuildArtifactsToDistribution(opCtx, opID.String(), []*model.SendBuildArtifactInput{{BuildID: deletedArt.BuildID.String()}}, strPtr(existingGroup.GroupID.String()), nil); err == nil {
+		t.Fatal("expected deleted artifact to be rejected")
+	}
+	// Cross-operation build rejected.
+	if _, err := r.SendBuildArtifactsToDistribution(opCtx, opID.String(), []*model.SendBuildArtifactInput{{BuildID: otherBuild.BuildID.String()}}, strPtr(existingGroup.GroupID.String()), nil); err == nil {
+		t.Fatal("expected cross-operation build to be rejected")
+	}
+	// Cross-operation group rejected.
+	if _, err := r.SendBuildArtifactsToDistribution(opCtx, opID.String(), []*model.SendBuildArtifactInput{{BuildID: b1.BuildID.String()}}, strPtr(otherGroup.GroupID.String()), nil); err == nil {
+		t.Fatal("expected cross-operation group to be rejected")
+	}
+	// Providing both groupId and groupName rejected.
+	if _, err := r.SendBuildArtifactsToDistribution(opCtx, opID.String(), []*model.SendBuildArtifactInput{{BuildID: b1.BuildID.String()}}, strPtr(existingGroup.GroupID.String()), strPtr("both")); err == nil {
+		t.Fatal("expected both groupId and groupName to be rejected")
 	}
 }

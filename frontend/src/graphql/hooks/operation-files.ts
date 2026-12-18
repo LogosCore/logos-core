@@ -24,6 +24,8 @@ import {
   OperationFilesDocument,
   RenameOperationFileDocument,
   RenameOperationFileGroupDocument,
+  SendBuildArtifactsToDistributionDocument,
+  type SendBuildArtifactInput,
   SetOperationFileGroupKeepDocument,
 } from "@/graphql/gql/graphql"
 
@@ -142,6 +144,19 @@ export function useInfiniteOperationFiles(params: OperationFileListParams) {
 export function useInvalidateOperationFiles() {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: operationFileKeys.all })
+}
+
+export function useSendBuildArtifactsToDistribution() {
+  const invalidate = useInvalidateOperationFiles()
+  return useMutation({
+    mutationFn: (vars: {
+      operationId: string
+      items: SendBuildArtifactInput[]
+      groupId?: string | null
+      groupName?: string | null
+    }) => graphqlClient(SendBuildArtifactsToDistributionDocument, vars),
+    onSuccess: invalidate,
+  })
 }
 
 export function useRenameOperationFileGroup() {

@@ -13,6 +13,7 @@ import {
   SquareIcon,
   Trash2Icon,
   TriangleAlertIcon,
+  TruckIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -79,6 +80,7 @@ import { BuildJsonTab, type BuildJsonView } from "@/components/builds/build-json
 import { ModuleIcon } from "@/components/modules/module-icon"
 import { DeleteBuildDialog } from "@/components/builds/delete-build-dialog"
 import { EditDescriptionDialog } from "@/components/builds/edit-description-dialog"
+import { SendToDistributionDialog } from "@/components/builds/send-to-distribution-dialog"
 import { BuildTargets } from "@/components/targets/build-targets"
 import { useBindConnections } from "@/graphql/hooks/minion-targets"
 
@@ -136,6 +138,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
   const [deleting, setDeleting] = useState(false)
   const [deletingBuild, setDeletingBuild] = useState(false)
   const [editingDescription, setEditingDescription] = useState(false)
+  const [sendingToDist, setSendingToDist] = useState(false)
   const running = isUnfinished(b.state)
   const artifact = b.artifact && !b.artifact.deleted ? b.artifact : null
   const bundleOptions = useMemo(
@@ -289,7 +292,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                     </Button>
                   }
                 />
-                <DropdownMenuContent align="end" className="w-max min-w-56">
+                <DropdownMenuContent align="end" className="max-h-[min(18rem,var(--available-height))] w-max min-w-56 max-w-80">
                   {bundleOptions.map((opt) => (
                     <DropdownMenuItem
                       key={`${opt.factory.name}:${opt.target.id}`}
@@ -329,6 +332,12 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                   }
                 />
                 <DropdownMenuContent align="end" className="w-max min-w-48">
+                  {artifact && (
+                    <DropdownMenuItem onClick={() => setSendingToDist(true)}>
+                      <TruckIcon />
+                      Send to distribution…
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onClick={() => setEditingDescription(true)}>
                     <PencilIcon />
                     Edit description…
@@ -401,6 +410,14 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
       <DeleteArtifactDialog build={deleting ? b : null} onClose={() => setDeleting(false)} />
       <DeleteBuildDialog build={deletingBuild ? b : null} onClose={() => setDeletingBuild(false)} onDeleted={close} />
       <EditDescriptionDialog build={editingDescription ? b : null} onClose={() => setEditingDescription(false)} />
+      <SendToDistributionDialog
+        builds={
+          sendingToDist && artifact
+            ? [{ id: b.id, operationId: b.operationId, description: b.description, artifact }]
+            : null
+        }
+        onClose={() => setSendingToDist(false)}
+      />
     </>
   )
 }

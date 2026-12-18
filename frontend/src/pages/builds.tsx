@@ -29,6 +29,7 @@ import { BuildsTable } from "@/components/builds/builds-table"
 import { DeleteBuildDialog, type DeletableBuild } from "@/components/builds/delete-build-dialog"
 import { EditDescriptionDialog, type DescribedBuild } from "@/components/builds/edit-description-dialog"
 import { DeleteBuildsBar } from "@/components/builds/delete-builds-bar"
+import { SendToDistributionDialog, type SendableBuild } from "@/components/builds/send-to-distribution-dialog"
 import {
   emptySelection,
   selectedIds,
@@ -62,6 +63,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
   const modals = useRecordModals()
   const [deleting, setDeleting] = useState<DeletableBuild | null>(null)
   const [editing, setEditing] = useState<DescribedBuild | null>(null)
+  const [sendingToDist, setSendingToDist] = useState<{ builds: SendableBuild[]; clearSelection: boolean } | null>(null)
   const setAllowNewSessions = useSetBuildAllowNewSessions()
   const { canWrite } = useCanBuild(operationId)
   const kindsQuery = useFactoryKinds()
@@ -151,18 +153,28 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
             ))}
           </SelectContent>
         </Select>
-        {selecting && (
-          <DeleteBuildsBar
-            operationId={operationId}
-            all={selection.all}
-            picked={picked}
-            loaded={order.length}
-            total={total}
-            matching={matching}
-            onSelectAll={() => setSelection({ ...selection, all: true })}
-            onDone={() => setSelection(emptySelection(scope))}
-          />
-        )}
+        {selecting && (() => {
+          const pickedSet = new Set(picked)
+          const sendable: SendableBuild[] = builds.flatMap((b) =>
+            (selection.all || pickedSet.has(b.id)) && b.artifact && !b.artifact.deleted
+              ? [{ id: b.id, operationId: b.operationId, description: b.description, artifact: b.artifact }]
+              : [],
+          )
+          return (
+            <DeleteBuildsBar
+              operationId={operationId}
+              all={selection.all}
+              picked={picked}
+              loaded={order.length}
+              total={total}
+              matching={matching}
+              sendableCount={sendable.length}
+              onSendToDistribution={() => setSendingToDist({ builds: sendable, clearSelection: true })}
+              onSelectAll={() => setSelection({ ...selection, all: true })}
+              onDone={() => setSelection(emptySelection(scope))}
+            />
+          )
+        })()}
         {canWrite && (
           <div className="ml-auto">
             <NewBuildButton kinds={kinds} onPick={(k) => modals.open({ kind: "new-build", factory: k, from: null })} />
@@ -181,6 +193,14 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
           hasNextPage={hasNextPage}
           fetchNextPage={fetchNextPage}
           canWrite={canWrite}
+          onSendToDistribution={(b) => {
+            if (b.artifact && !b.artifact.deleted) {
+              setSendingToDist({
+                builds: [{ id: b.id, operationId: b.operationId, description: b.description, artifact: b.artifact }],
+                clearSelection: false,
+              })
+            }
+          }}
           onEditDescription={setEditing}
           onToggleAllowNewSessions={async (b, allow) => {
             try {
@@ -220,6 +240,15 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
       )}
       <DeleteBuildDialog build={deleting} onClose={() => setDeleting(null)} />
       <EditDescriptionDialog build={editing} onClose={() => setEditing(null)} />
+      <SendToDistributionDialog
+        builds={sendingToDist?.builds ?? null}
+        onClose={() => setSendingToDist(null)}
+        onSent={() => {
+          if (sendingToDist?.clearSelection) {
+            setSelection(emptySelection(scope))
+          }
+        }}
+      />
     </div>
   )
 }

@@ -1983,164 +1983,165 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		AddCredentialComment            func(childComplexity int, credentialID string, text string) int
-		AddDistributionStrategyFiles    func(childComplexity int, id string, fileIds []string) int
-		AddMinionTarget                 func(childComplexity int, buildID string, conn int, input model.MinionTargetInput, sessionID *string) int
-		AddOperationMember              func(childComplexity int, operationID string, userID string, role models.OperationRole) int
-		AddTaskWikiReference            func(childComplexity int, taskID string, wikiID string) int
-		AdminDeleteAPIKey               func(childComplexity int, userID string) int
-		AdminRevokeAllUserSessions      func(childComplexity int, userID string) int
-		AdminRevokeSession              func(childComplexity int, id string) int
-		AdminSetAPIKeyEnabled           func(childComplexity int, userID string, enabled bool) int
-		ApproveMinionTask               func(childComplexity int, id string) int
-		BlockModule                     func(childComplexity int, instance string, reason *string) int
-		BulkImportHashes                func(childComplexity int, operationID string, input model.BulkImportHashesInput) int
-		CancelBuild                     func(childComplexity int, id string) int
-		CancelMinionTask                func(childComplexity int, id string) int
-		CancelStorageAction             func(childComplexity int, id string) int
-		ChangeTaskStage                 func(childComplexity int, input model.ChangeTaskStageInput) int
-		CheckMinionTarget               func(childComplexity int, id string) int
-		CleanUpOperationFiles           func(childComplexity int, olderThanDays int, operationID *string) int
-		CleanUpStorage                  func(childComplexity int, olderThanDays int, operationID *string) int
-		CompleteGuide                   func(childComplexity int, guide string) int
-		ConnectMinionTarget             func(childComplexity int, id string) int
-		CreateAgentKey                  func(childComplexity int, input model.CreateAgentKeyInput) int
-		CreateBuild                     func(childComplexity int, operationID string, input model.BuildInput) int
-		CreateChannelEndpoint           func(childComplexity int, operationID string, moduleName string, input model.ChannelEndpointInput) int
-		CreateCredential                func(childComplexity int, operationID string, input model.CreateCredentialInput) int
-		CreateCredentials               func(childComplexity int, operationID string, inputs []*model.CreateCredentialInput) int
-		CreateCustomTimelineEvent       func(childComplexity int, operationID string, input model.CreateCustomTimelineEventInput) int
-		CreateDistributionStrategy      func(childComplexity int, groupID string, input model.DistributionStrategyInput) int
-		CreateHash                      func(childComplexity int, operationID string, input model.CreateHashInput) int
-		CreateHost                      func(childComplexity int, operationID string, input model.CreateHostInput) int
-		CreateHosts                     func(childComplexity int, operationID string, inputs []*model.CreateHostInput) int
-		CreateMinionSessionFolder       func(childComplexity int, operationID string, input model.MinionSessionFolderInput) int
-		CreateMinionVPNKey              func(childComplexity int, taskID string) int
-		CreateMyAPIKey                  func(childComplexity int, input *model.APIKeyInput) int
-		CreateOperation                 func(childComplexity int, input model.CreateOperationInput) int
-		CreateTask                      func(childComplexity int, input model.CreateTaskInput) int
-		CreateTasks                     func(childComplexity int, inputs []*model.CreateTaskInput) int
-		CreateUser                      func(childComplexity int, input model.CreateUserInput) int
-		CreateWikiDocument              func(childComplexity int, operationID string, input model.CreateWikiDocumentInput) int
-		CreateWikiDocumentBackup        func(childComplexity int, documentID string, description *string) int
-		CutMediaRecording               func(childComplexity int, taskID string) int
-		DeleteAgentKey                  func(childComplexity int, id string) int
-		DeleteBuild                     func(childComplexity int, id string) int
-		DeleteBuildArtifact             func(childComplexity int, id string) int
-		DeleteBuildFile                 func(childComplexity int, id string) int
-		DeleteBuilds                    func(childComplexity int, operationID string, ids []string, matching *model.BuildMatchInput) int
-		DeleteChannelEndpoint           func(childComplexity int, id string) int
-		DeleteCredential                func(childComplexity int, id string) int
-		DeleteCredentialComment         func(childComplexity int, credentialID string, commentID string) int
-		DeleteCredentials               func(childComplexity int, ids []string) int
-		DeleteCustomTimelineEvent       func(childComplexity int, id string) int
-		DeleteDistributionStrategy      func(childComplexity int, id string) int
-		DeleteHash                      func(childComplexity int, id string) int
-		DeleteHost                      func(childComplexity int, id string) int
-		DeleteHosts                     func(childComplexity int, ids []string) int
-		DeleteMinionSessionFolder       func(childComplexity int, id string) int
-		DeleteModule                    func(childComplexity int, instance string) int
-		DeleteMyAPIKey                  func(childComplexity int) int
-		DeleteOperation                 func(childComplexity int, id string) int
-		DeleteOperationFile             func(childComplexity int, id string) int
-		DeleteOperationFileGroup        func(childComplexity int, id string) int
-		DeleteRecording                 func(childComplexity int, id string) int
-		DeleteTask                      func(childComplexity int, id string) int
-		DeleteTasks                     func(childComplexity int, ids []string) int
-		DeleteUser                      func(childComplexity int, id string) int
-		DeleteWikiDocument              func(childComplexity int, id string) int
-		DeleteWikiDocumentBackup        func(childComplexity int, id string) int
-		DisconnectMinionTarget          func(childComplexity int, id string) int
-		DisconnectMinionVPNClient       func(childComplexity int, taskID string, client string) int
-		DuplicateWikiDocument           func(childComplexity int, id string, withChildren *bool) int
-		EditWikiDocumentContent         func(childComplexity int, id string, oldText string, newText string, replaceAll *bool) int
-		EmptyWikiDocumentTrash          func(childComplexity int, operationID string) int
-		GrowStorageBucket               func(childComplexity int, bucket string) int
-		ImportLocalPreferences          func(childComplexity int, input model.ImportLocalPreferencesInput) int
-		InstantiateTemplate             func(childComplexity int, templateID string, targetOperationID string, parentDocumentID *string, title *string, emoji *string, icon *string, color *string) int
-		InvokeModuleAction              func(childComplexity int, instance string, action string, params interface{}) int
-		MarkHashCracked                 func(childComplexity int, id string, input model.MarkHashCrackedInput) int
-		MarkMinionFeedbackRead          func(childComplexity int, id string) int
-		MinionStreamLink                func(childComplexity int, taskID string) int
-		MoveMinionSessionFolder         func(childComplexity int, id string, before *string) int
-		MoveOperationFile               func(childComplexity int, id string, groupID string) int
-		PermanentlyDeleteWikiDocument   func(childComplexity int, id string) int
-		PublishOperatorFocus            func(childComplexity int, input model.OperatorFocusInput) int
-		PurgeTask                       func(childComplexity int, id string) int
-		QueueMinionTask                 func(childComplexity int, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) int
-		QueueMinionTasks                func(childComplexity int, sessionIds []string, command string, args interface{}, at *string) int
-		ReclaimStorage                  func(childComplexity int) int
-		RecordIconUse                   func(childComplexity int, name string) int
-		RegenerateAgentKey              func(childComplexity int, id string) int
-		RegenerateMyAPIKey              func(childComplexity int, input *model.APIKeyInput) int
-		RejectMinionTask                func(childComplexity int, id string) int
-		RemoveDistributionStrategyFiles func(childComplexity int, id string, fileIds []string) int
-		RemoveMinionFeedbackIgnore      func(childComplexity int, sessionID string, ruleID string) int
-		RemoveMinionTarget              func(childComplexity int, id string) int
-		RemoveOperationMember           func(childComplexity int, operationID string, userID string) int
-		RemoveSkill                     func(childComplexity int, name string) int
-		RenameOperationFile             func(childComplexity int, id string, name string) int
-		RenameOperationFileGroup        func(childComplexity int, id string, name string) int
-		ReorderWikiDocumentSiblings     func(childComplexity int, input model.ReorderWikiDocumentSiblingsInput) int
-		ResetMinionProcessMark          func(childComplexity int, name string) int
-		RestoreTask                     func(childComplexity int, id string) int
-		RestoreWikiDocument             func(childComplexity int, id string, cascade *bool) int
-		RestoreWikiDocumentBackup       func(childComplexity int, documentID string, backupID string) int
-		RevokeAllMySessions             func(childComplexity int) int
-		RevokeSession                   func(childComplexity int, id string) int
-		RunMinionTaskNow                func(childComplexity int, id string) int
-		SetAgentKeyEnabled              func(childComplexity int, id string, enabled bool) int
-		SetBuildAllowNewSessions        func(childComplexity int, id string, allow bool) int
-		SetHiddenIdentities             func(childComplexity int, names []string) int
-		SetMinionFeedbackIgnored        func(childComplexity int, id string, ignored bool) int
-		SetMinionProcessMark            func(childComplexity int, name string, mark *model.MinionSessionMarkInput) int
-		SetMinionSessionAddress         func(childComplexity int, id string, address *string) int
-		SetMinionSessionArchived        func(childComplexity int, id string, archived bool) int
-		SetMinionSessionDescription     func(childComplexity int, id string, description string) int
-		SetMinionSessionMark            func(childComplexity int, id string, mark *model.MinionSessionMarkInput) int
-		SetMinionSessionMaxTasks        func(childComplexity int, id string, max int) int
-		SetMinionSessionOutputEncoding  func(childComplexity int, id string, encoding *string) int
-		SetMinionSessionsArchived       func(childComplexity int, operationID string, ids []string, matching *model.MinionSessionMatchInput, archived bool) int
-		SetMinionSessionsFolder         func(childComplexity int, operationID string, ids []string, matching *model.MinionSessionMatchInput, folderID *string) int
-		SetMinionSessionsLayout         func(childComplexity int, layout *model.MinionSessionsLayoutInput) int
-		SetMinionSessionsMark           func(childComplexity int, operationID string, ids []string, matching *model.MinionSessionMatchInput, mark *model.MinionSessionMarkInput) int
-		SetMinionTaskImportant          func(childComplexity int, id string, important bool) int
-		SetMinionTaskStop               func(childComplexity int, id string, stopAt *string, runFor *string) int
-		SetMinionTunnelCap              func(childComplexity int, taskID string, cap int) int
-		SetMinionTunnelRoutes           func(childComplexity int, taskID string, routes []string) int
-		SetMyAPIKeyEnabled              func(childComplexity int, enabled bool) int
-		SetOperationFileGroupKeep       func(childComplexity int, id string, keep bool) int
-		SetOperationFilesRetention      func(childComplexity int, enabled bool, olderThanDays int) int
-		SetStorageRetention             func(childComplexity int, enabled bool, olderThanDays int) int
-		SetTaskAssignees                func(childComplexity int, taskID string, assigneeIds []string) int
-		SetTaskCredentialReferences     func(childComplexity int, taskID string, credentialIds []string) int
-		SetTaskWikiReferences           func(childComplexity int, taskID string, wikiIds []string) int
-		SetWikiDocumentContent          func(childComplexity int, id string, markdown string, mode *model.WikiContentMode) int
-		SetWikiDocumentTemplate         func(childComplexity int, id string, isTemplate bool) int
-		SnoozeSkill                     func(childComplexity int, name string, version int) int
-		SnoozeSkillUpdate               func(childComplexity int, version int) int
-		TouchRecentOperation            func(childComplexity int, operationID string) int
-		TrackWikiDocumentVisit          func(childComplexity int, documentID string) int
-		TransferSkill                   func(childComplexity int, name string, userID string) int
-		UnblockModule                   func(childComplexity int, instance string) int
-		UpdateAgentKey                  func(childComplexity int, id string, input model.UpdateAgentKeyInput) int
-		UpdateBuildDescription          func(childComplexity int, id string, description string) int
-		UpdateChannelEndpoint           func(childComplexity int, id string, input model.ChannelEndpointInput, expectedRevision int) int
-		UpdateCredential                func(childComplexity int, id string, input model.UpdateCredentialInput) int
-		UpdateCredentialComment         func(childComplexity int, credentialID string, commentID string, text string) int
-		UpdateCustomTimelineEvent       func(childComplexity int, id string, input model.UpdateCustomTimelineEventInput) int
-		UpdateDistributionStrategy      func(childComplexity int, id string, input model.DistributionStrategyPatch) int
-		UpdateHash                      func(childComplexity int, id string, input model.UpdateHashInput) int
-		UpdateHost                      func(childComplexity int, id string, input model.UpdateHostInput) int
-		UpdateMinionSessionFolder       func(childComplexity int, id string, input model.MinionSessionFolderInput) int
-		UpdateMinionTarget              func(childComplexity int, id string, input model.MinionTargetInput) int
-		UpdateModuleConfig              func(childComplexity int, instance string, values []*model.ModuleConfigValueInput, expectedRevision int) int
-		UpdateOperation                 func(childComplexity int, id string, input model.UpdateOperationInput) int
-		UpdateOperationMemberRole       func(childComplexity int, operationID string, userID string, role models.OperationRole) int
-		UpdateOwnProfile                func(childComplexity int, input model.UpdateOwnProfileInput) int
-		UpdateTask                      func(childComplexity int, id string, input model.UpdateTaskInput) int
-		UpdateUser                      func(childComplexity int, id string, input model.UpdateUserInput) int
-		UpdateWikiDocument              func(childComplexity int, id string, input model.UpdateWikiDocumentInput) int
+		AddCredentialComment             func(childComplexity int, credentialID string, text string) int
+		AddDistributionStrategyFiles     func(childComplexity int, id string, fileIds []string) int
+		AddMinionTarget                  func(childComplexity int, buildID string, conn int, input model.MinionTargetInput, sessionID *string) int
+		AddOperationMember               func(childComplexity int, operationID string, userID string, role models.OperationRole) int
+		AddTaskWikiReference             func(childComplexity int, taskID string, wikiID string) int
+		AdminDeleteAPIKey                func(childComplexity int, userID string) int
+		AdminRevokeAllUserSessions       func(childComplexity int, userID string) int
+		AdminRevokeSession               func(childComplexity int, id string) int
+		AdminSetAPIKeyEnabled            func(childComplexity int, userID string, enabled bool) int
+		ApproveMinionTask                func(childComplexity int, id string) int
+		BlockModule                      func(childComplexity int, instance string, reason *string) int
+		BulkImportHashes                 func(childComplexity int, operationID string, input model.BulkImportHashesInput) int
+		CancelBuild                      func(childComplexity int, id string) int
+		CancelMinionTask                 func(childComplexity int, id string) int
+		CancelStorageAction              func(childComplexity int, id string) int
+		ChangeTaskStage                  func(childComplexity int, input model.ChangeTaskStageInput) int
+		CheckMinionTarget                func(childComplexity int, id string) int
+		CleanUpOperationFiles            func(childComplexity int, olderThanDays int, operationID *string) int
+		CleanUpStorage                   func(childComplexity int, olderThanDays int, operationID *string) int
+		CompleteGuide                    func(childComplexity int, guide string) int
+		ConnectMinionTarget              func(childComplexity int, id string) int
+		CreateAgentKey                   func(childComplexity int, input model.CreateAgentKeyInput) int
+		CreateBuild                      func(childComplexity int, operationID string, input model.BuildInput) int
+		CreateChannelEndpoint            func(childComplexity int, operationID string, moduleName string, input model.ChannelEndpointInput) int
+		CreateCredential                 func(childComplexity int, operationID string, input model.CreateCredentialInput) int
+		CreateCredentials                func(childComplexity int, operationID string, inputs []*model.CreateCredentialInput) int
+		CreateCustomTimelineEvent        func(childComplexity int, operationID string, input model.CreateCustomTimelineEventInput) int
+		CreateDistributionStrategy       func(childComplexity int, groupID string, input model.DistributionStrategyInput) int
+		CreateHash                       func(childComplexity int, operationID string, input model.CreateHashInput) int
+		CreateHost                       func(childComplexity int, operationID string, input model.CreateHostInput) int
+		CreateHosts                      func(childComplexity int, operationID string, inputs []*model.CreateHostInput) int
+		CreateMinionSessionFolder        func(childComplexity int, operationID string, input model.MinionSessionFolderInput) int
+		CreateMinionVPNKey               func(childComplexity int, taskID string) int
+		CreateMyAPIKey                   func(childComplexity int, input *model.APIKeyInput) int
+		CreateOperation                  func(childComplexity int, input model.CreateOperationInput) int
+		CreateTask                       func(childComplexity int, input model.CreateTaskInput) int
+		CreateTasks                      func(childComplexity int, inputs []*model.CreateTaskInput) int
+		CreateUser                       func(childComplexity int, input model.CreateUserInput) int
+		CreateWikiDocument               func(childComplexity int, operationID string, input model.CreateWikiDocumentInput) int
+		CreateWikiDocumentBackup         func(childComplexity int, documentID string, description *string) int
+		CutMediaRecording                func(childComplexity int, taskID string) int
+		DeleteAgentKey                   func(childComplexity int, id string) int
+		DeleteBuild                      func(childComplexity int, id string) int
+		DeleteBuildArtifact              func(childComplexity int, id string) int
+		DeleteBuildFile                  func(childComplexity int, id string) int
+		DeleteBuilds                     func(childComplexity int, operationID string, ids []string, matching *model.BuildMatchInput) int
+		DeleteChannelEndpoint            func(childComplexity int, id string) int
+		DeleteCredential                 func(childComplexity int, id string) int
+		DeleteCredentialComment          func(childComplexity int, credentialID string, commentID string) int
+		DeleteCredentials                func(childComplexity int, ids []string) int
+		DeleteCustomTimelineEvent        func(childComplexity int, id string) int
+		DeleteDistributionStrategy       func(childComplexity int, id string) int
+		DeleteHash                       func(childComplexity int, id string) int
+		DeleteHost                       func(childComplexity int, id string) int
+		DeleteHosts                      func(childComplexity int, ids []string) int
+		DeleteMinionSessionFolder        func(childComplexity int, id string) int
+		DeleteModule                     func(childComplexity int, instance string) int
+		DeleteMyAPIKey                   func(childComplexity int) int
+		DeleteOperation                  func(childComplexity int, id string) int
+		DeleteOperationFile              func(childComplexity int, id string) int
+		DeleteOperationFileGroup         func(childComplexity int, id string) int
+		DeleteRecording                  func(childComplexity int, id string) int
+		DeleteTask                       func(childComplexity int, id string) int
+		DeleteTasks                      func(childComplexity int, ids []string) int
+		DeleteUser                       func(childComplexity int, id string) int
+		DeleteWikiDocument               func(childComplexity int, id string) int
+		DeleteWikiDocumentBackup         func(childComplexity int, id string) int
+		DisconnectMinionTarget           func(childComplexity int, id string) int
+		DisconnectMinionVPNClient        func(childComplexity int, taskID string, client string) int
+		DuplicateWikiDocument            func(childComplexity int, id string, withChildren *bool) int
+		EditWikiDocumentContent          func(childComplexity int, id string, oldText string, newText string, replaceAll *bool) int
+		EmptyWikiDocumentTrash           func(childComplexity int, operationID string) int
+		GrowStorageBucket                func(childComplexity int, bucket string) int
+		ImportLocalPreferences           func(childComplexity int, input model.ImportLocalPreferencesInput) int
+		InstantiateTemplate              func(childComplexity int, templateID string, targetOperationID string, parentDocumentID *string, title *string, emoji *string, icon *string, color *string) int
+		InvokeModuleAction               func(childComplexity int, instance string, action string, params interface{}) int
+		MarkHashCracked                  func(childComplexity int, id string, input model.MarkHashCrackedInput) int
+		MarkMinionFeedbackRead           func(childComplexity int, id string) int
+		MinionStreamLink                 func(childComplexity int, taskID string) int
+		MoveMinionSessionFolder          func(childComplexity int, id string, before *string) int
+		MoveOperationFile                func(childComplexity int, id string, groupID string) int
+		PermanentlyDeleteWikiDocument    func(childComplexity int, id string) int
+		PublishOperatorFocus             func(childComplexity int, input model.OperatorFocusInput) int
+		PurgeTask                        func(childComplexity int, id string) int
+		QueueMinionTask                  func(childComplexity int, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) int
+		QueueMinionTasks                 func(childComplexity int, sessionIds []string, command string, args interface{}, at *string) int
+		ReclaimStorage                   func(childComplexity int) int
+		RecordIconUse                    func(childComplexity int, name string) int
+		RegenerateAgentKey               func(childComplexity int, id string) int
+		RegenerateMyAPIKey               func(childComplexity int, input *model.APIKeyInput) int
+		RejectMinionTask                 func(childComplexity int, id string) int
+		RemoveDistributionStrategyFiles  func(childComplexity int, id string, fileIds []string) int
+		RemoveMinionFeedbackIgnore       func(childComplexity int, sessionID string, ruleID string) int
+		RemoveMinionTarget               func(childComplexity int, id string) int
+		RemoveOperationMember            func(childComplexity int, operationID string, userID string) int
+		RemoveSkill                      func(childComplexity int, name string) int
+		RenameOperationFile              func(childComplexity int, id string, name string) int
+		RenameOperationFileGroup         func(childComplexity int, id string, name string) int
+		ReorderWikiDocumentSiblings      func(childComplexity int, input model.ReorderWikiDocumentSiblingsInput) int
+		ResetMinionProcessMark           func(childComplexity int, name string) int
+		RestoreTask                      func(childComplexity int, id string) int
+		RestoreWikiDocument              func(childComplexity int, id string, cascade *bool) int
+		RestoreWikiDocumentBackup        func(childComplexity int, documentID string, backupID string) int
+		RevokeAllMySessions              func(childComplexity int) int
+		RevokeSession                    func(childComplexity int, id string) int
+		RunMinionTaskNow                 func(childComplexity int, id string) int
+		SendBuildArtifactsToDistribution func(childComplexity int, operationID string, items []*model.SendBuildArtifactInput, groupID *string, groupName *string) int
+		SetAgentKeyEnabled               func(childComplexity int, id string, enabled bool) int
+		SetBuildAllowNewSessions         func(childComplexity int, id string, allow bool) int
+		SetHiddenIdentities              func(childComplexity int, names []string) int
+		SetMinionFeedbackIgnored         func(childComplexity int, id string, ignored bool) int
+		SetMinionProcessMark             func(childComplexity int, name string, mark *model.MinionSessionMarkInput) int
+		SetMinionSessionAddress          func(childComplexity int, id string, address *string) int
+		SetMinionSessionArchived         func(childComplexity int, id string, archived bool) int
+		SetMinionSessionDescription      func(childComplexity int, id string, description string) int
+		SetMinionSessionMark             func(childComplexity int, id string, mark *model.MinionSessionMarkInput) int
+		SetMinionSessionMaxTasks         func(childComplexity int, id string, max int) int
+		SetMinionSessionOutputEncoding   func(childComplexity int, id string, encoding *string) int
+		SetMinionSessionsArchived        func(childComplexity int, operationID string, ids []string, matching *model.MinionSessionMatchInput, archived bool) int
+		SetMinionSessionsFolder          func(childComplexity int, operationID string, ids []string, matching *model.MinionSessionMatchInput, folderID *string) int
+		SetMinionSessionsLayout          func(childComplexity int, layout *model.MinionSessionsLayoutInput) int
+		SetMinionSessionsMark            func(childComplexity int, operationID string, ids []string, matching *model.MinionSessionMatchInput, mark *model.MinionSessionMarkInput) int
+		SetMinionTaskImportant           func(childComplexity int, id string, important bool) int
+		SetMinionTaskStop                func(childComplexity int, id string, stopAt *string, runFor *string) int
+		SetMinionTunnelCap               func(childComplexity int, taskID string, cap int) int
+		SetMinionTunnelRoutes            func(childComplexity int, taskID string, routes []string) int
+		SetMyAPIKeyEnabled               func(childComplexity int, enabled bool) int
+		SetOperationFileGroupKeep        func(childComplexity int, id string, keep bool) int
+		SetOperationFilesRetention       func(childComplexity int, enabled bool, olderThanDays int) int
+		SetStorageRetention              func(childComplexity int, enabled bool, olderThanDays int) int
+		SetTaskAssignees                 func(childComplexity int, taskID string, assigneeIds []string) int
+		SetTaskCredentialReferences      func(childComplexity int, taskID string, credentialIds []string) int
+		SetTaskWikiReferences            func(childComplexity int, taskID string, wikiIds []string) int
+		SetWikiDocumentContent           func(childComplexity int, id string, markdown string, mode *model.WikiContentMode) int
+		SetWikiDocumentTemplate          func(childComplexity int, id string, isTemplate bool) int
+		SnoozeSkill                      func(childComplexity int, name string, version int) int
+		SnoozeSkillUpdate                func(childComplexity int, version int) int
+		TouchRecentOperation             func(childComplexity int, operationID string) int
+		TrackWikiDocumentVisit           func(childComplexity int, documentID string) int
+		TransferSkill                    func(childComplexity int, name string, userID string) int
+		UnblockModule                    func(childComplexity int, instance string) int
+		UpdateAgentKey                   func(childComplexity int, id string, input model.UpdateAgentKeyInput) int
+		UpdateBuildDescription           func(childComplexity int, id string, description string) int
+		UpdateChannelEndpoint            func(childComplexity int, id string, input model.ChannelEndpointInput, expectedRevision int) int
+		UpdateCredential                 func(childComplexity int, id string, input model.UpdateCredentialInput) int
+		UpdateCredentialComment          func(childComplexity int, credentialID string, commentID string, text string) int
+		UpdateCustomTimelineEvent        func(childComplexity int, id string, input model.UpdateCustomTimelineEventInput) int
+		UpdateDistributionStrategy       func(childComplexity int, id string, input model.DistributionStrategyPatch) int
+		UpdateHash                       func(childComplexity int, id string, input model.UpdateHashInput) int
+		UpdateHost                       func(childComplexity int, id string, input model.UpdateHostInput) int
+		UpdateMinionSessionFolder        func(childComplexity int, id string, input model.MinionSessionFolderInput) int
+		UpdateMinionTarget               func(childComplexity int, id string, input model.MinionTargetInput) int
+		UpdateModuleConfig               func(childComplexity int, instance string, values []*model.ModuleConfigValueInput, expectedRevision int) int
+		UpdateOperation                  func(childComplexity int, id string, input model.UpdateOperationInput) int
+		UpdateOperationMemberRole        func(childComplexity int, operationID string, userID string, role models.OperationRole) int
+		UpdateOwnProfile                 func(childComplexity int, input model.UpdateOwnProfileInput) int
+		UpdateTask                       func(childComplexity int, id string, input model.UpdateTaskInput) int
+		UpdateUser                       func(childComplexity int, id string, input model.UpdateUserInput) int
+		UpdateWikiDocument               func(childComplexity int, id string, input model.UpdateWikiDocumentInput) int
 	}
 
 	NetworkInterface struct {
@@ -3516,6 +3517,7 @@ type MutationResolver interface {
 	BlockModule(ctx context.Context, instance string, reason *string) (*models.Module, error)
 	UnblockModule(ctx context.Context, instance string) (*models.Module, error)
 	DeleteModule(ctx context.Context, instance string) (bool, error)
+	SendBuildArtifactsToDistribution(ctx context.Context, operationID string, items []*model.SendBuildArtifactInput, groupID *string, groupName *string) ([]*model.OperationFile, error)
 	RenameOperationFileGroup(ctx context.Context, id string, name string) (*model.OperationFileGroup, error)
 	SetOperationFileGroupKeep(ctx context.Context, id string, keep bool) (*model.OperationFileGroup, error)
 	DeleteOperationFileGroup(ctx context.Context, id string) (bool, error)
@@ -13309,6 +13311,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RunMinionTaskNow(childComplexity, args["id"].(string)), true
+	case "Mutation.sendBuildArtifactsToDistribution":
+		if e.ComplexityRoot.Mutation.SendBuildArtifactsToDistribution == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_sendBuildArtifactsToDistribution_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SendBuildArtifactsToDistribution(childComplexity, args["operationId"].(string), args["items"].([]*model.SendBuildArtifactInput), args["groupId"].(*string), args["groupName"].(*string)), true
 	case "Mutation.setAgentKeyEnabled":
 		if e.ComplexityRoot.Mutation.SetAgentKeyEnabled == nil {
 			break
@@ -19326,6 +19339,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputOperatorFocusInput,
 		ec.unmarshalInputReorderWikiDocumentSiblingsInput,
 		ec.unmarshalInputRouteInput,
+		ec.unmarshalInputSendBuildArtifactInput,
 		ec.unmarshalInputUpdateAgentKeyInput,
 		ec.unmarshalInputUpdateCredentialInput,
 		ec.unmarshalInputUpdateCustomTimelineEventInput,
@@ -25366,7 +25380,26 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 }
 
+# One build artifact to copy into a distribution group.
+input SendBuildArtifactInput {
+  buildId: ID!
+  # Optional filename override inside the group; defaults to the build
+  # artifact's filename when omitted or blank.
+  fileName: String
+}
+
 extend type Mutation {
+  # Copies one or more build artifacts directly into a distribution group
+  # (an existing groupId, or a new group named groupName) server-side,
+  # without a client download/upload round-trip. Needs at least operator.
+  sendBuildArtifactsToDistribution(
+    operationId: ID!
+    items: [SendBuildArtifactInput!]!
+    groupId: ID
+    groupName: String
+  ): [OperationFile!]!
+    @hasPermission(permission: "operation:member")
+
   # Gives a group another name: none, a control character or over 255
   # bytes is refused. Its files keep theirs. Needs at least operator; an
   # agent key makes the change through MCP with writes allowed.
@@ -29507,6 +29540,32 @@ func (ec *executionContext) field_Mutation_runMinionTaskNow_args(ctx context.Con
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_sendBuildArtifactsToDistribution_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "operationId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["operationId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "items", ec.unmarshalNSendBuildArtifactInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐSendBuildArtifactInputᚄ)
+	if err != nil {
+		return nil, err
+	}
+	args["items"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "groupId", ec.unmarshalOID2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["groupId"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "groupName", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["groupName"] = arg3
 	return args, nil
 }
 
@@ -90219,6 +90278,85 @@ func (ec *executionContext) fieldContext_Mutation_deleteModule(ctx context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_sendBuildArtifactsToDistribution(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_sendBuildArtifactsToDistribution,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SendBuildArtifactsToDistribution(ctx, fc.Args["operationId"].(string), fc.Args["items"].([]*model.SendBuildArtifactInput), fc.Args["groupId"].(*string), fc.Args["groupName"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal []*model.OperationFile
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal []*model.OperationFile
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNOperationFile2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐOperationFileᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_sendBuildArtifactsToDistribution(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_OperationFile_id(ctx, field)
+			case "operationId":
+				return ec.fieldContext_OperationFile_operationId(ctx, field)
+			case "groupId":
+				return ec.fieldContext_OperationFile_groupId(ctx, field)
+			case "name":
+				return ec.fieldContext_OperationFile_name(ctx, field)
+			case "size":
+				return ec.fieldContext_OperationFile_size(ctx, field)
+			case "sha256":
+				return ec.fieldContext_OperationFile_sha256(ctx, field)
+			case "contentType":
+				return ec.fieldContext_OperationFile_contentType(ctx, field)
+			case "uploadedBy":
+				return ec.fieldContext_OperationFile_uploadedBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_OperationFile_createdAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type OperationFile", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_sendBuildArtifactsToDistribution_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_renameOperationFileGroup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -131605,6 +131743,43 @@ func (ec *executionContext) unmarshalInputRouteInput(ctx context.Context, obj an
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputSendBuildArtifactInput(ctx context.Context, obj any) (model.SendBuildArtifactInput, error) {
+	var it model.SendBuildArtifactInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"buildId", "fileName"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "buildId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("buildId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.BuildID = data
+		case "fileName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fileName"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FileName = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputUpdateAgentKeyInput(ctx context.Context, obj any) (model.UpdateAgentKeyInput, error) {
 	var it model.UpdateAgentKeyInput
 	if obj == nil {
@@ -147773,6 +147948,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "deleteModule":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteModule(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sendBuildArtifactsToDistribution":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_sendBuildArtifactsToDistribution(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -165633,6 +165815,26 @@ func (ec *executionContext) marshalNRoute2ᚕgithubᚗcomᚋlogoscoreᚋlogosᚑ
 
 func (ec *executionContext) unmarshalNRouteInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRouteInput(ctx context.Context, v any) (*model.RouteInput, error) {
 	res, err := ec.unmarshalInputRouteInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNSendBuildArtifactInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐSendBuildArtifactInputᚄ(ctx context.Context, v any) ([]*model.SendBuildArtifactInput, error) {
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.SendBuildArtifactInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNSendBuildArtifactInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐSendBuildArtifactInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNSendBuildArtifactInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐSendBuildArtifactInput(ctx context.Context, v any) (*model.SendBuildArtifactInput, error) {
+	res, err := ec.unmarshalInputSendBuildArtifactInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 

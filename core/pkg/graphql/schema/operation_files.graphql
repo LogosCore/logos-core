@@ -160,7 +160,26 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 }
 
+# One build artifact to copy into a distribution group.
+input SendBuildArtifactInput {
+  buildId: ID!
+  # Optional filename override inside the group; defaults to the build
+  # artifact's filename when omitted or blank.
+  fileName: String
+}
+
 extend type Mutation {
+  # Copies one or more build artifacts directly into a distribution group
+  # (an existing groupId, or a new group named groupName) server-side,
+  # without a client download/upload round-trip. Needs at least operator.
+  sendBuildArtifactsToDistribution(
+    operationId: ID!
+    items: [SendBuildArtifactInput!]!
+    groupId: ID
+    groupName: String
+  ): [OperationFile!]!
+    @hasPermission(permission: "operation:member")
+
   # Gives a group another name: none, a control character or over 255
   # bytes is refused. Its files keep theirs. Needs at least operator; an
   # agent key makes the change through MCP with writes allowed.
