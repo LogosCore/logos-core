@@ -265,7 +265,7 @@ func (f *fakeBuilds) ClaimQueued(_ context.Context, now, until time.Time) (*mode
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	queued := f.sorted(func(b *models.Build) bool {
-		return b.State == models.BuildStateQueued && (b.LeaseUntil == nil || b.LeaseUntil.Before(now))
+		return b.State == models.BuildStateQueued && !b.RecipeManaged && (b.LeaseUntil == nil || b.LeaseUntil.Before(now))
 	})
 	if len(queued) == 0 {
 		return nil, nil
@@ -384,6 +384,33 @@ func (f *fakeBuilds) Finish(_ context.Context, id uuid.UUID, from []string, out 
 	}
 	if out.CancelledBy != nil {
 		b.CancelledBy = out.CancelledBy
+	}
+	if out.Instance != "" {
+		b.Instance = out.Instance
+	}
+	if out.FactoryVersion != "" {
+		b.FactoryVersion = out.FactoryVersion
+	}
+	if out.SchemaID != "" {
+		b.SchemaID = out.SchemaID
+	}
+	if out.Request != "" {
+		b.Request = out.Request
+	}
+	if len(out.Inputs) > 0 {
+		b.Inputs = out.Inputs
+	}
+	if len(out.InputBuildIDs) > 0 {
+		b.InputBuildIDs = out.InputBuildIDs
+	}
+	if out.ResultReceived {
+		b.ResultReceived = true
+	}
+	if out.ResultAt != nil {
+		b.ResultAt = out.ResultAt
+	}
+	if out.SearchText != "" {
+		b.SearchText = out.SearchText
 	}
 	return true, nil
 }

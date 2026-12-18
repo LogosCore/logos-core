@@ -91,6 +91,7 @@ func newInfrastructure(ctx context.Context, e *environment.EnvironmentSettings, 
 		BuildFile:            repository.NewBuildFileRepository(db),
 		Build:                repository.NewBuildRepository(db),
 		BuildLog:             repository.NewBuildLogRepository(db),
+		BuildRecipe:          repository.NewBuildRecipeRepository(db),
 		Minion:               repository.NewMinionRepository(db),
 		MinionStaging:        repository.NewMinionStagingRepository(db),
 		MinionSession:        repository.NewMinionSessionRepository(db),
@@ -568,7 +569,7 @@ func newBuildService(ctx context.Context, e *environment.EnvironmentSettings, l 
 		return nil, fmt.Errorf("failed to initialize the build links: %w", err)
 	}
 	return builds.NewService(
-		builds.Repos{Files: repos.BuildFile, Builds: repos.Build, Logs: repos.BuildLog, Minions: repos.Minion, Sessions: repos.MinionSession, Reservations: repos.MinionReservation},
+		builds.Repos{Files: repos.BuildFile, Builds: repos.Build, Logs: repos.BuildLog, Minions: repos.Minion, Sessions: repos.MinionSession, Reservations: repos.MinionReservation, Recipes: repos.BuildRecipe},
 		repos.ModuleRegistry, endpoints, rpc, store, links,
 		builds.Config{Timeout: e.BuildTimeout, FileMaxSize: e.BuildFileMaxSize, ArtifactMaxSize: e.BuildArtifactMaxSize},
 		l.Named("builds"),

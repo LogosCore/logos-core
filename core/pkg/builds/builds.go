@@ -25,8 +25,13 @@ import (
 type InputItem struct {
 	BuildID  string
 	FileID   string
+	Filename string
 	Platform string
 	Metadata map[string]any
+}
+
+func isValidPlainFilename(fn string) bool {
+	return fn != "" && !strings.ContainsAny(fn, "/\\\x00") && fn != "." && fn != ".." && len(fn) <= 255
 }
 
 // BuildInput is what an operator asks to build.
@@ -393,11 +398,16 @@ func (s *Service) CancelBuild(ctx context.Context, id string, actor models.Modul
 	if err != nil {
 		return nil, fmt.Errorf("cancel build: %w", err)
 	}
-	if ok && b.State == models.BuildStateBuilding {
+	if ok && b.RecipeManaged {
+		s.cancelRecipeRun(ctx, b.BuildID, actor)
+	} else if ok && b.State == models.BuildStateBuilding {
 		s.cancelOn(b.BuildID, b.Instance)
 	}
 	if ok {
 		s.logger.Info("build cancelled", zap.String("build_id", b.BuildID.String()), zap.String("by", actor.ID))
+		if !b.RecipeManaged {
+			s.onBuildFinished(b.BuildID)
+		}
 	}
 	return s.build(ctx, b.BuildID)
 }
@@ -521,8 +531,13 @@ func (s *Service) DeleteBuild(ctx context.Context, id string, actor models.Modul
 		if err != nil {
 			return fmt.Errorf("cancel build: %w", err)
 		}
-		if ok && b.State == models.BuildStateBuilding {
+		if ok && b.RecipeManaged {
+			s.cancelRecipeRun(ctx, b.BuildID, actor)
+		} else if ok && b.State == models.BuildStateBuilding {
 			s.cancelOn(b.BuildID, b.Instance)
+		}
+		if ok && !b.RecipeManaged {
+			s.onBuildFinished(b.BuildID)
 		}
 	}
 	if err := s.store.Delete(ctx, artifactKey(b.OperationID, b.BuildID)); err != nil {

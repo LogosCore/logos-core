@@ -588,6 +588,9 @@ type Build {
   # factory that sends no live log (buildLog has the log either way).
   log: String
   error: BuildError
+  # Immutable snapshot of the recipe graph when this bundle build was produced
+  # by a recipe run; null for regular single-step builds.
+  recipeSnapshot: BuildRecipeSnapshot
   createdBy: ModuleActor!
   cancelledBy: ModuleActor
   createdAt: DateTime!
@@ -684,6 +687,14 @@ extend type Query {
   # An operation's minions, newest first. Needs at least viewer.
   minions(operationId: ID!): [Minion!]!
     @hasPermission(permission: "operation:member")
+
+  # Global build recipes, newest updated first. Readable by any authenticated user.
+  buildRecipes(search: String): [BuildRecipe!]!
+    @hasPermission(permission: "operation:member")
+
+  # One global build recipe; null when it does not exist.
+  buildRecipe(id: ID!): BuildRecipe
+    @hasPermission(permission: "operation:member")
 }
 
 extend type Mutation {
@@ -728,6 +739,169 @@ extend type Mutation {
   # agent API keys are rejected.
   deleteBuilds(operationId: ID!, ids: [ID!], matching: BuildMatchInput): Int!
     @hasPermission(permission: "operation:member")
+
+  # Saves a new global build recipe. Needs global admin or operator/admin in at
+  # least one operation.
+  createBuildRecipe(input: BuildRecipeInput!): BuildRecipe!
+    @hasPermission(permission: "operation:member")
+
+  # Updates an existing build recipe. Allowed for the recipe creator or a global
+  # admin.
+  updateBuildRecipe(id: ID!, input: BuildRecipeInput!): BuildRecipe!
+    @hasPermission(permission: "operation:member")
+
+  # Deletes an existing build recipe. Allowed for the recipe creator or a global
+  # admin.
+  deleteBuildRecipe(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+
+  # Executes a saved or ad-hoc build recipe in an operation, creating any root
+  # minion builds and one sink bundle build. Needs at least operator on the
+  # operation.
+  runBuildRecipe(operationId: ID!, input: RunBuildRecipeInput!): BuildRecipeRunResult!
+    @hasPermission(permission: "operation:member")
+}
+
+# =============================================================================
+# Build recipes — reusable multi-step build & bundle DAGs
+# =============================================================================
+
+type BuildRecipe {
+  id: ID!
+  name: String!
+  description: String!
+  nodes: [BuildRecipeNode!]!
+  edges: [BuildRecipeEdge!]!
+  ownerUserId: ID!
+  ownerUsername: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type BuildRecipeNode {
+  id: String!
+  # "minion" | "input" | "bundle"
+  kind: String!
+  label: String!
+  positionX: Float!
+  positionY: Float!
+  moduleName: String!
+  target: String!
+  schemaVersion: Int!
+  platform: String!
+  values: JSON!
+  askFields: [String!]!
+  commands: [String!]
+  askCommands: Boolean!
+  compression: Boolean
+  uniqueErrorCodes: Boolean
+  maxTasks: Int
+  failover: JSON
+  allowFiles: Boolean!
+  accepts: BuildArtifactAccepts
+}
+
+type BuildRecipeEdge {
+  id: String!
+  sourceNodeId: String!
+  targetNodeId: String!
+  targetSlot: String!
+  position: Int!
+  fileName: String!
+  askFileName: Boolean!
+}
+
+type BuildRecipeSnapshot {
+  recipeId: ID
+  recipeName: String!
+  nodes: [BuildRecipeNode!]!
+  edges: [BuildRecipeEdge!]!
+}
+
+type BuildRecipeRunResult {
+  bundleBuild: Build!
+  minionBuilds: [Build!]!
+}
+
+input BuildArtifactAcceptsInput {
+  formats: [String!]
+  platforms: [String!]
+  traits: [String!]
+  excludeTraits: [String!]
+  metadata: [String!]
+}
+
+input BuildRecipeNodeInput {
+  id: String!
+  kind: String!
+  label: String
+  positionX: Float
+  positionY: Float
+  moduleName: String
+  target: String
+  schemaVersion: Int
+  platform: String
+  values: JSON
+  askFields: [String!]
+  commands: [String!]
+  askCommands: Boolean
+  compression: Boolean
+  uniqueErrorCodes: Boolean
+  maxTasks: Int
+  failover: JSON
+  allowFiles: Boolean
+  accepts: BuildArtifactAcceptsInput
+}
+
+input BuildRecipeEdgeInput {
+  id: String!
+  sourceNodeId: String!
+  targetNodeId: String!
+  targetSlot: String!
+  position: Int
+  fileName: String
+  askFileName: Boolean
+}
+
+input BuildRecipeInput {
+  name: String!
+  description: String
+  nodes: [BuildRecipeNodeInput!]!
+  edges: [BuildRecipeEdgeInput!]!
+}
+
+input BuildRecipeExternalInput {
+  buildId: ID
+  fileId: ID
+  filename: String
+  platform: String
+  metadata: JSON
+}
+
+input BuildRecipeNodeRunInput {
+  nodeId: String!
+  values: JSON
+  platform: String
+  commands: [String!]
+  connections: [BuildConnectionInput!]
+  persistedSession: ID
+  newPersistedSession: Boolean
+  instance: String
+  input: BuildRecipeExternalInput
+}
+
+input BuildRecipeEdgeFileNameInput {
+  edgeId: String!
+  fileName: String!
+}
+
+input RunBuildRecipeInput {
+  description: String!
+  recipeId: ID
+  nodes: [BuildRecipeNodeInput!]
+  edges: [BuildRecipeEdgeInput!]
+  nodeInputs: [BuildRecipeNodeRunInput!]
+  edgeFileNames: [BuildRecipeEdgeFileNameInput!]
 }
 
 # The builds a list shows: its search and filters, as builds() takes them.

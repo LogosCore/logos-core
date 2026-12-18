@@ -154,3 +154,192 @@ func (f *fakeBuildWrites) CreateBuild(context.Context, uuid.UUID, builds.BuildIn
 	f.queue()
 	return &models.Build{}, nil
 }
+
+type fakeRecipeManager struct {
+	BuildManager
+	recipes map[uuid.UUID]*models.BuildRecipe
+	ran     int
+}
+
+func (f *fakeRecipeManager) Recipes(_ context.Context, _ string) ([]models.BuildRecipe, error) {
+	var out []models.BuildRecipe
+	for _, rec := range f.recipes {
+		out = append(out, *rec)
+	}
+	return out, nil
+}
+
+func (f *fakeRecipeManager) Recipe(_ context.Context, id string) (*models.BuildRecipe, error) {
+	uid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, builds.ErrRecipeNotFound
+	}
+	rec, ok := f.recipes[uid]
+	if !ok {
+		return nil, builds.ErrRecipeNotFound
+	}
+	return rec, nil
+}
+
+func (f *fakeRecipeManager) CreateRecipe(_ context.Context, in builds.RecipeInput) (*models.BuildRecipe, error) {
+	id := uuid.New()
+	now := time.Now().UTC()
+	rec := &models.BuildRecipe{
+		RecipeID:      id,
+		Name:          in.Name,
+		Description:   in.Description,
+		Nodes:         in.Nodes,
+		Edges:         in.Edges,
+		OwnerUserID:   in.OwnerUserID,
+		OwnerUsername: in.OwnerUsername,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	f.recipes[id] = rec
+	return rec, nil
+}
+
+func (f *fakeRecipeManager) UpdateRecipe(_ context.Context, id string, in builds.RecipeInput) (*models.BuildRecipe, error) {
+	uid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, builds.ErrRecipeNotFound
+	}
+	rec, ok := f.recipes[uid]
+	if !ok {
+		return nil, builds.ErrRecipeNotFound
+	}
+	rec.Name = in.Name
+	rec.Description = in.Description
+	rec.Nodes = in.Nodes
+	rec.Edges = in.Edges
+	rec.UpdatedAt = time.Now().UTC()
+	return rec, nil
+}
+
+func (f *fakeRecipeManager) DeleteRecipe(_ context.Context, id string) error {
+	uid, err := uuid.Parse(id)
+	if err != nil {
+		return builds.ErrRecipeNotFound
+	}
+	if _, ok := f.recipes[uid]; !ok {
+		return builds.ErrRecipeNotFound
+	}
+	delete(f.recipes, uid)
+	return nil
+}
+
+func (f *fakeRecipeManager) RunRecipe(_ context.Context, op uuid.UUID, in builds.RunRecipeInput) (*builds.RunRecipeResult, error) {
+	f.ran++
+	now := time.Now().UTC()
+	bundle := &models.Build{
+		BuildID:     uuid.New(),
+		OperationID: op,
+		Description: in.Description,
+		ModuleName:  "crate",
+		Target:      "zip",
+		Kind:        protocol.BuildKindBundle,
+		Platform:    "any/any",
+		State:       models.BuildStateBuilding,
+		RecipeSnapshot: &models.BuildRecipeSnapshot{
+			RecipeID:   in.RecipeID,
+			RecipeName: "Saved Recipe",
+			Nodes:      in.Nodes,
+			Edges:      in.Edges,
+		},
+		CreatedAt: now,
+		Deadline:  now.Add(time.Minute),
+	}
+	return &builds.RunRecipeResult{BundleBuild: bundle}, nil
+}
+
+func TestBuildRecipePermissionsAndRun(t *testing.T) {
+	viewerID, operatorID, otherOperatorID, adminID, opID := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	mgr := &fakeRecipeManager{recipes: map[uuid.UUID]*models.BuildRecipe{}}
+	opRepo := &mockOpRepo{
+		findByIDFn: func(_ context.Context, id uuid.UUID) (models.Operation, error) {
+			return models.Operation{
+				OperationID: id,
+				Members: []models.OperationMember{
+					{UserID: viewerID, Role: models.OperationRoleViewer},
+					{UserID: operatorID, Role: models.OperationRoleOperator},
+					{UserID: otherOperatorID, Role: models.OperationRoleOperator},
+				},
+			}, nil
+		},
+		findByMemberIDFn: func(_ context.Context, userID uuid.UUID) ([]models.Operation, error) {
+			switch userID {
+			case viewerID:
+				return []models.Operation{memberOp(opID, viewerID, models.OperationRoleViewer)}, nil
+			case operatorID:
+				return []models.Operation{memberOp(opID, operatorID, models.OperationRoleOperator)}, nil
+			case otherOperatorID:
+				return []models.Operation{memberOp(opID, otherOperatorID, models.OperationRoleOperator)}, nil
+			default:
+				return nil, nil
+			}
+		},
+	}
+	r := NewBuildResolver(mgr, opRepo)
+
+	ctxFor := func(uid uuid.UUID, name string, roles ...string) context.Context {
+		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{
+			UserID:   uid.String(),
+			Username: name,
+			Roles:    roles,
+		})
+	}
+	sampleInput := model.BuildRecipeInput{
+		Name:  "Zip then Container",
+		Nodes: []*model.BuildRecipeNodeInput{{ID: "b1", Kind: models.RecipeNodeKindBundle}},
+		Edges: []*model.BuildRecipeEdgeInput{},
+	}
+
+	// Viewer cannot create a recipe.
+	if _, err := r.CreateBuildRecipe(ctxFor(viewerID, "viewer", "user"), sampleInput); err == nil {
+		t.Fatal("expected viewer CreateBuildRecipe to be forbidden")
+	}
+
+	// Operator can create a recipe.
+	created, err := r.CreateBuildRecipe(ctxFor(operatorID, "alice", "user"), sampleInput)
+	if err != nil {
+		t.Fatalf("operator CreateBuildRecipe: %v", err)
+	}
+	if created.OwnerUsername != "alice" || created.Name != "Zip then Container" {
+		t.Fatalf("unexpected created recipe: %+v", created)
+	}
+
+	// Another operator cannot edit or delete alice's recipe.
+	if _, err := r.UpdateBuildRecipe(ctxFor(otherOperatorID, "bob", "user"), created.ID, sampleInput); err == nil {
+		t.Fatal("expected non-owner UpdateBuildRecipe to be forbidden")
+	}
+	if _, err := r.DeleteBuildRecipe(ctxFor(otherOperatorID, "bob", "user"), created.ID); err == nil {
+		t.Fatal("expected non-owner DeleteBuildRecipe to be forbidden")
+	}
+
+	// Owner can update, and viewer can read.
+	updatedInput := sampleInput
+	updatedInput.Name = "Renamed Recipe"
+	if _, err := r.UpdateBuildRecipe(ctxFor(operatorID, "alice", "user"), created.ID, updatedInput); err != nil {
+		t.Fatalf("owner UpdateBuildRecipe: %v", err)
+	}
+	listed, err := r.BuildRecipes(ctxFor(viewerID, "viewer", "user"), nil)
+	if err != nil || len(listed) != 1 || listed[0].Name != "Renamed Recipe" {
+		t.Fatalf("viewer BuildRecipes: %v, %+v", err, listed)
+	}
+
+	// Viewer cannot run recipe in operation; operator can.
+	runIn := model.RunBuildRecipeInput{Description: "Run 1", RecipeID: &created.ID}
+	if _, err := r.RunBuildRecipe(ctxFor(viewerID, "viewer", "user"), opID.String(), runIn); err == nil {
+		t.Fatal("expected viewer RunBuildRecipe to be forbidden")
+	}
+	runRes, err := r.RunBuildRecipe(ctxFor(operatorID, "alice", "user"), opID.String(), runIn)
+	if err != nil || runRes.BundleBuild == nil || runRes.BundleBuild.RecipeSnapshot == nil {
+		t.Fatalf("operator RunBuildRecipe: %v, %+v", err, runRes)
+	}
+
+	// App admin can delete alice's recipe.
+	deleted, err := r.DeleteBuildRecipe(ctxFor(adminID, "root", "admin"), created.ID)
+	if err != nil || !deleted {
+		t.Fatalf("admin DeleteBuildRecipe: %v, %v", err, deleted)
+	}
+}

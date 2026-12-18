@@ -1,30 +1,56 @@
 import { create } from "zustand"
+import { createJSONStorage, persist } from "zustand/middleware"
 import type { BuildState } from "@/graphql/gql/graphql"
 
 export type BuildKindFilter = "minion" | "bundle"
+export type BuildsPageView = "builds" | "recipes"
 
-// The Builds page's list filters, kept across visits like the other lists'.
-// The server applies all of them (see the builds query). `null` means all.
+// The Builds page's view preference (`view` persisted in localStorage) and
+// session-scoped list filters (`null` means all).
 interface BuildStoreState {
+  view: BuildsPageView
   search: string
+  recipeSearch: string
   stateFilter: BuildState | null
   factoryFilter: string | null
   kindFilter: BuildKindFilter | null
 
+  setView: (view: BuildsPageView) => void
   setSearch: (search: string) => void
+  setRecipeSearch: (search: string) => void
   setStateFilter: (state: BuildState | null) => void
   setFactoryFilter: (factory: string | null) => void
   setKindFilter: (kind: BuildKindFilter | null) => void
 }
 
-export const useBuildStore = create<BuildStoreState>((set) => ({
-  search: "",
-  stateFilter: null,
-  factoryFilter: null,
-  kindFilter: null,
+export const useBuildStore = create<BuildStoreState>()(
+  persist(
+    (set) => ({
+      view: "builds",
+      search: "",
+      recipeSearch: "",
+      stateFilter: null,
+      factoryFilter: null,
+      kindFilter: null,
 
-  setSearch: (search) => set({ search }),
-  setStateFilter: (stateFilter) => set({ stateFilter }),
-  setFactoryFilter: (factoryFilter) => set({ factoryFilter }),
-  setKindFilter: (kindFilter) => set({ kindFilter }),
-}))
+      setView: (view) => set({ view }),
+      setSearch: (search) => set({ search }),
+      setRecipeSearch: (recipeSearch) => set({ recipeSearch }),
+      setStateFilter: (stateFilter) => set({ stateFilter }),
+      setFactoryFilter: (factoryFilter) => set({ factoryFilter }),
+      setKindFilter: (kindFilter) => set({ kindFilter }),
+    }),
+    {
+      name: "logos:builds",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({ view: state.view }),
+      merge: (persisted, current) => {
+        const p = persisted as { view?: BuildsPageView } | undefined
+        return {
+          ...current,
+          view: p?.view === "builds" || p?.view === "recipes" ? p.view : current.view,
+        }
+      },
+    },
+  ),
+)

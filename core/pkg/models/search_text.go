@@ -29,6 +29,9 @@ func EndpointSearchText(e *ChannelEndpoint) string {
 // traits and non-secret metadata values.
 func BuildSearchText(b *Build) string {
 	parts := jsonLeaves([]string{b.BuildID.String(), b.EffectiveKind()}, map[string]any(b.Values))
+	if b.RecipeSnapshot != nil {
+		parts = append(parts, "recipe", b.RecipeSnapshot.RecipeName)
+	}
 	parts = append(parts, b.Commands...)
 	for _, in := range b.Inputs {
 		if in.IsFile() {

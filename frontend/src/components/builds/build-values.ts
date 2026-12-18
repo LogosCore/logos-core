@@ -119,10 +119,12 @@ export interface TargetInput {
 
 /** One item bound to a TargetInput slot in the form. */
 export type InputBinding =
-  | { source: "build"; buildId: string }
+  | { source: "build"; buildId: string; filename?: string }
   | {
       source: "file"
       fileId: string
+      /** Optional filename override inside the bundle container. */
+      filename?: string
       /** Declared platform for raw files when accepts.platforms is set (and slot is not platformFrom). */
       platform?: string
       /** Draft values for slot.fileMetadata fields. */
@@ -132,13 +134,14 @@ export type InputBinding =
 /** One item bound to a TargetInput slot as JSON / BuildInput.inputs carries it. */
 export type InputBindingJSON =
   | string
-  | { file_id: string; platform?: string; metadata?: Record<string, unknown> }
+  | { build_id: string; filename?: string }
+  | { file_id: string; filename?: string; platform?: string; metadata?: Record<string, unknown> }
 
 /** Input source value accepted by FormSource / initialForm (strings for builds, or full InputBinding). */
 export type FormInputSourceItem =
   | string
   | InputBinding
-  | { source: "file"; fileId: string; platform?: string; metadataValues?: Record<string, unknown> }
+  | { source: "file"; fileId: string; filename?: string; platform?: string; metadataValues?: Record<string, unknown> }
 
 export interface Target {
   id: string
@@ -852,10 +855,13 @@ export function fileInputBinding(
   fileId: string,
   platform?: string,
   metadataValues?: Record<string, unknown> | null,
+  filename?: string,
 ): Extract<InputBinding, { source: "file" }> {
+  const fn = filename?.trim()
   return {
     source: "file",
     fileId: fileId.trim(),
+    ...(fn ? { filename: fn } : {}),
     ...(platform ? { platform } : {}),
     metadata: draftsFor(slot?.fileMetadata ?? [], metadataValues),
   }
@@ -875,21 +881,24 @@ export function inputsForTarget(
         if (id) items.push({ source: "build", buildId: id })
       } else if (entry.source === "build") {
         const id = entry.buildId.trim()
-        if (id) items.push({ source: "build", buildId: id })
+        const fn = entry.filename?.trim()
+        if (id) items.push({ source: "build", buildId: id, ...(fn ? { filename: fn } : {}) })
       } else if (entry.source === "file") {
         const id = entry.fileId.trim()
         if (!id) continue
         if ("metadataValues" in entry) {
-          items.push(fileInputBinding(slot, id, entry.platform, entry.metadataValues))
+          items.push(fileInputBinding(slot, id, entry.platform, entry.metadataValues, entry.filename))
         } else {
           const drafts = draftsFor(slot.fileMetadata, null)
           const existingMeta = "metadata" in entry ? entry.metadata : undefined
           for (const f of slot.fileMetadata) {
             if (existingMeta?.[f.key]) drafts[f.key] = existingMeta[f.key]
           }
+          const fn = entry.filename?.trim()
           items.push({
             source: "file",
             fileId: id,
+            ...(fn ? { filename: fn } : {}),
             ...(entry.platform ? { platform: entry.platform } : {}),
             metadata: drafts,
           })
@@ -918,9 +927,11 @@ export function serializeInputs(
     const serialized: InputBindingJSON[] = []
     items.forEach((item, i) => {
       const at = slot.multiple ? `inputs.${slot.key}[${i}]` : `inputs.${slot.key}`
+      const fn = item.filename?.trim()
       if (item.source === "build") {
         const id = item.buildId.trim()
-        if (id) serialized.push(id)
+        if (!id) return
+        serialized.push(fn ? { build_id: id, filename: fn } : id)
       } else {
         const id = item.fileId.trim()
         if (!id) return
@@ -931,6 +942,7 @@ export function serializeInputs(
             : {}
         serialized.push({
           file_id: id,
+          ...(fn ? { filename: fn } : {}),
           ...(item.platform ? { platform: item.platform } : {}),
           ...(Object.keys(meta).length > 0 ? { metadata: meta } : {}),
         })
@@ -1206,6 +1218,7 @@ export interface BuildRecordLike {
     source?: string
     buildId?: string | null
     fileId?: string | null
+    filename?: string | null
     platform?: string
     metadata?: unknown
   }[] | null
@@ -1316,11 +1329,16 @@ export function sourceFromBuild(
       item = {
         source: "file",
         fileId: ref.fileId,
+        ...(ref.filename ? { filename: ref.filename } : {}),
         ...(ref.platform && ref.platform !== "any/any" ? { platform: ref.platform } : {}),
         metadataValues: isRecord(ref.metadata) ? ref.metadata : {},
       }
     } else if (ref.buildId) {
-      item = { source: "build", buildId: ref.buildId }
+      item = {
+        source: "build",
+        buildId: ref.buildId,
+        ...(ref.filename ? { filename: ref.filename } : {}),
+      }
     }
     if (!item) continue
     if (!inputs[ref.key]) inputs[ref.key] = [item]
@@ -1486,6 +1504,10 @@ export function checkBuild(
       const seenInSlot = new Set<string>()
       items.forEach((item, i) => {
         const at = slot.multiple ? `inputs.${slot.key}[${i}]` : `inputs.${slot.key}`
+        const fn = item.filename?.trim() ?? ""
+        if (fn !== "" && (fn.includes("/") || fn.includes("\\") || fn === "." || fn === ".." || fn.length > 255)) {
+          errors[`${at}.filename`] = "Must be a plain filename without path separators"
+        }
         if (item.source === "file") {
           if (!slot.allowFiles) {
             errors[at] = `Slot "${slot.key}" does not accept raw files`

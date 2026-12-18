@@ -29,7 +29,11 @@ func (s *Service) HandleProgress(ctx context.Context, req messaging.Envelope) (a
 		return nil, rpcErr(protocol.CodeValidationFailed, err.Error())
 	}
 	// Validate checked the build id is a UUIDv4.
-	ok, err := s.repos.Builds.ReportStep(ctx, uuid.MustParse(p.BuildID), req.Source.Instance, p.Step, p.Message, s.now())
+	id := uuid.MustParse(p.BuildID)
+	if step := s.recipeStep(id); step != nil {
+		return s.handleRecipeProgress(ctx, step, req.Source.Instance, p)
+	}
+	ok, err := s.repos.Builds.ReportStep(ctx, id, req.Source.Instance, p.Step, p.Message, s.now())
 	if err != nil {
 		return nil, fmt.Errorf("record progress: %w", err)
 	}
@@ -52,7 +56,11 @@ func (s *Service) HandleResult(ctx context.Context, req messaging.Envelope) (any
 		return nil, rpcErr(protocol.CodeValidationFailed, err.Error())
 	}
 	instance := req.Source.Instance
-	b, err := s.repos.Builds.FindByBuildID(ctx, uuid.MustParse(r.BuildID)) // checked by Validate
+	id := uuid.MustParse(r.BuildID) // checked by Validate
+	if step := s.recipeStep(id); step != nil {
+		return s.handleRecipeResult(ctx, step, instance, r)
+	}
+	b, err := s.repos.Builds.FindByBuildID(ctx, id)
 	if repository.IsNotFound(err) {
 		return nil, notWaiting(r.BuildID, instance)
 	}
@@ -85,6 +93,7 @@ func (s *Service) HandleResult(ctx context.Context, req messaging.Envelope) (any
 			return nil, notWaiting(r.BuildID, instance)
 		}
 		s.logger.Info("build failed", zap.String("build_id", r.BuildID), zap.String("code", r.Error.Code), zap.String("reason", r.Error.Message))
+		s.onBuildFinished(b.BuildID)
 		return recorded, nil
 	}
 
@@ -111,6 +120,7 @@ func (s *Service) HandleResult(ctx context.Context, req messaging.Envelope) (any
 			return nil, notWaiting(r.BuildID, instance)
 		}
 		s.logger.Info("build failed", zap.String("build_id", r.BuildID), zap.String("code", models.BuildErrorArtifactTooLarge))
+		s.onBuildFinished(b.BuildID)
 		return recorded, nil
 	}
 

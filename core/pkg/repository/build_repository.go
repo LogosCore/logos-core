@@ -104,13 +104,22 @@ func (r *buildFileRepository) DeleteByOperationID(ctx context.Context, operation
 
 // BuildOutcome is what Finish records with a final state.
 type BuildOutcome struct {
-	State       string
-	Error       *models.BuildError
-	Artifact    *models.BuildArtifact
-	Warnings    []string
-	Log         string
-	CancelledBy *models.ModuleActor
-	At          time.Time
+	State          string
+	Error          *models.BuildError
+	Artifact       *models.BuildArtifact
+	Warnings       []string
+	Log            string
+	CancelledBy    *models.ModuleActor
+	Instance       string
+	FactoryVersion string
+	SchemaID       string
+	Request        string
+	Inputs         []models.BuildInputSnapshot
+	InputBuildIDs  []uuid.UUID
+	ResultReceived bool
+	ResultAt       *time.Time
+	SearchText     string
+	At             time.Time
 }
 
 // IBuildRepository stores builds. State changes are compare-and-set.
@@ -445,7 +454,8 @@ func (r *buildRepository) BackfillSearchText(ctx context.Context) (int64, error)
 // claimFilter matches a queued build no live claim holds.
 func claimFilter(now time.Time) bson.M {
 	return bson.M{
-		"state": models.BuildStateQueued,
+		"state":          models.BuildStateQueued,
+		"recipe_managed": bson.M{"$ne": true},
 		"$or": []bson.M{
 			{"lease_until": bson.M{"$exists": false}},
 			{"lease_until": bson.M{"$lt": now}},
@@ -575,6 +585,33 @@ func finishUpdate(out BuildOutcome) bson.M {
 	}
 	if out.CancelledBy != nil {
 		set["cancelled_by"] = out.CancelledBy
+	}
+	if out.Instance != "" {
+		set["instance"] = out.Instance
+	}
+	if out.FactoryVersion != "" {
+		set["factory_version"] = out.FactoryVersion
+	}
+	if out.SchemaID != "" {
+		set["schema_id"] = out.SchemaID
+	}
+	if out.Request != "" {
+		set["request"] = out.Request
+	}
+	if len(out.Inputs) > 0 {
+		set["inputs"] = out.Inputs
+	}
+	if len(out.InputBuildIDs) > 0 {
+		set["input_build_ids"] = out.InputBuildIDs
+	}
+	if out.ResultReceived {
+		set["result_received"] = true
+	}
+	if out.ResultAt != nil {
+		set["result_at"] = *out.ResultAt
+	}
+	if out.SearchText != "" {
+		set["search_text"] = out.SearchText
 	}
 	return bson.M{"$set": set, "$unset": bson.M{"lease_until": ""}}
 }

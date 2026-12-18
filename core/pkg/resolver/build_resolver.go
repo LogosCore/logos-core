@@ -49,6 +49,12 @@ type BuildManager interface {
 	DeleteBuild(ctx context.Context, id string, actor models.ModuleActor) error
 	DeleteBuilds(ctx context.Context, op uuid.UUID, ids []string, filter *repository.BuildFilter, actor models.ModuleActor) (int, error)
 	Minions(ctx context.Context, op uuid.UUID) ([]models.Minion, error)
+	Recipes(ctx context.Context, search string) ([]models.BuildRecipe, error)
+	Recipe(ctx context.Context, id string) (*models.BuildRecipe, error)
+	CreateRecipe(ctx context.Context, in builds.RecipeInput) (*models.BuildRecipe, error)
+	UpdateRecipe(ctx context.Context, id string, in builds.RecipeInput) (*models.BuildRecipe, error)
+	DeleteRecipe(ctx context.Context, id string) error
+	RunRecipe(ctx context.Context, op uuid.UUID, in builds.RunRecipeInput) (*builds.RunRecipeResult, error)
 }
 
 // IBuildResolver is the business logic behind builds.graphql.
@@ -72,6 +78,12 @@ type IBuildResolver interface {
 	UpdateBuildDescription(ctx context.Context, id string, description string) (*model.Build, error)
 	SetBuildAllowNewSessions(ctx context.Context, id string, allow bool) (*model.Build, error)
 	Minions(ctx context.Context, operationID string) ([]*model.Minion, error)
+	BuildRecipes(ctx context.Context, search *string) ([]*model.BuildRecipe, error)
+	BuildRecipe(ctx context.Context, id string) (*model.BuildRecipe, error)
+	CreateBuildRecipe(ctx context.Context, input model.BuildRecipeInput) (*model.BuildRecipe, error)
+	UpdateBuildRecipe(ctx context.Context, id string, input model.BuildRecipeInput) (*model.BuildRecipe, error)
+	DeleteBuildRecipe(ctx context.Context, id string) (bool, error)
+	RunBuildRecipe(ctx context.Context, operationID string, input model.RunBuildRecipeInput) (*model.BuildRecipeRunResult, error)
 }
 
 type buildResolver struct {
@@ -544,6 +556,15 @@ func parseBuildInputItem(ctx context.Context, slotKey string, m map[string]any) 
 				return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s.file_id must be a string", slotKey))
 			}
 			item.FileID = strings.TrimSpace(s)
+		case "filename":
+			if val == nil {
+				continue
+			}
+			s, ok := val.(string)
+			if !ok {
+				return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("inputs.%s.filename must be a string", slotKey))
+			}
+			item.Filename = strings.TrimSpace(s)
 		case "platform":
 			if val == nil {
 				continue
@@ -583,7 +604,7 @@ func mapBuildError(ctx context.Context, err error) error {
 			ext["problems"] = problemList(invalid.Problems)
 		}
 		return &gqlerror.Error{Message: invalid.Message, Path: graphql.GetPath(ctx), Extensions: ext}
-	case errors.Is(err, builds.ErrBuildNotFound), errors.Is(err, builds.ErrFileNotFound):
+	case errors.Is(err, builds.ErrBuildNotFound), errors.Is(err, builds.ErrFileNotFound), errors.Is(err, builds.ErrRecipeNotFound):
 		return moduleGQLError(ctx, errCodeNotFound, err.Error())
 	}
 	return err
@@ -805,6 +826,9 @@ func toBuildModel(b *models.Build) *model.Build {
 	}
 	if b.CancelledBy != nil {
 		out.CancelledBy = toActorModel(*b.CancelledBy)
+	}
+	if b.RecipeSnapshot != nil {
+		out.RecipeSnapshot = toBuildRecipeSnapshotModel(b.RecipeSnapshot)
 	}
 	return out
 }

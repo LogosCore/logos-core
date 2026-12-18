@@ -19,8 +19,17 @@ import {
   SetBuildAllowNewSessionsDocument,
   DeleteBuildDocument,
   DeleteBuildsDocument,
+  BuildRecipesDocument,
+  BuildRecipeDocument,
+  CreateBuildRecipeDocument,
+  UpdateBuildRecipeDocument,
+  DeleteBuildRecipeDocument,
+  RunBuildRecipeDocument,
   type CreateBuildMutationVariables,
   type DeleteBuildsMutationVariables,
+  type CreateBuildRecipeMutationVariables,
+  type UpdateBuildRecipeMutationVariables,
+  type RunBuildRecipeMutationVariables,
   type BuildState,
 } from "@/graphql/gql/graphql"
 import type { ModuleIconSvgs } from "@/components/modules/module-icon-values"
@@ -35,6 +44,8 @@ export const buildKeys = {
   detail: (id: string) => [...buildKeys.all, "detail", id] as const,
   /** What core sent the factory, per offer: a build offered again has a new startedAt. */
   request: (id: string, startedAt: string | null) => [...buildKeys.all, "request", id, startedAt] as const,
+  recipes: (search?: string | null) => [...buildKeys.all, "recipes", search ?? ""] as const,
+  recipe: (id: string) => [...buildKeys.all, "recipe", id] as const,
 }
 
 /** How often a running build's log is read. */
@@ -263,5 +274,63 @@ export function useDeleteBuildArtifact() {
   return useMutation({
     mutationFn: (id: string) => graphqlClient(DeleteBuildArtifactDocument, { id }),
     onSuccess: invalidate,
+  })
+}
+
+export function useBuildRecipes(search?: string | null, enabled = true) {
+  const trimmed = search?.trim() || null
+  return useQuery({
+    queryKey: buildKeys.recipes(trimmed),
+    queryFn: () => graphqlClient(BuildRecipesDocument, { search: trimmed }),
+    enabled,
+  })
+}
+
+export function useBuildRecipe(id: string) {
+  return useQuery({
+    queryKey: buildKeys.recipe(id),
+    queryFn: () => graphqlClient(BuildRecipeDocument, { id }),
+    enabled: id !== "",
+  })
+}
+
+function useInvalidateRecipes() {
+  const queryClient = useQueryClient()
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: [...buildKeys.all, "recipes"] }),
+      queryClient.invalidateQueries({ queryKey: [...buildKeys.all, "recipe"] }),
+    ])
+}
+
+export function useCreateBuildRecipe() {
+  const invalidate = useInvalidateRecipes()
+  return useMutation({
+    mutationFn: (vars: CreateBuildRecipeMutationVariables) => graphqlClient(CreateBuildRecipeDocument, vars),
+    onSuccess: invalidate,
+  })
+}
+
+export function useUpdateBuildRecipe() {
+  const invalidate = useInvalidateRecipes()
+  return useMutation({
+    mutationFn: (vars: UpdateBuildRecipeMutationVariables) => graphqlClient(UpdateBuildRecipeDocument, vars),
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteBuildRecipe() {
+  const invalidate = useInvalidateRecipes()
+  return useMutation({
+    mutationFn: (id: string) => graphqlClient(DeleteBuildRecipeDocument, { id }),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRunBuildRecipe() {
+  const invalidateBuilds = useInvalidateBuilds()
+  return useMutation({
+    mutationFn: (vars: RunBuildRecipeMutationVariables) => graphqlClient(RunBuildRecipeDocument, vars),
+    onSuccess: invalidateBuilds,
   })
 }

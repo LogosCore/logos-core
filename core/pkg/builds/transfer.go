@@ -45,6 +45,9 @@ func (s *Service) CheckLink(path, expires, sig string) error {
 // FactoryFile opens one of build's files for its factory, until the build
 // ends. The caller closes it.
 func (s *Service) FactoryFile(ctx context.Context, build, file uuid.UUID) (io.ReadCloser, *models.BuildFile, error) {
+	if step := s.recipeStep(build); step != nil {
+		return s.recipeFactoryFile(ctx, step, file)
+	}
 	b, err := s.transferBuild(ctx, build)
 	if err != nil {
 		return nil, nil, err
@@ -55,6 +58,9 @@ func (s *Service) FactoryFile(ctx context.Context, build, file uuid.UUID) (io.Re
 // FactoryInput opens one of build's source input build artifacts for its
 // factory, until the build ends. The caller closes it.
 func (s *Service) FactoryInput(ctx context.Context, build, sourceBuild uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error) {
+	if step := s.recipeStep(build); step != nil {
+		return s.recipeFactoryInput(ctx, step, sourceBuild)
+	}
 	b, err := s.transferBuild(ctx, build)
 	if err != nil {
 		return nil, nil, err
@@ -105,6 +111,9 @@ func (s *Service) OpenFile(ctx context.Context, b *models.Build, file uuid.UUID)
 // upload replaces it; the factory's result says which bytes it meant, and
 // HandleResult checks them.
 func (s *Service) FactoryArtifact(ctx context.Context, build uuid.UUID, body io.Reader, size int64, contentType string) error {
+	if step := s.recipeStep(build); step != nil {
+		return s.recipeFactoryArtifact(ctx, step, body, size, contentType)
+	}
 	b, err := s.transferBuild(ctx, build)
 	if err != nil {
 		return err

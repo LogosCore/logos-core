@@ -158,6 +158,7 @@ export type Build = {
   persistedSession?: Maybe<Scalars['ID']['output']>;
   pinnedInstance?: Maybe<Scalars['String']['output']>;
   platform: Scalars['String']['output'];
+  recipeSnapshot?: Maybe<BuildRecipeSnapshot>;
   request?: Maybe<Scalars['String']['output']>;
   schemaVersion: Scalars['Int']['output'];
   stages: Array<BuildStage>;
@@ -188,6 +189,14 @@ export type BuildArtifactAccepts = {
   metadata: Array<Scalars['String']['output']>;
   platforms: Array<Scalars['String']['output']>;
   traits: Array<Scalars['String']['output']>;
+};
+
+export type BuildArtifactAcceptsInput = {
+  excludeTraits?: InputMaybe<Array<Scalars['String']['input']>>;
+  formats?: InputMaybe<Array<Scalars['String']['input']>>;
+  metadata?: InputMaybe<Array<Scalars['String']['input']>>;
+  platforms?: InputMaybe<Array<Scalars['String']['input']>>;
+  traits?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 export type BuildChannel = {
@@ -359,6 +368,126 @@ export type BuildMatchInput = {
 export type BuildProblem = {
   key?: Maybe<Scalars['String']['output']>;
   message: Scalars['String']['output'];
+};
+
+export type BuildRecipe = {
+  createdAt: Scalars['DateTime']['output'];
+  description: Scalars['String']['output'];
+  edges: Array<BuildRecipeEdge>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  nodes: Array<BuildRecipeNode>;
+  ownerUserId: Scalars['ID']['output'];
+  ownerUsername: Scalars['String']['output'];
+  updatedAt: Scalars['DateTime']['output'];
+};
+
+export type BuildRecipeEdge = {
+  askFileName: Scalars['Boolean']['output'];
+  fileName: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  position: Scalars['Int']['output'];
+  sourceNodeId: Scalars['String']['output'];
+  targetNodeId: Scalars['String']['output'];
+  targetSlot: Scalars['String']['output'];
+};
+
+export type BuildRecipeEdgeFileNameInput = {
+  edgeId: Scalars['String']['input'];
+  fileName: Scalars['String']['input'];
+};
+
+export type BuildRecipeEdgeInput = {
+  askFileName?: InputMaybe<Scalars['Boolean']['input']>;
+  fileName?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['String']['input'];
+  position?: InputMaybe<Scalars['Int']['input']>;
+  sourceNodeId: Scalars['String']['input'];
+  targetNodeId: Scalars['String']['input'];
+  targetSlot: Scalars['String']['input'];
+};
+
+export type BuildRecipeExternalInput = {
+  buildId?: InputMaybe<Scalars['ID']['input']>;
+  fileId?: InputMaybe<Scalars['ID']['input']>;
+  filename?: InputMaybe<Scalars['String']['input']>;
+  metadata?: InputMaybe<Scalars['JSON']['input']>;
+  platform?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type BuildRecipeInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  edges: Array<BuildRecipeEdgeInput>;
+  name: Scalars['String']['input'];
+  nodes: Array<BuildRecipeNodeInput>;
+};
+
+export type BuildRecipeNode = {
+  accepts?: Maybe<BuildArtifactAccepts>;
+  allowFiles: Scalars['Boolean']['output'];
+  askCommands: Scalars['Boolean']['output'];
+  askFields: Array<Scalars['String']['output']>;
+  commands?: Maybe<Array<Scalars['String']['output']>>;
+  compression?: Maybe<Scalars['Boolean']['output']>;
+  failover?: Maybe<Scalars['JSON']['output']>;
+  id: Scalars['String']['output'];
+  kind: Scalars['String']['output'];
+  label: Scalars['String']['output'];
+  maxTasks?: Maybe<Scalars['Int']['output']>;
+  moduleName: Scalars['String']['output'];
+  platform: Scalars['String']['output'];
+  positionX: Scalars['Float']['output'];
+  positionY: Scalars['Float']['output'];
+  schemaVersion: Scalars['Int']['output'];
+  target: Scalars['String']['output'];
+  uniqueErrorCodes?: Maybe<Scalars['Boolean']['output']>;
+  values: Scalars['JSON']['output'];
+};
+
+export type BuildRecipeNodeInput = {
+  accepts?: InputMaybe<BuildArtifactAcceptsInput>;
+  allowFiles?: InputMaybe<Scalars['Boolean']['input']>;
+  askCommands?: InputMaybe<Scalars['Boolean']['input']>;
+  askFields?: InputMaybe<Array<Scalars['String']['input']>>;
+  commands?: InputMaybe<Array<Scalars['String']['input']>>;
+  compression?: InputMaybe<Scalars['Boolean']['input']>;
+  failover?: InputMaybe<Scalars['JSON']['input']>;
+  id: Scalars['String']['input'];
+  kind: Scalars['String']['input'];
+  label?: InputMaybe<Scalars['String']['input']>;
+  maxTasks?: InputMaybe<Scalars['Int']['input']>;
+  moduleName?: InputMaybe<Scalars['String']['input']>;
+  platform?: InputMaybe<Scalars['String']['input']>;
+  positionX?: InputMaybe<Scalars['Float']['input']>;
+  positionY?: InputMaybe<Scalars['Float']['input']>;
+  schemaVersion?: InputMaybe<Scalars['Int']['input']>;
+  target?: InputMaybe<Scalars['String']['input']>;
+  uniqueErrorCodes?: InputMaybe<Scalars['Boolean']['input']>;
+  values?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+export type BuildRecipeNodeRunInput = {
+  commands?: InputMaybe<Array<Scalars['String']['input']>>;
+  connections?: InputMaybe<Array<BuildConnectionInput>>;
+  input?: InputMaybe<BuildRecipeExternalInput>;
+  instance?: InputMaybe<Scalars['String']['input']>;
+  newPersistedSession?: InputMaybe<Scalars['Boolean']['input']>;
+  nodeId: Scalars['String']['input'];
+  persistedSession?: InputMaybe<Scalars['ID']['input']>;
+  platform?: InputMaybe<Scalars['String']['input']>;
+  values?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+export type BuildRecipeRunResult = {
+  bundleBuild: Build;
+  minionBuilds: Array<Build>;
+};
+
+export type BuildRecipeSnapshot = {
+  edges: Array<BuildRecipeEdge>;
+  nodes: Array<BuildRecipeNode>;
+  recipeId?: Maybe<Scalars['ID']['output']>;
+  recipeName: Scalars['String']['output'];
 };
 
 export type BuildSchema = {
@@ -2521,6 +2650,7 @@ export type Mutation = {
   connectMinionTarget: MinionTarget;
   createAgentKey: AgentKeyWithSecret;
   createBuild: Build;
+  createBuildRecipe: BuildRecipe;
   createChannelEndpoint: ChannelEndpoint;
   createCredential: Credential;
   createCredentials: CredentialsCreated;
@@ -2543,6 +2673,7 @@ export type Mutation = {
   deleteBuild: Scalars['Boolean']['output'];
   deleteBuildArtifact: Build;
   deleteBuildFile: Scalars['Boolean']['output'];
+  deleteBuildRecipe: Scalars['Boolean']['output'];
   deleteBuilds: Scalars['Int']['output'];
   deleteChannelEndpoint: Scalars['Boolean']['output'];
   deleteCredential: Scalars['Boolean']['output'];
@@ -2603,6 +2734,7 @@ export type Mutation = {
   restoreWikiDocumentBackup: WikiDocument;
   revokeAllMySessions: Scalars['Int']['output'];
   revokeSession: Scalars['Boolean']['output'];
+  runBuildRecipe: BuildRecipeRunResult;
   runMinionTaskNow: MinionTask;
   sendBuildArtifactsToDistribution: Array<OperationFile>;
   setAgentKeyEnabled: AgentKey;
@@ -2641,6 +2773,7 @@ export type Mutation = {
   unblockModule: Module;
   updateAgentKey: AgentKey;
   updateBuildDescription: Build;
+  updateBuildRecipe: BuildRecipe;
   updateChannelEndpoint: ChannelEndpoint;
   updateCredential: Credential;
   updateCredentialComment: Credential;
@@ -2789,6 +2922,11 @@ export type MutationCreateBuildArgs = {
 };
 
 
+export type MutationCreateBuildRecipeArgs = {
+  input: BuildRecipeInput;
+};
+
+
 export type MutationCreateChannelEndpointArgs = {
   input: ChannelEndpointInput;
   moduleName: Scalars['String']['input'];
@@ -2907,6 +3045,11 @@ export type MutationDeleteBuildArtifactArgs = {
 
 
 export type MutationDeleteBuildFileArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteBuildRecipeArgs = {
   id: Scalars['ID']['input'];
 };
 
@@ -3230,6 +3373,12 @@ export type MutationRevokeSessionArgs = {
 };
 
 
+export type MutationRunBuildRecipeArgs = {
+  input: RunBuildRecipeInput;
+  operationId: Scalars['ID']['input'];
+};
+
+
 export type MutationRunMinionTaskNowArgs = {
   id: Scalars['ID']['input'];
 };
@@ -3457,6 +3606,12 @@ export type MutationUpdateAgentKeyArgs = {
 export type MutationUpdateBuildDescriptionArgs = {
   description: Scalars['String']['input'];
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateBuildRecipeArgs = {
+  id: Scalars['ID']['input'];
+  input: BuildRecipeInput;
 };
 
 
@@ -3814,6 +3969,8 @@ export type Query = {
   build?: Maybe<Build>;
   buildFiles: Array<BuildFile>;
   buildLog?: Maybe<BuildLog>;
+  buildRecipe?: Maybe<BuildRecipe>;
+  buildRecipes: Array<BuildRecipe>;
   builds: BuildConnection;
   channelEndpoint?: Maybe<ChannelEndpoint>;
   channelEndpointExport: Scalars['JSON']['output'];
@@ -3953,6 +4110,16 @@ export type QueryBuildFilesArgs = {
 export type QueryBuildLogArgs = {
   after?: InputMaybe<Scalars['Int']['input']>;
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryBuildRecipeArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryBuildRecipesArgs = {
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -4962,6 +5129,15 @@ export type RouteInput = {
   destination: Scalars['String']['input'];
   gateway?: InputMaybe<Scalars['String']['input']>;
   interface?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type RunBuildRecipeInput = {
+  description: Scalars['String']['input'];
+  edgeFileNames?: InputMaybe<Array<BuildRecipeEdgeFileNameInput>>;
+  edges?: InputMaybe<Array<BuildRecipeEdgeInput>>;
+  nodeInputs?: InputMaybe<Array<BuildRecipeNodeRunInput>>;
+  nodes?: InputMaybe<Array<BuildRecipeNodeInput>>;
+  recipeId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 export type SendBuildArtifactInput = {
@@ -5991,7 +6167,9 @@ export type BuildSchemaFieldsFragment = { version: number, crypto?: string | nul
 
 export type BuildFileFieldsFragment = { id: string, operationId: string, name: string, size: number, sha256: string, mediaType?: string | null, createdAt: string };
 
-export type BuildFieldsFragment = { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } };
+export type BuildRecipeFieldsFragment = { id: string, name: string, description: string, ownerUserId: string, ownerUsername: string, createdAt: string, updatedAt: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> };
+
+export type BuildFieldsFragment = { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } };
 
 export type FactoryKindsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -6016,7 +6194,7 @@ export type BuildsQueryVariables = Exact<{
 }>;
 
 
-export type BuildsQuery = { builds: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type BuildsQuery = { builds: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type BuildCandidatesQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -6031,7 +6209,7 @@ export type BuildQueryVariables = Exact<{
 }>;
 
 
-export type BuildQuery = { build?: { values: unknown, commands: Array<string>, connections: unknown, connectionDescriptions: Array<string>, failover: unknown, maxTasks?: number | null, compression?: string | null, uniqueErrorCodes: boolean, crypto?: unknown | null, envelope: string, codec?: unknown | null, warnings: Array<string>, id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, bundledInto: Array<{ id: string, description: string, moduleName: string, target: string, kind: string, platform: string, state: BuildState, format?: string | null, filename?: string | null, createdAt: string }>, errorCodes: Array<{ exitCode: number, code: number, label: string, description?: string | null, fixed: boolean }>, cancelledBy?: { type: string, id: string, name?: string | null } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
+export type BuildQuery = { build?: { values: unknown, commands: Array<string>, connections: unknown, connectionDescriptions: Array<string>, failover: unknown, maxTasks?: number | null, compression?: string | null, uniqueErrorCodes: boolean, crypto?: unknown | null, envelope: string, codec?: unknown | null, warnings: Array<string>, id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, bundledInto: Array<{ id: string, description: string, moduleName: string, target: string, kind: string, platform: string, state: BuildState, format?: string | null, filename?: string | null, createdAt: string }>, errorCodes: Array<{ exitCode: number, code: number, label: string, description?: string | null, fixed: boolean }>, cancelledBy?: { type: string, id: string, name?: string | null } | null, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } | null };
 
 export type BuildLogQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6054,14 +6232,14 @@ export type CreateBuildMutationVariables = Exact<{
 }>;
 
 
-export type CreateBuildMutation = { createBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type CreateBuildMutation = { createBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type CancelBuildMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type CancelBuildMutation = { cancelBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type CancelBuildMutation = { cancelBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteBuildMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6085,7 +6263,7 @@ export type UpdateBuildDescriptionMutationVariables = Exact<{
 }>;
 
 
-export type UpdateBuildDescriptionMutation = { updateBuildDescription: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type UpdateBuildDescriptionMutation = { updateBuildDescription: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type SetBuildAllowNewSessionsMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -6093,14 +6271,14 @@ export type SetBuildAllowNewSessionsMutationVariables = Exact<{
 }>;
 
 
-export type SetBuildAllowNewSessionsMutation = { setBuildAllowNewSessions: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type SetBuildAllowNewSessionsMutation = { setBuildAllowNewSessions: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type DeleteBuildArtifactMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type DeleteBuildArtifactMutation = { deleteBuildArtifact: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
+export type DeleteBuildArtifactMutation = { deleteBuildArtifact: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } } };
 
 export type BuildChangedSubscriptionVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -6108,6 +6286,50 @@ export type BuildChangedSubscriptionVariables = Exact<{
 
 
 export type BuildChangedSubscription = { buildChanged: { buildId: string, operationId: string, deleted: boolean } };
+
+export type BuildRecipesQueryVariables = Exact<{
+  search?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type BuildRecipesQuery = { buildRecipes: Array<{ id: string, name: string, description: string, ownerUserId: string, ownerUsername: string, createdAt: string, updatedAt: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> }> };
+
+export type BuildRecipeQueryVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type BuildRecipeQuery = { buildRecipe?: { id: string, name: string, description: string, ownerUserId: string, ownerUsername: string, createdAt: string, updatedAt: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null };
+
+export type CreateBuildRecipeMutationVariables = Exact<{
+  input: BuildRecipeInput;
+}>;
+
+
+export type CreateBuildRecipeMutation = { createBuildRecipe: { id: string, name: string, description: string, ownerUserId: string, ownerUsername: string, createdAt: string, updatedAt: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } };
+
+export type UpdateBuildRecipeMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+  input: BuildRecipeInput;
+}>;
+
+
+export type UpdateBuildRecipeMutation = { updateBuildRecipe: { id: string, name: string, description: string, ownerUserId: string, ownerUsername: string, createdAt: string, updatedAt: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } };
+
+export type DeleteBuildRecipeMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type DeleteBuildRecipeMutation = { deleteBuildRecipe: boolean };
+
+export type RunBuildRecipeMutationVariables = Exact<{
+  operationId: Scalars['ID']['input'];
+  input: RunBuildRecipeInput;
+}>;
+
+
+export type RunBuildRecipeMutation = { runBuildRecipe: { bundleBuild: { id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } }, minionBuilds: Array<{ id: string, operationId: string, persistedSession?: string | null, description: string, moduleName: string, target: string, kind: string, platform: string, schemaVersion: number, state: BuildState, allowNewSessions: boolean, pinnedInstance?: string | null, instance?: string | null, factoryVersion?: string | null, createdAt: string, startedAt?: string | null, finishedAt?: string | null, deadline: string, recipeSnapshot?: { recipeId?: string | null, recipeName: string, nodes: Array<{ id: string, kind: string, label: string, positionX: number, positionY: number, moduleName: string, target: string, schemaVersion: number, platform: string, values: unknown, askFields: Array<string>, commands?: Array<string> | null, askCommands: boolean, compression?: boolean | null, uniqueErrorCodes?: boolean | null, maxTasks?: number | null, failover?: unknown | null, allowFiles: boolean, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, edges: Array<{ id: string, sourceNodeId: string, targetNodeId: string, targetSlot: string, position: number, fileName: string, askFileName: boolean }> } | null, inputs: Array<{ key: string, source: string, buildId?: string | null, fileId?: string | null, description: string, moduleName: string, target: string, filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, buildDeleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, stages: Array<{ id: string, label: string, core: boolean, state: BuildStageState, message?: string | null, startedAt?: string | null, finishedAt?: string | null }>, artifact?: { filename: string, size: number, sha256: string, mediaType?: string | null, format: string, platform: string, traits: Array<string>, metadata: unknown, deleted: boolean, metadataFields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> } | null, error?: { code: string, message: string } | null, createdBy: { type: string, id: string, name?: string | null } }> } };
 
 export type ChannelEndpointFieldsFragment = { id: string, operationId: string, name: string, slug: string, description?: string | null, moduleName: string, kind: string, schemaVersion: number, schemaChanged: boolean, values: unknown, revision: number, createdAt: string, updatedAt: string, problems: Array<{ key?: string | null, message: string }>, updatedBy: { type: string, id: string, name?: string | null } };
 
@@ -8518,6 +8740,53 @@ export const BuildFileFieldsFragmentDoc = new TypedDocumentString(`
   createdAt
 }
     `, {"fragmentName":"BuildFileFields"}) as unknown as TypedDocumentString<BuildFileFieldsFragment, unknown>;
+export const BuildRecipeFieldsFragmentDoc = new TypedDocumentString(`
+    fragment BuildRecipeFields on BuildRecipe {
+  id
+  name
+  description
+  ownerUserId
+  ownerUsername
+  createdAt
+  updatedAt
+  nodes {
+    id
+    kind
+    label
+    positionX
+    positionY
+    moduleName
+    target
+    schemaVersion
+    platform
+    values
+    askFields
+    commands
+    askCommands
+    compression
+    uniqueErrorCodes
+    maxTasks
+    failover
+    allowFiles
+    accepts {
+      formats
+      platforms
+      traits
+      excludeTraits
+      metadata
+    }
+  }
+  edges {
+    id
+    sourceNodeId
+    targetNodeId
+    targetSlot
+    position
+    fileName
+    askFileName
+  }
+}
+    `, {"fragmentName":"BuildRecipeFields"}) as unknown as TypedDocumentString<BuildRecipeFieldsFragment, unknown>;
 export const ModuleFieldDefFieldsFragmentDoc = new TypedDocumentString(`
     fragment ModuleFieldDefFields on ModuleField {
   key
@@ -8569,6 +8838,46 @@ export const BuildFieldsFragmentDoc = new TypedDocumentString(`
   pinnedInstance
   instance
   factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
   inputs {
     key
     source
@@ -11159,6 +11468,46 @@ export const BuildsDocument = new TypedDocumentString(`
   pinnedInstance
   instance
   factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
   inputs {
     key
     source
@@ -11331,6 +11680,46 @@ export const BuildDocument = new TypedDocumentString(`
   pinnedInstance
   instance
   factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
   inputs {
     key
     source
@@ -11469,6 +11858,46 @@ export const CreateBuildDocument = new TypedDocumentString(`
   pinnedInstance
   instance
   factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
   inputs {
     key
     source
@@ -11581,6 +12010,46 @@ export const CancelBuildDocument = new TypedDocumentString(`
   pinnedInstance
   instance
   factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
   inputs {
     key
     source
@@ -11703,6 +12172,46 @@ export const UpdateBuildDescriptionDocument = new TypedDocumentString(`
   pinnedInstance
   instance
   factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
   inputs {
     key
     source
@@ -11815,6 +12324,46 @@ export const SetBuildAllowNewSessionsDocument = new TypedDocumentString(`
   pinnedInstance
   instance
   factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
   inputs {
     key
     source
@@ -11927,6 +12476,46 @@ export const DeleteBuildArtifactDocument = new TypedDocumentString(`
   pinnedInstance
   instance
   factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
   inputs {
     key
     source
@@ -12027,6 +12616,372 @@ export const BuildChangedDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<BuildChangedSubscription, BuildChangedSubscriptionVariables>;
+export const BuildRecipesDocument = new TypedDocumentString(`
+    query BuildRecipes($search: String) {
+  buildRecipes(search: $search) {
+    ...BuildRecipeFields
+  }
+}
+    fragment BuildRecipeFields on BuildRecipe {
+  id
+  name
+  description
+  ownerUserId
+  ownerUsername
+  createdAt
+  updatedAt
+  nodes {
+    id
+    kind
+    label
+    positionX
+    positionY
+    moduleName
+    target
+    schemaVersion
+    platform
+    values
+    askFields
+    commands
+    askCommands
+    compression
+    uniqueErrorCodes
+    maxTasks
+    failover
+    allowFiles
+    accepts {
+      formats
+      platforms
+      traits
+      excludeTraits
+      metadata
+    }
+  }
+  edges {
+    id
+    sourceNodeId
+    targetNodeId
+    targetSlot
+    position
+    fileName
+    askFileName
+  }
+}`) as unknown as TypedDocumentString<BuildRecipesQuery, BuildRecipesQueryVariables>;
+export const BuildRecipeDocument = new TypedDocumentString(`
+    query BuildRecipe($id: ID!) {
+  buildRecipe(id: $id) {
+    ...BuildRecipeFields
+  }
+}
+    fragment BuildRecipeFields on BuildRecipe {
+  id
+  name
+  description
+  ownerUserId
+  ownerUsername
+  createdAt
+  updatedAt
+  nodes {
+    id
+    kind
+    label
+    positionX
+    positionY
+    moduleName
+    target
+    schemaVersion
+    platform
+    values
+    askFields
+    commands
+    askCommands
+    compression
+    uniqueErrorCodes
+    maxTasks
+    failover
+    allowFiles
+    accepts {
+      formats
+      platforms
+      traits
+      excludeTraits
+      metadata
+    }
+  }
+  edges {
+    id
+    sourceNodeId
+    targetNodeId
+    targetSlot
+    position
+    fileName
+    askFileName
+  }
+}`) as unknown as TypedDocumentString<BuildRecipeQuery, BuildRecipeQueryVariables>;
+export const CreateBuildRecipeDocument = new TypedDocumentString(`
+    mutation CreateBuildRecipe($input: BuildRecipeInput!) {
+  createBuildRecipe(input: $input) {
+    ...BuildRecipeFields
+  }
+}
+    fragment BuildRecipeFields on BuildRecipe {
+  id
+  name
+  description
+  ownerUserId
+  ownerUsername
+  createdAt
+  updatedAt
+  nodes {
+    id
+    kind
+    label
+    positionX
+    positionY
+    moduleName
+    target
+    schemaVersion
+    platform
+    values
+    askFields
+    commands
+    askCommands
+    compression
+    uniqueErrorCodes
+    maxTasks
+    failover
+    allowFiles
+    accepts {
+      formats
+      platforms
+      traits
+      excludeTraits
+      metadata
+    }
+  }
+  edges {
+    id
+    sourceNodeId
+    targetNodeId
+    targetSlot
+    position
+    fileName
+    askFileName
+  }
+}`) as unknown as TypedDocumentString<CreateBuildRecipeMutation, CreateBuildRecipeMutationVariables>;
+export const UpdateBuildRecipeDocument = new TypedDocumentString(`
+    mutation UpdateBuildRecipe($id: ID!, $input: BuildRecipeInput!) {
+  updateBuildRecipe(id: $id, input: $input) {
+    ...BuildRecipeFields
+  }
+}
+    fragment BuildRecipeFields on BuildRecipe {
+  id
+  name
+  description
+  ownerUserId
+  ownerUsername
+  createdAt
+  updatedAt
+  nodes {
+    id
+    kind
+    label
+    positionX
+    positionY
+    moduleName
+    target
+    schemaVersion
+    platform
+    values
+    askFields
+    commands
+    askCommands
+    compression
+    uniqueErrorCodes
+    maxTasks
+    failover
+    allowFiles
+    accepts {
+      formats
+      platforms
+      traits
+      excludeTraits
+      metadata
+    }
+  }
+  edges {
+    id
+    sourceNodeId
+    targetNodeId
+    targetSlot
+    position
+    fileName
+    askFileName
+  }
+}`) as unknown as TypedDocumentString<UpdateBuildRecipeMutation, UpdateBuildRecipeMutationVariables>;
+export const DeleteBuildRecipeDocument = new TypedDocumentString(`
+    mutation DeleteBuildRecipe($id: ID!) {
+  deleteBuildRecipe(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteBuildRecipeMutation, DeleteBuildRecipeMutationVariables>;
+export const RunBuildRecipeDocument = new TypedDocumentString(`
+    mutation RunBuildRecipe($operationId: ID!, $input: RunBuildRecipeInput!) {
+  runBuildRecipe(operationId: $operationId, input: $input) {
+    bundleBuild {
+      ...BuildFields
+    }
+    minionBuilds {
+      ...BuildFields
+    }
+  }
+}
+    fragment BuildFields on Build {
+  id
+  operationId
+  persistedSession
+  description
+  moduleName
+  target
+  kind
+  platform
+  schemaVersion
+  state
+  allowNewSessions
+  pinnedInstance
+  instance
+  factoryVersion
+  recipeSnapshot {
+    recipeId
+    recipeName
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
+  inputs {
+    key
+    source
+    buildId
+    fileId
+    description
+    moduleName
+    target
+    filename
+    size
+    sha256
+    mediaType
+    format
+    platform
+    traits
+    metadata
+    metadataFields {
+      ...ModuleFieldDefFields
+    }
+    buildDeleted
+  }
+  stages {
+    id
+    label
+    core
+    state
+    message
+    startedAt
+    finishedAt
+  }
+  artifact {
+    filename
+    size
+    sha256
+    mediaType
+    format
+    platform
+    traits
+    metadata
+    metadataFields {
+      ...ModuleFieldDefFields
+    }
+    deleted
+  }
+  error {
+    code
+    message
+  }
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  startedAt
+  finishedAt
+  deadline
+}
+fragment ModuleFieldDefFields on ModuleField {
+  key
+  num
+  type
+  label
+  description
+  group
+  order
+  unit
+  placeholder
+  format
+  required
+  default
+  min
+  max
+  pattern
+  maxLength
+  keyPattern
+  maxItems
+  options {
+    value
+    label
+    description
+  }
+  accept
+  maxSize
+  when {
+    key
+    values
+  }
+  advanced
+  platforms
+}`) as unknown as TypedDocumentString<RunBuildRecipeMutation, RunBuildRecipeMutationVariables>;
 export const ChannelKindsDocument = new TypedDocumentString(`
     query ChannelKinds {
   channelKinds {

@@ -117,6 +117,54 @@ export const BuildFileFields = graphql(`
   }
 `)
 
+export const BuildRecipeFields = graphql(`
+  fragment BuildRecipeFields on BuildRecipe {
+    id
+    name
+    description
+    ownerUserId
+    ownerUsername
+    createdAt
+    updatedAt
+    nodes {
+      id
+      kind
+      label
+      positionX
+      positionY
+      moduleName
+      target
+      schemaVersion
+      platform
+      values
+      askFields
+      commands
+      askCommands
+      compression
+      uniqueErrorCodes
+      maxTasks
+      failover
+      allowFiles
+      accepts {
+        formats
+        platforms
+        traits
+        excludeTraits
+        metadata
+      }
+    }
+    edges {
+      id
+      sourceNodeId
+      targetNodeId
+      targetSlot
+      position
+      fileName
+      askFileName
+    }
+  }
+`)
+
 export const BuildFields = graphql(`
   fragment BuildFields on Build {
     id
@@ -133,6 +181,46 @@ export const BuildFields = graphql(`
     pinnedInstance
     instance
     factoryVersion
+    recipeSnapshot {
+      recipeId
+      recipeName
+      nodes {
+        id
+        kind
+        label
+        positionX
+        positionY
+        moduleName
+        target
+        schemaVersion
+        platform
+        values
+        askFields
+        commands
+        askCommands
+        compression
+        uniqueErrorCodes
+        maxTasks
+        failover
+        allowFiles
+        accepts {
+          formats
+          platforms
+          traits
+          excludeTraits
+          metadata
+        }
+      }
+      edges {
+        id
+        sourceNodeId
+        targetNodeId
+        targetSlot
+        position
+        fileName
+        askFileName
+      }
+    }
     inputs {
       key
       source
@@ -420,6 +508,57 @@ export const BuildChangedSubscription = graphql(`
       buildId
       operationId
       deleted
+    }
+  }
+`)
+
+export const BuildRecipesQuery = graphql(`
+  query BuildRecipes($search: String) {
+    buildRecipes(search: $search) {
+      ...BuildRecipeFields
+    }
+  }
+`)
+
+export const BuildRecipeQuery = graphql(`
+  query BuildRecipe($id: ID!) {
+    buildRecipe(id: $id) {
+      ...BuildRecipeFields
+    }
+  }
+`)
+
+export const CreateBuildRecipeMutation = graphql(`
+  mutation CreateBuildRecipe($input: BuildRecipeInput!) {
+    createBuildRecipe(input: $input) {
+      ...BuildRecipeFields
+    }
+  }
+`)
+
+export const UpdateBuildRecipeMutation = graphql(`
+  mutation UpdateBuildRecipe($id: ID!, $input: BuildRecipeInput!) {
+    updateBuildRecipe(id: $id, input: $input) {
+      ...BuildRecipeFields
+    }
+  }
+`)
+
+export const DeleteBuildRecipeMutation = graphql(`
+  mutation DeleteBuildRecipe($id: ID!) {
+    deleteBuildRecipe(id: $id)
+  }
+`)
+
+export const RunBuildRecipeMutation = graphql(`
+  mutation RunBuildRecipe($operationId: ID!, $input: RunBuildRecipeInput!) {
+    runBuildRecipe(operationId: $operationId, input: $input) {
+      bundleBuild {
+        ...BuildFields
+      }
+      minionBuilds {
+        ...BuildFields
+      }
     }
   }
 `)

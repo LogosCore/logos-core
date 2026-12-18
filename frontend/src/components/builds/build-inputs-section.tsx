@@ -2,6 +2,7 @@ import { useContext, useRef, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, FileIcon, PackageIcon, UploadIcon, XIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -161,10 +162,16 @@ function BuildInputSlotControl({
       ? filePlatformOptions(slot.accepts!.platforms, target.platforms)
       : []
 
-  const canAdd = slot.multiple ? selected.length < maxItems : selected.length === 0 || fittingBuilds.length > 0 || slot.allowFiles
+  const hasPickerControls = fittingBuilds.length > 0 || Boolean(slot.allowFiles && filesCtx) || selected.length === 0
+  const canAdd = selected.length < maxItems && hasPickerControls
 
   function addItem(item: InputBinding) {
     onChange(slot.multiple ? [...selected, item] : [item])
+  }
+
+  function removeItem(index: number) {
+    setUploadError(null)
+    onChange(selected.filter((_, j) => j !== index))
   }
 
   function updateItem(index: number, next: InputBinding) {
@@ -199,7 +206,7 @@ function BuildInputSlotControl({
         if (item.source === "file") {
           const f = filesCtx?.files.find((x) => x.id === item.fileId || x.id.toLowerCase() === item.fileId.toLowerCase())
           const platformError = errors[`${at}.platform`]
-          const hasDetails = perFilePlatforms.length > 0 || slot.fileMetadata.length > 0
+          const filenameError = errors[`${at}.filename`]
           return (
             <div
               key={`file:${item.fileId}:${i}`}
@@ -255,7 +262,7 @@ function BuildInputSlotControl({
                   variant="ghost"
                   size="icon-sm"
                   className="shrink-0"
-                  onClick={() => onChange(selected.filter((_, j) => j !== i))}
+                  onClick={() => removeItem(i)}
                   disabled={disabled || busy}
                   title="Remove"
                   aria-label="Remove"
@@ -264,56 +271,62 @@ function BuildInputSlotControl({
                 </Button>
               </div>
               {itemError && <span className="text-xs text-destructive">{itemError}</span>}
-              {hasDetails && (
-                <div className="flex flex-col gap-3 border-t pt-2.5">
-                  {perFilePlatforms.length > 0 && (
-                    <div className="flex flex-col gap-1">
-                      <label htmlFor={`${id}-file-${i}-platform`} className="text-xs font-medium">
-                        Platform <span className="text-destructive">*</span>
-                      </label>
-                      <Select
-                        value={item.platform || null}
-                        onValueChange={(v) => {
-                          if (typeof v === "string") updateItem(i, { ...item, platform: v })
-                        }}
-                        disabled={disabled || busy}
-                      >
-                        <SelectTrigger
-                          id={`${id}-file-${i}-platform`}
-                          className="w-full max-w-64"
-                          aria-invalid={!!platformError || undefined}
-                        >
-                          <SelectValue placeholder="Select platform…" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {perFilePlatforms.map((p) => (
-                            <SelectItem key={p} value={p} description={p}>
-                              {platformLabel(p)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {platformError && <span className="text-xs text-destructive">{platformError}</span>}
-                    </div>
-                  )}
-                  {slot.fileMetadata.map((metaField) => (
-                    <FieldRow
-                      key={metaField.key}
-                      idPrefix={`${id}-file-${i}-meta`}
-                      field={metaField}
-                      draft={item.metadata?.[metaField.key]}
-                      onChange={(d: Draft) =>
-                        updateItem(i, {
-                          ...item,
-                          metadata: { ...(item.metadata ?? {}), [metaField.key]: d },
-                        })
-                      }
-                      error={errors[`${at}.metadata.${metaField.key}`]}
+              <div className="flex flex-col gap-3 border-t pt-2.5">
+                <FilenameOverrideRow
+                  id={`${id}-file-${i}-filename`}
+                  value={item.filename ?? ""}
+                  placeholder={f?.name ?? "Keep original filename"}
+                  error={filenameError}
+                  disabled={disabled || busy}
+                  onChange={(filename) => updateItem(i, { ...item, filename })}
+                />
+                {perFilePlatforms.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor={`${id}-file-${i}-platform`} className="text-xs font-medium">
+                      Platform <span className="text-destructive">*</span>
+                    </label>
+                    <Select
+                      value={item.platform || null}
+                      onValueChange={(v) => {
+                        if (typeof v === "string") updateItem(i, { ...item, platform: v })
+                      }}
                       disabled={disabled || busy}
-                    />
-                  ))}
-                </div>
-              )}
+                    >
+                      <SelectTrigger
+                        id={`${id}-file-${i}-platform`}
+                        className="w-full max-w-64"
+                        aria-invalid={!!platformError || undefined}
+                      >
+                        <SelectValue placeholder="Select platform…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {perFilePlatforms.map((p) => (
+                          <SelectItem key={p} value={p} description={p}>
+                            {platformLabel(p)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {platformError && <span className="text-xs text-destructive">{platformError}</span>}
+                  </div>
+                )}
+                {slot.fileMetadata.map((metaField) => (
+                  <FieldRow
+                    key={metaField.key}
+                    idPrefix={`${id}-file-${i}-meta`}
+                    field={metaField}
+                    draft={item.metadata?.[metaField.key]}
+                    onChange={(d: Draft) =>
+                      updateItem(i, {
+                        ...item,
+                        metadata: { ...(item.metadata ?? {}), [metaField.key]: d },
+                      })
+                    }
+                    error={errors[`${at}.metadata.${metaField.key}`]}
+                    disabled={disabled || busy}
+                  />
+                ))}
+              </div>
             </div>
           )
         }
@@ -321,10 +334,11 @@ function BuildInputSlotControl({
         const cand = candidatesById.get(item.buildId) ?? candidatesById.get(item.buildId.toLowerCase())
         const desc = cand ? candidateDescriptor(cand, allKinds) : null
         const title = cand ? cand.description || `${cand.moduleName} · ${cand.target}` : item.buildId
+        const filenameError = errors[`${at}.filename`]
         return (
           <div
             key={`build:${item.buildId}:${i}`}
-            className="flex min-w-0 flex-col gap-1 rounded-md border px-3 py-2 text-sm"
+            className="flex min-w-0 flex-col gap-2 rounded-md border px-3 py-2 text-sm"
             aria-invalid={invalid || !!itemError || undefined}
           >
             <div className="flex min-w-0 items-center gap-2">
@@ -396,7 +410,7 @@ function BuildInputSlotControl({
                 variant="ghost"
                 size="icon-sm"
                 className="shrink-0"
-                onClick={() => onChange(selected.filter((_, j) => j !== i))}
+                onClick={() => removeItem(i)}
                 disabled={disabled || busy}
                 title="Remove"
                 aria-label="Remove"
@@ -405,6 +419,16 @@ function BuildInputSlotControl({
               </Button>
             </div>
             {itemError && <span className="text-xs text-destructive">{itemError}</span>}
+            <div className="border-t pt-2.5">
+              <FilenameOverrideRow
+                id={`${id}-build-${i}-filename`}
+                value={item.filename ?? ""}
+                placeholder={cand?.artifact?.filename ?? "Keep original filename"}
+                error={filenameError}
+                disabled={disabled || busy}
+                onChange={(filename) => updateItem(i, { ...item, filename })}
+              />
+            </div>
           </div>
         )
       })}
@@ -426,9 +450,7 @@ function BuildInputSlotControl({
                       ? selected.length === 0
                         ? "Add a build…"
                         : "Add another build…"
-                      : selected.length > 0
-                        ? "Replace with a build…"
-                        : "Select a succeeded build…"
+                      : "Select a succeeded build…"
                   }
                 />
               </SelectTrigger>
@@ -510,8 +532,43 @@ function BuildInputSlotControl({
         </div>
       )}
 
-      <span className="text-xs text-muted-foreground">{acceptsSummary(slot)}</span>
+      {canAdd && <span className="text-xs text-muted-foreground">{acceptsSummary(slot)}</span>}
       {uploadError && <span className="text-sm text-destructive">{uploadError}</span>}
     </div>
+  )
+}
+
+function FilenameOverrideRow({
+  id,
+  value,
+  placeholder,
+  error,
+  disabled,
+  onChange,
+}: {
+  id: string
+  value: string
+  placeholder: string
+  error?: string
+  disabled: boolean
+  onChange: (next: string) => void
+}) {
+  return (
+    <SettingRow
+      id={id}
+      label="Name inside bundle"
+      help="Optional filename to store this item under inside the bundle (does not rename the source record)."
+      error={error}
+    >
+      <Input
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        maxLength={255}
+        disabled={disabled}
+        aria-invalid={!!error || undefined}
+      />
+    </SettingRow>
   )
 }

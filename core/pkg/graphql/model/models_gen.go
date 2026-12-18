@@ -72,47 +72,48 @@ type BindConnection struct {
 }
 
 type Build struct {
-	ID                     string            `json:"id"`
-	OperationID            string            `json:"operationId"`
-	Description            string            `json:"description"`
-	ModuleName             string            `json:"moduleName"`
-	Target                 string            `json:"target"`
-	Kind                   string            `json:"kind"`
-	Platform               string            `json:"platform"`
-	SchemaVersion          int               `json:"schemaVersion"`
-	Values                 any               `json:"values"`
-	Inputs                 []*BuildInputRef  `json:"inputs"`
-	BundledInto            []*BuildSummary   `json:"bundledInto"`
-	Commands               []string          `json:"commands"`
-	Connections            any               `json:"connections"`
-	ConnectionDescriptions []string          `json:"connectionDescriptions"`
-	Failover               any               `json:"failover"`
-	MaxTasks               *int              `json:"maxTasks,omitempty"`
-	Compression            *string           `json:"compression,omitempty"`
-	ErrorCodes             []*BuildExitCode  `json:"errorCodes"`
-	UniqueErrorCodes       bool              `json:"uniqueErrorCodes"`
-	Crypto                 any               `json:"crypto,omitempty"`
-	Envelope               string            `json:"envelope"`
-	Codec                  any               `json:"codec,omitempty"`
-	PersistedSession       *string           `json:"persistedSession,omitempty"`
-	State                  string            `json:"state"`
-	AllowNewSessions       bool              `json:"allowNewSessions"`
-	PinnedInstance         *string           `json:"pinnedInstance,omitempty"`
-	Instance               *string           `json:"instance,omitempty"`
-	FactoryVersion         *string           `json:"factoryVersion,omitempty"`
-	Request                *string           `json:"request,omitempty"`
-	Stages                 []*BuildStage     `json:"stages"`
-	Artifact               *BuildArtifact    `json:"artifact,omitempty"`
-	Warnings               []string          `json:"warnings"`
-	Log                    *string           `json:"log,omitempty"`
-	Error                  *BuildError       `json:"error,omitempty"`
-	CreatedBy              *ModuleActor      `json:"createdBy"`
-	CancelledBy            *ModuleActor      `json:"cancelledBy,omitempty"`
-	CreatedAt              string            `json:"createdAt"`
-	StartedAt              *string           `json:"startedAt,omitempty"`
-	FinishedAt             *string           `json:"finishedAt,omitempty"`
-	Deadline               string            `json:"deadline"`
-	BindConnections        []*BindConnection `json:"bindConnections"`
+	ID                     string               `json:"id"`
+	OperationID            string               `json:"operationId"`
+	Description            string               `json:"description"`
+	ModuleName             string               `json:"moduleName"`
+	Target                 string               `json:"target"`
+	Kind                   string               `json:"kind"`
+	Platform               string               `json:"platform"`
+	SchemaVersion          int                  `json:"schemaVersion"`
+	Values                 any                  `json:"values"`
+	Inputs                 []*BuildInputRef     `json:"inputs"`
+	BundledInto            []*BuildSummary      `json:"bundledInto"`
+	Commands               []string             `json:"commands"`
+	Connections            any                  `json:"connections"`
+	ConnectionDescriptions []string             `json:"connectionDescriptions"`
+	Failover               any                  `json:"failover"`
+	MaxTasks               *int                 `json:"maxTasks,omitempty"`
+	Compression            *string              `json:"compression,omitempty"`
+	ErrorCodes             []*BuildExitCode     `json:"errorCodes"`
+	UniqueErrorCodes       bool                 `json:"uniqueErrorCodes"`
+	Crypto                 any                  `json:"crypto,omitempty"`
+	Envelope               string               `json:"envelope"`
+	Codec                  any                  `json:"codec,omitempty"`
+	PersistedSession       *string              `json:"persistedSession,omitempty"`
+	State                  string               `json:"state"`
+	AllowNewSessions       bool                 `json:"allowNewSessions"`
+	PinnedInstance         *string              `json:"pinnedInstance,omitempty"`
+	Instance               *string              `json:"instance,omitempty"`
+	FactoryVersion         *string              `json:"factoryVersion,omitempty"`
+	Request                *string              `json:"request,omitempty"`
+	Stages                 []*BuildStage        `json:"stages"`
+	Artifact               *BuildArtifact       `json:"artifact,omitempty"`
+	Warnings               []string             `json:"warnings"`
+	Log                    *string              `json:"log,omitempty"`
+	Error                  *BuildError          `json:"error,omitempty"`
+	RecipeSnapshot         *BuildRecipeSnapshot `json:"recipeSnapshot,omitempty"`
+	CreatedBy              *ModuleActor         `json:"createdBy"`
+	CancelledBy            *ModuleActor         `json:"cancelledBy,omitempty"`
+	CreatedAt              string               `json:"createdAt"`
+	StartedAt              *string              `json:"startedAt,omitempty"`
+	FinishedAt             *string              `json:"finishedAt,omitempty"`
+	Deadline               string               `json:"deadline"`
+	BindConnections        []*BindConnection    `json:"bindConnections"`
 }
 
 type BuildArtifact struct {
@@ -134,6 +135,14 @@ type BuildArtifactAccepts struct {
 	Traits        []string `json:"traits"`
 	ExcludeTraits []string `json:"excludeTraits"`
 	Metadata      []string `json:"metadata"`
+}
+
+type BuildArtifactAcceptsInput struct {
+	Formats       []string `json:"formats,omitempty"`
+	Platforms     []string `json:"platforms,omitempty"`
+	Traits        []string `json:"traits,omitempty"`
+	ExcludeTraits []string `json:"excludeTraits,omitempty"`
+	Metadata      []string `json:"metadata,omitempty"`
 }
 
 type BuildChannel struct {
@@ -305,6 +314,126 @@ type BuildMatchInput struct {
 type BuildProblem struct {
 	Key     *string `json:"key,omitempty"`
 	Message string  `json:"message"`
+}
+
+type BuildRecipe struct {
+	ID            string             `json:"id"`
+	Name          string             `json:"name"`
+	Description   string             `json:"description"`
+	Nodes         []*BuildRecipeNode `json:"nodes"`
+	Edges         []*BuildRecipeEdge `json:"edges"`
+	OwnerUserID   string             `json:"ownerUserId"`
+	OwnerUsername string             `json:"ownerUsername"`
+	CreatedAt     string             `json:"createdAt"`
+	UpdatedAt     string             `json:"updatedAt"`
+}
+
+type BuildRecipeEdge struct {
+	ID           string `json:"id"`
+	SourceNodeID string `json:"sourceNodeId"`
+	TargetNodeID string `json:"targetNodeId"`
+	TargetSlot   string `json:"targetSlot"`
+	Position     int    `json:"position"`
+	FileName     string `json:"fileName"`
+	AskFileName  bool   `json:"askFileName"`
+}
+
+type BuildRecipeEdgeFileNameInput struct {
+	EdgeID   string `json:"edgeId"`
+	FileName string `json:"fileName"`
+}
+
+type BuildRecipeEdgeInput struct {
+	ID           string  `json:"id"`
+	SourceNodeID string  `json:"sourceNodeId"`
+	TargetNodeID string  `json:"targetNodeId"`
+	TargetSlot   string  `json:"targetSlot"`
+	Position     *int    `json:"position,omitempty"`
+	FileName     *string `json:"fileName,omitempty"`
+	AskFileName  *bool   `json:"askFileName,omitempty"`
+}
+
+type BuildRecipeExternalInput struct {
+	BuildID  *string `json:"buildId,omitempty"`
+	FileID   *string `json:"fileId,omitempty"`
+	Filename *string `json:"filename,omitempty"`
+	Platform *string `json:"platform,omitempty"`
+	Metadata any     `json:"metadata,omitempty"`
+}
+
+type BuildRecipeInput struct {
+	Name        string                  `json:"name"`
+	Description *string                 `json:"description,omitempty"`
+	Nodes       []*BuildRecipeNodeInput `json:"nodes"`
+	Edges       []*BuildRecipeEdgeInput `json:"edges"`
+}
+
+type BuildRecipeNode struct {
+	ID               string                `json:"id"`
+	Kind             string                `json:"kind"`
+	Label            string                `json:"label"`
+	PositionX        float64               `json:"positionX"`
+	PositionY        float64               `json:"positionY"`
+	ModuleName       string                `json:"moduleName"`
+	Target           string                `json:"target"`
+	SchemaVersion    int                   `json:"schemaVersion"`
+	Platform         string                `json:"platform"`
+	Values           any                   `json:"values"`
+	AskFields        []string              `json:"askFields"`
+	Commands         []string              `json:"commands,omitempty"`
+	AskCommands      bool                  `json:"askCommands"`
+	Compression      *bool                 `json:"compression,omitempty"`
+	UniqueErrorCodes *bool                 `json:"uniqueErrorCodes,omitempty"`
+	MaxTasks         *int                  `json:"maxTasks,omitempty"`
+	Failover         any                   `json:"failover,omitempty"`
+	AllowFiles       bool                  `json:"allowFiles"`
+	Accepts          *BuildArtifactAccepts `json:"accepts,omitempty"`
+}
+
+type BuildRecipeNodeInput struct {
+	ID               string                     `json:"id"`
+	Kind             string                     `json:"kind"`
+	Label            *string                    `json:"label,omitempty"`
+	PositionX        *float64                   `json:"positionX,omitempty"`
+	PositionY        *float64                   `json:"positionY,omitempty"`
+	ModuleName       *string                    `json:"moduleName,omitempty"`
+	Target           *string                    `json:"target,omitempty"`
+	SchemaVersion    *int                       `json:"schemaVersion,omitempty"`
+	Platform         *string                    `json:"platform,omitempty"`
+	Values           any                        `json:"values,omitempty"`
+	AskFields        []string                   `json:"askFields,omitempty"`
+	Commands         []string                   `json:"commands,omitempty"`
+	AskCommands      *bool                      `json:"askCommands,omitempty"`
+	Compression      *bool                      `json:"compression,omitempty"`
+	UniqueErrorCodes *bool                      `json:"uniqueErrorCodes,omitempty"`
+	MaxTasks         *int                       `json:"maxTasks,omitempty"`
+	Failover         any                        `json:"failover,omitempty"`
+	AllowFiles       *bool                      `json:"allowFiles,omitempty"`
+	Accepts          *BuildArtifactAcceptsInput `json:"accepts,omitempty"`
+}
+
+type BuildRecipeNodeRunInput struct {
+	NodeID              string                    `json:"nodeId"`
+	Values              any                       `json:"values,omitempty"`
+	Platform            *string                   `json:"platform,omitempty"`
+	Commands            []string                  `json:"commands,omitempty"`
+	Connections         []*BuildConnectionInput   `json:"connections,omitempty"`
+	PersistedSession    *string                   `json:"persistedSession,omitempty"`
+	NewPersistedSession *bool                     `json:"newPersistedSession,omitempty"`
+	Instance            *string                   `json:"instance,omitempty"`
+	Input               *BuildRecipeExternalInput `json:"input,omitempty"`
+}
+
+type BuildRecipeRunResult struct {
+	BundleBuild  *Build   `json:"bundleBuild"`
+	MinionBuilds []*Build `json:"minionBuilds"`
+}
+
+type BuildRecipeSnapshot struct {
+	RecipeID   *string            `json:"recipeId,omitempty"`
+	RecipeName string             `json:"recipeName"`
+	Nodes      []*BuildRecipeNode `json:"nodes"`
+	Edges      []*BuildRecipeEdge `json:"edges"`
 }
 
 type BuildSchema struct {
@@ -2414,6 +2543,15 @@ type RouteInput struct {
 	Destination string  `json:"destination"`
 	Gateway     *string `json:"gateway,omitempty"`
 	Interface   *string `json:"interface,omitempty"`
+}
+
+type RunBuildRecipeInput struct {
+	Description   string                          `json:"description"`
+	RecipeID      *string                         `json:"recipeId,omitempty"`
+	Nodes         []*BuildRecipeNodeInput         `json:"nodes,omitempty"`
+	Edges         []*BuildRecipeEdgeInput         `json:"edges,omitempty"`
+	NodeInputs    []*BuildRecipeNodeRunInput      `json:"nodeInputs,omitempty"`
+	EdgeFileNames []*BuildRecipeEdgeFileNameInput `json:"edgeFileNames,omitempty"`
 }
 
 type SendBuildArtifactInput struct {

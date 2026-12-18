@@ -79,6 +79,9 @@ func (s *Service) expire(ctx context.Context) {
 	now := s.now()
 	for i := range unfinished {
 		b := &unfinished[i]
+		if b.RecipeManaged {
+			continue
+		}
 		switch {
 		case b.State == models.BuildStateBuilding && b.ResultReceived:
 			s.verifyAsync(b.BuildID)
@@ -95,6 +98,7 @@ func (s *Service) expire(ctx context.Context) {
 			s.fail(ctx, b, models.BuildErrorFactoryLost, fmt.Sprintf("factory instance %s stopped during the build", b.Instance))
 		}
 	}
+	s.tickRecipes(ctx, unfinished, live)
 }
 
 // fail finishes an unfinished build as failed with core's own reason.
@@ -108,6 +112,7 @@ func (s *Service) fail(ctx context.Context, b *models.Build, code, msg string) {
 	}
 	if ok {
 		s.logger.Info("build failed", zap.String("build_id", b.BuildID.String()), zap.String("code", code), zap.String("reason", msg))
+		s.onBuildFinished(b.BuildID)
 	}
 }
 
@@ -654,6 +659,7 @@ func (s *Service) verify(ctx context.Context, buildID uuid.UUID) {
 		}
 	}
 	s.logger.Info("build succeeded", zap.String("build_id", buildID.String()))
+	s.onBuildFinished(buildID)
 }
 
 // digest reads an object of want bytes: its size and SHA-256. A larger one

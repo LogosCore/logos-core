@@ -14,6 +14,7 @@ import {
   Trash2Icon,
   TriangleAlertIcon,
   TruckIcon,
+  WorkflowIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -53,6 +54,7 @@ import {
   isUnfinished,
   useBuild,
   useBuildChangedSubscription,
+  useBuildRecipes,
   useCancelBuild,
   useDeleteBuildArtifact,
   useFactoryIcons,
@@ -81,6 +83,13 @@ import { ModuleIcon } from "@/components/modules/module-icon"
 import { DeleteBuildDialog } from "@/components/builds/delete-build-dialog"
 import { EditDescriptionDialog } from "@/components/builds/edit-description-dialog"
 import { SendToDistributionDialog } from "@/components/builds/send-to-distribution-dialog"
+import { RunRecipeDialog } from "@/components/builds/run-recipe-dialog"
+import {
+  compatibleRecipesForBuild,
+  runInitFromBuildSnapshot,
+  runInitFromBundleWithRecipe,
+  type RecipeRunInit,
+} from "@/components/builds/recipe-values"
 import { BuildTargets } from "@/components/targets/build-targets"
 import { useBindConnections } from "@/graphql/hooks/minion-targets"
 
@@ -139,11 +148,20 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
   const [deletingBuild, setDeletingBuild] = useState(false)
   const [editingDescription, setEditingDescription] = useState(false)
   const [sendingToDist, setSendingToDist] = useState(false)
+  const [runningRecipe, setRunningRecipe] = useState<RecipeRunInit | null>(null)
   const running = isUnfinished(b.state)
   const artifact = b.artifact && !b.artifact.deleted ? b.artifact : null
+  const recipesQuery = useBuildRecipes(null, canWrite && !!artifact)
   const bundleOptions = useMemo(
     () => (artifact ? compatibleBundleTargets(b, allKinds) : []),
     [artifact, b, allKinds],
+  )
+  const recipeOptions = useMemo(
+    () =>
+      artifact && recipesQuery.data?.buildRecipes
+        ? compatibleRecipesForBuild(b, recipesQuery.data.buildRecipes, allKinds)
+        : [],
+    [artifact, b, recipesQuery.data, allKinds],
   )
   // The tab the URL names; else the one for the state the build was in when
   // the modal opened, kept, so a build finishing does not move the reader.
@@ -259,12 +277,19 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
               </Button>
             )}
             {canWrite && !running && (
-              <Button variant="outline" onClick={() => open({ kind: "new-build", factory: b.moduleName, from: b.id })}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const snapRun = runInitFromBuildSnapshot(b)
+                  if (snapRun) setRunningRecipe(snapRun)
+                  else open({ kind: "new-build", factory: b.moduleName, from: b.id })
+                }}
+              >
                 <RotateCcwIcon />
                 Build again
               </Button>
             )}
-            {canWrite && artifact && bundleOptions.length === 1 && (
+            {canWrite && artifact && bundleOptions.length === 1 && recipeOptions.length === 0 && (
               <Button
                 variant="outline"
                 onClick={() =>
@@ -281,7 +306,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                 Bundle
               </Button>
             )}
-            {canWrite && artifact && bundleOptions.length > 1 && (
+            {canWrite && artifact && (bundleOptions.length > 1 || recipeOptions.length > 0) && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
@@ -292,7 +317,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                     </Button>
                   }
                 />
-                <DropdownMenuContent align="end" className="max-h-[min(18rem,var(--available-height))] w-max min-w-56 max-w-80">
+                <DropdownMenuContent align="end" className="max-h-[min(18rem,var(--available-height))] w-max min-w-56 max-w-80 overflow-y-auto">
                   {bundleOptions.map((opt) => (
                     <DropdownMenuItem
                       key={`${opt.factory.name}:${opt.target.id}`}
@@ -311,6 +336,17 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                         <span className="font-mono">{opt.factory.name}</span> · {opt.target.label}
                       </span>
                       <span className="ml-auto pl-3 font-mono text-xs text-muted-foreground">{opt.target.format}</span>
+                    </DropdownMenuItem>
+                  ))}
+                  {bundleOptions.length > 0 && recipeOptions.length > 0 && <DropdownMenuSeparator />}
+                  {recipeOptions.map((opt) => (
+                    <DropdownMenuItem
+                      key={`recipe:${opt.recipe.id}`}
+                      onClick={() => setRunningRecipe(runInitFromBundleWithRecipe(b.operationId, b, opt))}
+                    >
+                      <WorkflowIcon className="size-4" />
+                      <span className="truncate">{opt.recipe.name}</span>
+                      <span className="ml-auto pl-3 font-mono text-xs text-muted-foreground">recipe</span>
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -418,6 +454,11 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
         }
         onClose={() => setSendingToDist(false)}
       />
+      <RunRecipeDialog
+        request={runningRecipe}
+        onClose={() => setRunningRecipe(null)}
+        onStarted={(bundleBuildId) => open({ kind: "build", id: bundleBuildId })}
+      />
     </>
   )
 }
@@ -440,6 +481,15 @@ function BuildHeadline({ build: b }: { build: Build }) {
       {b.kind === "bundle" && (
         <Badge variant="secondary" className="shrink-0 font-mono text-[11px]">
           bundle
+        </Badge>
+      )}
+      {b.recipeSnapshot && (
+        <Badge
+          variant="outline"
+          className="shrink-0 font-mono text-[11px]"
+          title={b.recipeSnapshot.recipeName ? `Recipe: ${b.recipeSnapshot.recipeName}` : "Produced by a build recipe"}
+        >
+          recipe{b.recipeSnapshot.recipeName ? ` · ${b.recipeSnapshot.recipeName}` : ""}
         </Badge>
       )}
       <span className="truncate">

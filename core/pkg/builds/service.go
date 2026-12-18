@@ -64,6 +64,8 @@ type Repos struct {
 	// Reservations the ones reserved with builds (a new persisted session).
 	Sessions     repository.IMinionSessionRepository
 	Reservations repository.IMinionSessionReservationRepository
+	// Recipes stores global build recipes (may be nil in single-build tests).
+	Recipes repository.IBuildRecipeRepository
 }
 
 // Config tunes the service. Zero values take the defaults.
@@ -112,8 +114,9 @@ func (c Config) withDefaults() Config {
 
 // Errors the API layer maps to client errors.
 var (
-	ErrFileNotFound  = errors.New("build file not found")
-	ErrBuildNotFound = errors.New("build not found")
+	ErrFileNotFound   = errors.New("build file not found")
+	ErrBuildNotFound  = errors.New("build not found")
+	ErrRecipeNotFound = errors.New("build recipe not found")
 )
 
 // ValidationError is a client error. Problems holds reasons by where they
@@ -163,6 +166,10 @@ type Service struct {
 	// waitingWhy is why the instances of its kind did not take a queued
 	// build at its last offer, by build id: said if it times out.
 	waitingWhy sync.Map
+	// recipeRuns tracks in-flight recipe runs by sink BuildID, and recipeSteps
+	// tracks active intermediate/sink step BuildIDs for transfer/progress/log/result callbacks.
+	recipeRuns  sync.Map
+	recipeSteps sync.Map
 }
 
 // FactoryKeys asks a factory that translates its suite for a build's keys

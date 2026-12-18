@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { BanIcon, CircleCheckIcon, DownloadIcon, ExternalLinkIcon, ListChecksIcon, PackageIcon, PencilIcon, PinIcon, RotateCcwIcon, Trash2Icon, TruckIcon } from "lucide-react"
+import { BanIcon, CircleCheckIcon, DownloadIcon, ExternalLinkIcon, ListChecksIcon, PackageIcon, PencilIcon, PinIcon, RotateCcwIcon, Trash2Icon, TruckIcon, WorkflowIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -12,7 +12,7 @@ import {
 import { ContextMenuRow } from "@/components/ui/context-menu-row"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import { VirtualizedDataTable } from "@/components/ui/virtualized-data-table"
-import type { BuildFieldsFragment } from "@/graphql/gql/graphql"
+import type { BuildFieldsFragment, BuildRecipeFieldsFragment } from "@/graphql/gql/graphql"
 import { isUnfinished } from "@/graphql/hooks/builds"
 import { useNow } from "@/hooks/use-now"
 import { useRecordModals } from "@/hooks/use-record-modals"
@@ -21,6 +21,12 @@ import { ModuleIcon, ModuleIconCell } from "@/components/modules/module-icon"
 import { cn } from "@/lib/utils"
 import { PipelineDots } from "./build-pipeline"
 import { compatibleBundleTargets, currentStage, platformLabel, type FactoryKind } from "./build-values"
+import {
+  compatibleRecipesForBuild,
+  runInitFromBuildSnapshot,
+  runInitFromBundleWithRecipe,
+  type RecipeRunInit,
+} from "./recipe-values"
 import type { ModuleIconSvgs } from "@/components/modules/module-icon-values"
 
 const GRID_COLS =
@@ -53,11 +59,13 @@ export function BuildsTable({
   builds,
   icons,
   allKinds,
+  recipes = [],
   isLoading,
   isFetchingNextPage,
   hasNextPage,
   fetchNextPage,
   canWrite,
+  onRunRecipe,
   onSendToDistribution,
   onEditDescription,
   onToggleAllowNewSessions,
@@ -68,11 +76,13 @@ export function BuildsTable({
   builds: BuildFieldsFragment[]
   icons: ReadonlyMap<string, ModuleIconSvgs>
   allKinds?: ReadonlyMap<string, FactoryKind>
+  recipes?: readonly BuildRecipeFieldsFragment[]
   isLoading: boolean
   isFetchingNextPage: boolean
   hasNextPage: boolean
   fetchNextPage: () => void
   canWrite: boolean
+  onRunRecipe?: (req: RecipeRunInit) => void
   onSendToDistribution?: (build: BuildFieldsFragment) => void
   onEditDescription: (build: BuildFieldsFragment) => void
   onToggleAllowNewSessions: (build: BuildFieldsFragment, allow: boolean) => void
@@ -82,7 +92,14 @@ export function BuildsTable({
 }) {
   const modals = useRecordModals()
   const open = (b: BuildFieldsFragment) => modals.open({ kind: "build", id: b.id })
-  const again = (b: BuildFieldsFragment) => modals.open({ kind: "new-build", factory: b.moduleName, from: b.id })
+  const again = (b: BuildFieldsFragment) => {
+    const snapRun = onRunRecipe ? runInitFromBuildSnapshot(b) : null
+    if (snapRun && onRunRecipe) {
+      onRunRecipe(snapRun)
+      return
+    }
+    modals.open({ kind: "new-build", factory: b.moduleName, from: b.id })
+  }
   const download = (b: BuildFieldsFragment) => {
     const a = document.createElement("a")
     a.href = artifactUrl(b.id)
@@ -128,6 +145,10 @@ export function BuildsTable({
         const isBundle = b.kind === "bundle"
         const bundleOptions =
           canWrite && allKinds && b.artifact && !b.artifact.deleted ? compatibleBundleTargets(b, allKinds) : []
+        const recipeOptions =
+          canWrite && onRunRecipe && allKinds && b.artifact && !b.artifact.deleted && recipes.length > 0
+            ? compatibleRecipesForBuild(b, recipes, allKinds)
+            : []
         return (
           <ContextMenuRow
             gridCols={cols}
@@ -200,6 +221,33 @@ export function BuildsTable({
                             <span className="font-mono">{opt.factory.name}</span> · {opt.target.label}
                           </span>
                           <span className="ml-auto pl-3 font-mono text-xs text-muted-foreground">{opt.target.format}</span>
+                        </ContextMenuItem>
+                      ))}
+                    </ContextMenuSubContent>
+                  </ContextMenuSub>
+                )}
+                {recipeOptions.length === 1 && onRunRecipe && (
+                  <ContextMenuItem
+                    onClick={() => onRunRecipe(runInitFromBundleWithRecipe(b.operationId, b, recipeOptions[0]))}
+                  >
+                    <WorkflowIcon className="size-4" />
+                    Bundle with recipe ({recipeOptions[0].recipe.name})
+                  </ContextMenuItem>
+                )}
+                {recipeOptions.length > 1 && onRunRecipe && (
+                  <ContextMenuSub>
+                    <ContextMenuSubTrigger>
+                      <WorkflowIcon className="size-4" />
+                      Bundle with recipe
+                    </ContextMenuSubTrigger>
+                    <ContextMenuSubContent className="max-h-[min(18rem,var(--available-height))] w-max min-w-56 max-w-80 overflow-x-hidden overflow-y-auto">
+                      {recipeOptions.map((opt) => (
+                        <ContextMenuItem
+                          key={opt.recipe.id}
+                          onClick={() => onRunRecipe(runInitFromBundleWithRecipe(b.operationId, b, opt))}
+                        >
+                          <WorkflowIcon className="size-4" />
+                          <span className="truncate">{opt.recipe.name}</span>
                         </ContextMenuItem>
                       ))}
                     </ContextMenuSubContent>
@@ -292,6 +340,15 @@ export function BuildsTable({
                   {isBundle && (
                     <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">
                       bundle
+                    </Badge>
+                  )}
+                  {b.recipeSnapshot && (
+                    <Badge
+                      variant="outline"
+                      className="shrink-0 font-mono text-[10px]"
+                      title={b.recipeSnapshot.recipeName ? `Recipe: ${b.recipeSnapshot.recipeName}` : "Produced by a build recipe"}
+                    >
+                      recipe
                     </Badge>
                   )}
                 </div>

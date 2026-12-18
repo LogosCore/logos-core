@@ -457,6 +457,11 @@ func (s *Service) checkInputs(
 				out.add(itemKey, "specify either build_id or file_id, not both")
 				continue
 			}
+			overrideName := strings.TrimSpace(item.Filename)
+			if overrideName != "" && !isValidPlainFilename(overrideName) {
+				out.add(itemKey+".filename", "must be a plain filename without path separators")
+				continue
+			}
 			if item.FileID != "" {
 				if !in.AllowFiles {
 					out.add(itemKey, "slot %q does not accept raw files", in.Key)
@@ -529,7 +534,7 @@ func (s *Service) checkInputs(
 					Key:       in.Key,
 					Source:    protocol.BuildInputSourceFile,
 					FileID:    &fidCopy,
-					Filename:  f.Name,
+					Filename:  cmp.Or(overrideName, f.Name),
 					Size:      f.Size,
 					SHA256:    f.SHA256,
 					MediaType: f.MediaType,
@@ -583,7 +588,7 @@ func (s *Service) checkInputs(
 				Description: src.Description,
 				ModuleName:  src.ModuleName,
 				Target:      src.Target,
-				Filename:    desc.Filename,
+				Filename:    cmp.Or(overrideName, desc.Filename),
 				Size:        desc.Size,
 				SHA256:      desc.SHA256,
 				MediaType:   desc.MediaType,
@@ -617,7 +622,7 @@ func (s *Service) artifactDescriptorOf(ctx context.Context, src *models.Build) p
 		SHA256:    a.SHA256,
 		MediaType: a.MediaType,
 		Format:    a.Format,
-		Platform:  cmp.Or(a.Platform, src.Platform),
+		Platform:  cmp.Or(a.Platform, src.Platform, "any/any"),
 		Traits:    slices.Clone(a.Traits),
 		Metadata:  maps.Clone(map[string]any(a.Metadata)),
 	}
@@ -630,6 +635,19 @@ func (s *Service) artifactDescriptorOf(ctx context.Context, src *models.Build) p
 				}
 			}
 		}
+	}
+	if desc.Format == "" {
+		if cur, err := s.schema(ctx, src.ModuleName); err == nil && cur != nil {
+			if tgt, ok := cur.Target(src.Target); ok {
+				desc.Format = tgt.Format
+				if len(desc.Traits) == 0 && len(tgt.Traits) > 0 {
+					desc.Traits = slices.Clone(tgt.Traits)
+				}
+			}
+		}
+	}
+	if desc.Format == "" {
+		desc.Format = "bin"
 	}
 	return desc
 }

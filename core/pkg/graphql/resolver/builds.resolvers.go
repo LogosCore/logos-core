@@ -68,6 +68,26 @@ func (r *mutationResolver) DeleteBuilds(ctx context.Context, operationID string,
 	return r.BuildResolver.DeleteBuilds(ctx, operationID, ids, matching)
 }
 
+// CreateBuildRecipe is the resolver for the createBuildRecipe field.
+func (r *mutationResolver) CreateBuildRecipe(ctx context.Context, input model.BuildRecipeInput) (*model.BuildRecipe, error) {
+	return r.BuildResolver.CreateBuildRecipe(ctx, input)
+}
+
+// UpdateBuildRecipe is the resolver for the updateBuildRecipe field.
+func (r *mutationResolver) UpdateBuildRecipe(ctx context.Context, id string, input model.BuildRecipeInput) (*model.BuildRecipe, error) {
+	return r.BuildResolver.UpdateBuildRecipe(ctx, id, input)
+}
+
+// DeleteBuildRecipe is the resolver for the deleteBuildRecipe field.
+func (r *mutationResolver) DeleteBuildRecipe(ctx context.Context, id string) (bool, error) {
+	return r.BuildResolver.DeleteBuildRecipe(ctx, id)
+}
+
+// RunBuildRecipe is the resolver for the runBuildRecipe field.
+func (r *mutationResolver) RunBuildRecipe(ctx context.Context, operationID string, input model.RunBuildRecipeInput) (*model.BuildRecipeRunResult, error) {
+	return r.BuildResolver.RunBuildRecipe(ctx, operationID, input)
+}
+
 // FactoryKinds is the resolver for the factoryKinds field.
 func (r *queryResolver) FactoryKinds(ctx context.Context) ([]*model.FactoryKind, error) {
 	return r.BuildResolver.FactoryKinds(ctx)
@@ -96,6 +116,16 @@ func (r *queryResolver) BuildLog(ctx context.Context, id string, after *int) (*m
 // Minions is the resolver for the minions field.
 func (r *queryResolver) Minions(ctx context.Context, operationID string) ([]*model.Minion, error) {
 	return r.BuildResolver.Minions(ctx, operationID)
+}
+
+// BuildRecipes is the resolver for the buildRecipes field.
+func (r *queryResolver) BuildRecipes(ctx context.Context, search *string) ([]*model.BuildRecipe, error) {
+	return r.BuildResolver.BuildRecipes(ctx, search)
+}
+
+// BuildRecipe is the resolver for the buildRecipe field.
+func (r *queryResolver) BuildRecipe(ctx context.Context, id string) (*model.BuildRecipe, error) {
+	return r.BuildResolver.BuildRecipe(ctx, id)
 }
 
 // BuildChanged is the resolver for the buildChanged field.

@@ -100,6 +100,7 @@ type Repositories struct {
 	BuildFile            repository.IBuildFileRepository
 	Build                repository.IBuildRepository
 	BuildLog             repository.IBuildLogRepository
+	BuildRecipe          repository.IBuildRecipeRepository
 	Minion               repository.IMinionRepository
 	MinionStaging        repository.IMinionStagingRepository
 	MinionSession        repository.IMinionSessionRepository

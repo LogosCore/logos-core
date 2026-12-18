@@ -222,6 +222,7 @@ type ComplexityRoot struct {
 		PersistedSession       func(childComplexity int) int
 		PinnedInstance         func(childComplexity int) int
 		Platform               func(childComplexity int) int
+		RecipeSnapshot         func(childComplexity int) int
 		Request                func(childComplexity int) int
 		SchemaVersion          func(childComplexity int) int
 		Stages                 func(childComplexity int) int
@@ -386,6 +387,62 @@ type ComplexityRoot struct {
 	BuildProblem struct {
 		Key     func(childComplexity int) int
 		Message func(childComplexity int) int
+	}
+
+	BuildRecipe struct {
+		CreatedAt     func(childComplexity int) int
+		Description   func(childComplexity int) int
+		Edges         func(childComplexity int) int
+		ID            func(childComplexity int) int
+		Name          func(childComplexity int) int
+		Nodes         func(childComplexity int) int
+		OwnerUserID   func(childComplexity int) int
+		OwnerUsername func(childComplexity int) int
+		UpdatedAt     func(childComplexity int) int
+	}
+
+	BuildRecipeEdge struct {
+		AskFileName  func(childComplexity int) int
+		FileName     func(childComplexity int) int
+		ID           func(childComplexity int) int
+		Position     func(childComplexity int) int
+		SourceNodeID func(childComplexity int) int
+		TargetNodeID func(childComplexity int) int
+		TargetSlot   func(childComplexity int) int
+	}
+
+	BuildRecipeNode struct {
+		Accepts          func(childComplexity int) int
+		AllowFiles       func(childComplexity int) int
+		AskCommands      func(childComplexity int) int
+		AskFields        func(childComplexity int) int
+		Commands         func(childComplexity int) int
+		Compression      func(childComplexity int) int
+		Failover         func(childComplexity int) int
+		ID               func(childComplexity int) int
+		Kind             func(childComplexity int) int
+		Label            func(childComplexity int) int
+		MaxTasks         func(childComplexity int) int
+		ModuleName       func(childComplexity int) int
+		Platform         func(childComplexity int) int
+		PositionX        func(childComplexity int) int
+		PositionY        func(childComplexity int) int
+		SchemaVersion    func(childComplexity int) int
+		Target           func(childComplexity int) int
+		UniqueErrorCodes func(childComplexity int) int
+		Values           func(childComplexity int) int
+	}
+
+	BuildRecipeRunResult struct {
+		BundleBuild  func(childComplexity int) int
+		MinionBuilds func(childComplexity int) int
+	}
+
+	BuildRecipeSnapshot struct {
+		Edges      func(childComplexity int) int
+		Nodes      func(childComplexity int) int
+		RecipeID   func(childComplexity int) int
+		RecipeName func(childComplexity int) int
 	}
 
 	BuildSchema struct {
@@ -2006,6 +2063,7 @@ type ComplexityRoot struct {
 		ConnectMinionTarget              func(childComplexity int, id string) int
 		CreateAgentKey                   func(childComplexity int, input model.CreateAgentKeyInput) int
 		CreateBuild                      func(childComplexity int, operationID string, input model.BuildInput) int
+		CreateBuildRecipe                func(childComplexity int, input model.BuildRecipeInput) int
 		CreateChannelEndpoint            func(childComplexity int, operationID string, moduleName string, input model.ChannelEndpointInput) int
 		CreateCredential                 func(childComplexity int, operationID string, input model.CreateCredentialInput) int
 		CreateCredentials                func(childComplexity int, operationID string, inputs []*model.CreateCredentialInput) int
@@ -2028,6 +2086,7 @@ type ComplexityRoot struct {
 		DeleteBuild                      func(childComplexity int, id string) int
 		DeleteBuildArtifact              func(childComplexity int, id string) int
 		DeleteBuildFile                  func(childComplexity int, id string) int
+		DeleteBuildRecipe                func(childComplexity int, id string) int
 		DeleteBuilds                     func(childComplexity int, operationID string, ids []string, matching *model.BuildMatchInput) int
 		DeleteChannelEndpoint            func(childComplexity int, id string) int
 		DeleteCredential                 func(childComplexity int, id string) int
@@ -2088,6 +2147,7 @@ type ComplexityRoot struct {
 		RestoreWikiDocumentBackup        func(childComplexity int, documentID string, backupID string) int
 		RevokeAllMySessions              func(childComplexity int) int
 		RevokeSession                    func(childComplexity int, id string) int
+		RunBuildRecipe                   func(childComplexity int, operationID string, input model.RunBuildRecipeInput) int
 		RunMinionTaskNow                 func(childComplexity int, id string) int
 		SendBuildArtifactsToDistribution func(childComplexity int, operationID string, items []*model.SendBuildArtifactInput, groupID *string, groupName *string) int
 		SetAgentKeyEnabled               func(childComplexity int, id string, enabled bool) int
@@ -2126,6 +2186,7 @@ type ComplexityRoot struct {
 		UnblockModule                    func(childComplexity int, instance string) int
 		UpdateAgentKey                   func(childComplexity int, id string, input model.UpdateAgentKeyInput) int
 		UpdateBuildDescription           func(childComplexity int, id string, description string) int
+		UpdateBuildRecipe                func(childComplexity int, id string, input model.BuildRecipeInput) int
 		UpdateChannelEndpoint            func(childComplexity int, id string, input model.ChannelEndpointInput, expectedRevision int) int
 		UpdateCredential                 func(childComplexity int, id string, input model.UpdateCredentialInput) int
 		UpdateCredentialComment          func(childComplexity int, credentialID string, commentID string, text string) int
@@ -2356,6 +2417,8 @@ type ComplexityRoot struct {
 		Build                              func(childComplexity int, id string) int
 		BuildFiles                         func(childComplexity int, operationID string) int
 		BuildLog                           func(childComplexity int, id string, after *int) int
+		BuildRecipe                        func(childComplexity int, id string) int
+		BuildRecipes                       func(childComplexity int, search *string) int
 		Builds                             func(childComplexity int, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) int
 		ChannelEndpoint                    func(childComplexity int, id string) int
 		ChannelEndpointExport              func(childComplexity int, id string) int
@@ -3443,6 +3506,10 @@ type MutationResolver interface {
 	DeleteBuildArtifact(ctx context.Context, id string) (*model.Build, error)
 	DeleteBuild(ctx context.Context, id string) (bool, error)
 	DeleteBuilds(ctx context.Context, operationID string, ids []string, matching *model.BuildMatchInput) (int, error)
+	CreateBuildRecipe(ctx context.Context, input model.BuildRecipeInput) (*model.BuildRecipe, error)
+	UpdateBuildRecipe(ctx context.Context, id string, input model.BuildRecipeInput) (*model.BuildRecipe, error)
+	DeleteBuildRecipe(ctx context.Context, id string) (bool, error)
+	RunBuildRecipe(ctx context.Context, operationID string, input model.RunBuildRecipeInput) (*model.BuildRecipeRunResult, error)
 	CreateHosts(ctx context.Context, operationID string, inputs []*model.CreateHostInput) (*model.HostsCreated, error)
 	DeleteHosts(ctx context.Context, ids []string) (*model.BulkDeleted, error)
 	CreateCredentials(ctx context.Context, operationID string, inputs []*model.CreateCredentialInput) (*model.CredentialsCreated, error)
@@ -3609,6 +3676,8 @@ type QueryResolver interface {
 	Build(ctx context.Context, id string) (*model.Build, error)
 	BuildLog(ctx context.Context, id string, after *int) (*model.BuildLog, error)
 	Minions(ctx context.Context, operationID string) ([]*model.Minion, error)
+	BuildRecipes(ctx context.Context, search *string) ([]*model.BuildRecipe, error)
+	BuildRecipe(ctx context.Context, id string) (*model.BuildRecipe, error)
 	ChannelKinds(ctx context.Context) ([]*model.ChannelKind, error)
 	ChannelEndpoints(ctx context.Context, operationID string, search *string, moduleNames []string, kinds []string, first *int, after *string, last *int, before *string) (*model.ChannelEndpointConnection, error)
 	FreeChannelEndpointSlug(ctx context.Context, operationID string, text string, tag *string) (string, error)
@@ -4501,6 +4570,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Build.Platform(childComplexity), true
+	case "Build.recipeSnapshot":
+		if e.ComplexityRoot.Build.RecipeSnapshot == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.RecipeSnapshot(childComplexity), true
 	case "Build.request":
 		if e.ComplexityRoot.Build.Request == nil {
 			break
@@ -5196,6 +5271,257 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildProblem.Message(childComplexity), true
+
+	case "BuildRecipe.createdAt":
+		if e.ComplexityRoot.BuildRecipe.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.CreatedAt(childComplexity), true
+	case "BuildRecipe.description":
+		if e.ComplexityRoot.BuildRecipe.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.Description(childComplexity), true
+	case "BuildRecipe.edges":
+		if e.ComplexityRoot.BuildRecipe.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.Edges(childComplexity), true
+	case "BuildRecipe.id":
+		if e.ComplexityRoot.BuildRecipe.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.ID(childComplexity), true
+	case "BuildRecipe.name":
+		if e.ComplexityRoot.BuildRecipe.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.Name(childComplexity), true
+	case "BuildRecipe.nodes":
+		if e.ComplexityRoot.BuildRecipe.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.Nodes(childComplexity), true
+	case "BuildRecipe.ownerUserId":
+		if e.ComplexityRoot.BuildRecipe.OwnerUserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.OwnerUserID(childComplexity), true
+	case "BuildRecipe.ownerUsername":
+		if e.ComplexityRoot.BuildRecipe.OwnerUsername == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.OwnerUsername(childComplexity), true
+	case "BuildRecipe.updatedAt":
+		if e.ComplexityRoot.BuildRecipe.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipe.UpdatedAt(childComplexity), true
+
+	case "BuildRecipeEdge.askFileName":
+		if e.ComplexityRoot.BuildRecipeEdge.AskFileName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeEdge.AskFileName(childComplexity), true
+	case "BuildRecipeEdge.fileName":
+		if e.ComplexityRoot.BuildRecipeEdge.FileName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeEdge.FileName(childComplexity), true
+	case "BuildRecipeEdge.id":
+		if e.ComplexityRoot.BuildRecipeEdge.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeEdge.ID(childComplexity), true
+	case "BuildRecipeEdge.position":
+		if e.ComplexityRoot.BuildRecipeEdge.Position == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeEdge.Position(childComplexity), true
+	case "BuildRecipeEdge.sourceNodeId":
+		if e.ComplexityRoot.BuildRecipeEdge.SourceNodeID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeEdge.SourceNodeID(childComplexity), true
+	case "BuildRecipeEdge.targetNodeId":
+		if e.ComplexityRoot.BuildRecipeEdge.TargetNodeID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeEdge.TargetNodeID(childComplexity), true
+	case "BuildRecipeEdge.targetSlot":
+		if e.ComplexityRoot.BuildRecipeEdge.TargetSlot == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeEdge.TargetSlot(childComplexity), true
+
+	case "BuildRecipeNode.accepts":
+		if e.ComplexityRoot.BuildRecipeNode.Accepts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Accepts(childComplexity), true
+	case "BuildRecipeNode.allowFiles":
+		if e.ComplexityRoot.BuildRecipeNode.AllowFiles == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.AllowFiles(childComplexity), true
+	case "BuildRecipeNode.askCommands":
+		if e.ComplexityRoot.BuildRecipeNode.AskCommands == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.AskCommands(childComplexity), true
+	case "BuildRecipeNode.askFields":
+		if e.ComplexityRoot.BuildRecipeNode.AskFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.AskFields(childComplexity), true
+	case "BuildRecipeNode.commands":
+		if e.ComplexityRoot.BuildRecipeNode.Commands == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Commands(childComplexity), true
+	case "BuildRecipeNode.compression":
+		if e.ComplexityRoot.BuildRecipeNode.Compression == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Compression(childComplexity), true
+	case "BuildRecipeNode.failover":
+		if e.ComplexityRoot.BuildRecipeNode.Failover == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Failover(childComplexity), true
+	case "BuildRecipeNode.id":
+		if e.ComplexityRoot.BuildRecipeNode.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.ID(childComplexity), true
+	case "BuildRecipeNode.kind":
+		if e.ComplexityRoot.BuildRecipeNode.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Kind(childComplexity), true
+	case "BuildRecipeNode.label":
+		if e.ComplexityRoot.BuildRecipeNode.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Label(childComplexity), true
+	case "BuildRecipeNode.maxTasks":
+		if e.ComplexityRoot.BuildRecipeNode.MaxTasks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.MaxTasks(childComplexity), true
+	case "BuildRecipeNode.moduleName":
+		if e.ComplexityRoot.BuildRecipeNode.ModuleName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.ModuleName(childComplexity), true
+	case "BuildRecipeNode.platform":
+		if e.ComplexityRoot.BuildRecipeNode.Platform == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Platform(childComplexity), true
+	case "BuildRecipeNode.positionX":
+		if e.ComplexityRoot.BuildRecipeNode.PositionX == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.PositionX(childComplexity), true
+	case "BuildRecipeNode.positionY":
+		if e.ComplexityRoot.BuildRecipeNode.PositionY == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.PositionY(childComplexity), true
+	case "BuildRecipeNode.schemaVersion":
+		if e.ComplexityRoot.BuildRecipeNode.SchemaVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.SchemaVersion(childComplexity), true
+	case "BuildRecipeNode.target":
+		if e.ComplexityRoot.BuildRecipeNode.Target == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Target(childComplexity), true
+	case "BuildRecipeNode.uniqueErrorCodes":
+		if e.ComplexityRoot.BuildRecipeNode.UniqueErrorCodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.UniqueErrorCodes(childComplexity), true
+	case "BuildRecipeNode.values":
+		if e.ComplexityRoot.BuildRecipeNode.Values == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.Values(childComplexity), true
+
+	case "BuildRecipeRunResult.bundleBuild":
+		if e.ComplexityRoot.BuildRecipeRunResult.BundleBuild == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeRunResult.BundleBuild(childComplexity), true
+	case "BuildRecipeRunResult.minionBuilds":
+		if e.ComplexityRoot.BuildRecipeRunResult.MinionBuilds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeRunResult.MinionBuilds(childComplexity), true
+
+	case "BuildRecipeSnapshot.edges":
+		if e.ComplexityRoot.BuildRecipeSnapshot.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeSnapshot.Edges(childComplexity), true
+	case "BuildRecipeSnapshot.nodes":
+		if e.ComplexityRoot.BuildRecipeSnapshot.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeSnapshot.Nodes(childComplexity), true
+	case "BuildRecipeSnapshot.recipeId":
+		if e.ComplexityRoot.BuildRecipeSnapshot.RecipeID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeSnapshot.RecipeID(childComplexity), true
+	case "BuildRecipeSnapshot.recipeName":
+		if e.ComplexityRoot.BuildRecipeSnapshot.RecipeName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeSnapshot.RecipeName(childComplexity), true
 
 	case "BuildSchema.channels":
 		if e.ComplexityRoot.BuildSchema.Channels == nil {
@@ -12413,6 +12739,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateBuild(childComplexity, args["operationId"].(string), args["input"].(model.BuildInput)), true
+	case "Mutation.createBuildRecipe":
+		if e.ComplexityRoot.Mutation.CreateBuildRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createBuildRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateBuildRecipe(childComplexity, args["input"].(model.BuildRecipeInput)), true
 	case "Mutation.createChannelEndpoint":
 		if e.ComplexityRoot.Mutation.CreateChannelEndpoint == nil {
 			break
@@ -12655,6 +12992,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteBuildFile(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteBuildRecipe":
+		if e.ComplexityRoot.Mutation.DeleteBuildRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteBuildRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteBuildRecipe(childComplexity, args["id"].(string)), true
 	case "Mutation.deleteBuilds":
 		if e.ComplexityRoot.Mutation.DeleteBuilds == nil {
 			break
@@ -13300,6 +13648,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RevokeSession(childComplexity, args["id"].(string)), true
+	case "Mutation.runBuildRecipe":
+		if e.ComplexityRoot.Mutation.RunBuildRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_runBuildRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RunBuildRecipe(childComplexity, args["operationId"].(string), args["input"].(model.RunBuildRecipeInput)), true
 	case "Mutation.runMinionTaskNow":
 		if e.ComplexityRoot.Mutation.RunMinionTaskNow == nil {
 			break
@@ -13718,6 +14077,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateBuildDescription(childComplexity, args["id"].(string), args["description"].(string)), true
+	case "Mutation.updateBuildRecipe":
+		if e.ComplexityRoot.Mutation.UpdateBuildRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateBuildRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateBuildRecipe(childComplexity, args["id"].(string), args["input"].(model.BuildRecipeInput)), true
 	case "Mutation.updateChannelEndpoint":
 		if e.ComplexityRoot.Mutation.UpdateChannelEndpoint == nil {
 			break
@@ -14751,6 +15121,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.BuildLog(childComplexity, args["id"].(string), args["after"].(*int)), true
+	case "Query.buildRecipe":
+		if e.ComplexityRoot.Query.BuildRecipe == nil {
+			break
+		}
+
+		args, err := ec.field_Query_buildRecipe_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.BuildRecipe(childComplexity, args["id"].(string)), true
+	case "Query.buildRecipes":
+		if e.ComplexityRoot.Query.BuildRecipes == nil {
+			break
+		}
+
+		args, err := ec.field_Query_buildRecipes_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.BuildRecipes(childComplexity, args["search"].(*string)), true
 	case "Query.builds":
 		if e.ComplexityRoot.Query.Builds == nil {
 			break
@@ -19300,9 +19692,16 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalMap := graphql.BuildUnmarshalerMap(
 		ec.unmarshalInputAPIKeyInput,
+		ec.unmarshalInputBuildArtifactAcceptsInput,
 		ec.unmarshalInputBuildConnectionInput,
 		ec.unmarshalInputBuildInput,
 		ec.unmarshalInputBuildMatchInput,
+		ec.unmarshalInputBuildRecipeEdgeFileNameInput,
+		ec.unmarshalInputBuildRecipeEdgeInput,
+		ec.unmarshalInputBuildRecipeExternalInput,
+		ec.unmarshalInputBuildRecipeInput,
+		ec.unmarshalInputBuildRecipeNodeInput,
+		ec.unmarshalInputBuildRecipeNodeRunInput,
 		ec.unmarshalInputBulkImportHashesInput,
 		ec.unmarshalInputChangeTaskStageInput,
 		ec.unmarshalInputChannelEndpointInput,
@@ -19339,6 +19738,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputOperatorFocusInput,
 		ec.unmarshalInputReorderWikiDocumentSiblingsInput,
 		ec.unmarshalInputRouteInput,
+		ec.unmarshalInputRunBuildRecipeInput,
 		ec.unmarshalInputSendBuildArtifactInput,
 		ec.unmarshalInputUpdateAgentKeyInput,
 		ec.unmarshalInputUpdateCredentialInput,
@@ -20411,6 +20811,9 @@ type Build {
   # factory that sends no live log (buildLog has the log either way).
   log: String
   error: BuildError
+  # Immutable snapshot of the recipe graph when this bundle build was produced
+  # by a recipe run; null for regular single-step builds.
+  recipeSnapshot: BuildRecipeSnapshot
   createdBy: ModuleActor!
   cancelledBy: ModuleActor
   createdAt: DateTime!
@@ -20507,6 +20910,14 @@ extend type Query {
   # An operation's minions, newest first. Needs at least viewer.
   minions(operationId: ID!): [Minion!]!
     @hasPermission(permission: "operation:member")
+
+  # Global build recipes, newest updated first. Readable by any authenticated user.
+  buildRecipes(search: String): [BuildRecipe!]!
+    @hasPermission(permission: "operation:member")
+
+  # One global build recipe; null when it does not exist.
+  buildRecipe(id: ID!): BuildRecipe
+    @hasPermission(permission: "operation:member")
 }
 
 extend type Mutation {
@@ -20551,6 +20962,169 @@ extend type Mutation {
   # agent API keys are rejected.
   deleteBuilds(operationId: ID!, ids: [ID!], matching: BuildMatchInput): Int!
     @hasPermission(permission: "operation:member")
+
+  # Saves a new global build recipe. Needs global admin or operator/admin in at
+  # least one operation.
+  createBuildRecipe(input: BuildRecipeInput!): BuildRecipe!
+    @hasPermission(permission: "operation:member")
+
+  # Updates an existing build recipe. Allowed for the recipe creator or a global
+  # admin.
+  updateBuildRecipe(id: ID!, input: BuildRecipeInput!): BuildRecipe!
+    @hasPermission(permission: "operation:member")
+
+  # Deletes an existing build recipe. Allowed for the recipe creator or a global
+  # admin.
+  deleteBuildRecipe(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+
+  # Executes a saved or ad-hoc build recipe in an operation, creating any root
+  # minion builds and one sink bundle build. Needs at least operator on the
+  # operation.
+  runBuildRecipe(operationId: ID!, input: RunBuildRecipeInput!): BuildRecipeRunResult!
+    @hasPermission(permission: "operation:member")
+}
+
+# =============================================================================
+# Build recipes — reusable multi-step build & bundle DAGs
+# =============================================================================
+
+type BuildRecipe {
+  id: ID!
+  name: String!
+  description: String!
+  nodes: [BuildRecipeNode!]!
+  edges: [BuildRecipeEdge!]!
+  ownerUserId: ID!
+  ownerUsername: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type BuildRecipeNode {
+  id: String!
+  # "minion" | "input" | "bundle"
+  kind: String!
+  label: String!
+  positionX: Float!
+  positionY: Float!
+  moduleName: String!
+  target: String!
+  schemaVersion: Int!
+  platform: String!
+  values: JSON!
+  askFields: [String!]!
+  commands: [String!]
+  askCommands: Boolean!
+  compression: Boolean
+  uniqueErrorCodes: Boolean
+  maxTasks: Int
+  failover: JSON
+  allowFiles: Boolean!
+  accepts: BuildArtifactAccepts
+}
+
+type BuildRecipeEdge {
+  id: String!
+  sourceNodeId: String!
+  targetNodeId: String!
+  targetSlot: String!
+  position: Int!
+  fileName: String!
+  askFileName: Boolean!
+}
+
+type BuildRecipeSnapshot {
+  recipeId: ID
+  recipeName: String!
+  nodes: [BuildRecipeNode!]!
+  edges: [BuildRecipeEdge!]!
+}
+
+type BuildRecipeRunResult {
+  bundleBuild: Build!
+  minionBuilds: [Build!]!
+}
+
+input BuildArtifactAcceptsInput {
+  formats: [String!]
+  platforms: [String!]
+  traits: [String!]
+  excludeTraits: [String!]
+  metadata: [String!]
+}
+
+input BuildRecipeNodeInput {
+  id: String!
+  kind: String!
+  label: String
+  positionX: Float
+  positionY: Float
+  moduleName: String
+  target: String
+  schemaVersion: Int
+  platform: String
+  values: JSON
+  askFields: [String!]
+  commands: [String!]
+  askCommands: Boolean
+  compression: Boolean
+  uniqueErrorCodes: Boolean
+  maxTasks: Int
+  failover: JSON
+  allowFiles: Boolean
+  accepts: BuildArtifactAcceptsInput
+}
+
+input BuildRecipeEdgeInput {
+  id: String!
+  sourceNodeId: String!
+  targetNodeId: String!
+  targetSlot: String!
+  position: Int
+  fileName: String
+  askFileName: Boolean
+}
+
+input BuildRecipeInput {
+  name: String!
+  description: String
+  nodes: [BuildRecipeNodeInput!]!
+  edges: [BuildRecipeEdgeInput!]!
+}
+
+input BuildRecipeExternalInput {
+  buildId: ID
+  fileId: ID
+  filename: String
+  platform: String
+  metadata: JSON
+}
+
+input BuildRecipeNodeRunInput {
+  nodeId: String!
+  values: JSON
+  platform: String
+  commands: [String!]
+  connections: [BuildConnectionInput!]
+  persistedSession: ID
+  newPersistedSession: Boolean
+  instance: String
+  input: BuildRecipeExternalInput
+}
+
+input BuildRecipeEdgeFileNameInput {
+  edgeId: String!
+  fileName: String!
+}
+
+input RunBuildRecipeInput {
+  description: String!
+  recipeId: ID
+  nodes: [BuildRecipeNodeInput!]
+  edges: [BuildRecipeEdgeInput!]
+  nodeInputs: [BuildRecipeNodeRunInput!]
+  edgeFileNames: [BuildRecipeEdgeFileNameInput!]
 }
 
 # The builds a list shows: its search and filters, as builds() takes them.
@@ -25259,9 +25833,9 @@ type OperationFileGroup {
   ephemeral: Boolean!
   # Exempts the group from automatic idle-strategy cleanup.
   keep: Boolean!
-  # When all distribution strategies on this group became EXPIRED or INACTIVE
-  # (none ACTIVE or USED_UP); null when active/used up or when it has no
-  # strategies.
+  # When all distribution strategies on this group became non-active
+  # (EXPIRED, INACTIVE, or USED_UP); null when any strategy is ACTIVE or when
+  # it has no strategies.
   idleSince: DateTime
   # When the group will be auto-deleted if it remains idle and not kept; null
   # when not idle, kept, or retention is disabled.
@@ -28417,6 +28991,17 @@ func (ec *executionContext) field_Mutation_createAgentKey_args(ctx context.Conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createBuildRecipe_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNBuildRecipeInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeInput)
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createBuild_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -28714,6 +29299,17 @@ func (ec *executionContext) field_Mutation_deleteBuildArtifact_args(ctx context.
 }
 
 func (ec *executionContext) field_Mutation_deleteBuildFile_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteBuildRecipe_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
@@ -29532,6 +30128,22 @@ func (ec *executionContext) field_Mutation_revokeSession_args(ctx context.Contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_runBuildRecipe_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "operationId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["operationId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNRunBuildRecipeInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRunBuildRecipeInput)
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_runMinionTaskNow_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -30150,6 +30762,22 @@ func (ec *executionContext) field_Mutation_updateBuildDescription_args(ctx conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_updateBuildRecipe_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNBuildRecipeInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeInput)
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_updateChannelEndpoint_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -30456,6 +31084,28 @@ func (ec *executionContext) field_Query_buildLog_args(ctx context.Context, rawAr
 		return nil, err
 	}
 	args["after"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_buildRecipe_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_buildRecipes_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "search", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["search"] = arg0
 	return args, nil
 }
 
@@ -36752,6 +37402,45 @@ func (ec *executionContext) fieldContext_Build_error(_ context.Context, field gr
 	return fc, nil
 }
 
+func (ec *executionContext) _Build_recipeSnapshot(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Build_recipeSnapshot,
+		func(ctx context.Context) (any, error) {
+			return obj.RecipeSnapshot, nil
+		},
+		nil,
+		ec.marshalOBuildRecipeSnapshot2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeSnapshot,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Build_recipeSnapshot(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Build",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "recipeId":
+				return ec.fieldContext_BuildRecipeSnapshot_recipeId(ctx, field)
+			case "recipeName":
+				return ec.fieldContext_BuildRecipeSnapshot_recipeName(ctx, field)
+			case "nodes":
+				return ec.fieldContext_BuildRecipeSnapshot_nodes(ctx, field)
+			case "edges":
+				return ec.fieldContext_BuildRecipeSnapshot_edges(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipeSnapshot", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Build_createdBy(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -38695,6 +39384,8 @@ func (ec *executionContext) fieldContext_BuildConnection_nodes(_ context.Context
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -38876,6 +39567,8 @@ func (ec *executionContext) fieldContext_BuildEdge_node(_ context.Context, field
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -39279,6 +39972,8 @@ func (ec *executionContext) fieldContext_BuildEvent_build(_ context.Context, fie
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -40552,6 +41247,1491 @@ func (ec *executionContext) fieldContext_BuildProblem_message(_ context.Context,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_id(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_name(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_name,
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_description(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_description,
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_nodes(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_nodes,
+		func(ctx context.Context) (any, error) {
+			return obj.Nodes, nil
+		},
+		nil,
+		ec.marshalNBuildRecipeNode2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildRecipeNode_id(ctx, field)
+			case "kind":
+				return ec.fieldContext_BuildRecipeNode_kind(ctx, field)
+			case "label":
+				return ec.fieldContext_BuildRecipeNode_label(ctx, field)
+			case "positionX":
+				return ec.fieldContext_BuildRecipeNode_positionX(ctx, field)
+			case "positionY":
+				return ec.fieldContext_BuildRecipeNode_positionY(ctx, field)
+			case "moduleName":
+				return ec.fieldContext_BuildRecipeNode_moduleName(ctx, field)
+			case "target":
+				return ec.fieldContext_BuildRecipeNode_target(ctx, field)
+			case "schemaVersion":
+				return ec.fieldContext_BuildRecipeNode_schemaVersion(ctx, field)
+			case "platform":
+				return ec.fieldContext_BuildRecipeNode_platform(ctx, field)
+			case "values":
+				return ec.fieldContext_BuildRecipeNode_values(ctx, field)
+			case "askFields":
+				return ec.fieldContext_BuildRecipeNode_askFields(ctx, field)
+			case "commands":
+				return ec.fieldContext_BuildRecipeNode_commands(ctx, field)
+			case "askCommands":
+				return ec.fieldContext_BuildRecipeNode_askCommands(ctx, field)
+			case "compression":
+				return ec.fieldContext_BuildRecipeNode_compression(ctx, field)
+			case "uniqueErrorCodes":
+				return ec.fieldContext_BuildRecipeNode_uniqueErrorCodes(ctx, field)
+			case "maxTasks":
+				return ec.fieldContext_BuildRecipeNode_maxTasks(ctx, field)
+			case "failover":
+				return ec.fieldContext_BuildRecipeNode_failover(ctx, field)
+			case "allowFiles":
+				return ec.fieldContext_BuildRecipeNode_allowFiles(ctx, field)
+			case "accepts":
+				return ec.fieldContext_BuildRecipeNode_accepts(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipeNode", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_edges(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_edges,
+		func(ctx context.Context) (any, error) {
+			return obj.Edges, nil
+		},
+		nil,
+		ec.marshalNBuildRecipeEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildRecipeEdge_id(ctx, field)
+			case "sourceNodeId":
+				return ec.fieldContext_BuildRecipeEdge_sourceNodeId(ctx, field)
+			case "targetNodeId":
+				return ec.fieldContext_BuildRecipeEdge_targetNodeId(ctx, field)
+			case "targetSlot":
+				return ec.fieldContext_BuildRecipeEdge_targetSlot(ctx, field)
+			case "position":
+				return ec.fieldContext_BuildRecipeEdge_position(ctx, field)
+			case "fileName":
+				return ec.fieldContext_BuildRecipeEdge_fileName(ctx, field)
+			case "askFileName":
+				return ec.fieldContext_BuildRecipeEdge_askFileName(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipeEdge", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_ownerUserId(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_ownerUserId,
+		func(ctx context.Context) (any, error) {
+			return obj.OwnerUserID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_ownerUserId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_ownerUsername(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_ownerUsername,
+		func(ctx context.Context) (any, error) {
+			return obj.OwnerUsername, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_ownerUsername(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_createdAt,
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipe_updatedAt(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipe) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipe_updatedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipe_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeEdge_id(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeEdge_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeEdge_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeEdge_sourceNodeId(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeEdge_sourceNodeId,
+		func(ctx context.Context) (any, error) {
+			return obj.SourceNodeID, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeEdge_sourceNodeId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeEdge_targetNodeId(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeEdge_targetNodeId,
+		func(ctx context.Context) (any, error) {
+			return obj.TargetNodeID, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeEdge_targetNodeId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeEdge_targetSlot(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeEdge_targetSlot,
+		func(ctx context.Context) (any, error) {
+			return obj.TargetSlot, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeEdge_targetSlot(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeEdge_position(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeEdge_position,
+		func(ctx context.Context) (any, error) {
+			return obj.Position, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeEdge_position(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeEdge_fileName(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeEdge_fileName,
+		func(ctx context.Context) (any, error) {
+			return obj.FileName, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeEdge_fileName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeEdge_askFileName(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeEdge_askFileName,
+		func(ctx context.Context) (any, error) {
+			return obj.AskFileName, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeEdge_askFileName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_id(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_kind(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_kind,
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_label(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_label,
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_positionX(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_positionX,
+		func(ctx context.Context) (any, error) {
+			return obj.PositionX, nil
+		},
+		nil,
+		ec.marshalNFloat2float64,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_positionX(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Float does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_positionY(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_positionY,
+		func(ctx context.Context) (any, error) {
+			return obj.PositionY, nil
+		},
+		nil,
+		ec.marshalNFloat2float64,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_positionY(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Float does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_moduleName(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_moduleName,
+		func(ctx context.Context) (any, error) {
+			return obj.ModuleName, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_moduleName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_target(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_target,
+		func(ctx context.Context) (any, error) {
+			return obj.Target, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_target(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_schemaVersion(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_schemaVersion,
+		func(ctx context.Context) (any, error) {
+			return obj.SchemaVersion, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_schemaVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_platform(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_platform,
+		func(ctx context.Context) (any, error) {
+			return obj.Platform, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_platform(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_values(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_values,
+		func(ctx context.Context) (any, error) {
+			return obj.Values, nil
+		},
+		nil,
+		ec.marshalNJSON2interface,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_values(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_askFields(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_askFields,
+		func(ctx context.Context) (any, error) {
+			return obj.AskFields, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_askFields(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_commands(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_commands,
+		func(ctx context.Context) (any, error) {
+			return obj.Commands, nil
+		},
+		nil,
+		ec.marshalOString2ᚕstringᚄ,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_commands(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_askCommands(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_askCommands,
+		func(ctx context.Context) (any, error) {
+			return obj.AskCommands, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_askCommands(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_compression(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_compression,
+		func(ctx context.Context) (any, error) {
+			return obj.Compression, nil
+		},
+		nil,
+		ec.marshalOBoolean2ᚖbool,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_compression(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_uniqueErrorCodes(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_uniqueErrorCodes,
+		func(ctx context.Context) (any, error) {
+			return obj.UniqueErrorCodes, nil
+		},
+		nil,
+		ec.marshalOBoolean2ᚖbool,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_uniqueErrorCodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_maxTasks(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_maxTasks,
+		func(ctx context.Context) (any, error) {
+			return obj.MaxTasks, nil
+		},
+		nil,
+		ec.marshalOInt2ᚖint,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_maxTasks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_failover(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_failover,
+		func(ctx context.Context) (any, error) {
+			return obj.Failover, nil
+		},
+		nil,
+		ec.marshalOJSON2interface,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_failover(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type JSON does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_allowFiles(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_allowFiles,
+		func(ctx context.Context) (any, error) {
+			return obj.AllowFiles, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_allowFiles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeNode_accepts(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_accepts,
+		func(ctx context.Context) (any, error) {
+			return obj.Accepts, nil
+		},
+		nil,
+		ec.marshalOBuildArtifactAccepts2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildArtifactAccepts,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_accepts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "formats":
+				return ec.fieldContext_BuildArtifactAccepts_formats(ctx, field)
+			case "platforms":
+				return ec.fieldContext_BuildArtifactAccepts_platforms(ctx, field)
+			case "traits":
+				return ec.fieldContext_BuildArtifactAccepts_traits(ctx, field)
+			case "excludeTraits":
+				return ec.fieldContext_BuildArtifactAccepts_excludeTraits(ctx, field)
+			case "metadata":
+				return ec.fieldContext_BuildArtifactAccepts_metadata(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildArtifactAccepts", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeRunResult_bundleBuild(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeRunResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeRunResult_bundleBuild,
+		func(ctx context.Context) (any, error) {
+			return obj.BundleBuild, nil
+		},
+		nil,
+		ec.marshalNBuild2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuild,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeRunResult_bundleBuild(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeRunResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Build_id(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Build_operationId(ctx, field)
+			case "description":
+				return ec.fieldContext_Build_description(ctx, field)
+			case "moduleName":
+				return ec.fieldContext_Build_moduleName(ctx, field)
+			case "target":
+				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
+			case "platform":
+				return ec.fieldContext_Build_platform(ctx, field)
+			case "schemaVersion":
+				return ec.fieldContext_Build_schemaVersion(ctx, field)
+			case "values":
+				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
+			case "commands":
+				return ec.fieldContext_Build_commands(ctx, field)
+			case "connections":
+				return ec.fieldContext_Build_connections(ctx, field)
+			case "connectionDescriptions":
+				return ec.fieldContext_Build_connectionDescriptions(ctx, field)
+			case "failover":
+				return ec.fieldContext_Build_failover(ctx, field)
+			case "maxTasks":
+				return ec.fieldContext_Build_maxTasks(ctx, field)
+			case "compression":
+				return ec.fieldContext_Build_compression(ctx, field)
+			case "errorCodes":
+				return ec.fieldContext_Build_errorCodes(ctx, field)
+			case "uniqueErrorCodes":
+				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "crypto":
+				return ec.fieldContext_Build_crypto(ctx, field)
+			case "envelope":
+				return ec.fieldContext_Build_envelope(ctx, field)
+			case "codec":
+				return ec.fieldContext_Build_codec(ctx, field)
+			case "persistedSession":
+				return ec.fieldContext_Build_persistedSession(ctx, field)
+			case "state":
+				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
+			case "instance":
+				return ec.fieldContext_Build_instance(ctx, field)
+			case "factoryVersion":
+				return ec.fieldContext_Build_factoryVersion(ctx, field)
+			case "request":
+				return ec.fieldContext_Build_request(ctx, field)
+			case "stages":
+				return ec.fieldContext_Build_stages(ctx, field)
+			case "artifact":
+				return ec.fieldContext_Build_artifact(ctx, field)
+			case "warnings":
+				return ec.fieldContext_Build_warnings(ctx, field)
+			case "log":
+				return ec.fieldContext_Build_log(ctx, field)
+			case "error":
+				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Build_createdBy(ctx, field)
+			case "cancelledBy":
+				return ec.fieldContext_Build_cancelledBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Build_createdAt(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_Build_startedAt(ctx, field)
+			case "finishedAt":
+				return ec.fieldContext_Build_finishedAt(ctx, field)
+			case "deadline":
+				return ec.fieldContext_Build_deadline(ctx, field)
+			case "bindConnections":
+				return ec.fieldContext_Build_bindConnections(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Build", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeRunResult_minionBuilds(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeRunResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeRunResult_minionBuilds,
+		func(ctx context.Context) (any, error) {
+			return obj.MinionBuilds, nil
+		},
+		nil,
+		ec.marshalNBuild2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeRunResult_minionBuilds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeRunResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Build_id(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Build_operationId(ctx, field)
+			case "description":
+				return ec.fieldContext_Build_description(ctx, field)
+			case "moduleName":
+				return ec.fieldContext_Build_moduleName(ctx, field)
+			case "target":
+				return ec.fieldContext_Build_target(ctx, field)
+			case "kind":
+				return ec.fieldContext_Build_kind(ctx, field)
+			case "platform":
+				return ec.fieldContext_Build_platform(ctx, field)
+			case "schemaVersion":
+				return ec.fieldContext_Build_schemaVersion(ctx, field)
+			case "values":
+				return ec.fieldContext_Build_values(ctx, field)
+			case "inputs":
+				return ec.fieldContext_Build_inputs(ctx, field)
+			case "bundledInto":
+				return ec.fieldContext_Build_bundledInto(ctx, field)
+			case "commands":
+				return ec.fieldContext_Build_commands(ctx, field)
+			case "connections":
+				return ec.fieldContext_Build_connections(ctx, field)
+			case "connectionDescriptions":
+				return ec.fieldContext_Build_connectionDescriptions(ctx, field)
+			case "failover":
+				return ec.fieldContext_Build_failover(ctx, field)
+			case "maxTasks":
+				return ec.fieldContext_Build_maxTasks(ctx, field)
+			case "compression":
+				return ec.fieldContext_Build_compression(ctx, field)
+			case "errorCodes":
+				return ec.fieldContext_Build_errorCodes(ctx, field)
+			case "uniqueErrorCodes":
+				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "crypto":
+				return ec.fieldContext_Build_crypto(ctx, field)
+			case "envelope":
+				return ec.fieldContext_Build_envelope(ctx, field)
+			case "codec":
+				return ec.fieldContext_Build_codec(ctx, field)
+			case "persistedSession":
+				return ec.fieldContext_Build_persistedSession(ctx, field)
+			case "state":
+				return ec.fieldContext_Build_state(ctx, field)
+			case "allowNewSessions":
+				return ec.fieldContext_Build_allowNewSessions(ctx, field)
+			case "pinnedInstance":
+				return ec.fieldContext_Build_pinnedInstance(ctx, field)
+			case "instance":
+				return ec.fieldContext_Build_instance(ctx, field)
+			case "factoryVersion":
+				return ec.fieldContext_Build_factoryVersion(ctx, field)
+			case "request":
+				return ec.fieldContext_Build_request(ctx, field)
+			case "stages":
+				return ec.fieldContext_Build_stages(ctx, field)
+			case "artifact":
+				return ec.fieldContext_Build_artifact(ctx, field)
+			case "warnings":
+				return ec.fieldContext_Build_warnings(ctx, field)
+			case "log":
+				return ec.fieldContext_Build_log(ctx, field)
+			case "error":
+				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Build_createdBy(ctx, field)
+			case "cancelledBy":
+				return ec.fieldContext_Build_cancelledBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Build_createdAt(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_Build_startedAt(ctx, field)
+			case "finishedAt":
+				return ec.fieldContext_Build_finishedAt(ctx, field)
+			case "deadline":
+				return ec.fieldContext_Build_deadline(ctx, field)
+			case "bindConnections":
+				return ec.fieldContext_Build_bindConnections(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Build", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeSnapshot_recipeId(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeSnapshot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeSnapshot_recipeId,
+		func(ctx context.Context) (any, error) {
+			return obj.RecipeID, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeSnapshot_recipeId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeSnapshot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeSnapshot_recipeName(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeSnapshot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeSnapshot_recipeName,
+		func(ctx context.Context) (any, error) {
+			return obj.RecipeName, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeSnapshot_recipeName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeSnapshot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeSnapshot_nodes(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeSnapshot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeSnapshot_nodes,
+		func(ctx context.Context) (any, error) {
+			return obj.Nodes, nil
+		},
+		nil,
+		ec.marshalNBuildRecipeNode2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeSnapshot_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeSnapshot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildRecipeNode_id(ctx, field)
+			case "kind":
+				return ec.fieldContext_BuildRecipeNode_kind(ctx, field)
+			case "label":
+				return ec.fieldContext_BuildRecipeNode_label(ctx, field)
+			case "positionX":
+				return ec.fieldContext_BuildRecipeNode_positionX(ctx, field)
+			case "positionY":
+				return ec.fieldContext_BuildRecipeNode_positionY(ctx, field)
+			case "moduleName":
+				return ec.fieldContext_BuildRecipeNode_moduleName(ctx, field)
+			case "target":
+				return ec.fieldContext_BuildRecipeNode_target(ctx, field)
+			case "schemaVersion":
+				return ec.fieldContext_BuildRecipeNode_schemaVersion(ctx, field)
+			case "platform":
+				return ec.fieldContext_BuildRecipeNode_platform(ctx, field)
+			case "values":
+				return ec.fieldContext_BuildRecipeNode_values(ctx, field)
+			case "askFields":
+				return ec.fieldContext_BuildRecipeNode_askFields(ctx, field)
+			case "commands":
+				return ec.fieldContext_BuildRecipeNode_commands(ctx, field)
+			case "askCommands":
+				return ec.fieldContext_BuildRecipeNode_askCommands(ctx, field)
+			case "compression":
+				return ec.fieldContext_BuildRecipeNode_compression(ctx, field)
+			case "uniqueErrorCodes":
+				return ec.fieldContext_BuildRecipeNode_uniqueErrorCodes(ctx, field)
+			case "maxTasks":
+				return ec.fieldContext_BuildRecipeNode_maxTasks(ctx, field)
+			case "failover":
+				return ec.fieldContext_BuildRecipeNode_failover(ctx, field)
+			case "allowFiles":
+				return ec.fieldContext_BuildRecipeNode_allowFiles(ctx, field)
+			case "accepts":
+				return ec.fieldContext_BuildRecipeNode_accepts(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipeNode", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildRecipeSnapshot_edges(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeSnapshot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeSnapshot_edges,
+		func(ctx context.Context) (any, error) {
+			return obj.Edges, nil
+		},
+		nil,
+		ec.marshalNBuildRecipeEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeSnapshot_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeSnapshot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildRecipeEdge_id(ctx, field)
+			case "sourceNodeId":
+				return ec.fieldContext_BuildRecipeEdge_sourceNodeId(ctx, field)
+			case "targetNodeId":
+				return ec.fieldContext_BuildRecipeEdge_targetNodeId(ctx, field)
+			case "targetSlot":
+				return ec.fieldContext_BuildRecipeEdge_targetSlot(ctx, field)
+			case "position":
+				return ec.fieldContext_BuildRecipeEdge_position(ctx, field)
+			case "fileName":
+				return ec.fieldContext_BuildRecipeEdge_fileName(ctx, field)
+			case "askFileName":
+				return ec.fieldContext_BuildRecipeEdge_askFileName(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipeEdge", field.Name)
 		},
 	}
 	return fc, nil
@@ -81212,6 +83392,8 @@ func (ec *executionContext) fieldContext_Mutation_createBuild(ctx context.Contex
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -81355,6 +83537,8 @@ func (ec *executionContext) fieldContext_Mutation_cancelBuild(ctx context.Contex
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -81498,6 +83682,8 @@ func (ec *executionContext) fieldContext_Mutation_updateBuildDescription(ctx con
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -81641,6 +83827,8 @@ func (ec *executionContext) fieldContext_Mutation_setBuildAllowNewSessions(ctx c
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -81784,6 +83972,8 @@ func (ec *executionContext) fieldContext_Mutation_deleteBuildArtifact(ctx contex
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -81928,6 +84118,288 @@ func (ec *executionContext) fieldContext_Mutation_deleteBuilds(ctx context.Conte
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_deleteBuilds_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_createBuildRecipe(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_createBuildRecipe,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateBuildRecipe(ctx, fc.Args["input"].(model.BuildRecipeInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.BuildRecipe
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.BuildRecipe
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNBuildRecipe2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipe,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_createBuildRecipe(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildRecipe_id(ctx, field)
+			case "name":
+				return ec.fieldContext_BuildRecipe_name(ctx, field)
+			case "description":
+				return ec.fieldContext_BuildRecipe_description(ctx, field)
+			case "nodes":
+				return ec.fieldContext_BuildRecipe_nodes(ctx, field)
+			case "edges":
+				return ec.fieldContext_BuildRecipe_edges(ctx, field)
+			case "ownerUserId":
+				return ec.fieldContext_BuildRecipe_ownerUserId(ctx, field)
+			case "ownerUsername":
+				return ec.fieldContext_BuildRecipe_ownerUsername(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_BuildRecipe_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_BuildRecipe_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipe", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createBuildRecipe_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateBuildRecipe(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_updateBuildRecipe,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateBuildRecipe(ctx, fc.Args["id"].(string), fc.Args["input"].(model.BuildRecipeInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.BuildRecipe
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.BuildRecipe
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNBuildRecipe2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipe,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_updateBuildRecipe(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildRecipe_id(ctx, field)
+			case "name":
+				return ec.fieldContext_BuildRecipe_name(ctx, field)
+			case "description":
+				return ec.fieldContext_BuildRecipe_description(ctx, field)
+			case "nodes":
+				return ec.fieldContext_BuildRecipe_nodes(ctx, field)
+			case "edges":
+				return ec.fieldContext_BuildRecipe_edges(ctx, field)
+			case "ownerUserId":
+				return ec.fieldContext_BuildRecipe_ownerUserId(ctx, field)
+			case "ownerUsername":
+				return ec.fieldContext_BuildRecipe_ownerUsername(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_BuildRecipe_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_BuildRecipe_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipe", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateBuildRecipe_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteBuildRecipe(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_deleteBuildRecipe,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteBuildRecipe(ctx, fc.Args["id"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal bool
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_deleteBuildRecipe(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteBuildRecipe_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_runBuildRecipe(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_runBuildRecipe,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RunBuildRecipe(ctx, fc.Args["operationId"].(string), fc.Args["input"].(model.RunBuildRecipeInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.BuildRecipeRunResult
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.BuildRecipeRunResult
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNBuildRecipeRunResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeRunResult,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_runBuildRecipe(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "bundleBuild":
+				return ec.fieldContext_BuildRecipeRunResult_bundleBuild(ctx, field)
+			case "minionBuilds":
+				return ec.fieldContext_BuildRecipeRunResult_minionBuilds(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipeRunResult", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_runBuildRecipe_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -100231,6 +102703,8 @@ func (ec *executionContext) fieldContext_Query_build(ctx context.Context, field 
 				return ec.fieldContext_Build_log(ctx, field)
 			case "error":
 				return ec.fieldContext_Build_error(ctx, field)
+			case "recipeSnapshot":
+				return ec.fieldContext_Build_recipeSnapshot(ctx, field)
 			case "createdBy":
 				return ec.fieldContext_Build_createdBy(ctx, field)
 			case "cancelledBy":
@@ -100405,6 +102879,164 @@ func (ec *executionContext) fieldContext_Query_minions(ctx context.Context, fiel
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_minions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_buildRecipes(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_buildRecipes,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().BuildRecipes(ctx, fc.Args["search"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal []*model.BuildRecipe
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal []*model.BuildRecipe
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNBuildRecipe2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_buildRecipes(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildRecipe_id(ctx, field)
+			case "name":
+				return ec.fieldContext_BuildRecipe_name(ctx, field)
+			case "description":
+				return ec.fieldContext_BuildRecipe_description(ctx, field)
+			case "nodes":
+				return ec.fieldContext_BuildRecipe_nodes(ctx, field)
+			case "edges":
+				return ec.fieldContext_BuildRecipe_edges(ctx, field)
+			case "ownerUserId":
+				return ec.fieldContext_BuildRecipe_ownerUserId(ctx, field)
+			case "ownerUsername":
+				return ec.fieldContext_BuildRecipe_ownerUsername(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_BuildRecipe_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_BuildRecipe_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipe", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_buildRecipes_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_buildRecipe(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_buildRecipe,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().BuildRecipe(ctx, fc.Args["id"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.BuildRecipe
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.BuildRecipe
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalOBuildRecipe2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipe,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_buildRecipe(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_BuildRecipe_id(ctx, field)
+			case "name":
+				return ec.fieldContext_BuildRecipe_name(ctx, field)
+			case "description":
+				return ec.fieldContext_BuildRecipe_description(ctx, field)
+			case "nodes":
+				return ec.fieldContext_BuildRecipe_nodes(ctx, field)
+			case "edges":
+				return ec.fieldContext_BuildRecipe_edges(ctx, field)
+			case "ownerUserId":
+				return ec.fieldContext_BuildRecipe_ownerUserId(ctx, field)
+			case "ownerUsername":
+				return ec.fieldContext_BuildRecipe_ownerUsername(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_BuildRecipe_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_BuildRecipe_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildRecipe", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_buildRecipe_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -129204,6 +131836,64 @@ func (ec *executionContext) unmarshalInputAPIKeyInput(ctx context.Context, obj a
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputBuildArtifactAcceptsInput(ctx context.Context, obj any) (model.BuildArtifactAcceptsInput, error) {
+	var it model.BuildArtifactAcceptsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"formats", "platforms", "traits", "excludeTraits", "metadata"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "formats":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("formats"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Formats = data
+		case "platforms":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("platforms"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Platforms = data
+		case "traits":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("traits"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Traits = data
+		case "excludeTraits":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("excludeTraits"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExcludeTraits = data
+		case "metadata":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metadata"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Metadata = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputBuildConnectionInput(ctx context.Context, obj any) (model.BuildConnectionInput, error) {
 	var it model.BuildConnectionInput
 	if obj == nil {
@@ -129464,6 +132154,466 @@ func (ec *executionContext) unmarshalInputBuildMatchInput(ctx context.Context, o
 				return it, err
 			}
 			it.Traits = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputBuildRecipeEdgeFileNameInput(ctx context.Context, obj any) (model.BuildRecipeEdgeFileNameInput, error) {
+	var it model.BuildRecipeEdgeFileNameInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"edgeId", "fileName"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "edgeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("edgeId"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EdgeID = data
+		case "fileName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fileName"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FileName = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputBuildRecipeEdgeInput(ctx context.Context, obj any) (model.BuildRecipeEdgeInput, error) {
+	var it model.BuildRecipeEdgeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "sourceNodeId", "targetNodeId", "targetSlot", "position", "fileName", "askFileName"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "sourceNodeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sourceNodeId"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SourceNodeID = data
+		case "targetNodeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetNodeId"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TargetNodeID = data
+		case "targetSlot":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targetSlot"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TargetSlot = data
+		case "position":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("position"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Position = data
+		case "fileName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fileName"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FileName = data
+		case "askFileName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("askFileName"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AskFileName = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputBuildRecipeExternalInput(ctx context.Context, obj any) (model.BuildRecipeExternalInput, error) {
+	var it model.BuildRecipeExternalInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"buildId", "fileId", "filename", "platform", "metadata"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "buildId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("buildId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.BuildID = data
+		case "fileId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fileId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FileID = data
+		case "filename":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("filename"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Filename = data
+		case "platform":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("platform"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Platform = data
+		case "metadata":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("metadata"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Metadata = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputBuildRecipeInput(ctx context.Context, obj any) (model.BuildRecipeInput, error) {
+	var it model.BuildRecipeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "description", "nodes", "edges"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "description":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("description"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Description = data
+		case "nodes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodes"))
+			data, err := ec.unmarshalNBuildRecipeNodeInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Nodes = data
+		case "edges":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("edges"))
+			data, err := ec.unmarshalNBuildRecipeEdgeInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Edges = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputBuildRecipeNodeInput(ctx context.Context, obj any) (model.BuildRecipeNodeInput, error) {
+	var it model.BuildRecipeNodeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "kind", "label", "positionX", "positionY", "moduleName", "target", "schemaVersion", "platform", "values", "askFields", "commands", "askCommands", "compression", "uniqueErrorCodes", "maxTasks", "failover", "allowFiles", "accepts"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "kind":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("kind"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Kind = data
+		case "label":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("label"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Label = data
+		case "positionX":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("positionX"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PositionX = data
+		case "positionY":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("positionY"))
+			data, err := ec.unmarshalOFloat2ᚖfloat64(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PositionY = data
+		case "moduleName":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("moduleName"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ModuleName = data
+		case "target":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("target"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Target = data
+		case "schemaVersion":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("schemaVersion"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SchemaVersion = data
+		case "platform":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("platform"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Platform = data
+		case "values":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("values"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Values = data
+		case "askFields":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("askFields"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AskFields = data
+		case "commands":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("commands"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Commands = data
+		case "askCommands":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("askCommands"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AskCommands = data
+		case "compression":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("compression"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Compression = data
+		case "uniqueErrorCodes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("uniqueErrorCodes"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UniqueErrorCodes = data
+		case "maxTasks":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxTasks"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MaxTasks = data
+		case "failover":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("failover"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Failover = data
+		case "allowFiles":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("allowFiles"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AllowFiles = data
+		case "accepts":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("accepts"))
+			data, err := ec.unmarshalOBuildArtifactAcceptsInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildArtifactAcceptsInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Accepts = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputBuildRecipeNodeRunInput(ctx context.Context, obj any) (model.BuildRecipeNodeRunInput, error) {
+	var it model.BuildRecipeNodeRunInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"nodeId", "values", "platform", "commands", "connections", "persistedSession", "newPersistedSession", "instance", "input"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "nodeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodeId"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NodeID = data
+		case "values":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("values"))
+			data, err := ec.unmarshalOJSON2interface(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Values = data
+		case "platform":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("platform"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Platform = data
+		case "commands":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("commands"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Commands = data
+		case "connections":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("connections"))
+			data, err := ec.unmarshalOBuildConnectionInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Connections = data
+		case "persistedSession":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("persistedSession"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PersistedSession = data
+		case "newPersistedSession":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("newPersistedSession"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NewPersistedSession = data
+		case "instance":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("instance"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Instance = data
+		case "input":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("input"))
+			data, err := ec.unmarshalOBuildRecipeExternalInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeExternalInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Input = data
 		}
 	}
 	return it, nil
@@ -131743,6 +134893,71 @@ func (ec *executionContext) unmarshalInputRouteInput(ctx context.Context, obj an
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputRunBuildRecipeInput(ctx context.Context, obj any) (model.RunBuildRecipeInput, error) {
+	var it model.RunBuildRecipeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"description", "recipeId", "nodes", "edges", "nodeInputs", "edgeFileNames"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "description":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("description"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Description = data
+		case "recipeId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recipeId"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RecipeID = data
+		case "nodes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodes"))
+			data, err := ec.unmarshalOBuildRecipeNodeInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Nodes = data
+		case "edges":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("edges"))
+			data, err := ec.unmarshalOBuildRecipeEdgeInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Edges = data
+		case "nodeInputs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("nodeInputs"))
+			data, err := ec.unmarshalOBuildRecipeNodeRunInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeRunInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NodeInputs = data
+		case "edgeFileNames":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("edgeFileNames"))
+			data, err := ec.unmarshalOBuildRecipeEdgeFileNameInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeFileNameInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.EdgeFileNames = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputSendBuildArtifactInput(ctx context.Context, obj any) (model.SendBuildArtifactInput, error) {
 	var it model.SendBuildArtifactInput
 	if obj == nil {
@@ -133931,6 +137146,8 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			out.Values[i] = ec._Build_log(ctx, field, obj)
 		case "error":
 			out.Values[i] = ec._Build_error(ctx, field, obj)
+		case "recipeSnapshot":
+			out.Values[i] = ec._Build_recipeSnapshot(ctx, field, obj)
 		case "createdBy":
 			out.Values[i] = ec._Build_createdBy(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -135066,6 +138283,360 @@ func (ec *executionContext) _BuildProblem(ctx context.Context, sel ast.Selection
 			out.Values[i] = ec._BuildProblem_key(ctx, field, obj)
 		case "message":
 			out.Values[i] = ec._BuildProblem_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var buildRecipeImplementors = []string{"BuildRecipe"}
+
+func (ec *executionContext) _BuildRecipe(ctx context.Context, sel ast.SelectionSet, obj *model.BuildRecipe) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildRecipeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildRecipe")
+		case "id":
+			out.Values[i] = ec._BuildRecipe_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._BuildRecipe_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._BuildRecipe_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nodes":
+			out.Values[i] = ec._BuildRecipe_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "edges":
+			out.Values[i] = ec._BuildRecipe_edges(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ownerUserId":
+			out.Values[i] = ec._BuildRecipe_ownerUserId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ownerUsername":
+			out.Values[i] = ec._BuildRecipe_ownerUsername(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._BuildRecipe_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._BuildRecipe_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var buildRecipeEdgeImplementors = []string{"BuildRecipeEdge"}
+
+func (ec *executionContext) _BuildRecipeEdge(ctx context.Context, sel ast.SelectionSet, obj *model.BuildRecipeEdge) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildRecipeEdgeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildRecipeEdge")
+		case "id":
+			out.Values[i] = ec._BuildRecipeEdge_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sourceNodeId":
+			out.Values[i] = ec._BuildRecipeEdge_sourceNodeId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "targetNodeId":
+			out.Values[i] = ec._BuildRecipeEdge_targetNodeId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "targetSlot":
+			out.Values[i] = ec._BuildRecipeEdge_targetSlot(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "position":
+			out.Values[i] = ec._BuildRecipeEdge_position(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fileName":
+			out.Values[i] = ec._BuildRecipeEdge_fileName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "askFileName":
+			out.Values[i] = ec._BuildRecipeEdge_askFileName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var buildRecipeNodeImplementors = []string{"BuildRecipeNode"}
+
+func (ec *executionContext) _BuildRecipeNode(ctx context.Context, sel ast.SelectionSet, obj *model.BuildRecipeNode) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildRecipeNodeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildRecipeNode")
+		case "id":
+			out.Values[i] = ec._BuildRecipeNode_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._BuildRecipeNode_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "label":
+			out.Values[i] = ec._BuildRecipeNode_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "positionX":
+			out.Values[i] = ec._BuildRecipeNode_positionX(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "positionY":
+			out.Values[i] = ec._BuildRecipeNode_positionY(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "moduleName":
+			out.Values[i] = ec._BuildRecipeNode_moduleName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "target":
+			out.Values[i] = ec._BuildRecipeNode_target(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "schemaVersion":
+			out.Values[i] = ec._BuildRecipeNode_schemaVersion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "platform":
+			out.Values[i] = ec._BuildRecipeNode_platform(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "values":
+			out.Values[i] = ec._BuildRecipeNode_values(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "askFields":
+			out.Values[i] = ec._BuildRecipeNode_askFields(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "commands":
+			out.Values[i] = ec._BuildRecipeNode_commands(ctx, field, obj)
+		case "askCommands":
+			out.Values[i] = ec._BuildRecipeNode_askCommands(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "compression":
+			out.Values[i] = ec._BuildRecipeNode_compression(ctx, field, obj)
+		case "uniqueErrorCodes":
+			out.Values[i] = ec._BuildRecipeNode_uniqueErrorCodes(ctx, field, obj)
+		case "maxTasks":
+			out.Values[i] = ec._BuildRecipeNode_maxTasks(ctx, field, obj)
+		case "failover":
+			out.Values[i] = ec._BuildRecipeNode_failover(ctx, field, obj)
+		case "allowFiles":
+			out.Values[i] = ec._BuildRecipeNode_allowFiles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "accepts":
+			out.Values[i] = ec._BuildRecipeNode_accepts(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var buildRecipeRunResultImplementors = []string{"BuildRecipeRunResult"}
+
+func (ec *executionContext) _BuildRecipeRunResult(ctx context.Context, sel ast.SelectionSet, obj *model.BuildRecipeRunResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildRecipeRunResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildRecipeRunResult")
+		case "bundleBuild":
+			out.Values[i] = ec._BuildRecipeRunResult_bundleBuild(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "minionBuilds":
+			out.Values[i] = ec._BuildRecipeRunResult_minionBuilds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var buildRecipeSnapshotImplementors = []string{"BuildRecipeSnapshot"}
+
+func (ec *executionContext) _BuildRecipeSnapshot(ctx context.Context, sel ast.SelectionSet, obj *model.BuildRecipeSnapshot) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildRecipeSnapshotImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildRecipeSnapshot")
+		case "recipeId":
+			out.Values[i] = ec._BuildRecipeSnapshot_recipeId(ctx, field, obj)
+		case "recipeName":
+			out.Values[i] = ec._BuildRecipeSnapshot_recipeName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nodes":
+			out.Values[i] = ec._BuildRecipeSnapshot_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "edges":
+			out.Values[i] = ec._BuildRecipeSnapshot_edges(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -147443,6 +151014,34 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "createBuildRecipe":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createBuildRecipe(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateBuildRecipe":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateBuildRecipe(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteBuildRecipe":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteBuildRecipe(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runBuildRecipe":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_runBuildRecipe(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createHosts":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createHosts(ctx, field)
@@ -150399,6 +153998,47 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "buildRecipes":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_buildRecipes(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "buildRecipe":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_buildRecipe(ctx, field)
 				return res
 			}
 
@@ -161172,6 +164812,157 @@ func (ec *executionContext) marshalNBuildLogLine2ᚖgithubᚗcomᚋlogoscoreᚋl
 	return ec._BuildLogLine(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNBuildRecipe2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipe(ctx context.Context, sel ast.SelectionSet, v model.BuildRecipe) graphql.Marshaler {
+	return ec._BuildRecipe(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNBuildRecipe2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildRecipe) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuildRecipe2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipe(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuildRecipe2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipe(ctx context.Context, sel ast.SelectionSet, v *model.BuildRecipe) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BuildRecipe(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNBuildRecipeEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildRecipeEdge) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuildRecipeEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdge(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuildRecipeEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdge(ctx context.Context, sel ast.SelectionSet, v *model.BuildRecipeEdge) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BuildRecipeEdge(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNBuildRecipeEdgeFileNameInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeFileNameInput(ctx context.Context, v any) (*model.BuildRecipeEdgeFileNameInput, error) {
+	res, err := ec.unmarshalInputBuildRecipeEdgeFileNameInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNBuildRecipeEdgeInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeInputᚄ(ctx context.Context, v any) ([]*model.BuildRecipeEdgeInput, error) {
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.BuildRecipeEdgeInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNBuildRecipeEdgeInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNBuildRecipeEdgeInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeInput(ctx context.Context, v any) (*model.BuildRecipeEdgeInput, error) {
+	res, err := ec.unmarshalInputBuildRecipeEdgeInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNBuildRecipeInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeInput(ctx context.Context, v any) (model.BuildRecipeInput, error) {
+	res, err := ec.unmarshalInputBuildRecipeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNBuildRecipeNode2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildRecipeNode) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuildRecipeNode2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNode(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuildRecipeNode2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNode(ctx context.Context, sel ast.SelectionSet, v *model.BuildRecipeNode) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BuildRecipeNode(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNBuildRecipeNodeInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeInputᚄ(ctx context.Context, v any) ([]*model.BuildRecipeNodeInput, error) {
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.BuildRecipeNodeInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNBuildRecipeNodeInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNBuildRecipeNodeInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeInput(ctx context.Context, v any) (*model.BuildRecipeNodeInput, error) {
+	res, err := ec.unmarshalInputBuildRecipeNodeInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNBuildRecipeNodeRunInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeRunInput(ctx context.Context, v any) (*model.BuildRecipeNodeRunInput, error) {
+	res, err := ec.unmarshalInputBuildRecipeNodeRunInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNBuildRecipeRunResult2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeRunResult(ctx context.Context, sel ast.SelectionSet, v model.BuildRecipeRunResult) graphql.Marshaler {
+	return ec._BuildRecipeRunResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNBuildRecipeRunResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeRunResult(ctx context.Context, sel ast.SelectionSet, v *model.BuildRecipeRunResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BuildRecipeRunResult(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNBuildSchema2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSchema(ctx context.Context, sel ast.SelectionSet, v *model.BuildSchema) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
@@ -162464,6 +166255,22 @@ func (ec *executionContext) marshalNFactoryKind2ᚖgithubᚗcomᚋlogoscoreᚋlo
 		return graphql.Null
 	}
 	return ec._FactoryKind(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNFloat2float64(ctx context.Context, v any) (float64, error) {
+	res, err := graphql.UnmarshalFloatContext(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNFloat2float64(ctx context.Context, sel ast.SelectionSet, v float64) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalFloatContext(v)
+	if res == graphql.Null {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+	}
+	return graphql.WrapContextMarshaler(ctx, res)
 }
 
 func (ec *executionContext) marshalNFsChange2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsChange(ctx context.Context, sel ast.SelectionSet, v model.FsChange) graphql.Marshaler {
@@ -165818,6 +169625,11 @@ func (ec *executionContext) unmarshalNRouteInput2ᚖgithubᚗcomᚋlogoscoreᚋl
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNRunBuildRecipeInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRunBuildRecipeInput(ctx context.Context, v any) (model.RunBuildRecipeInput, error) {
+	res, err := ec.unmarshalInputRunBuildRecipeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNSendBuildArtifactInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐSendBuildArtifactInputᚄ(ctx context.Context, v any) ([]*model.SendBuildArtifactInput, error) {
 	var vSlice []any
 	vSlice = graphql.CoerceList(v)
@@ -167686,6 +171498,14 @@ func (ec *executionContext) marshalOBuildArtifactAccepts2ᚖgithubᚗcomᚋlogos
 	return ec._BuildArtifactAccepts(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalOBuildArtifactAcceptsInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildArtifactAcceptsInput(ctx context.Context, v any) (*model.BuildArtifactAcceptsInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputBuildArtifactAcceptsInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalOBuildConnectionInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildConnectionInputᚄ(ctx context.Context, v any) ([]*model.BuildConnectionInput, error) {
 	if v == nil {
 		return nil, nil
@@ -167724,6 +171544,100 @@ func (ec *executionContext) unmarshalOBuildMatchInput2ᚖgithubᚗcomᚋlogoscor
 	}
 	res, err := ec.unmarshalInputBuildMatchInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOBuildRecipe2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipe(ctx context.Context, sel ast.SelectionSet, v *model.BuildRecipe) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._BuildRecipe(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOBuildRecipeEdgeFileNameInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeFileNameInputᚄ(ctx context.Context, v any) ([]*model.BuildRecipeEdgeFileNameInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.BuildRecipeEdgeFileNameInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNBuildRecipeEdgeFileNameInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeFileNameInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOBuildRecipeEdgeInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeInputᚄ(ctx context.Context, v any) ([]*model.BuildRecipeEdgeInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.BuildRecipeEdgeInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNBuildRecipeEdgeInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeEdgeInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOBuildRecipeExternalInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeExternalInput(ctx context.Context, v any) (*model.BuildRecipeExternalInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputBuildRecipeExternalInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOBuildRecipeNodeInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeInputᚄ(ctx context.Context, v any) ([]*model.BuildRecipeNodeInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.BuildRecipeNodeInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNBuildRecipeNodeInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalOBuildRecipeNodeRunInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeRunInputᚄ(ctx context.Context, v any) ([]*model.BuildRecipeNodeRunInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.BuildRecipeNodeRunInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNBuildRecipeNodeRunInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeNodeRunInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOBuildRecipeSnapshot2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildRecipeSnapshot(ctx context.Context, sel ast.SelectionSet, v *model.BuildRecipeSnapshot) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._BuildRecipeSnapshot(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOBuildSchema2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSchema(ctx context.Context, sel ast.SelectionSet, v *model.BuildSchema) graphql.Marshaler {

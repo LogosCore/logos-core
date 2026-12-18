@@ -104,8 +104,8 @@ export interface ConnectionDocument {
 
 /** One input item as the JSON tab's BuildDocument holds it. */
 export type DocumentInputItem =
-  | { source: "build"; buildId: string }
-  | { source: "file"; fileId: string; platform?: string; metadata?: Record<string, unknown> }
+  | { source: "build"; buildId: string; filename?: string }
+  | { source: "file"; fileId: string; filename?: string; platform?: string; metadata?: Record<string, unknown> }
 
 /** What the JSON tab and the form share; values hold set ones only. */
 export interface BuildDocument {
@@ -175,12 +175,14 @@ function jsonInputObject(
   for (const slot of target.inputs) {
     const items = inputs?.[slot.key] ?? []
     const list: InputBindingJSON[] = items.map((item) => {
-      if (item.source === "build") return item.buildId
+      const fn = item.filename?.trim()
+      if (item.source === "build") return fn ? { build_id: item.buildId, filename: fn } : item.buildId
       const meta = withDefaults
         ? jsonFieldValues(slot.fileMetadata, item.metadata ?? {})
         : (item.metadata ?? {})
       return {
         file_id: item.fileId,
+        ...(fn ? { filename: fn } : {}),
         ...(item.platform ? { platform: item.platform } : {}),
         ...(Object.keys(meta).length > 0 ? { metadata: meta } : {}),
       }
@@ -255,16 +257,18 @@ function documentInputsFromForm(
 ): Record<string, DocumentInputItem[]> {
   const out: Record<string, DocumentInputItem[]> = {}
   for (const slot of target?.inputs ?? []) {
-    out[slot.key] = (inputs[slot.key] ?? []).map((item): DocumentInputItem =>
-      item.source === "build"
-        ? { source: "build", buildId: item.buildId }
+    out[slot.key] = (inputs[slot.key] ?? []).map((item): DocumentInputItem => {
+      const fn = item.filename?.trim()
+      return item.source === "build"
+        ? { source: "build", buildId: item.buildId, ...(fn ? { filename: fn } : {}) }
         : {
             source: "file",
             fileId: item.fileId,
+            ...(fn ? { filename: fn } : {}),
             ...(item.platform ? { platform: item.platform } : {}),
             ...(slot.fileMetadata.length > 0 ? { metadata: formValues(slot.fileMetadata, item.metadata ?? {}) } : {}),
-          },
-    )
+          }
+    })
   }
   return out
 }
@@ -277,8 +281,8 @@ function formInputsFromDocument(
   for (const slot of target?.inputs ?? []) {
     const items = (inputs?.[slot.key] ?? []).map((item): InputBinding =>
       item.source === "build"
-        ? { source: "build", buildId: item.buildId }
-        : fileInputBinding(slot, item.fileId, item.platform, item.metadata),
+        ? { source: "build", buildId: item.buildId, ...(item.filename ? { filename: item.filename } : {}) }
+        : fileInputBinding(slot, item.fileId, item.platform, item.metadata, item.filename),
     )
     out[slot.key] = slot.multiple ? items : items.slice(0, 1)
   }
@@ -604,7 +608,7 @@ function readBundleCommands(raw: unknown, at: (path: string, message: string) =>
   return []
 }
 
-const INPUT_ITEM_KEYS = ["build_id", "file_id", "platform", "metadata"]
+const INPUT_ITEM_KEYS = ["build_id", "file_id", "filename", "platform", "metadata"]
 
 function readInputItem(
   raw: unknown,
@@ -626,11 +630,12 @@ function readInputItem(
   }
   const buildId = textOf(raw.build_id, childPointer(here, "build_id"), at).trim()
   const fileId = textOf(raw.file_id, childPointer(here, "file_id"), at).trim()
+  const filename = textOf(raw.filename, childPointer(here, "filename"), at).trim()
   if (buildId && fileId) {
     at(here, "Specify either build_id or file_id, not both")
     return null
   }
-  if (buildId) return { source: "build", buildId }
+  if (buildId) return { source: "build", buildId, ...(filename ? { filename } : {}) }
   if (fileId) {
     const platform = textOf(raw.platform, childPointer(here, "platform"), at).trim()
     const metadata =
@@ -651,6 +656,7 @@ function readInputItem(
     return {
       source: "file",
       fileId,
+      ...(filename ? { filename } : {}),
       ...(platform ? { platform } : {}),
       ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
     }

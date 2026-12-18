@@ -39,6 +39,9 @@ func (s *Service) HandleLog(ctx context.Context, req messaging.Envelope) (any, e
 	}
 	instance := req.Source.Instance
 	id := uuid.MustParse(c.BuildID) // checked by Validate
+	if step := s.recipeStep(id); step != nil {
+		return s.handleRecipeLog(ctx, step, instance, c)
+	}
 	b, err := s.repos.Builds.FindByBuildID(ctx, id)
 	if err != nil || b.Instance != instance || b.State != models.BuildStateBuilding {
 		return nil, notWaiting(c.BuildID, instance)

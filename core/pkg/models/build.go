@@ -98,7 +98,14 @@ type Build struct {
 	// distinct IDs for lineage and transfer lookups.
 	Inputs        []BuildInputSnapshot `bson:"inputs,omitempty" json:"inputs,omitempty"`
 	InputBuildIDs []uuid.UUID          `bson:"input_build_ids,omitempty" json:"input_build_ids,omitempty"`
-	Connections   BuildConnections     `bson:"connections" json:"connections"`
+	// RecipeManaged marks a sink bundle build driven by the multi-step recipe
+	// orchestrator rather than the single-step ClaimQueued scheduler.
+	RecipeManaged bool `bson:"recipe_managed,omitempty" json:"-"`
+	// RecipeSnapshot keeps the recipe graph and non-secret parameter bindings
+	// that produced this sink bundle build, so Build again works even if the
+	// saved recipe was later edited or deleted.
+	RecipeSnapshot *BuildRecipeSnapshot `bson:"recipe_snapshot,omitempty" json:"recipe_snapshot,omitempty"`
+	Connections    BuildConnections     `bson:"connections" json:"connections"`
 	// ConnectionDescriptions are the operators' notes on the connections, by
 	// position ("" for none). Core's own: kept out of Connections, which is
 	// what the factory gets, so a note never ends up in an artifact.
