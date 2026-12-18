@@ -7,7 +7,6 @@ package resolver
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/graphql/generated"
@@ -26,7 +25,7 @@ func (r *mutationResolver) RenameOperationFileGroup(ctx context.Context, id stri
 
 // SetOperationFileGroupKeep is the resolver for the setOperationFileGroupKeep field.
 func (r *mutationResolver) SetOperationFileGroupKeep(ctx context.Context, id string, keep bool) (*model.OperationFileGroup, error) {
-	panic(fmt.Errorf("not implemented: SetOperationFileGroupKeep - setOperationFileGroupKeep"))
+	return r.OperationFileResolver.SetOperationFileGroupKeep(ctx, id, keep)
 }
 
 // DeleteOperationFileGroup is the resolver for the deleteOperationFileGroup field.
