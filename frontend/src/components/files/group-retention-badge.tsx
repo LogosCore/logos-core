@@ -28,7 +28,7 @@ export function GroupRetentionBadge({ group }: { group: RetentionGroup }) {
         <Badge
           variant="outline"
           className="shrink-0 gap-1 border-amber-500/40 text-amber-600 dark:text-amber-400 font-normal"
-          title={`All distribution strategies are expired or off. Scheduled for auto-deletion at ${new Date(group.autoDeletesAt).toLocaleString()}`}
+          title={`All distribution strategies are expired, used up, or off. Scheduled for auto-deletion at ${new Date(group.autoDeletesAt).toLocaleString()}`}
         >
           <ClockIcon className="size-3" />
           {autoDeleteLabel}

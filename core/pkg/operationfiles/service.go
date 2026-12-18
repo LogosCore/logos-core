@@ -78,8 +78,8 @@ type Config struct {
 	// SweepEvery is how often the sweep finishes the deletes a failure
 	// left; 10 minutes when unset. A group's delete starts one at once.
 	SweepEvery time.Duration
-	// IdleRetention is how long a group whose strategies are all EXPIRED or
-	// INACTIVE (and not Keep) stays before Sweep deletes it; 0 disables it.
+	// IdleRetention is how long a group whose strategies are all EXPIRED,
+	// INACTIVE, or USED_UP (and not Keep) stays before Sweep deletes it; 0 disables it.
 	IdleRetention time.Duration
 }
 
@@ -877,8 +877,7 @@ func groupIsIdle(strats []models.DistributionStrategy, now time.Time) bool {
 		return false
 	}
 	for i := range strats {
-		st := strats[i].StateAt(now)
-		if st != models.DistributionStrategyExpired && st != models.DistributionStrategyInactive {
+		if strats[i].StateAt(now) == models.DistributionStrategyActive {
 			return false
 		}
 	}

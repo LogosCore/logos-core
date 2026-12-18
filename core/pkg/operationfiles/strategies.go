@@ -856,6 +856,7 @@ func (s *Service) grant(ctx context.Context, instance, kind string, taken *model
 	// one that uses it up (its last, or a sequence's last share) stops it.
 	if taken.StateAt(now) != models.DistributionStrategyActive {
 		s.tell(instance, taken.StrategyID)
+		s.reconcileGroupIdleByID(context.WithoutCancel(ctx), taken.GroupID, now)
 	}
 	return g
 }
