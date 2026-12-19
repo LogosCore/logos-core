@@ -106,12 +106,12 @@ func (a *App) mountPublicRoutes(v1 *gin.RouterGroup, c *controllers) {
 
 // mountDAVRoutes registers the read-only WebDAV views of collected files
 // (docs: contracts/file-browser.md, Exporting and syncing downloaded files).
-// Mounted with its own explicit auth chain so HTTP Basic auth carrying a
-// personal lgs_ API key is accepted here alone while keeping AuthN,
-// RequireHuman, and FactoryTaskRESTGate identical to human routes.
+// Mounted with its own explicit auth chain so HTTP Basic auth (personal lgs_
+// API key or local username + password) is accepted here alone while keeping
+// AuthN, RequireHuman, and FactoryTaskRESTGate identical to human routes.
 func (a *App) mountDAVRoutes(v1 *gin.RouterGroup, c *controllers, factoryTokenAuth gin.HandlerFunc) {
 	davAuth := []gin.HandlerFunc{
-		middleware.DAVBasicAuth(),
+		middleware.DAVBasicAuth(a.repos.User, a.cache, a.authCfg.localLoginEnabled),
 		factoryTokenAuth,
 		middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache, a.env.APIKeyRequestsPerMinute),
 		middleware.RequireHuman(),

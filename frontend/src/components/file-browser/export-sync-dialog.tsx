@@ -89,8 +89,9 @@ export function ExportSyncDialog({
                 what="rclone command"
               />
               <p className="text-xs text-muted-foreground">
-                Use a personal <span className="font-mono">lgs_…</span> API key (read-only keys work) as the HTTP Basic password, or set{" "}
-                <span className="font-mono">LOGOS_API_KEY</span> before running <span className="font-mono">rclone</span>.
+                Sign in with your Logos username and password, or use a personal <span className="font-mono">lgs_…</span> API key
+                (read-only keys work) as the password (<span className="font-mono">LOGOS_API_KEY</span> in the{" "}
+                <span className="font-mono">rclone</span> command above).
               </p>
             </div>
           </div>

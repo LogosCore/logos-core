@@ -2,12 +2,15 @@ package middleware
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,6 +24,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/responses"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // APIKeyAuthFlag is the gin.Context key set by AuthN when a request was
@@ -46,6 +50,17 @@ const AgentAuthFlag = "agentAuth"
 // authenticated with. The MCP layer reads it to resolve scope; nothing else
 // should need it.
 const AgentInfoKey = "agentKey"
+
+// DAVBasicUserAuthFlag marks a WebDAV request authenticated via HTTP Basic
+// username + local account password.
+const DAVBasicUserAuthFlag = "davBasicUserAuth"
+
+const (
+	davPasswordMemoTTL   = 60 * time.Second
+	davLoginWindow       = 15 * time.Minute
+	davLoginFailsPerUser = 10
+	davLoginFailsPerAddr = 30
+)
 
 // touchDebounceTTL caps last_used_at write frequency to once per minute per
 // key. Cache key is per-key_id; a SET-with-TTL returning "already exists"
@@ -87,7 +102,7 @@ func AuthN(
 	keyWindow := ratelimit.Window{Cache: c, Prefix: "apikey", Length: time.Minute}
 
 	return func(ctx *gin.Context) {
-		if HasFactoryTaskAuth(ctx) {
+		if HasFactoryTaskAuth(ctx) || HasDAVBasicUserAuth(ctx) {
 			ctx.Next()
 			return
 		}
@@ -202,7 +217,7 @@ func authenticateAPIKey(
 // GraphQL's POST, whose operation the GraphQL handler checks (no mutation).
 func readOnlyAllows(r *http.Request) bool {
 	switch r.Method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions:
+	case http.MethodGet, http.MethodHead, http.MethodOptions, "PROPFIND":
 		return !strings.HasSuffix(r.URL.Path, "/terminal") && !strings.HasSuffix(r.URL.Path, "/desktop")
 	case http.MethodPost:
 		return strings.HasSuffix(r.URL.Path, "/api/v1/graphql")
@@ -372,10 +387,16 @@ func HasAgentAuth(ctx *gin.Context) bool {
 	return ctx.GetBool(AgentAuthFlag)
 }
 
+// HasDAVBasicUserAuth returns true if the request was authenticated via HTTP
+// Basic username + account password on a WebDAV route.
+func HasDAVBasicUserAuth(ctx *gin.Context) bool {
+	return ctx.GetBool(DAVBasicUserAuthFlag)
+}
+
 // HasProgrammaticAuth returns true for any non-browser credential. Used by
 // CSRF, which defends a cookie surface that neither key kind has.
 func HasProgrammaticAuth(ctx *gin.Context) bool {
-	return HasAPIKeyAuth(ctx) || HasAgentAuth(ctx) || HasFactoryTaskAuth(ctx)
+	return HasAPIKeyAuth(ctx) || HasAgentAuth(ctx) || HasFactoryTaskAuth(ctx) || HasDAVBasicUserAuth(ctx)
 }
 
 // AgentKeyFromContext returns the agent key a request authenticated with, or
@@ -411,24 +432,156 @@ func (w *davChallengeWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
-// DAVBasicAuth adapts HTTP Basic authentication carrying a personal API key
-// (lgs_...) as the password into Authorization: Bearer lgs_... for downstream
-// AuthN, and attaches WWW-Authenticate: Basic on 401 responses so rclone and
-// OS WebDAV clients prompt/send Basic credentials. Any Basic header whose
-// password is not an lgs_ personal API key fails closed with 401 without
-// falling back to browser cookies.
-func DAVBasicAuth() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Writer = &davChallengeWriter{ResponseWriter: c.Writer}
-		header := c.GetHeader("Authorization")
-		if len(header) >= 6 && strings.EqualFold(header[:6], "Basic ") {
-			_, pass, ok := c.Request.BasicAuth()
-			if !ok || !strings.HasPrefix(pass, auth.APIKeyPrefix) {
-				c.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+// DAVBasicAuth authenticates HTTP Basic requests on read-only WebDAV routes
+// via either:
+//   - a personal lgs_ API key as the Basic password (any username), forwarded
+//     as Authorization: Bearer lgs_... to downstream AuthN; or
+//   - a local user's username + account password (when localLoginEnabled is
+//     true and the account is active and non-SSO), sharing POST /login's
+//     brute-force throttle and caching verified bcrypt matches for 60s keyed
+//     by sha256(userID, storedHash, password).
+//
+// Any invalid Basic credential fails closed with 401 + WWW-Authenticate: Basic
+// without falling back to browser cookies.
+func DAVBasicAuth(
+	users repository.IUserRepository,
+	c cache.Cache,
+	localLoginEnabled bool,
+) gin.HandlerFunc {
+	memo := newDAVPasswordMemo(1024)
+	fails := ratelimit.Window{Cache: c, Prefix: "login", Length: davLoginWindow}
+
+	return func(ctx *gin.Context) {
+		ctx.Writer = &davChallengeWriter{ResponseWriter: ctx.Writer}
+		header := ctx.GetHeader("Authorization")
+		if len(header) < 6 || !strings.EqualFold(header[:6], "Basic ") {
+			ctx.Next()
+			return
+		}
+		username, pass, ok := ctx.Request.BasicAuth()
+		if !ok || pass == "" {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+			return
+		}
+		if strings.HasPrefix(pass, auth.APIKeyPrefix) {
+			ctx.Request.Header.Set("Authorization", "Bearer "+pass)
+			ctx.Next()
+			return
+		}
+		if strings.HasPrefix(pass, auth.AgentKeyPrefix) || strings.HasPrefix(pass, protocol.FactoryTaskTokenPrefix) {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+			return
+		}
+		username = strings.TrimSpace(username)
+		if !localLoginEnabled || username == "" || users == nil {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+			return
+		}
+
+		reqCtx := ctx.Request.Context()
+		now := time.Now()
+		userKey := "user:" + strings.ToLower(username)
+		addrKey := "addr:" + ctx.ClientIP()
+		if fails.Count(reqCtx, userKey, now) >= davLoginFailsPerUser ||
+			fails.Count(reqCtx, addrKey, now) >= davLoginFailsPerAddr {
+			ctx.Header("Retry-After", strconv.Itoa(int(fails.RetryIn(now).Seconds())+1))
+			ctx.AbortWithStatusJSON(http.StatusTooManyRequests, responses.ErrorResponse{
+				Error: "too many failed logins: try again later",
+				Code:  apierr.CodeRateLimited,
+			})
+			return
+		}
+		recordFail := func() {
+			fails.Take(reqCtx, userKey, 0, now)
+			fails.Take(reqCtx, addrKey, 0, now)
+		}
+
+		user, err := users.FindByUsername(reqCtx, username)
+		if err != nil {
+			recordFail()
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+			return
+		}
+		if !user.Active || user.IsSSO() || user.Password == "" {
+			ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+			return
+		}
+
+		cacheKey := davPasswordCacheKey(user.UserID.String(), user.Password, pass)
+		verified := memo.has(cacheKey, now)
+		if !verified && c != nil && c.IsEnabled() {
+			if val, err := c.Get(reqCtx, cacheKey); err == nil && val == "1" {
+				verified = true
+				memo.put(cacheKey, now.Add(davPasswordMemoTTL))
+			}
+		}
+		if !verified {
+			if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(pass)); err != nil {
+				recordFail()
+				ctx.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
 				return
 			}
-			c.Request.Header.Set("Authorization", "Bearer "+pass)
+			memo.put(cacheKey, now.Add(davPasswordMemoTTL))
+			if c != nil && c.IsEnabled() {
+				_ = c.Set(reqCtx, cacheKey, "1", davPasswordMemoTTL)
+			}
+			fails.Reset(reqCtx, userKey, now)
 		}
-		c.Next()
+
+		ctx.Set("userID", user.UserID.String())
+		ctx.Set("username", user.Username)
+		ctx.Set("roles", user.Roles)
+		ctx.Set(DAVBasicUserAuthFlag, true)
+		ctx.Next()
 	}
+}
+
+func davPasswordCacheKey(userID, storedHash, rawPass string) string {
+	h := sha256.New()
+	_, _ = fmt.Fprintf(h, "%d:%s|%d:%s|%d:%s", len(userID), userID, len(storedHash), storedHash, len(rawPass), rawPass)
+	return "dav:pw:" + hex.EncodeToString(h.Sum(nil))
+}
+
+type davPasswordMemo struct {
+	mu  sync.Mutex
+	max int
+	m   map[string]time.Time
+}
+
+func newDAVPasswordMemo(maxEntries int) *davPasswordMemo {
+	return &davPasswordMemo{max: maxEntries, m: make(map[string]time.Time)}
+}
+
+func (p *davPasswordMemo) has(key string, now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	exp, ok := p.m[key]
+	if !ok {
+		return false
+	}
+	if !now.Before(exp) {
+		delete(p.m, key)
+		return false
+	}
+	return true
+}
+
+func (p *davPasswordMemo) put(key string, exp time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.m) >= p.max {
+		now := time.Now()
+		for k, v := range p.m {
+			if !now.Before(v) {
+				delete(p.m, k)
+			}
+		}
+		if len(p.m) >= p.max {
+			for k := range p.m {
+				delete(p.m, k)
+				break
+			}
+		}
+	}
+	p.m[key] = exp
 }
