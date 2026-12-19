@@ -68,6 +68,7 @@ type MinionSession struct {
 	ArtifactMetadata JSONMap          `bson:"artifact_metadata,omitempty" json:"-"`
 	PinnedInstance   string           `bson:"pinned_instance,omitempty" json:"-"`
 	PinnedDev        bool             `bson:"pinned_dev,omitempty" json:"-"`
+	BuildCreatedBy   ModuleActor      `bson:"build_created_by,omitempty" json:"-"`
 	BuildConnections BuildConnections `bson:"build_connections,omitempty" json:"-"`
 	// MinionOps and MinionCommands are the commands the minion itself reported
 	// holding (HelloItem.Ops or CommandUpdateItem; docs: Dynamic Commands).
@@ -273,6 +274,7 @@ func (s *MinionSession) CopyBuild(b *Build) {
 	}
 	s.PinnedInstance = b.PinnedInstance
 	s.PinnedDev = b.PinnedDev
+	s.BuildCreatedBy = b.CreatedBy
 	s.BuildConnections = BuildConnections{Items: slices.Clone(b.Connections.Items)}
 }
 
@@ -326,6 +328,7 @@ func (s *MinionSession) AsBuild() *Build {
 		Connections:    BuildConnections{Items: slices.Clone(s.BuildConnections.Items)},
 		PinnedInstance: s.PinnedInstance,
 		PinnedDev:      s.PinnedDev,
+		CreatedBy:      s.BuildCreatedBy,
 	}
 	if len(s.ArtifactMetadata) > 0 {
 		out.Artifact = &BuildArtifact{Metadata: maps.Clone(s.ArtifactMetadata)}

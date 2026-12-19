@@ -27,6 +27,10 @@ type FactoryCommandTransfers interface {
 	BuildFile(ctx context.Context, task, file uuid.UUID) (io.ReadCloser, *models.BuildFile, error)
 	Session(ctx context.Context, task uuid.UUID) (protocol.SessionRecord, error)
 	Build(ctx context.Context, task uuid.UUID) (protocol.BuildRecord, error)
+	SessionByID(ctx context.Context, session uuid.UUID) (protocol.SessionRecord, error)
+	BuildBySession(ctx context.Context, session, build uuid.UUID) (protocol.BuildRecord, error)
+	SessionArtifact(ctx context.Context, build uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error)
+	SessionBuildFile(ctx context.Context, build, file uuid.UUID) (io.ReadCloser, *models.BuildFile, error)
 }
 
 // FactoryCommandController serves the links of a factory command's call
@@ -131,6 +135,89 @@ func (fc *FactoryCommandController) Build(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, rec)
+}
+
+// SessionByID handles GET /api/factory/sessions/{session} for an lgf_ token
+// with session:read (factory.hello on claim / rehello).
+func (fc *FactoryCommandController) SessionByID(c *gin.Context) {
+	sessID, _, ok := fc.sessionToken(c, protocol.ScopeSessionRead)
+	if !ok {
+		return
+	}
+	rec, err := fc.transfers.SessionByID(c.Request.Context(), sessID)
+	if !fc.transferOK(c, sessID, err) {
+		return
+	}
+	c.JSON(http.StatusOK, rec)
+}
+
+// BuildBySession handles GET /api/factory/sessions/{session}/build for an
+// lgf_ token with build:read (factory.hello).
+func (fc *FactoryCommandController) BuildBySession(c *gin.Context) {
+	sessID, buildID, ok := fc.sessionToken(c, protocol.ScopeBuildRead)
+	if !ok {
+		return
+	}
+	rec, err := fc.transfers.BuildBySession(c.Request.Context(), sessID, buildID)
+	if !fc.transferOK(c, sessID, err) {
+		return
+	}
+	c.JSON(http.StatusOK, rec)
+}
+
+// SessionArtifact handles GET /api/factory/sessions/{session}/artifact for an
+// lgf_ token with build:read (factory.hello).
+func (fc *FactoryCommandController) SessionArtifact(c *gin.Context) {
+	sessID, buildID, ok := fc.sessionToken(c, protocol.ScopeBuildRead)
+	if !ok {
+		return
+	}
+	r, a, err := fc.transfers.SessionArtifact(c.Request.Context(), buildID)
+	if !fc.transferOK(c, sessID, err) {
+		return
+	}
+	contentType := a.MediaType
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	fc.stream(c, sessID, r, contentType, a.Size)
+}
+
+// SessionBuildFile handles GET /api/factory/sessions/{session}/build-files/{file}
+// for an lgf_ token with build:read (factory.hello).
+func (fc *FactoryCommandController) SessionBuildFile(c *gin.Context) {
+	sessID, buildID, ok := fc.sessionToken(c, protocol.ScopeBuildRead)
+	if !ok {
+		return
+	}
+	file, err := uuid.Parse(c.Param("file"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("%s", factorycommands.ErrNotFound.Error()))
+		return
+	}
+	r, f, err := fc.transfers.SessionBuildFile(c.Request.Context(), buildID, file)
+	if !fc.transferOK(c, sessID, err) {
+		return
+	}
+	fc.stream(c, sessID, r, "application/octet-stream", f.Size)
+}
+
+func (fc *FactoryCommandController) sessionToken(c *gin.Context, scope string) (uuid.UUID, uuid.UUID, bool) {
+	ft := middleware.FactoryTaskInfoFromContext(c)
+	if ft == nil {
+		c.JSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+		return uuid.Nil, uuid.Nil, false
+	}
+	sessID, err := uuid.Parse(c.Param("session"))
+	if err != nil || fc.transfers == nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("%s", factorycommands.ErrNotFound.Error()))
+		return uuid.Nil, uuid.Nil, false
+	}
+	if ft.SessionID != sessID || !ft.HasScope(scope) {
+		c.JSON(http.StatusForbidden, responses.ErrForbidden)
+		return uuid.Nil, uuid.Nil, false
+	}
+	return sessID, ft.BuildID, true
 }
 
 func (fc *FactoryCommandController) taskToken(c *gin.Context, scope string) (uuid.UUID, bool) {

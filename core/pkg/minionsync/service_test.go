@@ -48,18 +48,18 @@ func (f *fakeStagings) FindByTempID(_ context.Context, id uuid.UUID) (*models.Mi
 	return nil, qmgo.ErrNoSuchDocuments
 }
 
-func (f *fakeStagings) BeginHello(_ context.Context, id uuid.UUID, at time.Time) (bool, *uuid.UUID, error) {
+func (f *fakeStagings) BeginHello(_ context.Context, id uuid.UUID, at time.Time) (bool, *uuid.UUID, []byte, error) {
 	for i := range f.rows {
 		if f.rows[i].TempID != id {
 			continue
 		}
 		if f.rows[i].HelloAt == nil {
 			f.rows[i].HelloAt = &at
-			return true, nil, nil
+			return true, nil, nil, nil
 		}
-		return false, f.rows[i].SessionID, nil
+		return false, f.rows[i].SessionID, f.rows[i].HelloResponseData, nil
 	}
-	return false, nil, qmgo.ErrNoSuchDocuments
+	return false, nil, nil, qmgo.ErrNoSuchDocuments
 }
 
 func (f *fakeStagings) HelloFailed(_ context.Context, id uuid.UUID) error {
@@ -71,10 +71,11 @@ func (f *fakeStagings) HelloFailed(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
-func (f *fakeStagings) Served(_ context.Context, id, sid uuid.UUID) error {
+func (f *fakeStagings) Served(_ context.Context, id, sid uuid.UUID, data []byte) error {
 	for i := range f.rows {
 		if f.rows[i].TempID == id {
 			f.rows[i].SessionID = &sid
+			f.rows[i].HelloResponseData = slices.Clone(data)
 			return nil
 		}
 	}

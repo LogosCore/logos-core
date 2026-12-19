@@ -26,10 +26,12 @@ type IMinionStagingRepository interface {
 	FindByTempID(ctx context.Context, tempID uuid.UUID) (*models.MinionStaging, error)
 	// BeginHello marks the entry's hello begun at at, once: first is true
 	// for the hello that did, else served is the session the first opened
-	// (nil while it is under way). IsNotFound when the entry is gone.
-	BeginHello(ctx context.Context, tempID uuid.UUID, at time.Time) (first bool, served *uuid.UUID, err error)
-	// Served records the session the entry's hello opened.
-	Served(ctx context.Context, tempID, sessionID uuid.UUID) error
+	// (nil while it is under way) and data is any hello_response data bytes
+	// cached with it. IsNotFound when the entry is gone.
+	BeginHello(ctx context.Context, tempID uuid.UUID, at time.Time) (first bool, served *uuid.UUID, data []byte, err error)
+	// Served records the session the entry's hello opened and any
+	// hello_response data bytes returned with it.
+	Served(ctx context.Context, tempID, sessionID uuid.UUID, data []byte) error
 	// HelloFailed lets go of a hello begun that opened no session (core
 	// failed it): the hello sent again begins anew.
 	HelloFailed(ctx context.Context, tempID uuid.UUID) error
@@ -58,25 +60,29 @@ func (r *minionStagingRepository) FindByTempID(ctx context.Context, tempID uuid.
 	return &s, nil
 }
 
-func (r *minionStagingRepository) BeginHello(ctx context.Context, tempID uuid.UUID, at time.Time) (bool, *uuid.UUID, error) {
+func (r *minionStagingRepository) BeginHello(ctx context.Context, tempID uuid.UUID, at time.Time) (bool, *uuid.UUID, []byte, error) {
 	err := r.coll.UpdateOne(ctx, bson.M{"temp_id": tempID, "hello_at": bson.M{"$exists": false}}, bson.M{"$set": bson.M{"hello_at": at}})
 	switch {
 	case err == nil:
-		return true, nil, nil
+		return true, nil, nil, nil
 	case !IsNotFound(err):
-		return false, nil, err
+		return false, nil, nil, err
 	}
 	s, err := r.FindByTempID(ctx, tempID)
 	if err != nil {
-		return false, nil, err
+		return false, nil, nil, err
 	}
-	return false, s.SessionID, nil
+	return false, s.SessionID, s.HelloResponseData, nil
 }
 
 func (r *minionStagingRepository) HelloFailed(ctx context.Context, tempID uuid.UUID) error {
 	return r.coll.UpdateOne(ctx, bson.M{"temp_id": tempID, "session_id": bson.M{"$exists": false}}, bson.M{"$unset": bson.M{"hello_at": ""}})
 }
 
-func (r *minionStagingRepository) Served(ctx context.Context, tempID, sessionID uuid.UUID) error {
-	return r.coll.UpdateOne(ctx, bson.M{"temp_id": tempID}, bson.M{"$set": bson.M{"session_id": sessionID}})
+func (r *minionStagingRepository) Served(ctx context.Context, tempID, sessionID uuid.UUID, data []byte) error {
+	set := bson.M{"session_id": sessionID}
+	if len(data) > 0 {
+		set["hello_response_data"] = data
+	}
+	return r.coll.UpdateOne(ctx, bson.M{"temp_id": tempID}, bson.M{"$set": set})
 }

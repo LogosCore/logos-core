@@ -14,6 +14,12 @@ export const BuildSchemaFields = graphql(`
       remove
       removePrepare
     }
+    helloHook {
+      required
+      rehello
+      timeout
+      apiScopes
+    }
     fields {
       ...ModuleFieldDefFields
     }
@@ -78,6 +84,12 @@ export const BuildSchemaFields = graphql(`
         add
         remove
         removePrepare
+      }
+      helloHook {
+        required
+        rehello
+        timeout
+        apiScopes
       }
     }
     commands {

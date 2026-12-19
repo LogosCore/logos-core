@@ -150,6 +150,56 @@ func (s *Service) Build(ctx context.Context, taskID uuid.UUID) (protocol.BuildRe
 	return protocol.BuildRecord{}, ErrNotFound
 }
 
+// SessionByID returns a session record for GET /api/factory/sessions/:session
+// (factory.hello with session:read on claim / rehello).
+func (s *Service) SessionByID(ctx context.Context, sessionID uuid.UUID) (protocol.SessionRecord, error) {
+	sess, err := s.sessions.FindBySessionID(ctx, sessionID)
+	if repository.IsNotFound(err) {
+		return protocol.SessionRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.SessionRecord{}, err
+	}
+	return sessionRecord(sess), nil
+}
+
+// BuildBySession returns a session's build record (or deleted-build snapshot)
+// for GET /api/factory/sessions/:session/build (factory.hello with build:read).
+// Works on "open" (before the session is inserted) using buildID from the
+// verified lgf_ token.
+func (s *Service) BuildBySession(ctx context.Context, sessionID, buildID uuid.UUID) (protocol.BuildRecord, error) {
+	b, err := s.builds.FindByBuildID(ctx, buildID)
+	if err == nil {
+		return s.buildRecordWithPaths(ctx, b, s.now().Add(s.cfg.LinkTTL),
+			func() string { return SessionArtifactPath(sessionID) },
+			func(file uuid.UUID) string { return SessionBuildFilePath(sessionID, file) },
+		)
+	}
+	if !repository.IsNotFound(err) {
+		return protocol.BuildRecord{}, err
+	}
+	sess, err := s.sessions.FindBySessionID(ctx, sessionID)
+	if repository.IsNotFound(err) {
+		return protocol.BuildRecord{}, ErrNotFound
+	}
+	if err != nil {
+		return protocol.BuildRecord{}, err
+	}
+	if snap := sess.AsBuild(); snap != nil {
+		return protocol.BuildRecord{
+			BuildID:       snap.BuildID.String(),
+			Target:        snap.Target,
+			Platform:      snap.Platform,
+			SchemaVersion: snap.SchemaVersion,
+			BuildDeleted:  true,
+			Commands:      append([]string(nil), snap.Commands...),
+			Compression:   snap.Compression,
+			Envelope:      snap.Envelope,
+		}, nil
+	}
+	return protocol.BuildRecord{}, ErrNotFound
+}
+
 // actor is who queued the task, by name.
 func (s *Service) actor(ctx context.Context, t *models.MinionTask) *protocol.Actor {
 	if t.IssuedBy == uuid.Nil {
@@ -230,6 +280,14 @@ func sessionRecord(s *models.MinionSession) protocol.SessionRecord {
 // factory got byte for byte, and new links to its files and its artifact,
 // signed until expires, for task.
 func (s *Service) buildRecord(ctx context.Context, t *models.MinionTask, b *models.Build, expires time.Time) (protocol.BuildRecord, error) {
+	return s.buildRecordWithPaths(ctx, b, expires,
+		func() string { return ArtifactPath(t.TaskID) },
+		func(file uuid.UUID) string { return BuildFilePath(t.TaskID, file) },
+	)
+}
+
+func (s *Service) buildRecordWithPaths(ctx context.Context, b *models.Build, expires time.Time,
+	artifactPath func() string, buildFilePath func(uuid.UUID) string) (protocol.BuildRecord, error) {
 	r := protocol.BuildRecord{BuildID: b.BuildID.String(), Description: b.Description, Target: b.Target, Platform: b.Platform,
 		SchemaVersion: b.SchemaVersion, CreatedBy: b.CreatedBy.Protocol(), CreatedAt: b.CreatedAt, StartedAt: b.StartedAt,
 		FinishedAt: b.FinishedAt, Instance: b.Instance, FactoryVersion: b.FactoryVersion, Request: json.RawMessage(b.Request),
@@ -251,7 +309,7 @@ func (s *Service) buildRecord(ctx context.Context, t *models.MinionTask, b *mode
 			Format: a.Format, Platform: plat, Traits: a.Traits, Metadata: map[string]any(a.Metadata),
 		}, Deleted: a.Deleted}
 		if !a.Deleted {
-			r.Artifact.URL = s.links.Sign(ArtifactPath(t.TaskID), expires)
+			r.Artifact.URL = s.links.Sign(artifactPath(), expires)
 		}
 	}
 	for _, id := range b.FileIDs {
@@ -263,7 +321,7 @@ func (s *Service) buildRecord(ctx context.Context, t *models.MinionTask, b *mode
 			r.Files = map[string]protocol.BuildFile{}
 		}
 		pf := f.Protocol()
-		pf.URL = s.links.Sign(BuildFilePath(t.TaskID, id), expires)
+		pf.URL = s.links.Sign(buildFilePath(id), expires)
 		r.Files[pf.ID] = pf
 	}
 	return r, nil

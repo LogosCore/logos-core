@@ -78,6 +78,8 @@ type BuildSchema {
   compression: [String!]!
   # Schema-wide dynamic command loading/unloading defaults.
   dynamicCommands: DynamicCommandsPolicy!
+  # Schema-wide hello_hook declaration, or null when not enabled.
+  helloHook: BuildHelloHook
 }
 
 # Effective dynamic command policy (schema, target, or command).
@@ -85,6 +87,14 @@ type DynamicCommandsPolicy {
   add: Boolean!
   remove: Boolean!
   removePrepare: Boolean!
+}
+
+# Hello hook declaration on a factory schema or minion target (docs: Hello Hook).
+type BuildHelloHook {
+  required: Boolean!
+  rehello: Boolean!
+  timeout: String!
+  apiScopes: [String!]!
 }
 
 # One of a factory's error codes.
@@ -280,6 +290,8 @@ type BuildTarget {
   hasCommandLoader: Boolean!
   # Resolved target-level dynamic command policy.
   dynamicCommands: DynamicCommandsPolicy!
+  # Resolved target-level hello_hook declaration, or null when disabled.
+  helloHook: BuildHelloHook
 }
 
 # A factory kind minions can be built with.

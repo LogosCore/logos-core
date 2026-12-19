@@ -252,6 +252,13 @@ type BuildFile struct {
 	CreatedAt   string       `json:"createdAt"`
 }
 
+type BuildHelloHook struct {
+	Required  bool     `json:"required"`
+	Rehello   bool     `json:"rehello"`
+	Timeout   string   `json:"timeout"`
+	APIScopes []string `json:"apiScopes"`
+}
+
 type BuildInput struct {
 	Description         string                  `json:"description"`
 	ModuleName          string                  `json:"moduleName"`
@@ -458,6 +465,7 @@ type BuildSchema struct {
 	MaxTasks           bool                   `json:"maxTasks"`
 	Compression        []string               `json:"compression"`
 	DynamicCommands    *DynamicCommandsPolicy `json:"dynamicCommands"`
+	HelloHook          *BuildHelloHook        `json:"helloHook,omitempty"`
 }
 
 type BuildServe struct {
@@ -507,6 +515,7 @@ type BuildTarget struct {
 	Envelope         string                  `json:"envelope"`
 	HasCommandLoader bool                    `json:"hasCommandLoader"`
 	DynamicCommands  *DynamicCommandsPolicy  `json:"dynamicCommands"`
+	HelloHook        *BuildHelloHook         `json:"helloHook,omitempty"`
 }
 
 type BuildTargetInput struct {

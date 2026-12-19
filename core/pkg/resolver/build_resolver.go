@@ -625,6 +625,22 @@ func toDynamicCommandsPolicyModel(d protocol.BuildDynamicCommands) *model.Dynami
 	}
 }
 
+func toBuildHelloHookModel(h *protocol.BuildHelloHook) *model.BuildHelloHook {
+	if h == nil || !h.IsEnabled() {
+		return nil
+	}
+	timeout := h.Timeout
+	if timeout == "" {
+		timeout = protocol.DefaultHelloHookTimeout.String()
+	}
+	return &model.BuildHelloHook{
+		Required:  h.Required,
+		Rehello:   h.Rehello,
+		Timeout:   timeout,
+		APIScopes: orEmpty(h.APIScopes),
+	}
+}
+
 func toBuildSchemaModel(s *protocol.BuildSchema) *model.BuildSchema {
 	var schemaDyn protocol.BuildDynamicCommands
 	if s.DynamicCommands != nil {
@@ -634,7 +650,8 @@ func toBuildSchemaModel(s *protocol.BuildSchema) *model.BuildSchema {
 		Metadata:          toBuildFieldModels(s.Metadata),
 		PersistedSessions: s.PersistedSessions, Failover: s.Failover, MaxTasks: s.MaxTasks, Compression: orEmpty(s.Compression),
 		ErrorCodesPerBuild: s.ErrorCodesPerBuild,
-		DynamicCommands:    toDynamicCommandsPolicyModel(schemaDyn)}
+		DynamicCommands:    toDynamicCommandsPolicyModel(schemaDyn),
+		HelloHook:          toBuildHelloHookModel(s.HelloHook)}
 	for _, c := range s.Channels {
 		ch := &model.BuildChannel{ModuleName: c.ModuleName, Num: positive(c.Num), Versions: c.Versions, Kinds: []*model.BuildChannelKind{}}
 		for _, k := range c.Kinds {
@@ -654,6 +671,7 @@ func toBuildSchemaModel(s *protocol.BuildSchema) *model.BuildSchema {
 		mt.Crypto, mt.Envelope = strPtr(codec.Suite), codec.Envelope
 		mt.HasCommandLoader = s.TargetHasCommandLoader(t)
 		mt.DynamicCommands = toDynamicCommandsPolicyModel(s.TargetDynamicCommands(t))
+		mt.HelloHook = toBuildHelloHookModel(s.TargetHelloHook(t))
 		for _, c := range s.TargetChannels(t) {
 			mt.Channels = append(mt.Channels, &model.BuildChannelVersions{ModuleName: c.ModuleName, Versions: c.Versions,
 				Kinds: s.TargetKinds(t, c.ModuleName)})

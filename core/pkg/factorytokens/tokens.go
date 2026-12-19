@@ -251,3 +251,34 @@ func MintForTask(ctx context.Context, svc *Service, t *models.MinionTask, sess *
 	}
 	return tok, scopes
 }
+
+// MintForHello mints an lgf_ token for a factory.hello hook call, delegating
+// authority from the build creator (creator), narrowed to declared api_scopes.
+// Returns ("", nil) when no scope is granted or on error.
+func MintForHello(ctx context.Context, svc *Service, callID, operationID, sessionID, buildID uuid.UUID,
+	module string, declared []string, creator models.ModuleActor, ttl time.Duration) (string, []string) {
+	if svc == nil || len(declared) == 0 {
+		return "", nil
+	}
+	var actorUserID uuid.UUID
+	if creator.ID != "" {
+		if parsed, err := uuid.Parse(creator.ID); err == nil {
+			actorUserID = parsed
+		}
+	}
+	tok, scopes, err := svc.Mint(ctx, MintInput{
+		TaskID:      callID,
+		OperationID: operationID,
+		SessionID:   sessionID,
+		BuildID:     buildID,
+		Module:      module,
+		Command:     "hello",
+		ActorUserID: actorUserID,
+		Declared:    declared,
+		Username:    creator.Name,
+	}, ttl)
+	if err != nil {
+		return "", nil
+	}
+	return tok, scopes
+}

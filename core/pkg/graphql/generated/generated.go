@@ -352,6 +352,13 @@ type ComplexityRoot struct {
 		UploadedBy  func(childComplexity int) int
 	}
 
+	BuildHelloHook struct {
+		APIScopes func(childComplexity int) int
+		Rehello   func(childComplexity int) int
+		Required  func(childComplexity int) int
+		Timeout   func(childComplexity int) int
+	}
+
 	BuildInputRef struct {
 		BuildDeleted   func(childComplexity int) int
 		BuildID        func(childComplexity int) int
@@ -460,6 +467,7 @@ type ComplexityRoot struct {
 		FactoryCommands    func(childComplexity int) int
 		Failover           func(childComplexity int) int
 		Fields             func(childComplexity int) int
+		HelloHook          func(childComplexity int) int
 		MaxTasks           func(childComplexity int) int
 		Metadata           func(childComplexity int) int
 		PersistedSessions  func(childComplexity int) int
@@ -505,6 +513,7 @@ type ComplexityRoot struct {
 		Fields           func(childComplexity int) int
 		Format           func(childComplexity int) int
 		HasCommandLoader func(childComplexity int) int
+		HelloHook        func(childComplexity int) int
 		ID               func(childComplexity int) int
 		Inputs           func(childComplexity int) int
 		Kind             func(childComplexity int) int
@@ -5164,6 +5173,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BuildFile.UploadedBy(childComplexity), true
 
+	case "BuildHelloHook.apiScopes":
+		if e.ComplexityRoot.BuildHelloHook.APIScopes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildHelloHook.APIScopes(childComplexity), true
+	case "BuildHelloHook.rehello":
+		if e.ComplexityRoot.BuildHelloHook.Rehello == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildHelloHook.Rehello(childComplexity), true
+	case "BuildHelloHook.required":
+		if e.ComplexityRoot.BuildHelloHook.Required == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildHelloHook.Required(childComplexity), true
+	case "BuildHelloHook.timeout":
+		if e.ComplexityRoot.BuildHelloHook.Timeout == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildHelloHook.Timeout(childComplexity), true
+
 	case "BuildInputRef.buildDeleted":
 		if e.ComplexityRoot.BuildInputRef.BuildDeleted == nil {
 			break
@@ -5653,6 +5687,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildSchema.Fields(childComplexity), true
+	case "BuildSchema.helloHook":
+		if e.ComplexityRoot.BuildSchema.HelloHook == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSchema.HelloHook(childComplexity), true
 	case "BuildSchema.maxTasks":
 		if e.ComplexityRoot.BuildSchema.MaxTasks == nil {
 			break
@@ -5855,6 +5895,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTarget.HasCommandLoader(childComplexity), true
+	case "BuildTarget.helloHook":
+		if e.ComplexityRoot.BuildTarget.HelloHook == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.HelloHook(childComplexity), true
 	case "BuildTarget.id":
 		if e.ComplexityRoot.BuildTarget.ID == nil {
 			break
@@ -20569,6 +20615,8 @@ type BuildSchema {
   compression: [String!]!
   # Schema-wide dynamic command loading/unloading defaults.
   dynamicCommands: DynamicCommandsPolicy!
+  # Schema-wide hello_hook declaration, or null when not enabled.
+  helloHook: BuildHelloHook
 }
 
 # Effective dynamic command policy (schema, target, or command).
@@ -20576,6 +20624,14 @@ type DynamicCommandsPolicy {
   add: Boolean!
   remove: Boolean!
   removePrepare: Boolean!
+}
+
+# Hello hook declaration on a factory schema or minion target (docs: Hello Hook).
+type BuildHelloHook {
+  required: Boolean!
+  rehello: Boolean!
+  timeout: String!
+  apiScopes: [String!]!
 }
 
 # One of a factory's error codes.
@@ -20771,6 +20827,8 @@ type BuildTarget {
   hasCommandLoader: Boolean!
   # Resolved target-level dynamic command policy.
   dynamicCommands: DynamicCommandsPolicy!
+  # Resolved target-level hello_hook declaration, or null when disabled.
+  helloHook: BuildHelloHook
 }
 
 # A factory kind minions can be built with.
@@ -40861,6 +40919,122 @@ func (ec *executionContext) fieldContext_BuildFile_createdAt(_ context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildHelloHook_required(ctx context.Context, field graphql.CollectedField, obj *model.BuildHelloHook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildHelloHook_required,
+		func(ctx context.Context) (any, error) {
+			return obj.Required, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildHelloHook_required(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildHelloHook",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildHelloHook_rehello(ctx context.Context, field graphql.CollectedField, obj *model.BuildHelloHook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildHelloHook_rehello,
+		func(ctx context.Context) (any, error) {
+			return obj.Rehello, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildHelloHook_rehello(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildHelloHook",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildHelloHook_timeout(ctx context.Context, field graphql.CollectedField, obj *model.BuildHelloHook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildHelloHook_timeout,
+		func(ctx context.Context) (any, error) {
+			return obj.Timeout, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildHelloHook_timeout(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildHelloHook",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildHelloHook_apiScopes(ctx context.Context, field graphql.CollectedField, obj *model.BuildHelloHook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildHelloHook_apiScopes,
+		func(ctx context.Context) (any, error) {
+			return obj.APIScopes, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildHelloHook_apiScopes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildHelloHook",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildInputRef_key(ctx context.Context, field graphql.CollectedField, obj *model.BuildInputRef) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -43568,6 +43742,8 @@ func (ec *executionContext) fieldContext_BuildSchema_targets(_ context.Context, 
 				return ec.fieldContext_BuildTarget_hasCommandLoader(ctx, field)
 			case "dynamicCommands":
 				return ec.fieldContext_BuildTarget_dynamicCommands(ctx, field)
+			case "helloHook":
+				return ec.fieldContext_BuildTarget_helloHook(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildTarget", field.Name)
 		},
@@ -43953,6 +44129,45 @@ func (ec *executionContext) fieldContext_BuildSchema_dynamicCommands(_ context.C
 				return ec.fieldContext_DynamicCommandsPolicy_removePrepare(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type DynamicCommandsPolicy", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSchema_helloHook(ctx context.Context, field graphql.CollectedField, obj *model.BuildSchema) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSchema_helloHook,
+		func(ctx context.Context) (any, error) {
+			return obj.HelloHook, nil
+		},
+		nil,
+		ec.marshalOBuildHelloHook2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildHelloHook,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSchema_helloHook(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSchema",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "required":
+				return ec.fieldContext_BuildHelloHook_required(ctx, field)
+			case "rehello":
+				return ec.fieldContext_BuildHelloHook_rehello(ctx, field)
+			case "timeout":
+				return ec.fieldContext_BuildHelloHook_timeout(ctx, field)
+			case "apiScopes":
+				return ec.fieldContext_BuildHelloHook_apiScopes(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildHelloHook", field.Name)
 		},
 	}
 	return fc, nil
@@ -45166,6 +45381,45 @@ func (ec *executionContext) fieldContext_BuildTarget_dynamicCommands(_ context.C
 				return ec.fieldContext_DynamicCommandsPolicy_removePrepare(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type DynamicCommandsPolicy", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTarget_helloHook(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_helloHook,
+		func(ctx context.Context) (any, error) {
+			return obj.HelloHook, nil
+		},
+		nil,
+		ec.marshalOBuildHelloHook2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildHelloHook,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_helloHook(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "required":
+				return ec.fieldContext_BuildHelloHook_required(ctx, field)
+			case "rehello":
+				return ec.fieldContext_BuildHelloHook_rehello(ctx, field)
+			case "timeout":
+				return ec.fieldContext_BuildHelloHook_timeout(ctx, field)
+			case "apiScopes":
+				return ec.fieldContext_BuildHelloHook_apiScopes(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildHelloHook", field.Name)
 		},
 	}
 	return fc, nil
@@ -52026,6 +52280,8 @@ func (ec *executionContext) fieldContext_FactoryInstance_schema(_ context.Contex
 				return ec.fieldContext_BuildSchema_compression(ctx, field)
 			case "dynamicCommands":
 				return ec.fieldContext_BuildSchema_dynamicCommands(ctx, field)
+			case "helloHook":
+				return ec.fieldContext_BuildSchema_helloHook(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildSchema", field.Name)
 		},
@@ -52203,6 +52459,8 @@ func (ec *executionContext) fieldContext_FactoryKind_schema(_ context.Context, f
 				return ec.fieldContext_BuildSchema_compression(ctx, field)
 			case "dynamicCommands":
 				return ec.fieldContext_BuildSchema_dynamicCommands(ctx, field)
+			case "helloHook":
+				return ec.fieldContext_BuildSchema_helloHook(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildSchema", field.Name)
 		},
@@ -78797,6 +79055,8 @@ func (ec *executionContext) fieldContext_Module_build(_ context.Context, field g
 				return ec.fieldContext_BuildSchema_compression(ctx, field)
 			case "dynamicCommands":
 				return ec.fieldContext_BuildSchema_dynamicCommands(ctx, field)
+			case "helloHook":
+				return ec.fieldContext_BuildSchema_helloHook(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildSchema", field.Name)
 		},
@@ -139993,6 +140253,60 @@ func (ec *executionContext) _BuildFile(ctx context.Context, sel ast.SelectionSet
 	return out
 }
 
+var buildHelloHookImplementors = []string{"BuildHelloHook"}
+
+func (ec *executionContext) _BuildHelloHook(ctx context.Context, sel ast.SelectionSet, obj *model.BuildHelloHook) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildHelloHookImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildHelloHook")
+		case "required":
+			out.Values[i] = ec._BuildHelloHook_required(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rehello":
+			out.Values[i] = ec._BuildHelloHook_rehello(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "timeout":
+			out.Values[i] = ec._BuildHelloHook_timeout(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "apiScopes":
+			out.Values[i] = ec._BuildHelloHook_apiScopes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var buildInputRefImplementors = []string{"BuildInputRef"}
 
 func (ec *executionContext) _BuildInputRef(ctx context.Context, sel ast.SelectionSet, obj *model.BuildInputRef) graphql.Marshaler {
@@ -140687,6 +141001,8 @@ func (ec *executionContext) _BuildSchema(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "helloHook":
+			out.Values[i] = ec._BuildSchema_helloHook(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -140984,6 +141300,8 @@ func (ec *executionContext) _BuildTarget(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "helloHook":
+			out.Values[i] = ec._BuildTarget_helloHook(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -173775,6 +174093,13 @@ func (ec *executionContext) marshalOBuildError2ᚖgithubᚗcomᚋlogoscoreᚋlog
 		return graphql.Null
 	}
 	return ec._BuildError(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOBuildHelloHook2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildHelloHook(ctx context.Context, sel ast.SelectionSet, v *model.BuildHelloHook) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._BuildHelloHook(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOBuildLog2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildLog(ctx context.Context, sel ast.SelectionSet, v *model.BuildLog) graphql.Marshaler {

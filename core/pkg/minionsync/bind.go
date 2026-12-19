@@ -633,6 +633,9 @@ func (s *Service) firstCall(ctx context.Context, t *models.MinionTarget) error {
 	if err != nil {
 		return fmt.Errorf("take the first answer under its session: %w", err)
 	}
+	if len(opened.Data) > 0 {
+		back = append([]cbor.RawMessage{items[0]}, back...)
+	}
 	s.logger.Info("targets: a minion's hello opened a session", zap.String("target_id", t.TargetID.String()),
 		zap.Int64("number", session.Number), zap.String("session_id", sid.String()))
 	if err := s.saveCall(ctx, s.reached(t, session)); err != nil {

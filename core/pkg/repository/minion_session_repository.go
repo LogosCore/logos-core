@@ -562,6 +562,7 @@ type MinionSessionClaim struct {
 	ArtifactMetadata models.JSONMap
 	PinnedInstance   string
 	PinnedDev        bool
+	BuildCreatedBy   models.ModuleActor
 	BuildConnections models.BuildConnections
 	// Minion-reported active commands from the claiming hello (when hello.Ops != nil).
 	// When HasMinionCommands is false, any previous process's reported commands are cleared.
@@ -929,6 +930,10 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 	if len(c.BuildConnections.Items) > 0 {
 		buildConns = lit(c.BuildConnections)
 	}
+	var buildCreatedBy any = "$$REMOVE"
+	if c.BuildCreatedBy.ID != "" {
+		buildCreatedBy = lit(c.BuildCreatedBy)
+	}
 	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID, "closed_at": nil}, bson.A{bson.M{"$set": bson.M{
 		"connections":        conns,
 		"connections_at":     connsAt,
@@ -958,6 +963,7 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 		"commands_at":        cmdsAt,
 		"pinned_instance":    strOrRemove(c.PinnedInstance),
 		"pinned_dev":         c.PinnedDev,
+		"build_created_by":   buildCreatedBy,
 		"build_connections":  buildConns,
 		"staged":             c.Staged,
 		"persisted":          true,

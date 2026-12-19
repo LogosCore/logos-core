@@ -160,6 +160,13 @@ export interface Target {
   channels: { moduleName: string; versions: number[]; kinds: string[] }[]
   /** Whether builds of this target can include the runtime command loader. */
   hasCommandLoader?: boolean
+  /** Resolved hello_hook declaration for this target, when enabled. */
+  helloHook?: {
+    required: boolean
+    rehello: boolean
+    timeout: string
+    apiScopes: string[]
+  } | null
 }
 
 export const DEFAULT_BUILD_INPUT_ITEMS = 16
@@ -352,6 +359,14 @@ export function factoryKindsByName(
         fields: sorted(t.fields),
         channels: t.channels.map((c) => ({ moduleName: c.moduleName, versions: c.versions, kinds: c.kinds })),
         hasCommandLoader: Boolean(t.hasCommandLoader),
+        helloHook: t.helloHook
+          ? {
+              required: Boolean(t.helloHook.required),
+              rehello: Boolean(t.helloHook.rehello),
+              timeout: t.helloHook.timeout,
+              apiScopes: [...(t.helloHook.apiScopes ?? [])],
+            }
+          : null,
       })),
       commands: k.schema.commands.map((c) => ({
         id: c.id,

@@ -44,6 +44,18 @@ func BuildFilePath(task, file uuid.UUID) string {
 	return linkPrefix + task.String() + "/build-files/" + file.String()
 }
 
+const sessionLinkPrefix = "/api/factory/sessions/"
+
+// SessionArtifactPath is a session's build's artifact (factory.hello): GET.
+func SessionArtifactPath(session uuid.UUID) string {
+	return sessionLinkPrefix + session.String() + "/artifact"
+}
+
+// SessionBuildFilePath is one of a session's build's files (factory.hello): GET.
+func SessionBuildFilePath(session, file uuid.UUID) string {
+	return sessionLinkPrefix + session.String() + "/build-files/" + file.String()
+}
+
 // Transfer errors.
 var (
 	// ErrNotFound: no such task, or no such file of it.
@@ -171,6 +183,43 @@ func (s *Service) Artifact(ctx context.Context, task uuid.UUID) (io.ReadCloser, 
 		return nil, nil, err
 	}
 	return r, b.Artifact, nil
+}
+
+// SessionArtifact opens the build artifact for buildID (GET /api/factory/sessions/:session/artifact).
+func (s *Service) SessionArtifact(ctx context.Context, buildID uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error) {
+	b, err := s.builds.FindByBuildID(ctx, buildID)
+	if repository.IsNotFound(err) {
+		return nil, nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if b.Artifact == nil || b.Artifact.Deleted {
+		return nil, nil, ErrNotFound
+	}
+	r, opened, err := s.buildFiles.OpenArtifact(ctx, b.BuildID.String())
+	if err != nil {
+		if opened != nil && (opened.Artifact == nil || opened.Artifact.Deleted) {
+			return nil, nil, ErrNotFound
+		}
+		return nil, nil, err
+	}
+	return r, b.Artifact, nil
+}
+
+// SessionBuildFile opens one build file of buildID (GET /api/factory/sessions/:session/build-files/:file).
+func (s *Service) SessionBuildFile(ctx context.Context, buildID, file uuid.UUID) (io.ReadCloser, *models.BuildFile, error) {
+	b, err := s.builds.FindByBuildID(ctx, buildID)
+	if repository.IsNotFound(err) {
+		return nil, nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if !slices.Contains(b.FileIDs, file) {
+		return nil, nil, ErrNotFound
+	}
+	return s.buildFiles.OpenFile(ctx, b, file)
 }
 
 // running is a factory command's task that runs, offered to an instance or

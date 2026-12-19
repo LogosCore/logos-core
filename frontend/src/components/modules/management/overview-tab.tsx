@@ -135,6 +135,18 @@ export function BuildTargets({ build }: { build: Build }) {
                   .filter(Boolean)
                   .join(" · ")}
               </div>
+              {t.helloHook && (
+                <div className="text-xs text-muted-foreground">
+                  {[
+                    `hello hook (${t.helloHook.required ? "required" : "best-effort"})`,
+                    t.helloHook.rehello && "rehello",
+                    `timeout ${t.helloHook.timeout}`,
+                    t.helloHook.apiScopes.length > 0 && `API scopes: ${t.helloHook.apiScopes.join(", ")}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              )}
             </>
           ),
         }))}

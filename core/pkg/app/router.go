@@ -94,6 +94,11 @@ func (a *App) NewRouter() *gin.Engine {
 	factoryTokenAuth := middleware.FactoryTaskAuthN(a.factoryTokens, a.repos.User, a.repos.AgentKey)
 	factory.GET("/tasks/:task/session", factoryTokenAuth, c.factoryCommand.Session)
 	factory.GET("/tasks/:task/build", factoryTokenAuth, c.factoryCommand.Build)
+	// Session-scoped records and build bytes for factory.hello (docs: Hello Hook).
+	factory.GET("/sessions/:session", factoryTokenAuth, c.factoryCommand.SessionByID)
+	factory.GET("/sessions/:session/build", factoryTokenAuth, c.factoryCommand.BuildBySession)
+	factory.GET("/sessions/:session/artifact", factoryTokenAuth, c.factoryCommand.SessionArtifact)
+	factory.GET("/sessions/:session/build-files/:file", factoryTokenAuth, c.factoryCommand.SessionBuildFile)
 
 	v1 := r.Group("/api/v1")
 

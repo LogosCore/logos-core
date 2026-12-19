@@ -72,6 +72,9 @@ const (
 	// reported a different non-ephemeral machine id than the session held
 	// before, warning.
 	FeedbackCodeMachineIDChanged = "core.machine_id_changed"
+	// FeedbackCodeHelloHookFailed: a non-required factory.hello hook failed
+	// or timed out and core fell back to a plain hello_response, warning.
+	FeedbackCodeHelloHookFailed = "core.hello_hook_failed"
 )
 
 // FeedbackIgnore is one of a session's ignore rules: the entries of a kind

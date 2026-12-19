@@ -53,6 +53,10 @@ func TestRouteTable(t *testing.T) {
 		"GET /api/factory/builds/:build/files/:file",
 		"GET /api/factory/builds/:build/inputs/:input",
 		"GET /api/factory/link",
+		"GET /api/factory/sessions/:session",
+		"GET /api/factory/sessions/:session/artifact",
+		"GET /api/factory/sessions/:session/build",
+		"GET /api/factory/sessions/:session/build-files/:file",
 		"GET /api/factory/tasks/:task/artifact",
 		"GET /api/factory/tasks/:task/build",
 		"GET /api/factory/tasks/:task/build-files/:file",
@@ -245,6 +249,11 @@ func TestRouteAuthTiers(t *testing.T) {
 		"GET /api/factory/tasks/:task/build":             401,
 		"GET /api/factory/tasks/:task/build-files/:file": 404,
 		"GET /api/factory/tasks/:task/session":           401,
+		// Session-scoped factory.hello record endpoints require an lgf_ token.
+		"GET /api/factory/sessions/:session":                   401,
+		"GET /api/factory/sessions/:session/artifact":          401,
+		"GET /api/factory/sessions/:session/build":             401,
+		"GET /api/factory/sessions/:session/build-files/:file": 401,
 	}
 
 	r := testRouter(t).NewRouter()

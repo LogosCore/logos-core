@@ -920,6 +920,28 @@ function Editor({
                   />
                 </SettingRow>
               )}
+              {target?.helloHook && (
+                <SettingRow
+                  id="build-hello-hook"
+                  label="Hello hook"
+                  help={
+                    target.helloHook.required
+                      ? "Incoming sessions of this target require an online factory instance to answer factory.hello before opening."
+                      : "Incoming sessions of this target call factory.hello to enrich hello_response; if the factory is offline, sessions still open without hook data."
+                  }
+                >
+                  <div className="text-xs text-muted-foreground pt-1.5">
+                    {[
+                      target.helloHook.required ? "Required" : "Best-effort",
+                      target.helloHook.rehello && "runs on rehello",
+                      `timeout ${target.helloHook.timeout}`,
+                      target.helloHook.apiScopes.length > 0 && `API scopes: ${target.helloHook.apiScopes.join(", ")}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </div>
+                </SettingRow>
+              )}
               {kind.maxTasks && (
                 <SettingRow
                   id="build-max-tasks"

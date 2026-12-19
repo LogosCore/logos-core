@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/cache"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
+	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/payloadcrypto"
 	"github.com/logoscore/logos-core/core/pkg/repository"
@@ -203,6 +204,11 @@ type Service struct {
 	// factories translate the layers of their builds' codecs that are their
 	// own (codecs.go); nil: such a build's messages do not open.
 	factories FactoryLinks
+	// helloHookRPC / helloHookReg / helloHookTokens dispatch factory.hello
+	// when a target declares hello_hook (hello_hook.go).
+	helloHookRPC    HelloHookCaller
+	helloHookReg    HelloHookRegistry
+	helloHookTokens *factorytokens.Service
 	// composites runs composite commands' tasks; nil: no reply waits for a
 	// factory's decision.
 	composites Composites
@@ -760,7 +766,7 @@ func (s *Service) openSession(ctx context.Context, from *sender, peer string, ra
 		return errItem(protocol.ErrItemBadMessage, err.Error(), 0)
 	}
 	if from.staging != nil {
-		first, served, err := s.stagings.BeginHello(ctx, from.staging.TempID, s.now())
+		first, served, servedData, err := s.stagings.BeginHello(ctx, from.staging.TempID, s.now())
 		switch {
 		case repository.IsNotFound(err):
 			return errItem(protocol.ErrItemBadMessage, "the temporary id is gone: stage again", 0)
@@ -769,7 +775,7 @@ func (s *Service) openSession(ctx context.Context, from *sender, peer string, ra
 		case !first && served != nil:
 			s.logger.Info("minion hello again under its temporary id: the session it opened",
 				zap.String("temp_id", from.staging.TempID.String()), zap.String("session_id", served.String()))
-			return helloResponse(*served)
+			return helloResponse(*served, servedData)
 		case !first:
 			return errItem(protocol.ErrItemBadMessage, "the temporary id's hello is under way: say it again", 0)
 		}
@@ -783,8 +789,8 @@ func (s *Service) openSession(ctx context.Context, from *sender, peer string, ra
 		}
 	}
 	if err == nil && from.staging != nil {
-		if sid, ok := helloSessionID(items); ok {
-			if err := s.stagings.Served(ctx, from.staging.TempID, sid); err != nil {
+		if sid, data, ok := helloResponseMeta(items); ok {
+			if err := s.stagings.Served(ctx, from.staging.TempID, sid, data); err != nil {
 				s.logger.Warn("minion staging: record the session its hello opened", zap.String("temp_id", from.staging.TempID.String()),
 					zap.Error(err))
 			}
@@ -806,20 +812,21 @@ func (s *Service) helloSession(ctx context.Context, from *sender, peer string, h
 	return s.newSession(ctx, from, peer, hello, uuid.New(), false)
 }
 
-// helloSessionID is the session a hello_response among items names.
-func helloSessionID(items []cbor.RawMessage) (uuid.UUID, bool) {
+// helloResponseMeta returns the session id and optional data from a
+// hello_response among items.
+func helloResponseMeta(items []cbor.RawMessage) (uuid.UUID, []byte, bool) {
 	for _, raw := range items {
 		if protocol.ItemType(raw) != protocol.ItemHelloResponse {
 			continue
 		}
 		var r protocol.HelloResponseItem
 		if protocol.UnmarshalCBOR(raw, &r) != nil {
-			return uuid.Nil, false
+			return uuid.Nil, nil, false
 		}
 		sid, err := uuid.FromBytes(r.SID)
-		return sid, err == nil
+		return sid, r.Data, err == nil
 	}
-	return uuid.Nil, false
+	return uuid.Nil, nil, false
 }
 
 // canStageForBuild reports whether b may stage or be dialed without an open
@@ -898,12 +905,43 @@ func (s *Service) newSession(ctx context.Context, from *sender, peer string, hel
 			session.LateAt, session.LostAt = &late, &lost
 		}
 	}
+	hookData, hookWarn, hookErr := s.runHelloHook(ctx, helloHookContext{
+		event:       protocol.HelloHookEventOpen,
+		operationID: b.OperationID,
+		sessionID:   session.SessionID,
+		buildID:     b.BuildID,
+		moduleName:  b.ModuleName,
+		target:      b.Target,
+		platform:    b.Platform,
+		staged:      session.Staged,
+		peer:        peer,
+		conn: protocol.FactoryHelloConn{
+			Place:      conn.Place,
+			Channel:    connChannelOf(b, own, conn.Place),
+			Kind:       conn.Kind,
+			MaxMessage: conn.MaxMessage,
+		},
+		envelope:   b.Envelope,
+		codec:      b.Codec,
+		hello:      hello,
+		buildSnap:  factoryHelloBuildFromBuild(b),
+		creator:    b.CreatedBy,
+		pinnedInst: b.PinnedInstance,
+		pinnedDev:  b.PinnedDev,
+	})
+	if hookErr != nil {
+		return nil, fmt.Errorf("hello_hook: %w", hookErr)
+	}
 	var err error
 	if session.Number, err = s.sessions.NextNumber(ctx, b.OperationID); err != nil {
 		return nil, fmt.Errorf("number the session: %w", err)
 	}
 	if err := s.sessions.Insert(ctx, session); err != nil {
 		return nil, fmt.Errorf("store the session: %w", err)
+	}
+	if hookWarn != "" {
+		s.coreFeedback(ctx, session, protocol.FeedbackWarning, models.FeedbackCodeHelloHookFailed, hookWarn,
+			"hello_hook_failed:open")
 	}
 	s.logger.Info("minion session opened", zap.Int64("number", session.Number), zap.String("session_id", session.SessionID.String()),
 		zap.String("build_id", b.BuildID.String()), zap.Bool("staged", session.Staged),
@@ -916,7 +954,7 @@ func (s *Service) newSession(ctx context.Context, from *sender, peer string, hel
 		}
 	}
 	s.bus.Publish(eventbus.NewMinionSessionCreatedEvent(sessionPayload(session)))
-	return helloResponse(session.SessionID)
+	return helloResponse(session.SessionID, hookData)
 }
 
 // claim gives a persisted session to the process whose hello claims it,
@@ -964,6 +1002,40 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 		hasMinionCmds = true
 		minionOps, minionCmds = s.resolveOps(ctx, sess, b, *hello.Ops)
 	}
+	claimPlace := helloPlace(hello, from, own)
+	var preClaimConn models.MinionSessionConn
+	if claimPlace > 0 || sess.Conn > count {
+		preClaimConn = connOf(b, own, claimPlace)
+	} else {
+		preClaimConn = models.MinionSessionConn{Place: sess.Conn, Kind: sess.ConnKind, MaxMessage: sess.ConnMaxMessage}
+	}
+	hookData, hookWarn, hookErr := s.runHelloHook(ctx, helloHookContext{
+		event:       protocol.HelloHookEventClaim,
+		operationID: b.OperationID,
+		sessionID:   sid,
+		buildID:     b.BuildID,
+		moduleName:  b.ModuleName,
+		target:      b.Target,
+		platform:    b.Platform,
+		staged:      from.staging != nil,
+		peer:        peer,
+		conn: protocol.FactoryHelloConn{
+			Place:      preClaimConn.Place,
+			Channel:    connChannelOf(b, own, preClaimConn.Place),
+			Kind:       preClaimConn.Kind,
+			MaxMessage: preClaimConn.MaxMessage,
+		},
+		envelope:   b.Envelope,
+		codec:      b.Codec,
+		hello:      hello,
+		buildSnap:  factoryHelloBuildFromBuild(b),
+		creator:    b.CreatedBy,
+		pinnedInst: b.PinnedInstance,
+		pinnedDev:  b.PinnedDev,
+	})
+	if hookErr != nil {
+		return nil, false, fmt.Errorf("hello_hook: %w", hookErr)
+	}
 	err = s.sessions.Claim(ctx, sid, repository.MinionSessionClaim{
 		At: now, BuildID: b.BuildID, BuildDescription: b.Description, ModuleName: b.ModuleName, Target: b.Target,
 		Platform: b.Platform, Staged: from.staging != nil, Crypto: from.crypto, Hello: models.MinionHelloFrom(hello).KeepingRoundtrip(sess.Hello),
@@ -973,7 +1045,7 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 		SchemaID: b.SchemaID, SchemaVersion: b.SchemaVersion, FactoryVersion: b.FactoryVersion,
 		Commands: slices.Clone(b.Commands), CommandLoader: b.CommandLoader,
 		BuildValues: cloneBuildValues(b), ArtifactMetadata: claimArtifactMeta(b),
-		PinnedInstance: b.PinnedInstance, PinnedDev: b.PinnedDev,
+		PinnedInstance: b.PinnedInstance, PinnedDev: b.PinnedDev, BuildCreatedBy: b.CreatedBy,
 		BuildConnections:  models.BuildConnections{Items: slices.Clone(b.Connections.Items)},
 		HasMinionCommands: hasMinionCmds, MinionOps: minionOps, MinionCommands: minionCmds,
 	})
@@ -1048,7 +1120,11 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	was := sess.Hello
 	sess.Hello, sess.RehelloAt = models.MinionHelloFrom(hello).KeepingRoundtrip(was), nil
 	s.rehelloAnswered(ctx, sess, was, true)
-	items, err = helloResponse(sid)
+	if hookWarn != "" {
+		s.coreFeedback(ctx, sess, protocol.FeedbackWarning, models.FeedbackCodeHelloHookFailed, hookWarn,
+			fmt.Sprintf("hello_hook_failed:restart:%d", sess.RestartCount+1))
+	}
+	items, err = helloResponse(sid, hookData)
 	return items, err == nil, err
 }
 
@@ -1218,8 +1294,39 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 				}
 				session.Conn, session.ConnKind, session.ConnMaxMessage = c, conn.Kind, conn.MaxMessage
 			}
+			hookData, hookWarn, hookErr := s.runHelloHook(ctx, helloHookContext{
+				event:       protocol.HelloHookEventRehello,
+				operationID: session.OperationID,
+				sessionID:   session.SessionID,
+				buildID:     session.BuildID,
+				moduleName:  session.ModuleName,
+				target:      session.Target,
+				platform:    session.Platform,
+				staged:      session.Staged,
+				peer:        peer,
+				conn: protocol.FactoryHelloConn{
+					Place:      session.Conn,
+					Channel:    s.sessionConnChannel(ctx, session, session.Conn),
+					Kind:       session.ConnKind,
+					MaxMessage: session.ConnMaxMessage,
+				},
+				envelope:   session.Envelope,
+				codec:      session.Codec,
+				hello:      hello,
+				buildSnap:  factoryHelloBuildFromSession(session),
+				creator:    session.BuildCreatedBy,
+				pinnedInst: session.PinnedInstance,
+				pinnedDev:  session.PinnedDev,
+			})
+			if hookErr != nil {
+				return nil, fmt.Errorf("rehello hello_hook: %w", hookErr)
+			}
+			if hookWarn != "" {
+				s.coreFeedback(ctx, session, protocol.FeedbackWarning, models.FeedbackCodeHelloHookFailed, hookWarn,
+					fmt.Sprintf("hello_hook_failed:msg:%x", msg.ID))
+			}
 			s.logger.Info("minion rehello", zap.String("session_id", session.SessionID.String()))
-			out, err = helloResponse(session.SessionID)
+			out, err = helloResponse(session.SessionID, hookData)
 		case protocol.ItemIdentity:
 			out, err = s.takeIdentity(ctx, session, raw, i)
 		case protocol.ItemSleepUpdate:
@@ -1829,8 +1936,8 @@ func readHello(raw cbor.RawMessage) (protocol.HelloItem, error) {
 	return hello, nil
 }
 
-func helloResponse(sid uuid.UUID) ([]cbor.RawMessage, error) {
-	item, err := protocol.MarshalCBOR(protocol.HelloResponseItem{T: protocol.ItemHelloResponse, SID: sid[:]})
+func helloResponse(sid uuid.UUID, data []byte) ([]cbor.RawMessage, error) {
+	item, err := protocol.MarshalCBOR(protocol.HelloResponseItem{T: protocol.ItemHelloResponse, SID: sid[:], Data: data})
 	if err != nil {
 		return nil, err
 	}
