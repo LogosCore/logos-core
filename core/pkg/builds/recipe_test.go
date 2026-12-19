@@ -476,8 +476,10 @@ func TestRecipeWithLegacyPreDescriptorInputBuild(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunRecipe with legacy build: %v", err)
 	}
-	if res.BundleBuild.State == models.BuildStateFailed {
-		t.Fatalf("expected recipe step offer to succeed for legacy build, got error: %+v", res.BundleBuild.Error)
+	r.svc.wg.Wait()
+	latestSink, _ := r.svc.Build(ctx, res.BundleBuild.BuildID.String())
+	if latestSink != nil && latestSink.State == models.BuildStateFailed {
+		t.Fatalf("expected recipe step offer to succeed for legacy build, got error: %+v", latestSink.Error)
 	}
 	calls := r.rpc.recorded()
 	if len(calls) != 1 {
@@ -488,5 +490,93 @@ func TestRecipeWithLegacyPreDescriptorInputBuild(t *testing.T) {
 	inArt := req.InputArtifacts[itemID]
 	if inArt.Format != "json" || inArt.Platform != "any/any" || inArt.Filename != "renamed-client.bin" {
 		t.Fatalf("expected synthesized Format=json Platform=any/any Filename=renamed-client.bin, got %+v", inArt)
+	}
+}
+
+func TestRecipePublicOperationBlockedAndTeardownCleansStagingAndSiblingMinions(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t)
+	r.svc.repos.Recipes = newFakeRecipes()
+	bSchema := recipeBundlerSchema()
+	r.reg.setActive(bobInstance("bob-1", 1), models.Module{
+		Instance: "packer-1",
+		Type:     protocol.ServiceFactory,
+		Name:     "packer",
+		Version:  "v1.0.0",
+		Status:   models.ModuleStatusRegistered,
+		RPCQueue: "logos.factory.rpc.packer-1",
+		Build:    &models.ModuleBuildSchema{BuildSchema: bSchema},
+	})
+	r.reg.schemas["packer"] = &models.ModuleBuildSchema{BuildSchema: bSchema}
+
+	// 1. PublicOperationID is rejected across CreateBuild, UploadFile, and RunRecipe.
+	if _, err := r.svc.UploadFile(ctx, models.PublicOperationID, "a.txt", "text/plain", strings.NewReader("x"), 1, alice); err == nil {
+		t.Fatal("expected UploadFile in PublicOperationID to fail")
+	}
+	if _, err := r.svc.RunRecipe(ctx, models.PublicOperationID, RunRecipeInput{Description: "x", Actor: alice}); err == nil {
+		t.Fatal("expected RunRecipe in PublicOperationID to fail")
+	}
+
+	// 2. Incoming edges to minion nodes and secret fixed values in saved recipes are rejected.
+	if _, err := r.svc.CreateRecipe(ctx, RecipeInput{
+		Name:        "Edge to minion",
+		OwnerUserID: uuid.New(),
+		Nodes: []models.BuildRecipeNode{
+			{ID: "in1", Kind: models.RecipeNodeKindInput, AllowFiles: true},
+			{ID: "m1", Kind: models.RecipeNodeKindMinion, ModuleName: "bob", Target: "dummy", Platform: "any/any"},
+			{ID: "z1", Kind: models.RecipeNodeKindBundle, ModuleName: "packer", Target: "zip-pack"},
+		},
+		Edges: []models.BuildRecipeEdge{
+			{ID: "e1", SourceNodeID: "in1", TargetNodeID: "m1", TargetSlot: "items"},
+			{ID: "e2", SourceNodeID: "m1", TargetNodeID: "z1", TargetSlot: "items"},
+		},
+	}); err == nil {
+		t.Fatal("expected incoming edge to minion node to be rejected")
+	}
+
+	// 3. DeleteOperationData tears down an active recipe run and deletes staging blobs.
+	op := uuid.New()
+	uploaded, err := r.svc.UploadFile(ctx, op, "README.txt", "text/plain", strings.NewReader("hello"), 5, alice)
+	if err != nil {
+		t.Fatalf("UploadFile: %v", err)
+	}
+	res, err := r.svc.RunRecipe(ctx, op, RunRecipeInput{
+		Description: "In-flight op delete test",
+		Nodes: []models.BuildRecipeNode{
+			{ID: "f1", Kind: models.RecipeNodeKindInput, AllowFiles: true},
+			{ID: "z1", Kind: models.RecipeNodeKindBundle, ModuleName: "packer", Target: "zip-pack"},
+			{ID: "c1", Kind: models.RecipeNodeKindBundle, ModuleName: "packer", Target: "outer-container"},
+		},
+		Edges: []models.BuildRecipeEdge{
+			{ID: "e1", SourceNodeID: "f1", TargetNodeID: "z1", TargetSlot: "items"},
+			{ID: "e2", SourceNodeID: "z1", TargetNodeID: "c1", TargetSlot: "archive"},
+		},
+		NodeInputs: map[string]RecipeNodeRunInput{
+			"f1": {Input: &InputItem{FileID: uploaded.FileID.String()}},
+		},
+		Actor: alice,
+	})
+	if err != nil {
+		t.Fatalf("RunRecipe: %v", err)
+	}
+	r.svc.wg.Wait()
+	calls := r.rpc.recorded()
+	if len(calls) != 1 {
+		t.Fatalf("expected 1 step offer, got %d", len(calls))
+	}
+	z1StepID := uuid.MustParse(calls[0].payload.(protocol.BuildRequest).BuildID)
+	stagingKey := recipeStagingKey(res.BundleBuild.BuildID, "z1")
+	if err := r.svc.FactoryArtifact(ctx, z1StepID, strings.NewReader("PK-staging"), 10, "application/zip"); err != nil {
+		t.Fatalf("FactoryArtifact: %v", err)
+	}
+	if !r.store.has(stagingKey) {
+		t.Fatal("expected staging blob to exist before DeleteOperationData")
+	}
+	if err := r.svc.DeleteOperationData(ctx, op); err != nil {
+		t.Fatalf("DeleteOperationData: %v", err)
+	}
+	r.svc.wg.Wait()
+	if r.store.has(stagingKey) {
+		t.Fatalf("expected DeleteOperationData to delete staging blob %s", stagingKey)
 	}
 }

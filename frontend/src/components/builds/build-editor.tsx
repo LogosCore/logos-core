@@ -474,7 +474,7 @@ function Editor({
   )
 
   function clearServerError(key: string) {
-    const hit = (k: string) => (key.endsWith(".") ? k.startsWith(key) : k === key)
+    const hit = (k: string) => (key.endsWith(".") || key.endsWith("[") ? k.startsWith(key) : k === key)
     setServerErrors((prev) => {
       if (!Object.keys(prev).some(hit)) return prev
       return Object.fromEntries(Object.entries(prev).filter(([k]) => !hit(k)))
@@ -766,7 +766,7 @@ function Editor({
               error={shown.platform}
             >
               {platformLocked ? (
-                <div className="flex h-9 w-full max-w-80 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
+                <div className="flex h-8 w-full max-w-80 items-center rounded-lg border bg-muted/40 px-2.5 text-sm text-muted-foreground">
                   {effectivePlatform ? (
                     <>
                       <span className="text-foreground">{platformLabel(effectivePlatform)}</span>

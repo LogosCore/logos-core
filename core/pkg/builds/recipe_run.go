@@ -55,7 +55,10 @@ type RunRecipeResult struct {
 	MinionBuilds []*models.Build
 }
 
-const recipeVirtualInstance = "recipe"
+const (
+	recipeVirtualInstance = "recipe"
+	recipeLeaseDuration   = 30 * time.Second
+)
 
 type recipeNodeStatus int
 
@@ -85,6 +88,7 @@ type resolvedNodeArtifact struct {
 
 type recipeBundleNodePlan struct {
 	node           models.BuildRecipeNode
+	schema         *protocol.BuildSchema
 	planStepID     string
 	stepIndex      int // 1-based among bundle/minion steps
 	totalSteps     int
@@ -93,7 +97,9 @@ type recipeBundleNodePlan struct {
 	values         map[string]any
 	fileIDs        []uuid.UUID
 	credIDs        []uuid.UUID
+	credRevs       map[string]int64
 	pinnedInstance string
+	pinnedDev      bool
 	isSink         bool
 }
 
@@ -102,6 +108,7 @@ type recipeStepExec struct {
 	nodeID         string
 	stepBuildID    uuid.UUID
 	plan           recipeBundleNodePlan
+	edgeInputIDs   map[string]uuid.UUID // edge.ID -> stable virtual input UUID
 	inputs         map[uuid.UUID]string // virtual input UUID -> objectKey in store
 	outputKey      string
 	instance       string
@@ -112,10 +119,16 @@ type recipeStepExec struct {
 	maxSize        int64
 
 	mu           sync.Mutex
-	state        string // QUEUED, BUILDING, VERIFYING, DONE
+	state        string // QUEUED, BUILDING, VERIFYING, DONE, CANCELLED
+	offering     bool
 	seenLogSeqs  map[int64]bool
 	headerLogged bool
 	result       *protocol.BuildResult
+}
+
+type stepCancelTarget struct {
+	stepBuildID uuid.UUID
+	instance    string
 }
 
 type recipeRun struct {
@@ -143,6 +156,17 @@ func recipeStagingKey(sinkBuildID uuid.UUID, nodeID string) string {
 	return path.Join("staging", "recipes", sinkBuildID.String(), nodeID)
 }
 
+func (s *Service) cleanRecipeSnapshotBlobs(ctx context.Context, b *models.Build) {
+	if b == nil || b.RecipeSnapshot == nil {
+		return
+	}
+	for _, n := range b.RecipeSnapshot.Nodes {
+		if n.Kind == models.RecipeNodeKindBundle {
+			_ = s.store.Delete(ctx, recipeStagingKey(b.BuildID, n.ID))
+		}
+	}
+}
+
 func recipeNodeDisplayLabel(n models.BuildRecipeNode, sc *protocol.BuildSchema) string {
 	if n.Label != "" {
 		return n.Label
@@ -161,6 +185,9 @@ func recipeNodeDisplayLabel(n models.BuildRecipeNode, sc *protocol.BuildSchema) 
 // RunRecipe validates the entire recipe + run inputs, creates any root minion
 // builds and the single sink bundle build, and starts step-by-step execution.
 func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput) (*RunRecipeResult, error) {
+	if models.IsPublicOperation(op) {
+		return nil, invalid("builds are not allowed in the public operation")
+	}
 	probs := problems{}
 	description := strings.TrimSpace(in.Description)
 	switch {
@@ -202,28 +229,43 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 		return nil, &ValidationError{Message: firstProblem(probs), Problems: probs}
 	}
 
-	// Merge edge filename overrides.
+	// Merge edge filename overrides and reject unknown nodeInputs / edgeFileNames keys.
+	validEdgeIDs := make(map[string]bool, len(edges))
 	edgeFileNames := make(map[string]string, len(edges))
 	for _, e := range edges {
+		validEdgeIDs[e.ID] = true
 		fn := e.FileName
 		if ov, ok := in.EdgeFileNames[e.ID]; ok {
 			fn = strings.TrimSpace(ov)
 		}
-		if fn != "" && (strings.ContainsAny(fn, "/\\") || fn == "." || fn == ".." || len(fn) > 255) {
+		if fn != "" && !isValidPlainFilename(fn) {
 			probs.add("edgeFileNames."+e.ID, "invalid filename %q", fn)
 		}
 		edgeFileNames[e.ID] = fn
+	}
+	for eid := range in.EdgeFileNames {
+		if !validEdgeIDs[eid] {
+			probs.add("edgeFileNames."+eid, "unknown recipe edge %q", eid)
+		}
+	}
+	for nid := range in.NodeInputs {
+		if _, ok := vg.Nodes[nid]; !ok {
+			probs.add("nodeInputs."+nid, "unknown recipe node %q", nid)
+		}
 	}
 
 	// Validate every node's run-time inputs in topological order before creating anything.
 	resolvedPlatforms := maps.Clone(vg.Platforms)
 	initialArtifacts := map[string]resolvedNodeArtifact{}
 	minionBuildInputs := map[string]BuildInput{}
+	preparedMinions := map[string]*models.Build{}
+	seenPersistedSessions := map[uuid.UUID]string{}
 	bundlePlans := map[string]recipeBundleNodePlan{}
 	minionPlanSteps := map[string]string{}
 	var planSteps []models.BuildPlanStep
 	var allSinkFileIDs []uuid.UUID
 	var allSinkCredIDs []uuid.UUID
+	allSinkCredRevs := map[string]int64{}
 
 	addUniqueUUID := func(dst *[]uuid.UUID, id uuid.UUID) {
 		if id != uuid.Nil && !slices.Contains(*dst, id) {
@@ -246,6 +288,10 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 
 		switch n.Kind {
 		case models.RecipeNodeKindInput:
+			if len(runIn.Values) > 0 || len(runIn.Commands) > 0 || len(runIn.Connections) > 0 ||
+				runIn.PersistedSession != nil || runIn.NewPersistedSession || strings.TrimSpace(runIn.Instance) != "" {
+				probs.add(place, "input node only accepts an input build or file")
+			}
 			if runIn.Input == nil || (strings.TrimSpace(runIn.Input.BuildID) == "" && strings.TrimSpace(runIn.Input.FileID) == "") {
 				probs.add(place+".input", "select a build or file for input %q", cmp.Or(n.Label, n.ID))
 				continue
@@ -270,10 +316,21 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 			planSteps = append(planSteps, models.BuildPlanStep{ID: planStepID, Label: stepLabel})
 			minionPlanSteps[id] = planStepID
 
+			if runIn.Input != nil {
+				probs.add(place+".input", "minion node %q takes no external input binding", id)
+			}
+			if runIn.PersistedSession != nil {
+				if prevNode, dup := seenPersistedSessions[*runIn.PersistedSession]; dup {
+					probs.add(place+".persistedSession", "persisted session is already claimed by node %q in this recipe run", prevNode)
+				} else {
+					seenPersistedSessions[*runIn.PersistedSession] = id
+				}
+			}
+
 			mergedVals := mergeNodeValues(n.Values, runIn.Values)
 			plat := cmp.Or(strings.TrimSpace(runIn.Platform), n.Platform, resolvedPlatforms[id])
 			cmds := n.Commands
-			if n.AskCommands || len(runIn.Commands) > 0 {
+			if n.AskCommands || runIn.Commands != nil {
 				cmds = runIn.Commands
 			}
 			mDesc := description
@@ -300,10 +357,27 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 				fo := protocol.BuildFailover(*n.Failover)
 				bi.Failover = &fo
 			}
-			if err := s.preflightMinionNode(ctx, op, sc, bi, probs, place); err != nil {
+			mb, err := s.prepareBuild(ctx, op, bi)
+			var verr *ValidationError
+			switch {
+			case errors.As(err, &verr):
+				if len(verr.Problems) == 0 {
+					probs.add(place, "%s", verr.Message)
+				} else {
+					for k, msg := range verr.Problems {
+						if k == "" {
+							probs.add(place, "%s", msg)
+						} else {
+							probs.add(place+"."+k, "%s", msg)
+						}
+					}
+				}
+			case err != nil:
 				return nil, err
+			default:
+				resolvedPlatforms[id] = mb.Platform
+				preparedMinions[id] = mb
 			}
-			resolvedPlatforms[id] = bi.Platform
 			minionBuildInputs[id] = bi
 
 		case models.RecipeNodeKindBundle:
@@ -313,12 +387,33 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 			stepLabel := recipeNodeDisplayLabel(n, sc)
 			planSteps = append(planSteps, models.BuildPlanStep{ID: planStepID, Label: stepLabel})
 
-			target, _ := sc.Target(n.Target)
-			plat := cmp.Or(strings.TrimSpace(runIn.Platform), n.Platform, resolvedPlatforms[id])
+			if runIn.Input != nil || len(runIn.Commands) > 0 || len(runIn.Connections) > 0 ||
+				runIn.PersistedSession != nil || runIn.NewPersistedSession {
+				probs.add(place, "bundle node %q takes no minion connections, commands, or external input binding", id)
+			}
+
+			pinned := strings.TrimSpace(runIn.Instance)
+			effSchema, pinnedDev, instErr := s.resolveRecipeBundleSchema(ctx, n.ModuleName, sc, pinned, probs, place)
+			if instErr != nil {
+				return nil, instErr
+			}
+			if effSchema == nil {
+				continue
+			}
+			target, tok := effSchema.Target(n.Target)
+			if !tok {
+				probs.add(place+".target", "factory %q instance has no target %q", n.ModuleName, n.Target)
+				continue
+			}
+			explicitPlat := strings.TrimSpace(runIn.Platform)
+			plat := cmp.Or(explicitPlat, n.Platform, resolvedPlatforms[id])
 			if target.PlatformFrom != "" {
 				for _, e := range vg.Incoming[id] {
 					if e.TargetSlot == target.PlatformFrom {
 						if up := resolvedPlatforms[e.SourceNodeID]; up != "" {
+							if explicitPlat != "" && explicitPlat != up {
+								probs.add(place+".platform", "must match upstream %q platform %q", target.PlatformFrom, up)
+							}
 							plat = up
 						}
 					}
@@ -336,7 +431,7 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 			resolvedPlatforms[id] = plat
 
 			mergedVals := mergeNodeValues(n.Values, runIn.Values)
-			filledVals, fileIDs, credIDs, err := s.preflightBundleNode(ctx, op, n.ModuleName, sc, target, plat, strings.TrimSpace(runIn.Instance), mergedVals, probs, place)
+			filledVals, fileIDs, credIDs, credRevs, err := s.preflightBundleNode(ctx, op, effSchema, target, plat, mergedVals, probs, place)
 			if err != nil {
 				return nil, err
 			}
@@ -346,8 +441,10 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 			for _, cid := range credIDs {
 				addUniqueUUID(&allSinkCredIDs, cid)
 			}
+			maps.Copy(allSinkCredRevs, credRevs)
 			bundlePlans[id] = recipeBundleNodePlan{
 				node:           n,
+				schema:         effSchema,
 				planStepID:     planStepID,
 				stepIndex:      stepIdx,
 				totalSteps:     execStepCount,
@@ -356,7 +453,9 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 				values:         filledVals,
 				fileIDs:        fileIDs,
 				credIDs:        credIDs,
-				pinnedInstance: strings.TrimSpace(runIn.Instance),
+				credRevs:       credRevs,
+				pinnedInstance: pinned,
+				pinnedDev:      pinnedDev,
 				isSink:         id == vg.SinkNodeID,
 			}
 		}
@@ -366,18 +465,21 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 		return nil, &ValidationError{Message: firstProblem(probs), Problems: probs}
 	}
 
-	// All preflight checks passed! Now create root minion builds (if any).
+	// All preflight checks passed! Now insert prepared root minion builds (if any).
 	var minionBuilds []*models.Build
 	minionNodeIDs := map[string]uuid.UUID{}
+	rollbackMinions := func() {
+		for _, prev := range minionBuilds {
+			_ = s.DeleteBuild(context.WithoutCancel(ctx), prev.BuildID.String(), in.Actor)
+		}
+	}
 	for _, id := range vg.NodeOrder {
 		if vg.Nodes[id].Kind != models.RecipeNodeKindMinion {
 			continue
 		}
-		mb, err := s.CreateBuild(ctx, op, minionBuildInputs[id])
-		if err != nil {
-			for _, prev := range minionBuilds {
-				_, _ = s.CancelBuild(ctx, prev.BuildID.String(), in.Actor)
-			}
+		mb := preparedMinions[id]
+		if err := s.insertPreparedBuild(ctx, op, mb, minionBuildInputs[id].NewPersistedSession); err != nil {
+			rollbackMinions()
 			return nil, err
 		}
 		minionBuilds = append(minionBuilds, mb)
@@ -386,10 +488,11 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 
 	// Create the single sink bundle Build record.
 	now := s.now()
+	leaseUntil := now.Add(recipeLeaseDuration)
 	sinkBuildID := uuid.New()
 	sinkPlan := bundlePlans[vg.SinkNodeID]
 	sinkNode := vg.Nodes[vg.SinkNodeID]
-	sinkSchema := vg.Schemas[sinkNode.ModuleName]
+	sinkSchema := sinkPlan.schema
 
 	var rootInputs []models.BuildInputSnapshot
 	var rootInputBuildIDs []uuid.UUID
@@ -476,6 +579,8 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 		OperationID:     op,
 		ModuleName:      sinkNode.ModuleName,
 		Description:     description,
+		PinnedInstance:  sinkPlan.pinnedInstance,
+		PinnedDev:       sinkPlan.pinnedDev,
 		Target:          sinkNode.Target,
 		Kind:            protocol.BuildKindBundle,
 		Platform:        sinkPlan.platform,
@@ -485,11 +590,13 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 		InputBuildIDs:   rootInputBuildIDs,
 		FileIDs:         allSinkFileIDs,
 		CredentialIDs:   allSinkCredIDs,
+		CredentialRevs:  allSinkCredRevs,
 		Connections:     models.BuildConnections{Items: []protocol.BuildConnection{}},
 		RecipeManaged:   true,
 		RecipeSnapshot:  &models.BuildRecipeSnapshot{RecipeID: recipeID, RecipeName: recipeName, Nodes: snapNodes, Edges: snapEdges},
 		State:           models.BuildStateBuilding,
 		Instance:        recipeVirtualInstance,
+		LeaseUntil:      &leaseUntil,
 		Deadline:        now.Add(s.cfg.Timeout * time.Duration(max(1, execStepCount))),
 		ArtifactMaxSize: s.cfg.ArtifactMaxSize,
 		Plan:            planSteps,
@@ -501,6 +608,7 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 	sinkBuild.SearchText = models.BuildSearchText(sinkBuild)
 
 	if err := s.repos.Builds.Insert(ctx, sinkBuild); err != nil {
+		rollbackMinions()
 		return nil, fmt.Errorf("store recipe bundle build: %w", err)
 	}
 
@@ -537,15 +645,17 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 	}
 	s.recipeRuns.Store(sinkBuildID, run)
 
-	s.advanceRecipe(ctx, run)
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		actx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		s.advanceRecipe(actx, run)
+	}()
 	s.wake()
 
-	latestSink, err := s.build(ctx, sinkBuildID)
-	if err != nil {
-		latestSink = sinkBuild
-	}
 	return &RunRecipeResult{
-		BundleBuild:  latestSink,
+		BundleBuild:  sinkBuild,
 		MinionBuilds: minionBuilds,
 	}, nil
 }
@@ -625,6 +735,10 @@ func (s *Service) validateRecipeExternalInput(
 	}
 
 	if fidStr != "" {
+		if !n.AllowFiles {
+			probs.add(place, "input slot %q only accepts Logos builds, not raw uploaded files", cmp.Or(n.Label, n.ID))
+			return nil, nil
+		}
 		fid, ferr := uuid.Parse(fidStr)
 		if ferr != nil {
 			probs.add(place, "invalid file ID %q", fidStr)
@@ -639,7 +753,18 @@ func (s *Service) validateRecipeExternalInput(
 			return nil, err
 		}
 		plat := cmp.Or(strings.TrimSpace(item.Platform), "any/any")
-		meta := compact(item.Metadata)
+		effectiveName := cmp.Or(overrideName, f.Name)
+		rawMeta := compact(item.Metadata)
+		resolvedMeta := maps.Clone(rawMeta)
+		if resolvedMeta == nil {
+			resolvedMeta = map[string]any{}
+		}
+		if nodeAcc := n.Accepts.Protocol(); nodeAcc != nil && len(nodeAcc.Platforms) > 0 {
+			pa := &protocol.ArtifactAccepts{Platforms: nodeAcc.Platforms}
+			if err := pa.Matches(protocol.BuildArtifact{Platform: plat}); err != nil {
+				probs.add(place+".platform", "platform %q not accepted by input slot %q", plat, cmp.Or(n.Label, n.ID))
+			}
+		}
 
 		// Validate against every downstream slot wired from this input node.
 		for _, e := range vg.Outgoing[n.ID] {
@@ -660,16 +785,26 @@ func (s *Service) validateRecipeExternalInput(
 					probs.add(place, "downstream slot %s.%s does not accept raw uploaded files", dst.Target, slot.Key)
 					continue
 				}
-				if slot.MaxFileSize > 0 && f.Size > slot.MaxFileSize {
-					probs.add(place, "file %q (%d B) exceeds slot %q max file size (%d B)", f.Name, f.Size, slot.Key, slot.MaxFileSize)
+				slotName := effectiveName
+				if ov := strings.TrimSpace(e.FileName); ov != "" && !e.AskFileName {
+					slotName = ov
+				}
+				if verr := protocol.ValidateFile(protocol.FieldSpec{
+					Key:     slot.Key,
+					Type:    protocol.FieldFile,
+					Accept:  slot.AcceptFiles,
+					MaxSize: slot.MaxFileSize,
+				}, protocol.BuildFile{Name: slotName, Size: f.Size, MediaType: f.MediaType}); verr != nil {
+					probs.add(place, "%s.%s: %s", dst.Target, slot.Key, verr.Error())
 				}
 				if len(slot.FileMetadata) > 0 {
-					metaProbs := protocol.ValidateFieldValues(slot.FileMetadata, meta)
+					slotMeta := maps.Clone(rawMeta)
+					metaProbs := protocol.ValidateFieldValues(slot.FileMetadata, slotMeta)
 					for mk, msg := range metaProbs {
 						probs.add(place+".metadata."+mk, "%s", msg)
 					}
 					if len(metaProbs) == 0 {
-						meta = protocol.ResolveFieldValues(slot.FileMetadata, meta)
+						maps.Copy(resolvedMeta, protocol.ResolveFieldValues(slot.FileMetadata, slotMeta))
 					}
 				}
 				if slot.Accepts != nil && len(slot.Accepts.Platforms) > 0 {
@@ -683,12 +818,12 @@ func (s *Service) validateRecipeExternalInput(
 		return &resolvedNodeArtifact{
 			source:    protocol.BuildInputSourceFile,
 			fileID:    f.FileID,
-			filename:  cmp.Or(overrideName, f.Name),
+			filename:  effectiveName,
 			size:      f.Size,
 			sha256:    f.SHA256,
 			mediaType: f.MediaType,
 			platform:  plat,
-			metadata:  meta,
+			metadata:  resolvedMeta,
 			objectKey: f.ObjectKey,
 			isRoot:    true,
 		}, nil
@@ -700,18 +835,23 @@ func (s *Service) validateRecipeExternalInput(
 		return nil, nil //nolint:nilerr // validation problem recorded in probs
 	}
 	src, err := s.repos.Builds.FindByBuildID(ctx, bid)
-	if repository.IsNotFound(err) {
-		probs.add(place, "input build %s not found", bidStr)
+	if repository.IsNotFound(err) || (err == nil && src.OperationID != op) {
+		probs.add(place, "no such build in this operation")
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if src.OperationID != op || src.State != models.BuildStateSucceeded || src.Artifact == nil || src.Artifact.Deleted {
+	if src.State != models.BuildStateSucceeded || src.Artifact == nil || src.Artifact.Deleted {
 		probs.add(place, "input build %s has no available artifact", bidStr)
 		return nil, nil
 	}
 	protoArt := s.artifactDescriptorOf(ctx, src)
+	if nodeAcc := n.Accepts.Protocol(); nodeAcc != nil {
+		if err := nodeAcc.Matches(protoArt); err != nil {
+			probs.add(place, "build %s not accepted by input slot %q: %s", bidStr, cmp.Or(n.Label, n.ID), err.Error())
+		}
+	}
 	for _, e := range vg.Outgoing[n.ID] {
 		dst := vg.Nodes[e.TargetNodeID]
 		sc := vg.Schemas[dst.ModuleName]
@@ -748,96 +888,53 @@ func (s *Service) validateRecipeExternalInput(
 	}, nil
 }
 
-func (s *Service) preflightMinionNode(
+func (s *Service) resolveRecipeBundleSchema(
 	ctx context.Context,
-	op uuid.UUID,
-	sc *protocol.BuildSchema,
-	bi BuildInput,
+	moduleName string,
+	defaultSchema *protocol.BuildSchema,
+	pinned string,
 	probs problems,
 	place string,
-) error {
-	if sc == nil {
-		probs.add(place+".moduleName", "no %q factory has declared a build schema", bi.ModuleName)
-		return nil
-	}
-	if bi.Instance != "" {
-		inst, err := s.runningInstance(ctx, bi.ModuleName, bi.Instance)
+) (*protocol.BuildSchema, bool, error) {
+	if pinned != "" {
+		inst, err := s.runningInstance(ctx, moduleName, pinned)
 		if err != nil {
-			return err
+			return nil, false, err
 		}
 		if inst == nil {
-			probs.add(place+".instance", "no %q instance %s runs", bi.ModuleName, bi.Instance)
-			return nil
+			probs.add(place+".instance", "no %q instance %s runs", moduleName, pinned)
+			return nil, false, nil
 		}
-		sc = &inst.Build.BuildSchema
-	} else {
-		all, err := s.instances(ctx, bi.ModuleName, sc.Version)
-		if err != nil {
-			return err
-		}
-		if len(auto(all)) == 0 {
-			probs.add(place+".moduleName", "no running %q factory instance is available", bi.ModuleName)
-			return nil
-		}
+		cp := inst.Build.BuildSchema
+		return &cp, inst.Dev, nil
 	}
-	subProbs := problems{}
-	_, sp, err := s.check(ctx, op, *sc, settings{
-		Target:      bi.Target,
-		Platform:    bi.Platform,
-		Values:      compact(bi.Values),
-		Commands:    bi.Commands,
-		Connections: compactConnections(bi.Connections),
-	})
+	if defaultSchema == nil {
+		probs.add(place+".moduleName", "no %q factory has declared a build schema", moduleName)
+		return nil, false, nil
+	}
+	all, err := s.instances(ctx, moduleName, defaultSchema.Version)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
-	for k, msg := range sp {
-		subProbs[k] = msg
+	if len(auto(all)) == 0 {
+		probs.add(place+".moduleName", "no running %q factory instance is available", moduleName)
+		return nil, false, nil
 	}
-	for k, msg := range subProbs {
-		if k == "" {
-			probs.add(place, "%s", msg)
-		} else {
-			probs.add(place+"."+k, "%s", msg)
-		}
-	}
-	return nil
+	return defaultSchema, false, nil
 }
 
 func (s *Service) preflightBundleNode(
 	ctx context.Context,
 	op uuid.UUID,
-	moduleName string,
 	sc *protocol.BuildSchema,
 	target protocol.BuildTarget,
 	platform string,
-	pinned string,
 	values map[string]any,
 	probs problems,
 	place string,
-) (map[string]any, []uuid.UUID, []uuid.UUID, error) {
-	if pinned != "" {
-		inst, err := s.runningInstance(ctx, moduleName, pinned)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		if inst == nil {
-			probs.add(place+".instance", "no %q instance %s runs", moduleName, pinned)
-			return nil, nil, nil, nil
-		}
-		sc = &inst.Build.BuildSchema
-	} else {
-		all, err := s.instances(ctx, moduleName, sc.Version)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		if len(auto(all)) == 0 {
-			probs.add(place+".moduleName", "no running %q factory instance is available", moduleName)
-			return nil, nil, nil, nil
-		}
-	}
+) (map[string]any, []uuid.UUID, []uuid.UUID, map[string]int64, error) {
 	if platform == "" || !target.HasPlatform(platform) {
-		return values, nil, nil, nil
+		return values, nil, nil, nil, nil
 	}
 	for k, reason := range sc.OffPlatformValues(target, platform, values) {
 		probs.add(place+".values."+k, "%s", reason)
@@ -846,12 +943,21 @@ func (s *Service) preflightBundleNode(
 	files := map[uuid.UUID]bool{}
 	creds := map[uuid.UUID]bool{}
 	if err := s.checkValues(ctx, op, place+".values.", fields, values, probs, files, creds); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	filled := protocol.ResolveFieldValues(fields, values)
 	fileIDs := slices.SortedFunc(maps.Keys(files), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 	credIDs := slices.SortedFunc(maps.Keys(creds), func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
-	return filled, fileIDs, credIDs, nil
+	var credRevs map[string]int64
+	if len(credIDs) > 0 && s.creds != nil {
+		_, revs, cerr := s.creds.Resolve(ctx, op, credIDs)
+		if cerr != nil {
+			probs.add(place+".values", "%s", cerr.Error())
+		} else {
+			credRevs = revs
+		}
+	}
+	return filled, fileIDs, credIDs, credRevs, nil
 }
 
 // advanceRecipe checks root minion completions and dispatches any bundle nodes
@@ -912,6 +1018,9 @@ func (s *Service) advanceRecipe(ctx context.Context, run *recipeRun) {
 			if len(mb.Warnings) > 0 {
 				run.warnings = append(run.warnings, mb.Warnings...)
 			}
+			if stepID := run.minionPlanStep[nodeID]; stepID != "" {
+				_, _ = s.repos.Builds.ReportStep(ctx, run.sinkBuildID, recipeVirtualInstance, stepID, "Minion build completed", s.now())
+			}
 		}
 		if failedCode != "" {
 			break
@@ -957,7 +1066,10 @@ func (s *Service) dispatchRecipeBundleStep(ctx context.Context, run *recipeRun, 
 	}
 
 	// Pass 2: Dynamic runtime compatibility check against actual upstream emitted artifacts!
-	sc := run.graph.Schemas[bp.node.ModuleName]
+	sc := bp.schema
+	if sc == nil {
+		sc = run.graph.Schemas[bp.node.ModuleName]
+	}
 	target, ok := sc.Target(bp.node.Target)
 	if !ok {
 		run.mu.Unlock()
@@ -977,6 +1089,7 @@ func (s *Service) dispatchRecipeBundleStep(ctx context.Context, run *recipeRun, 
 	reqInputs := map[string][]string{}
 	reqInputArtifacts := map[string]protocol.BuildInputArtifact{}
 	stepInputsMap := map[uuid.UUID]string{}
+	edgeInputIDs := map[string]uuid.UUID{}
 	slotFilenames := map[string]map[string]bool{}
 
 	for _, e := range run.graph.Incoming[bp.node.ID] {
@@ -1021,6 +1134,7 @@ func (s *Service) dispatchRecipeBundleStep(ctx context.Context, run *recipeRun, 
 
 		virtualInputID := uuid.New()
 		vStr := virtualInputID.String()
+		edgeInputIDs[e.ID] = virtualInputID
 		stepInputsMap[virtualInputID] = upArt.objectKey
 		reqInputs[slot.Key] = append(reqInputs[slot.Key], vStr)
 
@@ -1055,21 +1169,24 @@ func (s *Service) dispatchRecipeBundleStep(ctx context.Context, run *recipeRun, 
 	}
 
 	stepExec := &recipeStepExec{
-		run:         run,
-		nodeID:      bp.node.ID,
-		stepBuildID: stepBuildID,
-		plan:        bp,
-		inputs:      stepInputsMap,
-		outputKey:   outKey,
-		deadline:    deadline,
-		maxSize:     s.cfg.ArtifactMaxSize,
-		state:       models.BuildStateQueued,
-		seenLogSeqs: map[int64]bool{},
+		run:          run,
+		nodeID:       bp.node.ID,
+		stepBuildID:  stepBuildID,
+		plan:         bp,
+		edgeInputIDs: edgeInputIDs,
+		inputs:       stepInputsMap,
+		outputKey:    outKey,
+		deadline:     deadline,
+		maxSize:      s.cfg.ArtifactMaxSize,
+		state:        models.BuildStateQueued,
+		offering:     true,
+		seenLogSeqs:  map[int64]bool{},
 	}
 	run.activeBundleSteps[bp.node.ID] = stepExec
 	run.nodeState[bp.node.ID] = recipeNodeRunning
 	run.mu.Unlock()
 
+	_, _ = s.repos.Builds.ReportStep(ctx, run.sinkBuildID, recipeVirtualInstance, bp.planStepID, "Waiting for factory", now)
 	s.recipeSteps.Store(stepBuildID, stepExec)
 	s.tryOfferRecipeStep(ctx, stepExec, reqInputs, reqInputArtifacts, expires)
 }
@@ -1081,23 +1198,40 @@ func (s *Service) tryOfferRecipeStep(
 	reqInputArtifacts map[string]protocol.BuildInputArtifact,
 	expires time.Time,
 ) {
+	defer func() {
+		step.mu.Lock()
+		step.offering = false
+		step.mu.Unlock()
+	}()
 	run := step.run
 	bp := step.plan
 
+	sc := bp.schema
+	if sc == nil {
+		sc = run.graph.Schemas[bp.node.ModuleName]
+	}
 	targetSchemaVer := bp.node.SchemaVersion
-	if sc := run.graph.Schemas[bp.node.ModuleName]; sc != nil && sc.Version > 0 {
+	if sc != nil && sc.Version > 0 {
 		targetSchemaVer = sc.Version
 	}
 
-	all, err := s.instances(ctx, bp.node.ModuleName, targetSchemaVer)
-	if err != nil {
-		s.logger.Warn("list instances for recipe step", zap.String("module", bp.node.ModuleName), zap.Error(err))
-		return
-	}
 	var insts []models.Module
 	if bp.pinnedInstance != "" {
-		insts = pinnedTo(all, bp.pinnedInstance)
+		inst, err := s.runningInstance(ctx, bp.node.ModuleName, bp.pinnedInstance)
+		if err != nil {
+			s.logger.Warn("lookup pinned instance for recipe step", zap.String("module", bp.node.ModuleName), zap.Error(err))
+			return
+		}
+		if inst != nil {
+			insts = []models.Module{*inst}
+			targetSchemaVer = inst.Build.Version
+		}
 	} else {
+		all, err := s.instances(ctx, bp.node.ModuleName, targetSchemaVer)
+		if err != nil {
+			s.logger.Warn("list instances for recipe step", zap.String("module", bp.node.ModuleName), zap.Error(err))
+			return
+		}
 		insts = auto(all)
 	}
 	if len(insts) == 0 {
@@ -1142,12 +1276,15 @@ func (s *Service) tryOfferRecipeStep(
 			s.failRecipeRun(ctx, run, models.BuildErrorCredentials, "core resolves no credentials here")
 			return
 		}
-		creds, _, cerr := s.creds.Resolve(ctx, run.opID, bp.credIDs)
+		creds, revs, cerr := s.creds.Resolve(ctx, run.opID, bp.credIDs)
 		if cerr != nil {
 			s.failRecipeRun(ctx, run, models.BuildErrorCredentials, cerr.Error())
 			return
 		}
 		req.Credentials = creds
+		if len(revs) > 0 {
+			_ = s.repos.Builds.SetCredentialRevs(ctx, run.sinkBuildID, revs)
+		}
 	}
 
 	var why []string
@@ -1260,9 +1397,7 @@ func (s *Service) appendRecipeHeaderLog(ctx context.Context, step *recipeStepExe
 			{Step: step.plan.planStepID, At: now, Text: header},
 		},
 	}
-	if added, err := s.repos.Logs.Append(ctx, chunk); err == nil && added {
-		_, _, _ = s.repos.Builds.AddLog(ctx, step.run.sinkBuildID, recipeVirtualInstance, chunk.Bytes)
-	}
+	s.appendAndTrimLogChunk(ctx, chunk, recipeVirtualInstance)
 }
 
 func (s *Service) recipeStep(buildID uuid.UUID) *recipeStepExec {
@@ -1304,7 +1439,13 @@ func (s *Service) recipeFactoryFile(ctx context.Context, step *recipeStepExec, f
 }
 
 func (s *Service) recipeFactoryInput(ctx context.Context, step *recipeStepExec, inputID uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error) {
+	step.mu.Lock()
 	key, ok := step.inputs[inputID]
+	state := step.state
+	step.mu.Unlock()
+	if state == models.BuildStateCancelled {
+		return nil, nil, ErrBuildEnded
+	}
 	if !ok || key == "" {
 		return nil, nil, ErrTransferNotFound
 	}
@@ -1327,6 +1468,13 @@ func (s *Service) recipeFactoryArtifact(ctx context.Context, step *recipeStepExe
 	}
 	if err := s.store.Put(ctx, step.outputKey, body, size, contentType); err != nil {
 		return fmt.Errorf("store recipe step artifact: %w", err)
+	}
+	step.run.mu.Lock()
+	done := step.run.finished
+	step.run.mu.Unlock()
+	if done {
+		_ = s.store.Delete(context.WithoutCancel(ctx), step.outputKey)
+		return ErrBuildEnded
 	}
 	return nil
 }
@@ -1373,9 +1521,7 @@ func (s *Service) handleRecipeLog(ctx context.Context, step *recipeStepExec, ins
 		chunk.Lines[i] = models.BuildLogLine{Step: step.plan.planStepID, At: l.At, Text: l.Text}
 		chunk.Bytes += int64(len(l.Text))
 	}
-	if added, err := s.repos.Logs.Append(ctx, chunk); err == nil && added {
-		_, _, _ = s.repos.Builds.AddLog(ctx, step.run.sinkBuildID, recipeVirtualInstance, chunk.Bytes)
-	}
+	s.appendAndTrimLogChunk(ctx, chunk, recipeVirtualInstance)
 	return protocol.BuildLogReply{BuildID: c.BuildID, Seq: c.Seq, Ack: true}, nil
 }
 
@@ -1421,10 +1567,14 @@ func (s *Service) handleRecipeResult(ctx context.Context, step *recipeStepExec, 
 		return recorded, nil
 	}
 
-	sc := step.run.graph.Schemas[step.plan.node.ModuleName]
+	sc := step.plan.schema
+	if sc == nil {
+		sc = step.run.graph.Schemas[step.plan.node.ModuleName]
+	}
 	if sc != nil {
 		if verr := protocol.ValidateBuildArtifact(*sc, step.plan.node.Target, step.plan.platform, *r.Artifact); verr != nil {
 			step.mu.Unlock()
+			_ = s.store.Delete(ctx, step.outputKey)
 			return nil, &messaging.RPCError{Code: protocol.CodeValidationFailed, Message: verr.Error()}
 		}
 	}
@@ -1471,9 +1621,7 @@ func (s *Service) appendNonStreamedStepLog(ctx context.Context, step *recipeStep
 		Bytes:       totalBytes,
 		Lines:       lines,
 	}
-	if added, err := s.repos.Logs.Append(ctx, chunk); err == nil && added {
-		_, _, _ = s.repos.Builds.AddLog(ctx, step.run.sinkBuildID, recipeVirtualInstance, chunk.Bytes)
-	}
+	s.appendAndTrimLogChunk(ctx, chunk, recipeVirtualInstance)
 }
 
 func (s *Service) verifyRecipeStep(ctx context.Context, step *recipeStepExec, r protocol.BuildResult) {
@@ -1495,7 +1643,10 @@ func (s *Service) verifyRecipeStep(ctx context.Context, step *recipeStepExec, r 
 	}
 
 	// Build resolved artifact descriptor from target schema + factory result.
-	sc := run.graph.Schemas[step.plan.node.ModuleName]
+	sc := step.plan.schema
+	if sc == nil {
+		sc = run.graph.Schemas[step.plan.node.ModuleName]
+	}
 	format := r.Artifact.Format
 	plat := cmp.Or(r.Artifact.Platform, step.plan.platform)
 	var traits []string
@@ -1524,6 +1675,7 @@ func (s *Service) verifyRecipeStep(ctx context.Context, step *recipeStepExec, r 
 	run.mu.Lock()
 	if run.finished {
 		run.mu.Unlock()
+		_ = s.store.Delete(context.WithoutCancel(ctx), step.outputKey)
 		return
 	}
 	delete(run.activeBundleSteps, step.nodeID)
@@ -1691,7 +1843,7 @@ func (s *Service) finishRecipeSink(
 }
 
 func (s *Service) failRecipeRun(ctx context.Context, run *recipeRun, code, msg string) {
-	stepsToCancel, stagingToDelete, ok := s.teardownRecipeRun(run)
+	stepsToCancel, minionsToCancel, stagingToDelete, ok := s.teardownRecipeRun(run)
 	if !ok {
 		return
 	}
@@ -1700,9 +1852,15 @@ func (s *Service) failRecipeRun(ctx context.Context, run *recipeRun, code, msg s
 			s.cancelOn(st.stepBuildID, st.instance)
 		}
 	}
+	for _, mbID := range minionsToCancel {
+		if mb, err := s.repos.Builds.FindByBuildID(ctx, mbID); err == nil && mb != nil && !mb.Finished() {
+			_, _ = s.CancelBuild(ctx, mbID.String(), run.actor)
+		}
+	}
 	for _, key := range stagingToDelete {
 		_ = s.store.Delete(ctx, key)
 	}
+	_ = s.store.Delete(ctx, artifactKey(run.opID, run.sinkBuildID))
 	_, _ = s.repos.Builds.Finish(ctx, run.sinkBuildID, []string{models.BuildStateQueued, models.BuildStateBuilding}, repository.BuildOutcome{
 		State: models.BuildStateFailed,
 		Error: &models.BuildError{Code: code, Message: msg},
@@ -1719,7 +1877,7 @@ func (s *Service) cancelRecipeRun(ctx context.Context, sinkBuildID uuid.UUID, ac
 	if run == nil {
 		return false
 	}
-	stepsToCancel, stagingToDelete, claimed := s.teardownRecipeRun(run)
+	stepsToCancel, minionsToCancel, stagingToDelete, claimed := s.teardownRecipeRun(run)
 	if !claimed {
 		return false
 	}
@@ -1728,7 +1886,7 @@ func (s *Service) cancelRecipeRun(ctx context.Context, sinkBuildID uuid.UUID, ac
 			s.cancelOn(st.stepBuildID, st.instance)
 		}
 	}
-	for _, mbID := range run.minionNodes {
+	for _, mbID := range minionsToCancel {
 		if mb, err := s.repos.Builds.FindByBuildID(ctx, mbID); err == nil && mb != nil && !mb.Finished() {
 			_, _ = s.CancelBuild(ctx, mbID.String(), actor)
 		}
@@ -1736,20 +1894,25 @@ func (s *Service) cancelRecipeRun(ctx context.Context, sinkBuildID uuid.UUID, ac
 	for _, key := range stagingToDelete {
 		_ = s.store.Delete(ctx, key)
 	}
+	_ = s.store.Delete(ctx, artifactKey(run.opID, run.sinkBuildID))
 	return true
 }
 
-func (s *Service) teardownRecipeRun(run *recipeRun) ([]*recipeStepExec, []string, bool) {
+func (s *Service) teardownRecipeRun(run *recipeRun) ([]stepCancelTarget, []uuid.UUID, []string, bool) {
 	run.mu.Lock()
 	if run.finished {
 		run.mu.Unlock()
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	run.finished = true
 	var steps []*recipeStepExec
 	for k, st := range run.activeBundleSteps {
 		steps = append(steps, st)
 		delete(run.activeBundleSteps, k)
+	}
+	var minions []uuid.UUID
+	for _, mbID := range run.minionNodes {
+		minions = append(minions, mbID)
 	}
 	var keys []string
 	for k, key := range run.stagingKeys {
@@ -1759,10 +1922,16 @@ func (s *Service) teardownRecipeRun(run *recipeRun) ([]*recipeStepExec, []string
 	run.mu.Unlock()
 
 	s.recipeRuns.Delete(run.sinkBuildID)
+	targets := make([]stepCancelTarget, 0, len(steps))
 	for _, st := range steps {
+		st.mu.Lock()
+		inst := st.instance
+		st.state = models.BuildStateCancelled
+		st.mu.Unlock()
 		s.recipeSteps.Delete(st.stepBuildID)
+		targets = append(targets, stepCancelTarget{stepBuildID: st.stepBuildID, instance: inst})
 	}
-	return steps, keys, true
+	return targets, minions, keys, true
 }
 
 // onBuildFinished wakes any active recipe run waiting on a root minion build.
@@ -1793,7 +1962,8 @@ func (s *Service) onBuildFinished(buildID uuid.UUID) {
 }
 
 // tickRecipes retries queued recipe bundle steps, checks per-step timeouts and
-// live factories, and cleans up orphaned RecipeManaged builds after a restart.
+// live factories, renews multi-pod ownership leases, and cleans up orphaned
+// RecipeManaged builds after a restart once their lease expires.
 func (s *Service) tickRecipes(ctx context.Context, unfinished []models.Build, live map[string]bool) {
 	now := s.now()
 	for i := range unfinished {
@@ -1802,11 +1972,26 @@ func (s *Service) tickRecipes(ctx context.Context, unfinished []models.Build, li
 			continue
 		}
 		if _, active := s.recipeRuns.Load(b.BuildID); !active {
-			// Orphaned across a core restart: clean up any known staging keys and fail cleanly.
+			if b.LeaseUntil != nil && now.Before(*b.LeaseUntil) {
+				// Owned by another live core replica.
+				continue
+			}
+			// Orphaned across a core restart: clean up staging + partial sink blobs,
+			// cancel any still-unfinished recipe-spawned minion builds, and fail cleanly.
+			s.cleanRecipeSnapshotBlobs(ctx, b)
+			_ = s.store.Delete(ctx, artifactKey(b.OperationID, b.BuildID))
 			if b.RecipeSnapshot != nil {
+				minionKeys := map[string]bool{}
 				for _, n := range b.RecipeSnapshot.Nodes {
-					if n.Kind == models.RecipeNodeKindBundle {
-						_ = s.store.Delete(ctx, recipeStagingKey(b.BuildID, n.ID))
+					if n.Kind == models.RecipeNodeKindMinion {
+						minionKeys[n.ID] = true
+					}
+				}
+				for _, ref := range b.Inputs {
+					if minionKeys[ref.Key] && ref.BuildID != uuid.Nil {
+						if mb, merr := s.repos.Builds.FindByBuildID(ctx, ref.BuildID); merr == nil && mb != nil && !mb.Finished() {
+							_, _ = s.CancelBuild(ctx, ref.BuildID.String(), models.ModuleActor{})
+						}
 					}
 				}
 			}
@@ -1819,6 +2004,13 @@ func (s *Service) tickRecipes(ctx context.Context, unfinished []models.Build, li
 		if !ok || run == nil {
 			return true
 		}
+		// Renew lease and verify sinkBuild wasn't cancelled or deleted externally.
+		stillBuilding, lerr := s.repos.Builds.RenewLease(ctx, run.sinkBuildID, now.Add(recipeLeaseDuration))
+		if lerr == nil && !stillBuilding {
+			s.cancelRecipeRun(ctx, run.sinkBuildID, models.ModuleActor{})
+			return true
+		}
+
 		s.advanceRecipe(ctx, run)
 
 		run.mu.Lock()
@@ -1835,6 +2027,7 @@ func (s *Service) tickRecipes(ctx context.Context, unfinished []models.Build, li
 		for _, st := range steps {
 			st.mu.Lock()
 			state := st.state
+			offering := st.offering
 			inst := st.instance
 			dl := st.deadline
 			st.mu.Unlock()
@@ -1847,8 +2040,8 @@ func (s *Service) tickRecipes(ctx context.Context, unfinished []models.Build, li
 				s.failRecipeRun(ctx, run, models.BuildErrorFactoryLost, fmt.Sprintf("%s lost factory instance %s", st.plan.label, inst))
 				break
 			}
-			if state == models.BuildStateQueued {
-				// Rebuild signed links and retry offering the queued step.
+			if state == models.BuildStateQueued && !offering {
+				// Re-sign links using the step's stable virtual input IDs and retry offering.
 				s.retryQueuedRecipeStep(ctx, st)
 			}
 		}
@@ -1857,6 +2050,14 @@ func (s *Service) tickRecipes(ctx context.Context, unfinished []models.Build, li
 }
 
 func (s *Service) retryQueuedRecipeStep(ctx context.Context, step *recipeStepExec) {
+	step.mu.Lock()
+	if step.state != models.BuildStateQueued || step.offering {
+		step.mu.Unlock()
+		return
+	}
+	step.offering = true
+	step.mu.Unlock()
+
 	run := step.run
 	bp := step.plan
 	expires := step.deadline.Add(time.Minute)
@@ -1864,20 +2065,21 @@ func (s *Service) retryQueuedRecipeStep(ctx context.Context, step *recipeStepExe
 	run.mu.Lock()
 	if run.finished {
 		run.mu.Unlock()
+		step.mu.Lock()
+		step.offering = false
+		step.mu.Unlock()
 		return
 	}
 	reqInputs := map[string][]string{}
 	reqInputArtifacts := map[string]protocol.BuildInputArtifact{}
-	newInputsMap := map[uuid.UUID]string{}
 	for _, e := range run.graph.Incoming[bp.node.ID] {
 		upArt := run.artifacts[e.SourceNodeID]
 		finalFilename := upArt.filename
 		if ov := run.edgeFileNames[e.ID]; ov != "" {
 			finalFilename = ov
 		}
-		vID := uuid.New()
+		vID := step.edgeInputIDs[e.ID]
 		vStr := vID.String()
-		newInputsMap[vID] = upArt.objectKey
 		reqInputs[e.TargetSlot] = append(reqInputs[e.TargetSlot], vStr)
 		inArt := protocol.BuildInputArtifact{
 			Filename:  finalFilename,
@@ -1902,14 +2104,6 @@ func (s *Service) retryQueuedRecipeStep(ctx context.Context, step *recipeStepExe
 		reqInputArtifacts[vStr] = inArt
 	}
 	run.mu.Unlock()
-
-	step.mu.Lock()
-	if step.state != models.BuildStateQueued {
-		step.mu.Unlock()
-		return
-	}
-	step.inputs = newInputsMap
-	step.mu.Unlock()
 
 	s.tryOfferRecipeStep(ctx, step, reqInputs, reqInputArtifacts, expires)
 }

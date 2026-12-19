@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDownIcon, FileUpIcon, HammerIcon, PlusIcon, WorkflowIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -27,18 +27,33 @@ import {
 } from "@/graphql/hooks/builds"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
+import { useAuthStore } from "@/stores/auth"
 import { useBuildStore, type BuildKindFilter, type BuildsPageView } from "@/stores/builds"
 import { GettingStartedPanel } from "@/components/onboarding/getting-started-panel"
 import { useCanBuild } from "@/components/builds/build-access"
 import { BuildsTable } from "@/components/builds/builds-table"
 import { RecipesTable } from "@/components/builds/recipes-table"
 import { RecipeEditorDialog, type RecipeEditorTarget } from "@/components/builds/recipe-editor-dialog"
-import { ImportRecipeDialog } from "@/components/builds/import-recipe-dialog"
-import { RunRecipeDialog } from "@/components/builds/run-recipe-dialog"
 import { DeleteBuildDialog, type DeletableBuild } from "@/components/builds/delete-build-dialog"
 import { EditDescriptionDialog, type DescribedBuild } from "@/components/builds/edit-description-dialog"
 import { DeleteBuildsBar } from "@/components/builds/delete-builds-bar"
-import { SendToDistributionDialog, type SendableBuild } from "@/components/builds/send-to-distribution-dialog"
+import type { SendableBuild } from "@/components/builds/send-to-distribution-dialog"
+
+const LazyImportRecipeDialog = lazy(() =>
+  import("@/components/builds/import-recipe-dialog").then((m) => ({
+    default: m.ImportRecipeDialog,
+  })),
+)
+const LazyRunRecipeDialog = lazy(() =>
+  import("@/components/builds/run-recipe-dialog").then((m) => ({
+    default: m.RunRecipeDialog,
+  })),
+)
+const LazySendToDistributionDialog = lazy(() =>
+  import("@/components/builds/send-to-distribution-dialog").then((m) => ({
+    default: m.SendToDistributionDialog,
+  })),
+)
 import {
   emptySelection,
   selectedIds,
@@ -50,6 +65,7 @@ import {
 import { KindName } from "@/components/modules/module-icon"
 import { factoryKindsByName, STATE_LABEL, type FactoryKind } from "@/components/builds/build-values"
 import {
+  canModifyRecipe,
   draftsFromSavedRecipe,
   runInitFromSavedRecipe,
   type RecipeRunInit,
@@ -84,6 +100,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
 
   const setAllowNewSessions = useSetBuildAllowNewSessions()
   const { canWrite } = useCanBuild(operationId)
+  const user = useAuthStore((s) => s.user)
   const kindsQuery = useFactoryKinds()
   const kindsMap = useMemo(() => factoryKindsByName(kindsQuery.data?.factoryKinds ?? []), [kindsQuery.data])
   const kinds = useMemo(() => [...kindsMap.values()], [kindsMap])
@@ -142,6 +159,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
     setEditingRecipe({
       id: null,
       openKey: editorKeyRef.current++,
+      readOnly: false,
       name: "",
       description: "",
       nodes: [],
@@ -149,11 +167,13 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
     })
   }
 
-  function openEditRecipe(rec: BuildRecipeFieldsFragment) {
+  function openSavedRecipe(rec: BuildRecipeFieldsFragment, forceReadOnly = false) {
     const d = draftsFromSavedRecipe(rec)
+    const editable = !forceReadOnly && canWrite && canModifyRecipe(rec, user)
     setEditingRecipe({
       id: rec.id,
       openKey: editorKeyRef.current++,
+      readOnly: !editable,
       name: d.name,
       description: d.description,
       nodes: d.nodes,
@@ -166,6 +186,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
     setEditingRecipe({
       id: null,
       openKey: editorKeyRef.current++,
+      readOnly: false,
       name: `${d.name} (copy)`,
       description: d.description,
       nodes: d.nodes,
@@ -180,9 +201,21 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
           target={editingRecipe}
           allKinds={kindsMap}
           icons={icons}
-          canSave={canWrite}
+          canSave={!editingRecipe.readOnly && canWrite}
           canRun={canWrite}
+          canDuplicate={canWrite}
           onClose={() => setEditingRecipe(null)}
+          onDuplicate={(name, description, nodes, edges) =>
+            setEditingRecipe({
+              id: null,
+              openKey: editorKeyRef.current++,
+              readOnly: false,
+              name: `${name} (copy)`,
+              description,
+              nodes,
+              edges,
+            })
+          }
           onRunGraph={(graph) => {
             setRunningRecipe({
               operationId,
@@ -191,30 +224,18 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
             })
           }}
         />
-        <ImportRecipeDialog
-        open={importingRecipe}
-        onClose={() => setImportingRecipe(false)}
-        allKinds={kindsMap}
-        onImported={(imp) =>
-          setEditingRecipe({
-            id: null,
-            openKey: editorKeyRef.current++,
-            name: imp.name,
-            description: imp.description,
-            nodes: imp.nodes,
-            edges: imp.edges,
-            notes: imp.notes,
-          })
-        }
-      />
-      <RunRecipeDialog
-          request={runningRecipe}
-          onClose={() => setRunningRecipe(null)}
-          onStarted={(bundleBuildId) => {
-            setEditingRecipe(null)
-            modals.open({ kind: "build", id: bundleBuildId })
-          }}
-        />
+        {runningRecipe !== null && (
+          <Suspense fallback={null}>
+            <LazyRunRecipeDialog
+              request={runningRecipe}
+              onClose={() => setRunningRecipe(null)}
+              onStarted={(bundleBuildId) => {
+                setEditingRecipe(null)
+                modals.open({ kind: "build", id: bundleBuildId })
+              }}
+            />
+          </Suspense>
+        )}
       </div>
     )
   }
@@ -386,7 +407,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
           canRun={canWrite}
           canCreate={canWrite}
           onRun={(rec) => setRunningRecipe(runInitFromSavedRecipe(operationId, rec))}
-          onEdit={openEditRecipe}
+          onOpen={openSavedRecipe}
           onDuplicate={openDuplicateRecipe}
           emptyState={
             recipeSearch.trim() === "" ? (
@@ -419,38 +440,51 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
 
       <DeleteBuildDialog build={deleting} onClose={() => setDeleting(null)} />
       <EditDescriptionDialog build={editing} onClose={() => setEditing(null)} />
-      <SendToDistributionDialog
-        builds={sendingToDist?.builds ?? null}
-        onClose={() => setSendingToDist(null)}
-        onSent={() => {
-          if (sendingToDist?.clearSelection) {
-            setSelection(emptySelection(scope))
-          }
-        }}
-      />
-      <ImportRecipeDialog
-        open={importingRecipe}
-        onClose={() => setImportingRecipe(false)}
-        allKinds={kindsMap}
-        onImported={(imp) =>
-          setEditingRecipe({
-            id: null,
-            openKey: editorKeyRef.current++,
-            name: imp.name,
-            description: imp.description,
-            nodes: imp.nodes,
-            edges: imp.edges,
-            notes: imp.notes,
-          })
-        }
-      />
-      <RunRecipeDialog
-        request={runningRecipe}
-        onClose={() => setRunningRecipe(null)}
-        onStarted={(bundleBuildId) => {
-          modals.open({ kind: "build", id: bundleBuildId })
-        }}
-      />
+      {sendingToDist !== null && (
+        <Suspense fallback={null}>
+          <LazySendToDistributionDialog
+            builds={sendingToDist.builds}
+            onClose={() => setSendingToDist(null)}
+            onSent={() => {
+              if (sendingToDist.clearSelection) {
+                setSelection(emptySelection(scope))
+              }
+            }}
+          />
+        </Suspense>
+      )}
+      {importingRecipe && (
+        <Suspense fallback={null}>
+          <LazyImportRecipeDialog
+            open={importingRecipe}
+            onClose={() => setImportingRecipe(false)}
+            allKinds={kindsMap}
+            onImported={(imp) =>
+              setEditingRecipe({
+                id: null,
+                openKey: editorKeyRef.current++,
+                readOnly: false,
+                name: imp.name,
+                description: imp.description,
+                nodes: imp.nodes,
+                edges: imp.edges,
+                notes: imp.notes,
+              })
+            }
+          />
+        </Suspense>
+      )}
+      {runningRecipe !== null && (
+        <Suspense fallback={null}>
+          <LazyRunRecipeDialog
+            request={runningRecipe}
+            onClose={() => setRunningRecipe(null)}
+            onStarted={(bundleBuildId) => {
+              modals.open({ kind: "build", id: bundleBuildId })
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }
@@ -465,15 +499,16 @@ function ViewSwitch({
   recipeCount: number
 }) {
   return (
-    <div className="flex h-9 items-center rounded-md border bg-muted/40 p-0.5">
+    <div role="radiogroup" aria-label="Builds view" className="flex h-8 items-center rounded-lg border bg-muted/40 p-0.5">
       <button
         type="button"
+        role="radio"
+        aria-checked={view === "builds"}
         onClick={() => onChange("builds")}
-        aria-pressed={view === "builds"}
         className={
           view === "builds"
-            ? "inline-flex h-full items-center gap-1.5 rounded-sm bg-background px-3 text-xs font-medium text-foreground shadow-xs"
-            : "inline-flex h-full items-center gap-1.5 rounded-sm px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            ? "inline-flex h-full items-center gap-1.5 rounded-md bg-background px-2.5 text-xs font-medium text-foreground shadow-xs"
+            : "inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         }
       >
         <HammerIcon className="size-3.5" />
@@ -481,12 +516,13 @@ function ViewSwitch({
       </button>
       <button
         type="button"
+        role="radio"
+        aria-checked={view === "recipes"}
         onClick={() => onChange("recipes")}
-        aria-pressed={view === "recipes"}
         className={
           view === "recipes"
-            ? "inline-flex h-full items-center gap-1.5 rounded-sm bg-background px-3 text-xs font-medium text-foreground shadow-xs"
-            : "inline-flex h-full items-center gap-1.5 rounded-sm px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            ? "inline-flex h-full items-center gap-1.5 rounded-md bg-background px-2.5 text-xs font-medium text-foreground shadow-xs"
+            : "inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         }
       >
         <WorkflowIcon className="size-3.5" />

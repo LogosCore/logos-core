@@ -60,12 +60,33 @@ func (s *Service) HandleLog(ctx context.Context, req messaging.Envelope) (any, e
 	if !added {
 		return ack, nil // the same chunk again: its reply was lost
 	}
-	kept, ok, err := s.repos.Builds.AddLog(ctx, id, instance, chunk.Bytes)
+	ok, err := s.countAndTrimLogChunk(ctx, id, instance, chunk.Bytes)
 	if err != nil {
-		return nil, fmt.Errorf("count a build log chunk: %w", err)
+		return nil, err
 	}
 	if !ok {
 		return nil, notWaiting(c.BuildID, instance) // it ended meanwhile
+	}
+	return ack, nil
+}
+
+// appendAndTrimLogChunk stores chunk in build_logs, increments log_bytes on the
+// build, and trims oldest chunks whenever kept bytes exceed MaxBuildLogBytes.
+func (s *Service) appendAndTrimLogChunk(ctx context.Context, chunk *models.BuildLogChunk, instance string) {
+	added, err := s.repos.Logs.Append(ctx, chunk)
+	if err != nil || !added {
+		return
+	}
+	_, _ = s.countAndTrimLogChunk(ctx, chunk.BuildID, instance, chunk.Bytes)
+}
+
+func (s *Service) countAndTrimLogChunk(ctx context.Context, id uuid.UUID, instance string, chunkBytes int64) (bool, error) {
+	kept, ok, err := s.repos.Builds.AddLog(ctx, id, instance, chunkBytes)
+	if err != nil {
+		return false, fmt.Errorf("count a build log chunk: %w", err)
+	}
+	if !ok {
+		return false, nil
 	}
 	if over := kept - MaxBuildLogBytes; over > 0 {
 		bytes, lines, err := s.repos.Logs.TrimStart(ctx, id, over)
@@ -75,10 +96,10 @@ func (s *Service) HandleLog(ctx context.Context, req messaging.Envelope) (any, e
 			}
 		}
 		if err != nil {
-			s.logger.Warn("trim a build log", zap.String("build_id", c.BuildID), zap.Error(err))
+			s.logger.Warn("trim a build log", zap.String("build_id", id.String()), zap.Error(err))
 		}
 	}
-	return ack, nil
+	return true, nil
 }
 
 // LogPage is a page of a build's log.

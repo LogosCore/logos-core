@@ -14,6 +14,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
+	"go.uber.org/zap"
 )
 
 var recipeIDSlug = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
@@ -75,6 +76,11 @@ func (s *Service) CreateRecipe(ctx context.Context, in RecipeInput) (*models.Bui
 	if err := s.repos.Recipes.Insert(ctx, rec); err != nil {
 		return nil, fmt.Errorf("store build recipe: %w", err)
 	}
+	s.logger.Info("build recipe created",
+		zap.String("recipe_id", rec.RecipeID.String()),
+		zap.String("name", rec.Name),
+		zap.String("owner_id", rec.OwnerUserID.String()),
+		zap.String("owner", rec.OwnerUsername))
 	return rec, nil
 }
 
@@ -98,6 +104,9 @@ func (s *Service) UpdateRecipe(ctx context.Context, id string, in RecipeInput) (
 	if !ok {
 		return nil, ErrRecipeNotFound
 	}
+	s.logger.Info("build recipe updated",
+		zap.String("recipe_id", rec.RecipeID.String()),
+		zap.String("name", rec.Name))
 	return rec, nil
 }
 
@@ -114,6 +123,9 @@ func (s *Service) DeleteRecipe(ctx context.Context, id string) error {
 	if !ok {
 		return ErrRecipeNotFound
 	}
+	s.logger.Info("build recipe deleted",
+		zap.String("recipe_id", existing.RecipeID.String()),
+		zap.String("name", existing.Name))
 	return nil
 }
 
@@ -188,6 +200,16 @@ func cleanRecipeGraph(inNodes []models.BuildRecipeNode, inEdges []models.BuildRe
 				}
 			}
 			cp.AskFields = ask
+		}
+		if cp.Commands != nil {
+			cmds := make([]string, 0, len(cp.Commands))
+			for _, cmd := range cp.Commands {
+				cmd = strings.TrimSpace(cmd)
+				if cmd != "" && !slices.Contains(cmds, cmd) {
+					cmds = append(cmds, cmd)
+				}
+			}
+			cp.Commands = cmds
 		}
 		nodes[i] = cp
 	}
@@ -293,15 +315,15 @@ func (s *Service) validateRecipeGraph(
 			probs.add(place, "a node cannot connect to itself")
 			continue
 		}
-		if dst.Kind == models.RecipeNodeKindInput {
-			probs.add(place+".targetNodeId", "an input node takes no incoming edges")
+		if dst.Kind != models.RecipeNodeKindBundle {
+			probs.add(place+".targetNodeId", "only bundle nodes take incoming edges in a recipe")
 			continue
 		}
 		if e.TargetSlot == "" {
 			probs.add(place+".targetSlot", "target input slot is required")
 			continue
 		}
-		if e.FileName != "" && (strings.ContainsAny(e.FileName, "/\\") || e.FileName == "." || e.FileName == ".." || len(e.FileName) > 255) {
+		if e.FileName != "" && !isValidPlainFilename(e.FileName) {
 			probs.add(place+".fileName", "invalid filename override %q", e.FileName)
 		}
 		incoming[e.TargetNodeID] = append(incoming[e.TargetNodeID], e)
@@ -407,8 +429,14 @@ func (s *Service) validateRecipeGraph(
 			if len(outgoing[id]) == 0 {
 				probs.add("nodes."+id, "input node must connect to at least one bundle slot")
 			}
-			if n.Accepts != nil && len(n.Accepts.Platforms) == 1 && !strings.Contains(n.Accepts.Platforms[0], "any") {
-				platforms[id] = n.Accepts.Platforms[0]
+			if n.ModuleName != "" || n.Target != "" || len(n.Values) > 0 || len(n.AskFields) > 0 ||
+				n.Commands != nil || n.AskCommands || n.Compression != nil || n.UniqueErrorCodes != nil || n.MaxTasks != nil || n.Failover != nil {
+				probs.add("nodes."+id, "input node takes no factory or minion settings")
+			}
+			if acc := n.Accepts.Protocol(); acc != nil {
+				if len(acc.Platforms) == 1 && !strings.Contains(acc.Platforms[0], "any") {
+					platforms[id] = acc.Platforms[0]
+				}
 			}
 			continue
 		}
@@ -432,6 +460,9 @@ func (s *Service) validateRecipeGraph(
 			continue
 		}
 
+		if len(incoming[id]) > protocol.MaxBuildTotalInputs {
+			probs.add("nodes."+id+".inputs", "at most %d total inputs on bundle node %q", protocol.MaxBuildTotalInputs, id)
+		}
 		// Group incoming edges by slot and validate slot declarations & arity.
 		bySlot := map[string][]models.BuildRecipeEdge{}
 		for _, e := range incoming[id] {
@@ -509,26 +540,61 @@ func (s *Service) validateRecipeGraph(
 			}
 		}
 
-		// When saving a recipe template, ensure operation-scoped fields (file, credential, credential_list)
-		// are never stored as fixed UUIDs in n.Values.
-		if checkFixedValues && len(n.Values) > 0 {
-			checkPlat := plat
-			if checkPlat == "" && len(target.Platforms) > 0 {
-				checkPlat = target.Platforms[0]
+		// When saving a recipe template, validate node settings, reject minion-only
+		// settings on bundle nodes, and ensure secret / operation-scoped fields
+		// (secret, file, credential, credential_list) across ALL platforms of the
+		// target are never saved in the globally readable recipe template.
+		if checkFixedValues {
+			if n.Kind == models.RecipeNodeKindBundle {
+				if n.Commands != nil || n.AskCommands || n.Compression != nil || n.UniqueErrorCodes != nil || n.MaxTasks != nil || n.Failover != nil {
+					probs.add("nodes."+id, "a bundle node takes no minion settings")
+				}
+			} else if n.Kind == models.RecipeNodeKindMinion {
+				if n.MaxTasks != nil {
+					if !sc.MaxTasks {
+						probs.add("nodes."+id+".maxTasks", "this factory's minions take no max tasks")
+					} else if *n.MaxTasks < 0 || *n.MaxTasks > protocol.MaxTasksLimit {
+						probs.add("nodes."+id+".maxTasks", "0 to %d", protocol.MaxTasksLimit)
+					}
+				}
+				if n.Compression != nil && *n.Compression && len(sc.Compression) == 0 {
+					probs.add("nodes."+id+".compression", "this factory's minions inflate nothing")
+				}
+				if n.UniqueErrorCodes != nil && *n.UniqueErrorCodes && !sc.ErrorCodesPerBuild {
+					probs.add("nodes."+id+".uniqueErrorCodes", "this factory's minions take no error codes per build")
+				}
+				if n.Failover != nil && !sc.Failover {
+					probs.add("nodes."+id+".failover", "this factory's minions take no failover settings")
+				}
 			}
-			fields := sc.PlatformFields(target, checkPlat)
-			fieldByKey := make(map[string]protocol.FieldSpec, len(fields))
-			for _, f := range fields {
-				fieldByKey[f.Key] = f
+
+			allFields := sc.TargetFields(target)
+			allByKey := make(map[string]protocol.FieldSpec, len(allFields))
+			for _, f := range allFields {
+				allByKey[f.Key] = f
 			}
-			for k := range n.Values {
-				f, exists := fieldByKey[k]
+			for _, ak := range n.AskFields {
+				if _, exists := allByKey[ak]; !exists {
+					probs.add("nodes."+id+".askFields", "unknown field %q on target %q", ak, n.Target)
+				}
+			}
+			for k, v := range n.Values {
+				f, exists := allByKey[k]
 				if !exists {
+					probs.add("nodes."+id+".values."+k, "unknown field %q on target %q", k, n.Target)
 					continue
 				}
 				switch f.Type {
-				case protocol.FieldFile, protocol.FieldCredential, protocol.FieldCredentialList:
-					probs.add("nodes."+id+".values."+k, "operation-scoped field %q must be supplied at run time, not saved in the recipe", k)
+				case protocol.FieldFile, protocol.FieldCredential, protocol.FieldCredentialList, protocol.FieldSecret:
+					probs.add("nodes."+id+".values."+k, "%s field %q must be supplied at run time, not saved in a shared recipe", f.Type, k)
+					continue
+				}
+				if plat != "" && !f.OnPlatform(plat) {
+					probs.add("nodes."+id+".values."+k, "field %q does not apply to platform %q", k, plat)
+					continue
+				}
+				if verr := protocol.ValidateValue(f, v); verr != nil {
+					probs.add("nodes."+id+".values."+k, "%s", verr.Error())
 				}
 			}
 		}
@@ -564,9 +630,10 @@ func checkStaticEdgeCompatibility(
 
 	if src.Kind == models.RecipeNodeKindInput {
 		// Input root node: if src.Accepts narrows formats, ensure non-empty intersection with slot.Accepts.Formats.
-		if src.Accepts != nil && len(src.Accepts.Formats) > 0 && len(acc.Formats) > 0 {
+		srcAcc := src.Accepts.Protocol()
+		if srcAcc != nil && len(srcAcc.Formats) > 0 && len(acc.Formats) > 0 {
 			overlap := false
-			for _, f := range src.Accepts.Formats {
+			for _, f := range srcAcc.Formats {
 				if slices.Contains(acc.Formats, f) {
 					overlap = true
 					break
@@ -630,6 +697,20 @@ func checkStaticEdgeCompatibility(
 		if slices.Contains(srcTarget.Traits, exTrait) {
 			probs.add(place, "slot %q excludes trait %q, which %s:%s always emits", slot.Key, exTrait, src.ModuleName, src.Target)
 			return
+		}
+	}
+
+	// 5. Required metadata keys must be declared on srcTarget's output metadata.
+	if len(acc.Metadata) > 0 {
+		declaredMeta := map[string]bool{}
+		for _, mf := range srcSchema.TargetMetadata(srcTarget) {
+			declaredMeta[mf.Key] = true
+		}
+		for _, reqMeta := range acc.Metadata {
+			if !declaredMeta[reqMeta] {
+				probs.add(place, "slot %q requires metadata %q, which %s:%s never emits", slot.Key, reqMeta, src.ModuleName, src.Target)
+				return
+			}
 		}
 	}
 }

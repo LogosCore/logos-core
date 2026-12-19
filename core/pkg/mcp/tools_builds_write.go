@@ -5,6 +5,7 @@ package mcp
 // reads, the views and the arguments are in tools_builds.go.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -51,6 +52,10 @@ func (s *Server) buildInput(ctx context.Context, opID uuid.UUID, args createBuil
 		}
 		if source.OperationID != opID.String() {
 			return input, refuse("build %s is of another operation: build again from one of this operation's (find_builds)", from)
+		}
+		if source.RecipeSnapshot != nil {
+			return input, refuse("build %s was produced by a multi-step build recipe (%s): single-step create_build(from_build) cannot replay a multi-step recipe",
+				from, cmp.Or(source.RecipeSnapshot.RecipeName, "ad-hoc recipe"))
 		}
 		input = inputFromBuild(source)
 	} else if args.Factory == "" || args.Target == "" {
@@ -140,6 +145,9 @@ func inputFromBuild(b *model.Build) model.BuildInput {
 		for _, in := range b.Inputs {
 			if in.Source == protocol.BuildInputSourceFile && in.FileID != nil {
 				entry := map[string]any{"file_id": *in.FileID}
+				if in.Filename != "" {
+					entry["filename"] = in.Filename
+				}
 				if in.Platform != "" && in.Platform != "any/any" {
 					entry["platform"] = in.Platform
 				}
@@ -148,7 +156,11 @@ func inputFromBuild(b *model.Build) model.BuildInput {
 				}
 				inputs[in.Key] = append(inputs[in.Key], entry)
 			} else if in.BuildID != nil {
-				inputs[in.Key] = append(inputs[in.Key], *in.BuildID)
+				if in.Filename != "" {
+					inputs[in.Key] = append(inputs[in.Key], map[string]any{"build_id": *in.BuildID, "filename": in.Filename})
+				} else {
+					inputs[in.Key] = append(inputs[in.Key], *in.BuildID)
+				}
 			}
 		}
 		out := make(map[string]any, len(inputs))
@@ -347,14 +359,22 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 				}
 				row.Artifact = av
 			}
-			return toolResult{Payload: buildResultView{buildRowView: row, Notes: []string{"the artifact's bytes are gone; the build and the minion it made stay"}},
+			note := "the artifact's bytes are gone; the build and the minion it made stay"
+			if kept.Kind == protocol.BuildKindBundle {
+				note = "the bundle artifact's bytes are gone; the build record stays"
+			}
+			return toolResult{Payload: buildResultView{buildRowView: row, Notes: []string{note}},
 				OperationID: opID, Summary: fmt.Sprintf("deleted the artifact of build %s", shortID(kept.ID))}, nil
 		}
 		if _, err := s.deps.Builds.DeleteBuild(ctx, args.BuildID); err != nil {
 			return toolResult{}, toolError("failed to delete build", err)
 		}
+		delNote := "the build is gone, with its artifact and the minion it made: open sessions keep running; a minion of it that has not opened a session can no longer open one"
+		if b.Kind == protocol.BuildKindBundle {
+			delNote = "the bundle build and its artifact are gone; source builds and uploaded build files it referenced stay"
+		}
 		return toolResult{Payload: buildResultView{buildRowView: toBuildRowView(b),
-			Notes: []string{"the build is gone, with its artifact and the minion it made: open sessions keep running; a minion of it that has not opened a session can no longer open one"}},
+			Notes: []string{delNote}},
 			OperationID: opID, Summary: fmt.Sprintf("deleted build %s", shortID(b.ID))}, nil
 	}
 

@@ -186,7 +186,7 @@ export function RecordModalMessage({ icon, title, text }: { icon: ReactNode; tit
   )
 }
 
-function DiscardChangesDialog({ open, onKeep, onDiscard }: { open: boolean; onKeep: () => void; onDiscard: () => void }) {
+export function DiscardChangesDialog({ open, onKeep, onDiscard }: { open: boolean; onKeep: () => void; onDiscard: () => void }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onKeep()}>
       <DialogContent className="sm:max-w-sm">

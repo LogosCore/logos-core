@@ -15,7 +15,7 @@ import { formatBytes } from "@/lib/format-bytes"
 import { sectionId } from "@/lib/section-id"
 import { ModuleIcon } from "@/components/modules/module-icon"
 import type { ModuleIconSvgs } from "@/components/modules/module-icon-values"
-import type { Draft } from "@/components/modules/management/field-values"
+import { initialDraft, type Draft } from "@/components/modules/management/field-values"
 import { BuildFilesContext } from "./build-files-context"
 import { FieldRow } from "./build-field-row"
 import {
@@ -63,42 +63,78 @@ export function BuildInputsSection({
   return (
     <SettingsSection id={sectionId(ARTIFACT_INPUTS)} title={ARTIFACT_INPUTS}>
       {errors.inputs && <p className="text-sm text-destructive">{errors.inputs}</p>}
-      {target.inputs.map((slot) => {
-        const selected = inputs[slot.key] ?? []
-        const slotError = errors[`inputs.${slot.key}`]
-        return (
-          <SettingRow
-            key={slot.key}
-            id={`build-input-${slot.key}`}
-            label={slot.label || slot.key}
-            required={slot.required}
-            help={
-              slot.description
-                ? `${slot.description}${target.platformFrom === slot.key ? " · determines this build's platform when a Logos build is picked" : ""}`
-                : target.platformFrom === slot.key
-                  ? "Determines this build's platform when a Logos build is picked."
-                  : undefined
-            }
-            error={slotError}
-          >
-            <BuildInputSlotControl
-              id={`build-input-${slot.key}`}
-              target={target}
-              slot={slot}
-              selected={selected}
-              candidates={candidates}
-              candidatesById={candidatesById}
-              allKinds={allKinds}
-              icons={icons}
-              errors={errors}
-              disabled={disabled}
-              invalid={!!slotError}
-              onChange={(items) => onChange(slot.key, items)}
-            />
-          </SettingRow>
-        )
-      })}
+      {target.inputs.map((slot) => (
+        <BuildInputSlotRow
+          key={slot.key}
+          target={target}
+          slot={slot}
+          selected={inputs[slot.key] ?? []}
+          candidates={candidates}
+          candidatesById={candidatesById}
+          allKinds={allKinds}
+          icons={icons}
+          errors={errors}
+          disabled={disabled}
+          onChange={(items) => onChange(slot.key, items)}
+        />
+      ))}
     </SettingsSection>
+  )
+}
+
+export function BuildInputSlotRow({
+  target,
+  slot,
+  selected,
+  candidates,
+  candidatesById,
+  allKinds,
+  icons,
+  errors,
+  disabled,
+  onChange,
+}: {
+  target: Target
+  slot: TargetInput
+  selected: readonly InputBinding[]
+  candidates: readonly CandidateBuild[]
+  candidatesById: ReadonlyMap<string, CandidateBuild>
+  allKinds: ReadonlyMap<string, FactoryKind>
+  icons: ReadonlyMap<string, ModuleIconSvgs>
+  errors: Record<string, string>
+  disabled?: boolean
+  onChange: (items: InputBinding[]) => void
+}) {
+  const slotError = errors[`inputs.${slot.key}`]
+  return (
+    <SettingRow
+      id={`build-input-${slot.key}`}
+      label={slot.label || slot.key}
+      required={slot.required}
+      help={
+        slot.description
+          ? `${slot.description}${target.platformFrom === slot.key ? " · determines this build's platform when a Logos build is picked" : ""}`
+          : target.platformFrom === slot.key
+            ? "Determines this build's platform when a Logos build is picked."
+            : undefined
+      }
+      error={slotError}
+    >
+      <BuildInputSlotControl
+        id={`build-input-${slot.key}`}
+        target={target}
+        slot={slot}
+        selected={selected}
+        candidates={candidates}
+        candidatesById={candidatesById}
+        allKinds={allKinds}
+        icons={icons}
+        errors={errors}
+        disabled={disabled}
+        invalid={!!slotError}
+        onChange={onChange}
+      />
+    </SettingRow>
   )
 }
 
@@ -281,10 +317,12 @@ function BuildInputSlotControl({
                   onChange={(filename) => updateItem(i, { ...item, filename })}
                 />
                 {perFilePlatforms.length > 0 && (
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor={`${id}-file-${i}-platform`} className="text-xs font-medium">
-                      Platform <span className="text-destructive">*</span>
-                    </label>
+                  <SettingRow
+                    id={`${id}-file-${i}-platform`}
+                    label="Platform"
+                    required
+                    error={platformError}
+                  >
                     <Select
                       value={item.platform || null}
                       onValueChange={(v) => {
@@ -307,15 +345,17 @@ function BuildInputSlotControl({
                         ))}
                       </SelectContent>
                     </Select>
-                    {platformError && <span className="text-xs text-destructive">{platformError}</span>}
-                  </div>
+                  </SettingRow>
                 )}
                 {slot.fileMetadata.map((metaField) => (
                   <FieldRow
                     key={metaField.key}
                     idPrefix={`${id}-file-${i}-meta`}
                     field={metaField}
-                    draft={item.metadata?.[metaField.key]}
+                    draft={
+                      item.metadata?.[metaField.key] ??
+                      initialDraft(metaField, metaField.default ?? null, { secretAsText: true })
+                    }
                     onChange={(d: Draft) =>
                       updateItem(i, {
                         ...item,

@@ -90,7 +90,7 @@ func (bc *BuildController) UploadFile(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("filename is required"))
 		return
 	}
-	if !callerHasOperationRole(c, bc.opRepo, opID, models.OperationRoleOperator) {
+	if models.IsPublicOperation(opID) || !callerHasOperationRole(c, bc.opRepo, opID, models.OperationRoleOperator) {
 		c.JSON(http.StatusForbidden, responses.ErrForbidden)
 		return
 	}
@@ -138,7 +138,7 @@ func (bc *BuildController) DownloadArtifact(c *gin.Context) {
 		c.JSON(http.StatusNotFound, responses.NewErrorResponse("build not found"))
 		return
 	}
-	if !callerHasOperationRole(c, bc.opRepo, b.OperationID, models.OperationRoleOperator) {
+	if models.IsPublicOperation(b.OperationID) || !callerHasOperationRole(c, bc.opRepo, b.OperationID, models.OperationRoleOperator) {
 		c.JSON(http.StatusForbidden, responses.ErrForbidden)
 		return
 	}

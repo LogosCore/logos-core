@@ -7,10 +7,12 @@ import {
   compatibleRecipesForBuild,
   exportRecipeJson,
   inspectRecipeHealth,
+  isAlwaysAskField,
   makeFactoryNodeDraft,
   makeInputNodeDraft,
   parseRecipeImport,
   recipeExportFileName,
+  runInitFromBuildSnapshot,
   summarizeRecipeChain,
   validateRecipeDraft,
   type RecipeEdgeDraft,
@@ -463,5 +465,133 @@ describe("recipe-values", () => {
       ok: false,
       error: expect.stringMatching(/cycle/i),
     })
+
+    // Incoming edge to minion node is rejected on import
+    const badMinionEdge = JSON.parse(json)
+    badMinionEdge.edges.push({
+      id: "to_minion",
+      source_node_id: "in1",
+      target_node_id: "m1",
+      target_slot: "payload",
+      position: 0,
+      file_name: "",
+      ask_file_name: false,
+    })
+    expect(parseRecipeImport(JSON.stringify(badMinionEdge), kinds)).toEqual({
+      ok: false,
+      error: expect.stringMatching(/only bundle nodes accept upstream artifact inputs/),
+    })
+  })
+
+  it("forces secret fields to Ask on Run, validates edge filename collisions, and hydrates file metadata on Build again", () => {
+    expect(isAlwaysAskField({ type: "secret" })).toBe(true)
+    expect(isAlwaysAskField({ type: "file" })).toBe(true)
+    expect(isAlwaysAskField({ type: "credential" })).toBe(true)
+    expect(isAlwaysAskField({ type: "string" })).toBe(false)
+
+    const kinds = sampleKinds()
+    const bob = kinds.get("bob")!
+    const crate = kinds.get("crate")!
+    const m1 = makeFactoryNodeDraft("m1", bob, bob.targets[0], { x: 0, y: 0 })
+    const in1 = makeInputNodeDraft("in1", { x: 0, y: 200 }, "Second File")
+    const z1 = makeFactoryNodeDraft("z1", crate, crate.targets[0], { x: 320, y: 100 })
+
+    const dupEdges: RecipeEdgeDraft[] = [
+      { id: "e1", sourceNodeId: "m1", targetNodeId: "z1", targetSlot: "files", position: 0, fileName: "App.exe", askFileName: false },
+      { id: "e2", sourceNodeId: "in1", targetNodeId: "z1", targetSlot: "files", position: 1, fileName: "app.exe", askFileName: false },
+    ]
+    expect(validateRecipeDraft("Dup Names", [m1, in1, z1], dupEdges, kinds)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/Duplicate filename override/)]),
+    )
+
+    const snapInit = runInitFromBuildSnapshot({
+      operationId: "op-1",
+      description: "Prev recipe run",
+      inputs: [
+        {
+          key: "in1",
+          source: "file",
+          buildId: null,
+          fileId: "11111111-1111-4111-8111-111111111111",
+          moduleName: "",
+          target: "",
+          description: "",
+          filename: "loader.bin",
+          size: 512,
+          sha256: "abc",
+          mediaType: "application/octet-stream",
+          format: "",
+          platform: "windows/amd64",
+          traits: [],
+          buildDeleted: false,
+          metadata: { entry_offset: 64 },
+          metadataFields: [
+            {
+              key: "entry_offset",
+              label: "Entry Offset",
+              description: null,
+              type: "int",
+              required: true,
+              order: 1,
+              group: null,
+              unit: null,
+              placeholder: null,
+              default: 0,
+              min: 0,
+              max: null,
+              pattern: null,
+              maxLength: null,
+              maxSize: null,
+              accept: null,
+              advanced: false,
+              platforms: [],
+              options: null,
+              when: null,
+            },
+          ],
+        },
+      ],
+      recipeSnapshot: {
+        recipeId: "rec-1",
+        recipeName: "Loader Chain",
+        nodes: [
+          {
+            ...in1,
+            commands: null,
+            compression: null,
+            uniqueErrorCodes: null,
+            maxTasks: null,
+            failover: null,
+            accepts: null,
+          },
+          {
+            ...z1,
+            commands: null,
+            compression: null,
+            uniqueErrorCodes: null,
+            maxTasks: null,
+            failover: null,
+            accepts: null,
+          },
+        ],
+        edges: [
+          {
+            id: "e1",
+            sourceNodeId: "in1",
+            targetNodeId: "z1",
+            targetSlot: "files",
+            position: 0,
+            fileName: "",
+            askFileName: false,
+          },
+        ],
+      },
+    })
+    expect(snapInit).not.toBeNull()
+    const prefilled = snapInit!.prefillInputs?.in1?.[0]
+    expect(prefilled?.source).toBe("file")
+    if (prefilled?.source === "file") {
+      expect(prefilled.metadata?.entry_offset).toEqual({ kind: "text", text: "64" })
+    }
   })
 })

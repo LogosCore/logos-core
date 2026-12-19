@@ -2,8 +2,15 @@
 // Build Recipes (contracts/build-recipes.md). Kept free of React components so
 // vitest tests it directly and fast-refresh stays happy.
 
-import type { FieldDef } from "@/components/modules/management/field-values"
-import { isRecord, slugify } from "@/components/endpoints/endpoint-values"
+import {
+  fieldApplies,
+  initialDraft,
+  parseDraft,
+  validateValue,
+  type Draft,
+  type FieldDef,
+} from "@/components/modules/management/field-values"
+import { isRecord, sameJSON, slugify } from "@/components/endpoints/endpoint-values"
 import type {
   BuildFieldsFragment,
   BuildRecipeEdgeInput,
@@ -15,9 +22,11 @@ import {
   artifactMatchesAccepts,
   candidateDescriptor,
   defaultCommands,
+  draftsFor,
   effectiveInputMaxItems,
   onPlatform,
   pickedCommands,
+  plainFilenameError,
   targetFields,
   type ArtifactAccepts,
   type BundleTargetOption,
@@ -26,6 +35,8 @@ import {
   type Target,
   type TargetInput,
 } from "./build-values"
+
+const AS_TEXT = { secretAsText: true }
 
 export type RecipeNodeKind = "minion" | "input" | "bundle"
 
@@ -48,9 +59,12 @@ export interface RecipeNodeDraft {
   compression: boolean | null
   uniqueErrorCodes: boolean | null
   maxTasks: number | null
+  failover?: Record<string, unknown> | null
   // For input root nodes:
   allowFiles: boolean
   accepts: ArtifactAccepts | null
+  // Transient editor drafts so unparsed typing survives node switching & client validation:
+  fieldDrafts?: Record<string, Draft>
 }
 
 export interface RecipeEdgeDraft {
@@ -108,20 +122,30 @@ export function runInitFromBundleWithRecipe(
   }
 }
 
-export function runInitFromBuildSnapshot(build: BuildFieldsFragment): RecipeRunInit | null {
+export function runInitFromBuildSnapshot(
+  build: Pick<BuildFieldsFragment, "operationId" | "description" | "inputs" | "recipeSnapshot">,
+  allKinds?: ReadonlyMap<string, FactoryKind>,
+): RecipeRunInit | null {
   const snap = build.recipeSnapshot
   if (!snap) return null
+  const nodeDrafts = snap.nodes.map(nodeDraftFromFragment)
+  const edgeDrafts = snap.edges.map(edgeDraftFromFragment)
   const prefillInputs: Record<string, import("./build-values").InputBinding[]> = {}
   for (const ref of build.inputs) {
-    const isInputRoot = snap.nodes.some((n) => n.id === ref.key && n.kind === "input")
-    if (!isInputRoot) continue
+    const inputNode = nodeDrafts.find((n) => n.id === ref.key && n.kind === "input")
+    if (!inputNode) continue
     if (ref.source === "file" && ref.fileId) {
+      const metaFields =
+        ref.metadataFields ??
+        (allKinds ? effectiveInputSlotForRootNode(inputNode, edgeDrafts, nodeDrafts, allKinds).slot.fileMetadata : [])
+      const hasMeta = metaFields.length > 0 || isRecord(ref.metadata)
       prefillInputs[ref.key] = [
         {
           source: "file",
           fileId: ref.fileId,
           ...(ref.filename ? { filename: ref.filename } : {}),
           ...(ref.platform && ref.platform !== "any/any" ? { platform: ref.platform } : {}),
+          ...(hasMeta ? { metadata: draftsFor(metaFields, isRecord(ref.metadata) ? ref.metadata : null) } : {}),
         },
       ]
     } else if (ref.buildId && !ref.buildDeleted) {
@@ -142,27 +166,46 @@ export function runInitFromBuildSnapshot(build: BuildFieldsFragment): RecipeRunI
     graph: {
       id: snap.recipeId ?? null,
       name: snap.recipeName || "Saved recipe",
-      nodes: snap.nodes.map(nodeDraftFromFragment),
-      edges: snap.edges.map((e) => ({
-        id: e.id,
-        sourceNodeId: e.sourceNodeId,
-        targetNodeId: e.targetNodeId,
-        targetSlot: e.targetSlot,
-        position: e.position,
-        fileName: e.fileName,
-        askFileName: e.askFileName,
-      })),
+      nodes: nodeDrafts,
+      edges: edgeDrafts,
     },
   }
 }
 
-/** Operation-bound fields can never be hardcoded in a global recipe — they are always Ask on Run. */
+/** Operation-bound or secret fields can never be hardcoded in a global recipe — they are always Ask on Run. */
 export function isAlwaysAskField(field: Pick<FieldDef, "type">): boolean {
-  return field.type === "file" || field.type === "credential" || field.type === "credential_list"
+  return (
+    field.type === "file" ||
+    field.type === "credential" ||
+    field.type === "credential_list" ||
+    field.type === "secret"
+  )
 }
 
 export function isFieldAskedOnRun(node: Pick<RecipeNodeDraft, "askFields">, field: Pick<FieldDef, "key" | "type">): boolean {
   return isAlwaysAskField(field) || node.askFields.includes(field.key)
+}
+
+export function nodeFieldDraft(node: RecipeNodeDraft, field: FieldDef): Draft {
+  return node.fieldDrafts?.[field.key] ?? initialDraft(field, node.values[field.key] ?? field.default ?? null, AS_TEXT)
+}
+
+export function checkNodeFieldDraft(field: FieldDef, draft: Draft): string | null {
+  const parsed = parseDraft(field, draft)
+  if (!parsed.ok) return parsed.error
+  return validateValue(field, parsed.value, { fallback: field.default })
+}
+
+export function edgeDraftFromFragment(e: BuildRecipeFieldsFragment["edges"][number]): RecipeEdgeDraft {
+  return {
+    id: e.id,
+    sourceNodeId: e.sourceNodeId,
+    targetNodeId: e.targetNodeId,
+    targetSlot: e.targetSlot,
+    position: e.position,
+    fileName: e.fileName,
+    askFileName: e.askFileName,
+  }
 }
 
 /** Converts a saved BuildRecipe fragment into editable node/edge drafts. */
@@ -176,15 +219,7 @@ export function draftsFromSavedRecipe(rec: BuildRecipeFieldsFragment): {
     name: rec.name,
     description: rec.description,
     nodes: rec.nodes.map(nodeDraftFromFragment),
-    edges: rec.edges.map((e) => ({
-      id: e.id,
-      sourceNodeId: e.sourceNodeId,
-      targetNodeId: e.targetNodeId,
-      targetSlot: e.targetSlot,
-      position: e.position,
-      fileName: e.fileName,
-      askFileName: e.askFileName,
-    })),
+    edges: rec.edges.map(edgeDraftFromFragment),
   }
 }
 
@@ -206,6 +241,7 @@ export function nodeDraftFromFragment(n: BuildRecipeFieldsFragment["nodes"][numb
     compression: n.compression ?? null,
     uniqueErrorCodes: n.uniqueErrorCodes ?? null,
     maxTasks: n.maxTasks ?? null,
+    failover: isRecord(n.failover) ? { ...n.failover } : null,
     allowFiles: n.allowFiles,
     accepts: n.accepts
       ? {
@@ -236,14 +272,11 @@ export function makeFactoryNodeDraft(
         : target.platforms.length === 1
           ? target.platforms[0]
           : target.platforms[0] ?? ""
-  const fields = targetFields(factory, target, platform || undefined)
-  const values: Record<string, unknown> = {}
+  const allTargetFields = targetFields(factory, target)
   const askFields: string[] = []
-  for (const f of fields) {
+  for (const f of allTargetFields) {
     if (isAlwaysAskField(f)) {
       askFields.push(f.key)
-    } else if (f.default !== undefined && f.default !== null) {
-      values[f.key] = f.default
     }
   }
   return {
@@ -256,13 +289,14 @@ export function makeFactoryNodeDraft(
     target: target.id,
     schemaVersion: factory.version,
     platform,
-    values,
+    values: {},
     askFields,
     commands: kind === "minion" ? defaultCommands(factory, target, platform || undefined) : null,
     askCommands: false,
     compression: kind === "minion" && factory.compression ? true : null,
     uniqueErrorCodes: kind === "minion" && factory.errorCodesPerBuild ? true : null,
     maxTasks: null,
+    failover: null,
     allowFiles: false,
     accepts: null,
   }
@@ -540,6 +574,11 @@ export function compatibleNextBundlesForNode(
   return options
 }
 
+export const MAX_RECIPE_NAME_LENGTH = 120
+export const MAX_RECIPE_DESCRIPTION_LENGTH = 1000
+export const MAX_RECIPE_NODES = 32
+export const MAX_RECIPE_EDGES = 64
+
 /** Validates the entire recipe graph on the client before Save or Run. */
 export function validateRecipeDraft(
   name: string,
@@ -547,12 +586,26 @@ export function validateRecipeDraft(
   edges: readonly RecipeEdgeDraft[],
   allKinds: ReadonlyMap<string, FactoryKind>,
   requireName = true,
+  description = "",
 ): string[] {
   const issues: string[] = []
-  if (requireName && !name.trim()) issues.push("Give the recipe a name.")
+  const trimmedName = name.trim()
+  if (requireName && !trimmedName) issues.push("Give the recipe a name.")
+  if ([...trimmedName].length > MAX_RECIPE_NAME_LENGTH) {
+    issues.push(`Recipe name must be at most ${MAX_RECIPE_NAME_LENGTH} characters.`)
+  }
+  if ([...description.trim()].length > MAX_RECIPE_DESCRIPTION_LENGTH) {
+    issues.push(`Description must be at most ${MAX_RECIPE_DESCRIPTION_LENGTH} characters.`)
+  }
   if (nodes.length === 0) {
     issues.push("Add at least one bundle node and one input or minion node.")
     return issues
+  }
+  if (nodes.length > MAX_RECIPE_NODES) {
+    issues.push(`A recipe can have at most ${MAX_RECIPE_NODES} steps.`)
+  }
+  if (edges.length > MAX_RECIPE_EDGES) {
+    issues.push(`A recipe can have at most ${MAX_RECIPE_EDGES} connections.`)
   }
   const order = topologicalRecipeOrder(nodes, edges)
   if (!order) {
@@ -565,15 +618,37 @@ export function validateRecipeDraft(
   }
   const outgoingCount = new Map<string, number>()
   const incomingByNode = new Map<string, RecipeEdgeDraft[]>()
+  const nodesById = new Map(nodes.map((n) => [n.id, n]))
   for (const n of nodes) {
     outgoingCount.set(n.id, 0)
     incomingByNode.set(n.id, [])
   }
+  const seenStaticSlotNames = new Map<string, Set<string>>()
   for (const e of edges) {
     outgoingCount.set(e.sourceNodeId, (outgoingCount.get(e.sourceNodeId) ?? 0) + 1)
     incomingByNode.get(e.targetNodeId)?.push(e)
     const err = canConnectRecipeEdge(nodes, edges, e.sourceNodeId, e.targetNodeId, e.targetSlot, allKinds, e.id)
     if (err) issues.push(err)
+    const fnErr = plainFilenameError(e.fileName)
+    if (fnErr) {
+      const src = nodesById.get(e.sourceNodeId)
+      const dst = nodesById.get(e.targetNodeId)
+      issues.push(
+        `Connection "${src ? recipeNodeTitle(src, allKinds) : e.sourceNodeId} → ${dst ? recipeNodeTitle(dst, allKinds) : e.targetNodeId}": ${fnErr.toLowerCase()}.`,
+      )
+    } else if (!e.askFileName && e.fileName.trim() !== "") {
+      const slotKey = `${e.targetNodeId}::${e.targetSlot}`
+      const norm = e.fileName.trim().toLowerCase()
+      const seen = seenStaticSlotNames.get(slotKey) ?? new Set<string>()
+      if (seen.has(norm)) {
+        const dst = nodesById.get(e.targetNodeId)
+        issues.push(
+          `Duplicate filename override "${e.fileName.trim()}" into "${dst ? recipeNodeTitle(dst, allKinds) : e.targetNodeId}" (${e.targetSlot}).`,
+        )
+      }
+      seen.add(norm)
+      seenStaticSlotNames.set(slotKey, seen)
+    }
   }
   const sinks = nodes.filter((n) => (outgoingCount.get(n.id) ?? 0) === 0)
   if (sinks.length === 0) {
@@ -583,6 +658,8 @@ export function validateRecipeDraft(
   } else if (sinks[0].kind !== "bundle") {
     issues.push("The final output node must be a bundle target.")
   }
+
+  const resolvedPlatforms = resolveStaticNodePlatforms(nodes, edges, allKinds)
 
   for (const n of nodes) {
     const title = recipeNodeTitle(n, allKinds)
@@ -594,7 +671,7 @@ export function validateRecipeDraft(
     }
     const fk = allKinds.get(n.moduleName)
     const t = fk?.targets.find((x) => x.id === n.target)
-    if (!t) {
+    if (!fk || !t) {
       issues.push(`"${title}": factory "${n.moduleName}" or target "${n.target}" is not registered.`)
       continue
     }
@@ -609,6 +686,20 @@ export function validateRecipeDraft(
         }
       }
     }
+    const plat = resolvedPlatforms.get(n.id) || n.platform
+    const fields = targetFields(fk, t, plat || undefined)
+    const draftsMap: Record<string, Draft> = {}
+    for (const f of fields) {
+      draftsMap[f.key] = nodeFieldDraft(n, f)
+    }
+    for (const f of fields) {
+      if (isFieldAskedOnRun(n, f)) continue
+      if (!fieldApplies(f, fields, draftsMap)) continue
+      const fieldErr = checkNodeFieldDraft(f, draftsMap[f.key])
+      if (fieldErr) {
+        issues.push(`"${title}" · ${f.label}: ${fieldErr}.`)
+      }
+    }
   }
   return [...new Set(issues)]
 }
@@ -616,6 +707,14 @@ export function validateRecipeDraft(
 export interface RecipeHealth {
   status: "ready" | "drift" | "offline" | "broken"
   notes: string[]
+}
+
+export function canModifyRecipe(
+  rec: Pick<BuildRecipeFieldsFragment, "ownerUserId">,
+  user: { userId: string; roles: readonly string[] } | null,
+): boolean {
+  if (!user) return false
+  return user.roles.includes("admin") || (Boolean(user.userId) && rec.ownerUserId === user.userId)
 }
 
 /** Checks a saved recipe against currently registered FactoryKinds for drift or offline factories. */
@@ -662,15 +761,7 @@ export function summarizeRecipeChain(
   allKinds?: ReadonlyMap<string, FactoryKind>,
 ): { chain: string; outputFormat: string | null; stepCount: number } {
   const drafts = recipe.nodes.map(nodeDraftFromFragment)
-  const edges: RecipeEdgeDraft[] = recipe.edges.map((e) => ({
-    id: e.id,
-    sourceNodeId: e.sourceNodeId,
-    targetNodeId: e.targetNodeId,
-    targetSlot: e.targetSlot,
-    position: e.position,
-    fileName: e.fileName,
-    askFileName: e.askFileName,
-  }))
+  const edges: RecipeEdgeDraft[] = recipe.edges.map(edgeDraftFromFragment)
   const order = topologicalRecipeOrder(drafts, edges) ?? drafts
   const labels = order.map((n) => {
     if (n.kind === "input") return n.label.trim() || "Input"
@@ -764,15 +855,57 @@ export function toBuildRecipeInput(
   return {
     name: name.trim(),
     description: description.trim(),
-    nodes: toBuildRecipeNodeInputs(nodes, allKinds),
+    nodes: toBuildRecipeNodeInputs(nodes, allKinds, edges),
     edges: toBuildRecipeEdgeInputs(edges),
   }
+}
+
+function serializeFixedNodeValues(
+  n: RecipeNodeDraft,
+  fk: FactoryKind | undefined,
+  t: Target | undefined,
+  resolvedPlatform: string,
+): { fixedValues: Record<string, unknown>; askFields: string[] } {
+  const fields = fk && t ? targetFields(fk, t, resolvedPlatform || undefined) : null
+  const allTargetFields = fk && t ? targetFields(fk, t) : null
+  const askSet = new Set(n.askFields)
+  if (allTargetFields) {
+    for (const f of allTargetFields) {
+      if (isAlwaysAskField(f)) askSet.add(f.key)
+    }
+  }
+  if (fields) {
+    const validAskKeys = new Set((allTargetFields ?? fields).map((f) => f.key))
+    for (const k of [...askSet]) {
+      if (!validAskKeys.has(k)) askSet.delete(k)
+    }
+  }
+  const byKey = fields ? new Map(fields.map((f) => [f.key, f])) : null
+  const draftsMap: Record<string, Draft> = {}
+  if (fields) {
+    for (const f of fields) draftsMap[f.key] = nodeFieldDraft(n, f)
+  }
+
+  const fixedValues: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(n.values)) {
+    if (askSet.has(k) || v === undefined || v === null || v === "") continue
+    if (byKey && fields) {
+      const f = byKey.get(k)
+      if (!f || isAlwaysAskField(f)) continue
+      if (resolvedPlatform && !fieldApplies(f, fields, draftsMap)) continue
+      if (f.default !== undefined && f.default !== null && sameJSON(v, f.default)) continue
+    }
+    fixedValues[k] = v
+  }
+  return { fixedValues, askFields: [...askSet] }
 }
 
 export function toBuildRecipeNodeInputs(
   nodes: readonly RecipeNodeDraft[],
   allKinds: ReadonlyMap<string, FactoryKind>,
+  edges: readonly RecipeEdgeDraft[] = [],
 ): BuildRecipeNodeInput[] {
+  const resolvedPlatforms = resolveStaticNodePlatforms(nodes, edges, allKinds)
   return nodes.map((n) => {
     if (n.kind === "input") {
       return {
@@ -787,20 +920,11 @@ export function toBuildRecipeNodeInputs(
     }
     const fk = allKinds.get(n.moduleName)
     const t = fk?.targets.find((x) => x.id === n.target)
-    const fields = fk && t ? targetFields(fk, t, n.platform || undefined) : []
-    const askSet = new Set(n.askFields)
-    for (const f of fields) {
-      if (isAlwaysAskField(f)) askSet.add(f.key)
-    }
-    const fixedValues: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(n.values)) {
-      if (!askSet.has(k) && v !== undefined && v !== null && v !== "") {
-        fixedValues[k] = v
-      }
-    }
+    const plat = resolvedPlatforms.get(n.id) || n.platform
+    const { fixedValues, askFields } = serializeFixedNodeValues(n, fk, t, plat)
     const commands =
       n.kind === "minion" && !n.askCommands && n.commands && fk && t
-        ? pickedCommands(fk, t, n.commands, n.platform || undefined)
+        ? pickedCommands(fk, t, n.commands, plat || undefined)
         : null
     return {
       id: n.id,
@@ -813,7 +937,7 @@ export function toBuildRecipeNodeInputs(
       schemaVersion: fk?.version ?? n.schemaVersion,
       platform: t?.platformFrom ? "" : n.platform,
       values: fixedValues,
-      askFields: [...askSet],
+      askFields,
       ...(n.kind === "minion"
         ? {
             commands,
@@ -821,6 +945,7 @@ export function toBuildRecipeNodeInputs(
             compression: n.compression,
             uniqueErrorCodes: n.uniqueErrorCodes,
             maxTasks: n.maxTasks,
+            ...(n.failover ? { failover: n.failover } : {}),
           }
         : {}),
     }
@@ -841,9 +966,6 @@ export function toBuildRecipeEdgeInputs(edges: readonly RecipeEdgeDraft[]): Buil
 
 /** Portable JSON export format for Build Recipes (Copy / Download / Import as JSON). */
 export const RECIPE_EXPORT_FORMAT = "logos.build-recipe.v1"
-
-export const MAX_RECIPE_NAME_LENGTH = 120
-export const MAX_RECIPE_DESCRIPTION_LENGTH = 500
 
 export interface RecipeImport {
   name: string
@@ -873,6 +995,7 @@ export function exportRecipeJson(
   },
   allKinds?: ReadonlyMap<string, FactoryKind>,
 ): string {
+  const resolvedPlatforms = allKinds ? resolveStaticNodePlatforms(source.nodes, source.edges, allKinds) : new Map<string, string>()
   const doc = {
     format: RECIPE_EXPORT_FORMAT,
     name: source.name.trim(),
@@ -899,25 +1022,14 @@ export function exportRecipeJson(
       }
       const fk = allKinds?.get(n.moduleName)
       const t = fk?.targets.find((x) => x.id === n.target)
-      const fields = fk && t ? targetFields(fk, t, n.platform || undefined) : null
-      const askSet = new Set(n.askFields)
-      if (fields) {
-        for (const f of fields) {
-          if (isAlwaysAskField(f)) askSet.add(f.key)
-        }
-      }
-      const fixedValues: Record<string, unknown> = {}
-      for (const [k, v] of Object.entries(n.values)) {
-        if (!askSet.has(k) && v !== undefined && v !== null && v !== "") {
-          fixedValues[k] = v
-        }
-      }
+      const plat = resolvedPlatforms.get(n.id) || n.platform
+      const { fixedValues, askFields } = serializeFixedNodeValues(n, fk, t, plat)
       const commands =
         n.kind === "minion"
           ? n.askCommands
             ? null
             : n.commands && fk && t
-              ? pickedCommands(fk, t, n.commands, n.platform || undefined)
+              ? pickedCommands(fk, t, n.commands, plat || undefined)
               : n.commands
                 ? [...n.commands]
                 : null
@@ -935,7 +1047,7 @@ export function exportRecipeJson(
         },
         platform: t?.platformFrom ? "" : n.platform,
         values: fixedValues,
-        ask_fields: [...askSet],
+        ask_fields: askFields,
         ...(n.kind === "minion"
           ? {
               commands: commands ?? null,
@@ -943,6 +1055,7 @@ export function exportRecipeJson(
               compression: n.compression,
               unique_error_codes: n.uniqueErrorCodes,
               max_tasks: n.maxTasks,
+              ...(n.failover ? { failover: n.failover } : {}),
             }
           : {}),
       }
@@ -972,10 +1085,6 @@ function readStringArray(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x.trim() !== "") : []
 }
 
-function isPlainEntryFileName(fn: string): boolean {
-  return !fn.includes("/") && !fn.includes("\\") && fn !== "." && fn !== ".." && fn.length <= 255
-}
-
 /**
  * Parses and validates a recipe JSON export against the currently registered
  * FactoryKinds, returning editable node/edge drafts and any drift notices.
@@ -996,8 +1105,14 @@ export function parseRecipeImport(
   if (!Array.isArray(doc.nodes) || doc.nodes.length === 0) {
     return { ok: false, error: 'The recipe export must contain a non-empty "nodes" array.' }
   }
+  if (doc.nodes.length > MAX_RECIPE_NODES) {
+    return { ok: false, error: `The recipe export contains ${doc.nodes.length} nodes (maximum ${MAX_RECIPE_NODES}).` }
+  }
   if (!Array.isArray(doc.edges)) {
     return { ok: false, error: 'The recipe export must contain an "edges" array.' }
+  }
+  if (doc.edges.length > MAX_RECIPE_EDGES) {
+    return { ok: false, error: `The recipe export contains ${doc.edges.length} edges (maximum ${MAX_RECIPE_EDGES}).` }
   }
 
   const notes: string[] = []
@@ -1129,9 +1244,10 @@ export function parseRecipeImport(
       schemaVersion = fk.version
       platform = t.platformFrom ? "" : rawPlatform || (t.platforms.length === 1 ? t.platforms[0] : "")
 
-      const fields = targetFields(fk, t, platform || undefined)
+      const fields = t.platformFrom ? targetFields(fk, t) : targetFields(fk, t, platform || undefined)
       const byKey = new Map(fields.map((f) => [f.key, f]))
       const unknown = new Set<string>()
+      const movedToAsk = new Set<string>()
 
       const validAsk = new Set<string>()
       for (const k of askFields) {
@@ -1145,19 +1261,21 @@ export function parseRecipeImport(
         const f = byKey.get(k)
         if (!f) {
           unknown.add(k)
-        } else if (!validAsk.has(k) && v !== undefined && v !== null) {
-          values[k] = v
-        }
-      }
-      // Fill defaults for non-asked fields missing from values, matching makeFactoryNodeDraft.
-      for (const f of fields) {
-        if (!validAsk.has(f.key) && !(f.key in values) && f.default !== undefined && f.default !== null) {
-          values[f.key] = f.default
+        } else if (isAlwaysAskField(f)) {
+          validAsk.add(k)
+          if (v !== undefined && v !== null && v !== "") movedToAsk.add(f.label || k)
+        } else if (!validAsk.has(k) && v !== undefined && v !== null && v !== "") {
+          if (f.default === undefined || f.default === null || !sameJSON(v, f.default)) {
+            values[k] = v
+          }
         }
       }
       askFields = [...validAsk]
       if (unknown.size > 0) {
         notes.push(`${moduleName} · ${targetId}: left out unknown settings (${[...unknown].sort().join(", ")}).`)
+      }
+      if (movedToAsk.size > 0) {
+        notes.push(`${moduleName} · ${targetId}: sensitive/operation fields switched to Ask on Run (${[...movedToAsk].sort().join(", ")}).`)
       }
     }
 
@@ -1187,9 +1305,10 @@ export function parseRecipeImport(
       kind === "minion" ? (typeof rawUniqueErr === "boolean" ? rawUniqueErr : null) : null
     const rawMaxTasks = raw.max_tasks ?? raw.maxTasks
     const maxTasks =
-      kind === "minion" && typeof rawMaxTasks === "number" && Number.isInteger(rawMaxTasks) && rawMaxTasks > 0
+      kind === "minion" && typeof rawMaxTasks === "number" && Number.isInteger(rawMaxTasks) && rawMaxTasks >= 0
         ? rawMaxTasks
         : null
+    const failover = kind === "minion" && isRecord(raw.failover) ? { ...raw.failover } : null
 
     nodes.push({
       id,
@@ -1208,11 +1327,13 @@ export function parseRecipeImport(
       compression,
       uniqueErrorCodes,
       maxTasks,
+      failover,
       allowFiles: false,
       accepts: null,
     })
   }
 
+  const importedNodesById = new Map(nodes.map((n) => [n.id, n]))
   const edges: RecipeEdgeDraft[] = []
   const seenEdgeIds = new Set<string>()
   for (let i = 0; i < doc.edges.length; i++) {
@@ -1258,6 +1379,13 @@ export function parseRecipeImport(
     if (sourceNodeId === targetNodeId) {
       return { ok: false, error: `Edge "${id}": a node cannot connect to itself.` }
     }
+    const dstNode = importedNodesById.get(targetNodeId)
+    if (dstNode && dstNode.kind !== "bundle") {
+      return {
+        ok: false,
+        error: `Edge "${id}": only bundle nodes accept upstream artifact inputs ("${targetNodeId}" is ${dstNode.kind}).`,
+      }
+    }
 
     const rawFileName =
       typeof raw.file_name === "string"
@@ -1265,7 +1393,7 @@ export function parseRecipeImport(
         : typeof raw.fileName === "string"
           ? raw.fileName.trim()
           : ""
-    if (rawFileName !== "" && !isPlainEntryFileName(rawFileName)) {
+    if (plainFilenameError(rawFileName)) {
       return { ok: false, error: `Edge "${id}": "file_name" must be a plain filename without path separators.` }
     }
     const askFileName =
@@ -1282,7 +1410,7 @@ export function parseRecipeImport(
       targetNodeId,
       targetSlot,
       position,
-      fileName: askFileName ? "" : rawFileName,
+      fileName: rawFileName,
       askFileName,
     })
   }

@@ -1,5 +1,14 @@
 import { useState, type ReactNode } from "react"
-import { CopyIcon, CopyPlusIcon, DownloadIcon, PencilIcon, PlayIcon, Trash2Icon, WorkflowIcon } from "lucide-react"
+import {
+  CopyIcon,
+  CopyPlusIcon,
+  DownloadIcon,
+  EyeIcon,
+  PencilIcon,
+  PlayIcon,
+  Trash2Icon,
+  WorkflowIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -17,11 +26,17 @@ import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import { VirtualizedDataTable } from "@/components/ui/virtualized-data-table"
 import type { BuildRecipeFieldsFragment } from "@/graphql/gql/graphql"
 import { useDeleteBuildRecipe } from "@/graphql/hooks/builds"
-import { useMe } from "@/graphql/hooks/users"
+import { useAuthStore } from "@/stores/auth"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import type { FactoryKind } from "./build-values"
 import { deliverRecipeJson } from "./recipe-export"
-import { exportSavedRecipeJson, inspectRecipeHealth, recipeExportFileName, summarizeRecipeChain } from "./recipe-values"
+import {
+  canModifyRecipe,
+  exportSavedRecipeJson,
+  inspectRecipeHealth,
+  recipeExportFileName,
+  summarizeRecipeChain,
+} from "./recipe-values"
 
 const RECIPE_GRID_COLS =
   "grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1fr)_48px]"
@@ -33,7 +48,7 @@ export function RecipesTable({
   canRun,
   canCreate,
   onRun,
-  onEdit,
+  onOpen,
   onDuplicate,
   emptyState,
 }: {
@@ -43,13 +58,11 @@ export function RecipesTable({
   canRun: boolean
   canCreate: boolean
   onRun: (recipe: BuildRecipeFieldsFragment) => void
-  onEdit: (recipe: BuildRecipeFieldsFragment) => void
+  onOpen: (recipe: BuildRecipeFieldsFragment, readOnly: boolean) => void
   onDuplicate: (recipe: BuildRecipeFieldsFragment) => void
   emptyState: ReactNode
 }) {
-  const { data: meData } = useMe()
-  const me = meData?.me
-  const isAdmin = me?.roles.includes("admin") ?? false
+  const user = useAuthStore((s) => s.user)
   const [deleting, setDeleting] = useState<BuildRecipeFieldsFragment | null>(null)
   const del = useDeleteBuildRecipe()
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -90,17 +103,14 @@ export function RecipesTable({
         renderRow={(rec) => {
           const summary = summarizeRecipeChain(rec, allKinds)
           const health = inspectRecipeHealth(rec, allKinds)
-          const canModify = isAdmin || (me?.id !== undefined && rec.ownerUserId === me.id)
+          const canModify = canModifyRecipe(rec, user)
+          const editable = canModify && canCreate
           const healthTitle = health.notes.join(" · ") || undefined
 
           return (
             <ContextMenuRow
               gridCols={RECIPE_GRID_COLS}
-              onOpen={() => {
-                if (canRun && health.status !== "broken") onRun(rec)
-                else if (canModify) onEdit(rec)
-                else if (canCreate) onDuplicate(rec)
-              }}
+              onOpen={() => onOpen(rec, !editable)}
               menuLabel="Recipe actions"
               menu={
                 <>
@@ -113,6 +123,24 @@ export function RecipesTable({
                       Run recipe…
                     </ContextMenuItem>
                   )}
+                  {editable ? (
+                    <ContextMenuItem onClick={() => onOpen(rec, false)}>
+                      <PencilIcon className="size-4" />
+                      Edit
+                    </ContextMenuItem>
+                  ) : (
+                    <ContextMenuItem onClick={() => onOpen(rec, true)}>
+                      <EyeIcon className="size-4" />
+                      View
+                    </ContextMenuItem>
+                  )}
+                  {canCreate && (
+                    <ContextMenuItem onClick={() => onDuplicate(rec)}>
+                      <CopyPlusIcon className="size-4" />
+                      Duplicate
+                    </ContextMenuItem>
+                  )}
+                  <ContextMenuSeparator />
                   <ContextMenuItem
                     onClick={() =>
                       void deliverRecipeJson(
@@ -137,20 +165,7 @@ export function RecipesTable({
                     <DownloadIcon className="size-4" />
                     Download as JSON
                   </ContextMenuItem>
-                  {(canModify || canCreate) && <ContextMenuSeparator />}
-                  {canModify && (
-                    <ContextMenuItem onClick={() => onEdit(rec)}>
-                      <PencilIcon className="size-4" />
-                      Edit…
-                    </ContextMenuItem>
-                  )}
-                  {canCreate && (
-                    <ContextMenuItem onClick={() => onDuplicate(rec)}>
-                      <CopyPlusIcon className="size-4" />
-                      Duplicate…
-                    </ContextMenuItem>
-                  )}
-                  {canModify && (
+                  {editable && (
                     <>
                       <ContextMenuSeparator />
                       <ContextMenuItem variant="destructive" onClick={() => setDeleting(rec)}>
@@ -165,7 +180,7 @@ export function RecipesTable({
               {(menuButton) => (
                 <>
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
                       <WorkflowIcon className="size-4" />
                     </div>
                     <div className="flex min-w-0 flex-col">
@@ -191,17 +206,15 @@ export function RecipesTable({
                   </div>
                   <div className="flex items-center" title={healthTitle}>
                     {health.status === "ready" && (
-                      <Badge variant="outline" className="border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                        Ready
-                      </Badge>
+                      <span className="text-sm text-muted-foreground">Ready</span>
                     )}
                     {health.status === "drift" && (
-                      <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">
-                        Schema drift
+                      <Badge variant="outline" className="border-amber-600/40 text-amber-700 dark:text-amber-400">
+                        Schema updated
                       </Badge>
                     )}
                     {health.status === "offline" && (
-                      <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">
+                      <Badge variant="outline" className="border-amber-600/40 text-amber-700 dark:text-amber-400">
                         Factory offline
                       </Badge>
                     )}

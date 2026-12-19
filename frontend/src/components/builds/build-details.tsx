@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { Suspense, lazy, useEffect, useMemo, useState } from "react"
 import {
   BanIcon,
   ChevronDownIcon,
@@ -82,8 +82,6 @@ import { BuildJsonTab, type BuildJsonView } from "@/components/builds/build-json
 import { ModuleIcon } from "@/components/modules/module-icon"
 import { DeleteBuildDialog } from "@/components/builds/delete-build-dialog"
 import { EditDescriptionDialog } from "@/components/builds/edit-description-dialog"
-import { SendToDistributionDialog } from "@/components/builds/send-to-distribution-dialog"
-import { RunRecipeDialog } from "@/components/builds/run-recipe-dialog"
 import {
   compatibleRecipesForBuild,
   runInitFromBuildSnapshot,
@@ -92,6 +90,17 @@ import {
 } from "@/components/builds/recipe-values"
 import { BuildTargets } from "@/components/targets/build-targets"
 import { useBindConnections } from "@/graphql/hooks/minion-targets"
+
+const LazySendToDistributionDialog = lazy(() =>
+  import("@/components/builds/send-to-distribution-dialog").then((m) => ({
+    default: m.SendToDistributionDialog,
+  })),
+)
+const LazyRunRecipeDialog = lazy(() =>
+  import("@/components/builds/run-recipe-dialog").then((m) => ({
+    default: m.RunRecipeDialog,
+  })),
+)
 
 /**
  * One build (the build modal, ?build=<id>[&buildTab=]). Its header says what
@@ -280,7 +289,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
               <Button
                 variant="outline"
                 onClick={() => {
-                  const snapRun = runInitFromBuildSnapshot(b)
+                  const snapRun = runInitFromBuildSnapshot(b, allKinds)
                   if (snapRun) setRunningRecipe(snapRun)
                   else open({ kind: "new-build", factory: b.moduleName, from: b.id })
                 }}
@@ -446,19 +455,23 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
       <DeleteArtifactDialog build={deleting ? b : null} onClose={() => setDeleting(false)} />
       <DeleteBuildDialog build={deletingBuild ? b : null} onClose={() => setDeletingBuild(false)} onDeleted={close} />
       <EditDescriptionDialog build={editingDescription ? b : null} onClose={() => setEditingDescription(false)} />
-      <SendToDistributionDialog
-        builds={
-          sendingToDist && artifact
-            ? [{ id: b.id, operationId: b.operationId, description: b.description, artifact }]
-            : null
-        }
-        onClose={() => setSendingToDist(false)}
-      />
-      <RunRecipeDialog
-        request={runningRecipe}
-        onClose={() => setRunningRecipe(null)}
-        onStarted={(bundleBuildId) => open({ kind: "build", id: bundleBuildId })}
-      />
+      {sendingToDist && artifact && (
+        <Suspense fallback={null}>
+          <LazySendToDistributionDialog
+            builds={[{ id: b.id, operationId: b.operationId, description: b.description, artifact }]}
+            onClose={() => setSendingToDist(false)}
+          />
+        </Suspense>
+      )}
+      {runningRecipe !== null && (
+        <Suspense fallback={null}>
+          <LazyRunRecipeDialog
+            request={runningRecipe}
+            onClose={() => setRunningRecipe(null)}
+            onStarted={(bundleBuildId) => open({ kind: "build", id: bundleBuildId })}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

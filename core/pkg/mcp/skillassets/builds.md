@@ -1,9 +1,13 @@
-# Builds: making a minion, and the endpoints it reaches core through
+# Builds: making minions, bundles, and the endpoints minions reach core through
 
-A factory builds minions. A build asks one for a minion: a target, the
-values of its fields, the commands it can do, the connections it reaches
-core through. A succeeded build leaves an artifact. An endpoint is a saved
-set of connection settings, reused by builds.
+A factory builds minions or wraps artifacts into bundles (`kind: "bundle"`,
+such as archives, disk images, or loaders). A minion build takes a target, the
+values of its fields, the commands it can do, and the connections it reaches
+core through. A bundle build takes a target, its field values, and `inputs`
+(succeeded build IDs or uploaded build files on `allowFiles` slots, with
+optional per-item `filename` overrides). A succeeded build leaves an artifact
+carrying `format`, `platform`, `traits`, and `metadata`. An endpoint is a saved
+set of connection settings, reused by minion builds.
 
 Changing anything here needs a key that allows writes.
 
@@ -31,11 +35,14 @@ Changing anything here needs a key that allows writes.
    channel's connection fields: `list_channel_kinds` with `channel_kind`;
    an endpoint's values are these) and `values` (the factory's parameters
    for it: `get_build_schema`'s `channels`).
-3. A `file` field takes a build file's id: `POST /api/v1/mcp/build-files`
-   (multipart: `operationId`, `file`) answers it, `list_build_files` lists
-   them. A `credential` field takes a credential's id.
+3. A `file` field (or an `inputs` slot with `allowFiles: true`) takes a build
+   file's id: `POST /api/v1/mcp/build-files` (multipart: `operationId`, `file`)
+   answers it, `list_build_files` lists them. Bundle `inputs` bind each slot key
+   to a build ID, `{"build_id": "...", "filename": "..."}`, or
+   `{"file_id": "...", "filename": "...", "platform": "...", "metadata": {...}}`
+   (or a list when `multiple: true`). A `credential` field takes a credential's id.
 4. `create_build` queues it. `from_build` builds again from an earlier
-   build, with what you send in place of its settings.
+   single-step minion or bundle build, with what you send in place of its settings.
 5. `get_build` follows it: `stages`, and its `log` a page at a time
    (`log_after`), until `state` is SUCCEEDED, FAILED or CANCELLED. A failed
    one says why in `error`.

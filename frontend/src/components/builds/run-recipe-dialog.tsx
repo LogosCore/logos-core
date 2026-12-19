@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentProps } from "react"
-import { PlayIcon, PlusIcon, WorkflowIcon } from "lucide-react"
+import { Loader2Icon, PlayIcon, PlusIcon, WorkflowIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,13 +33,14 @@ import type { Draft } from "@/components/modules/management/field-values"
 import type { BuildConnectionInput, BuildRecipeNodeRunInput } from "@/graphql/gql/graphql"
 import { BuildFilesContext, type BuildFilesContextValue } from "./build-files-context"
 import { FieldRow } from "./build-field-row"
-import { BuildInputsSection } from "./build-inputs-section"
+import { ARTIFACT_INPUTS, BuildInputSlotRow } from "./build-inputs-section"
 import { CommandPicker } from "./command-picker"
 import { ConnectionCard, type EndpointOption } from "./connection-card"
 import { ConnectionPickerDialog } from "./connection-picker-dialog"
 import { SaveEndpointDialog } from "./save-endpoint-dialog"
 import { connectionFailoverErrors, connectionFailoverInput } from "./failover-values"
 import {
+  candidateDescriptor,
   channelUnusable,
   connectionDraft,
   connectionNames,
@@ -52,6 +53,7 @@ import {
   move,
   paramFields,
   pickedCommands,
+  plainFilenameError,
   settingFields,
   targetCommands,
   targetFields,
@@ -95,21 +97,24 @@ export function RunRecipeDialog({
   onClose: () => void
   onStarted: (bundleBuildId: string) => void
 }) {
+  const runRecipe = useRunBuildRecipe()
+
   return (
     <Dialog
       open={request !== null}
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open && !runRecipe.isPending) onClose()
       }}
     >
       <DialogContent
         style={{ maxHeight: "90vh" }}
-        className="flex w-full max-w-3xl sm:max-w-3xl flex-col gap-0 overflow-hidden p-0"
+        className="flex w-full max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
       >
         {request && (
           <RunRecipeDialogInner
             key={`${request.graph.id ?? "inline"}:${request.initialDescription ?? ""}`}
             request={request}
+            runRecipe={runRecipe}
             onClose={onClose}
             onStarted={onStarted}
           />
@@ -128,10 +133,12 @@ interface NodeRunState {
 
 function RunRecipeDialogInner({
   request,
+  runRecipe,
   onClose,
   onStarted,
 }: {
   request: RunRecipeRequest
+  runRecipe: ReturnType<typeof useRunBuildRecipe>
   onClose: () => void
   onStarted: (bundleBuildId: string) => void
 }) {
@@ -143,7 +150,6 @@ function RunRecipeDialogInner({
   const factoryIcons = useFactoryIcons()
   const channelIcons = useChannelIcons()
   const invalidateFiles = useInvalidateBuildFiles()
-  const runRecipe = useRunBuildRecipe()
 
   const allKinds = useMemo(() => factoryKindsByName(kindsQuery.data?.factoryKinds ?? []), [kindsQuery.data])
   const channels = useMemo(() => kindsByName(channelKindsQuery.data?.channelKinds ?? []), [channelKindsQuery.data])
@@ -175,6 +181,34 @@ function RunRecipeDialogInner({
     return init
   })
 
+  // Dynamic platforms propagating selected root input platforms through platformFrom edges.
+  const effectivePlatforms = useMemo(() => {
+    const map = new Map(staticPlatforms)
+    for (const node of orderedNodes) {
+      if (node.kind === "input") {
+        const first = rootInputs[node.id]?.[0]
+        if (first?.source === "build") {
+          const cand = candidatesById.get(first.buildId) ?? candidatesById.get(first.buildId.toLowerCase())
+          const desc = cand ? candidateDescriptor(cand, allKinds) : null
+          if (desc?.platform) map.set(node.id, desc.platform)
+        } else if (first?.source === "file" && first.platform) {
+          map.set(node.id, first.platform)
+        }
+        continue
+      }
+      if (node.kind === "bundle") {
+        const fk = allKinds.get(node.moduleName)
+        const target = fk?.targets.find((t) => t.id === node.target)
+        if (target?.platformFrom) {
+          const edge = graph.edges.find((e) => e.targetNodeId === node.id && e.targetSlot === target.platformFrom)
+          const up = edge ? map.get(edge.sourceNodeId) : undefined
+          if (up) map.set(node.id, up)
+        }
+      }
+    }
+    return map
+  }, [staticPlatforms, orderedNodes, rootInputs, candidatesById, allKinds, graph.edges])
+
   // Per-node run state (lazily initialized on first access so async factory schemas hydrate cleanly).
   const [nodeStates, setNodeStates] = useState<Record<string, NodeRunState>>({})
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
@@ -184,6 +218,15 @@ function RunRecipeDialogInner({
   // Active connection picker / save endpoint dialog across minion nodes
   const [picker, setPicker] = useState<{ nodeId: string; fillKey: string | null } | null>(null)
   const [savingEp, setSavingEp] = useState<{ nodeId: string; connKey: string } | null>(null)
+
+  function clearServerError(keyPrefix: string) {
+    const hit = (k: string) =>
+      keyPrefix.endsWith(".") || keyPrefix.endsWith("[") ? k.startsWith(keyPrefix) : k === keyPrefix
+    setServerErrors((prev) => {
+      if (!Object.keys(prev).some(hit)) return prev
+      return Object.fromEntries(Object.entries(prev).filter(([k]) => !hit(k)))
+    })
+  }
 
   const filesCtx: BuildFilesContextValue = useMemo(
     () => ({
@@ -199,8 +242,9 @@ function RunRecipeDialogInner({
 
   function getNodeState(node: RecipeNodeDraft, fk: FactoryKind | undefined, target: Target | undefined): NodeRunState {
     const existing = nodeStates[node.id]
-    const plat = staticPlatforms.get(node.id) || node.platform
-    const fields = fk && target ? targetFields(fk, target, plat || undefined).filter((f) => isFieldAskedOnRun(node, f)) : []
+    const plat = effectivePlatforms.get(node.id) || node.platform
+    const fields =
+      fk && target ? targetFields(fk, target, plat || undefined).filter((f) => isFieldAskedOnRun(node, f)) : []
     const defaultDrafts = draftsFor(fields, node.values)
     const defaultCmds =
       fk && target && node.kind === "minion"
@@ -234,6 +278,10 @@ function RunRecipeDialogInner({
     })
   }
 
+  const askedEdges = useMemo(() => graph.edges.filter((e) => e.askFileName), [graph.edges])
+  const inputRootNodes = useMemo(() => orderedNodes.filter((n) => n.kind === "input"), [orderedNodes])
+  const stepNodes = useMemo(() => orderedNodes.filter((n) => n.kind !== "input"), [orderedNodes])
+
   function evaluateAll(): {
     errors: Record<string, string>
     nodeInputs: BuildRecipeNodeRunInput[]
@@ -245,12 +293,22 @@ function RunRecipeDialogInner({
       errors.description = "At most 500 characters"
     }
 
+    for (const edge of askedEdges) {
+      const fnErr = plainFilenameError(edgeFileNames[edge.id] ?? "")
+      if (fnErr) errors[`edgeFileNames.${edge.id}`] = fnErr
+    }
+
     const nodeInputs: BuildRecipeNodeRunInput[] = []
 
     for (const node of orderedNodes) {
       const prefix = `nodeInputs.${node.id}`
       if (node.kind === "input") {
-        const { slot } = effectiveInputSlotForRootNode(node, graph.edges, graph.nodes, allKinds)
+        const { slot, derivesPlatformForTarget } = effectiveInputSlotForRootNode(
+          node,
+          graph.edges,
+          graph.nodes,
+          allKinds,
+        )
         const items = rootInputs[node.id] ?? []
         if (items.length === 0) {
           errors[prefix] = "Select a build or upload a file"
@@ -258,8 +316,9 @@ function RunRecipeDialogInner({
         }
         const first = items[0]
         const fn = first.filename?.trim() ?? ""
-        if (fn !== "" && (fn.includes("/") || fn.includes("\\") || fn === "." || fn === ".." || fn.length > 255)) {
-          errors[`${prefix}.filename`] = "Must be a plain filename without path separators"
+        const fnErr = plainFilenameError(fn)
+        if (fnErr) {
+          errors[`${prefix}.filename`] = fnErr
         }
         if (first.source === "build") {
           nodeInputs.push({
@@ -274,7 +333,8 @@ function RunRecipeDialogInner({
             slot.fileMetadata.length > 0
               ? evaluateFields(`${prefix}.metadata.`, slot.fileMetadata, first.metadata ?? {}, errors)
               : {}
-          if ((slot.accepts?.platforms.length ?? 0) > 0 && !first.platform) {
+          const requiresPerFilePlatform = !derivesPlatformForTarget && (slot.accepts?.platforms.length ?? 0) > 0
+          if (requiresPerFilePlatform && !first.platform) {
             errors[`${prefix}.platform`] = "Pick a platform"
           }
           nodeInputs.push({
@@ -294,7 +354,7 @@ function RunRecipeDialogInner({
       const target = fk?.targets.find((t) => t.id === node.target)
       if (!fk || !target) continue
       const st = getNodeState(node, fk, target)
-      const plat = staticPlatforms.get(node.id) || node.platform
+      const plat = effectivePlatforms.get(node.id) || node.platform
       const askFields = targetFields(fk, target, plat || undefined).filter((f) => isFieldAskedOnRun(node, f))
       const values = askFields.length > 0 ? evaluateFields(`${prefix}.values.`, askFields, st.drafts, errors) : {}
 
@@ -334,11 +394,13 @@ function RunRecipeDialogInner({
     return { errors, nodeInputs }
   }
 
-  const evaluated = evaluateAll()
+  const schemasLoading = kindsQuery.isLoading || channelKindsQuery.isLoading || buildFilesQuery.isLoading
+  const evaluated = schemasLoading ? { errors: {}, nodeInputs: [] } : evaluateAll()
   const shownErrors = submitted ? { ...evaluated.errors, ...serverErrors } : serverErrors
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (schemasLoading) return
     setSubmitted(true)
     setSubmitError(null)
     const { errors, nodeInputs } = evaluateAll()
@@ -352,7 +414,7 @@ function RunRecipeDialogInner({
           description: description.trim(),
           ...(useInline
             ? {
-                nodes: toBuildRecipeNodeInputs(graph.nodes, allKinds),
+                nodes: toBuildRecipeNodeInputs(graph.nodes, allKinds, graph.edges),
                 edges: toBuildRecipeEdgeInputs(graph.edges),
               }
             : {
@@ -376,7 +438,6 @@ function RunRecipeDialogInner({
   }
 
   const chainLabels = orderedNodes.map((n) => recipeNodeTitle(n, allKinds)).join(" → ")
-  const askedEdges = graph.edges.filter((e) => e.askFileName)
 
   // Picker context resolution for active minion node
   const pickerNode = picker ? orderedNodes.find((n) => n.id === picker.nodeId) : undefined
@@ -389,6 +450,8 @@ function RunRecipeDialogInner({
     const target = fk?.targets.find((t) => t.id === node.target)
     if (!fk || !target) return
     const ch = channels.get(moduleName)
+    clearServerError(`nodeInputs.${node.id}.connections`)
+    clearServerError(`nodeInputs.${node.id}.connections[`)
     updateNodeState(node, fk, target, (cur) => {
       let draft = connectionDraft(fk, ch, { moduleName }, target)
       if (ep && ch) {
@@ -410,6 +473,7 @@ function RunRecipeDialogInner({
     const target = fk?.targets.find((t) => t.id === node.target)
     const ch = channels.get(ep.moduleName)
     if (!fk || !target || !ch) return
+    clearServerError(`nodeInputs.${node.id}.connections[`)
     updateNodeState(node, fk, target, (cur) => {
       const idx = cur.connections.findIndex((c) => c.key === connKey)
       if (idx < 0) return cur
@@ -469,9 +533,9 @@ function RunRecipeDialogInner({
   return (
     <BuildFilesContext.Provider value={filesCtx}>
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <DialogHeader className="border-b px-6 py-4">
+        <DialogHeader className="border-b px-6 py-4 pr-12">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-md border bg-muted/40">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40">
               <WorkflowIcon className="size-4" />
             </div>
             <div className="min-w-0">
@@ -481,210 +545,253 @@ function RunRecipeDialogInner({
           </div>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          <div className="@container/settings flex flex-col gap-6">
-            {submitError && (
-              <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{submitError}</div>
-            )}
+        {schemasLoading ? (
+          <div className="flex min-h-56 flex-1 items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
+            <Loader2Icon className="size-4 animate-spin" />
+            Loading recipe schema…
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            <div className="@container/settings flex flex-col gap-6">
+              {submitError && (
+                <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{submitError}</div>
+              )}
 
-            <SettingsSection id={sectionId("Run details")} title="Run details">
-              <SettingRow
-                id="recipe-run-description"
-                label="Description"
-                required
-                help="Stored on the resulting bundle build (and any root minion build)."
-                error={shownErrors.description}
-              >
-                <Textarea
+              <SettingsSection id={sectionId("Run details")} title="Run details">
+                <SettingRow
                   id="recipe-run-description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={2}
-                  maxLength={500}
-                  placeholder={`e.g. ${graph.name} for client staging`}
-                  disabled={runRecipe.isPending}
-                />
-              </SettingRow>
-            </SettingsSection>
+                  label="Description"
+                  required
+                  help="Stored on the resulting bundle build (and any root minion build)."
+                  error={shownErrors.description}
+                >
+                  <Textarea
+                    id="recipe-run-description"
+                    value={description}
+                    onChange={(e) => {
+                      setDescription(e.target.value)
+                      clearServerError("description")
+                    }}
+                    rows={2}
+                    maxLength={500}
+                    placeholder={`e.g. ${graph.name} for client staging`}
+                    disabled={runRecipe.isPending}
+                  />
+                </SettingRow>
+              </SettingsSection>
 
-            {orderedNodes.map((node) => {
-              const title = recipeNodeTitle(node, allKinds)
-              const prefix = `nodeInputs.${node.id}`
+              {inputRootNodes.length > 0 && (
+                <SettingsSection id={sectionId(ARTIFACT_INPUTS)} title={ARTIFACT_INPUTS}>
+                  {inputRootNodes.map((node) => {
+                    const title = recipeNodeTitle(node, allKinds)
+                    const prefix = `nodeInputs.${node.id}`
+                    const { slot, derivesPlatformForTarget } = effectiveInputSlotForRootNode(
+                      node,
+                      graph.edges,
+                      graph.nodes,
+                      allKinds,
+                    )
+                    const syntheticTarget: Target = {
+                      id: node.id,
+                      kind: "bundle",
+                      label: title,
+                      description: null,
+                      format: "",
+                      platforms: derivesPlatformForTarget?.platforms ?? ["any/any"],
+                      platformFrom: derivesPlatformForTarget ? slot.key : null,
+                      traits: [],
+                      optionalTraits: [],
+                      inputs: [slot],
+                      fields: [],
+                      channels: [],
+                    }
+                    const slotErrors: Record<string, string> = {}
+                    const baseErr = shownErrors[prefix] ?? shownErrors[`${prefix}.input`]
+                    if (baseErr) slotErrors[`inputs.${slot.key}`] = baseErr
+                    const fnErr = shownErrors[`${prefix}.filename`] ?? shownErrors[`${prefix}.input.filename`]
+                    if (fnErr) slotErrors[`inputs.${slot.key}.filename`] = fnErr
+                    const platErr = shownErrors[`${prefix}.platform`] ?? shownErrors[`${prefix}.input.platform`]
+                    if (platErr) slotErrors[`inputs.${slot.key}.platform`] = platErr
 
-              if (node.kind === "input") {
-                const { slot, derivesPlatformForTarget } = effectiveInputSlotForRootNode(
-                  node,
-                  graph.edges,
-                  graph.nodes,
-                  allKinds,
-                )
-                const syntheticTarget: Target = {
-                  id: node.id,
-                  kind: "bundle",
-                  label: title,
-                  description: null,
-                  format: "",
-                  platforms: derivesPlatformForTarget?.platforms ?? ["any/any"],
-                  platformFrom: derivesPlatformForTarget ? slot.key : null,
-                  traits: [],
-                  optionalTraits: [],
-                  inputs: [slot],
-                  fields: [],
-                  channels: [],
+                    const metaPrefixClient = `${prefix}.metadata.`
+                    const metaPrefixServer = `${prefix}.input.metadata.`
+                    for (const [k, msg] of Object.entries(shownErrors)) {
+                      if (k.startsWith(metaPrefixClient)) {
+                        slotErrors[`inputs.${slot.key}.metadata.${k.slice(metaPrefixClient.length)}`] = msg
+                      } else if (k.startsWith(metaPrefixServer)) {
+                        slotErrors[`inputs.${slot.key}.metadata.${k.slice(metaPrefixServer.length)}`] = msg
+                      }
+                    }
+
+                    return (
+                      <BuildInputSlotRow
+                        key={node.id}
+                        target={syntheticTarget}
+                        slot={slot}
+                        selected={rootInputs[node.id] ?? []}
+                        candidates={candidates}
+                        candidatesById={candidatesById}
+                        allKinds={allKinds}
+                        icons={factoryIcons}
+                        errors={slotErrors}
+                        disabled={runRecipe.isPending}
+                        onChange={(items) => {
+                          setRootInputs((prev) => ({ ...prev, [node.id]: items }))
+                          clearServerError(prefix)
+                          clearServerError(`${prefix}.`)
+                        }}
+                      />
+                    )
+                  })}
+                </SettingsSection>
+              )}
+
+              {stepNodes.map((node) => {
+                const title = recipeNodeTitle(node, allKinds)
+                const prefix = `nodeInputs.${node.id}`
+                const fk = allKinds.get(node.moduleName)
+                const target = fk?.targets.find((t) => t.id === node.target)
+                if (!fk || !target) return null
+                const plat = effectivePlatforms.get(node.id) || node.platform
+                const askFields = targetFields(fk, target, plat || undefined).filter((f) => isFieldAskedOnRun(node, f))
+                const st = getNodeState(node, fk, target)
+
+                if (node.kind === "bundle" && askFields.length === 0) {
+                  return null
                 }
-                const slotErrors: Record<string, string> = {}
-                if (shownErrors[prefix]) slotErrors[`inputs.${slot.key}`] = shownErrors[prefix]
-                if (shownErrors[`${prefix}.filename`]) slotErrors[`inputs.${slot.key}.filename`] = shownErrors[`${prefix}.filename`]
-                if (shownErrors[`${prefix}.platform`]) slotErrors[`inputs.${slot.key}.platform`] = shownErrors[`${prefix}.platform`]
 
                 return (
-                  <BuildInputsSection
-                    key={node.id}
-                    target={syntheticTarget}
-                    inputs={{ [slot.key]: rootInputs[node.id] ?? [] }}
-                    candidates={candidates}
-                    candidatesById={candidatesById}
-                    allKinds={allKinds}
-                    icons={factoryIcons}
-                    errors={slotErrors}
-                    disabled={runRecipe.isPending}
-                    onChange={(_, items) => setRootInputs((prev) => ({ ...prev, [node.id]: items }))}
-                  />
-                )
-              }
-
-              const fk = allKinds.get(node.moduleName)
-              const target = fk?.targets.find((t) => t.id === node.target)
-              if (!fk || !target) return null
-              const plat = staticPlatforms.get(node.id) || node.platform
-              const askFields = targetFields(fk, target, plat || undefined).filter((f) => isFieldAskedOnRun(node, f))
-              const st = getNodeState(node, fk, target)
-
-              if (node.kind === "bundle" && askFields.length === 0) {
-                return null
-              }
-
-              return (
-                <div key={node.id} className="flex flex-col gap-4 rounded-xl border bg-muted/20 p-4">
-                  <div className="flex items-center justify-between gap-2 border-b pb-2">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="secondary" className="font-mono text-[10px] capitalize">
-                        {node.kind}
-                      </Badge>
-                      <span className="text-sm font-semibold">{title}</span>
+                  <div key={node.id} className="flex flex-col gap-4 rounded-xl border bg-muted/20 p-4">
+                    <div className="flex items-center justify-between gap-2 border-b pb-2">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="secondary" className="font-mono text-[10px] capitalize">
+                          {node.kind}
+                        </Badge>
+                        <span className="text-sm font-semibold">{title}</span>
+                      </div>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {node.moduleName} · {node.target}
+                      </span>
                     </div>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {node.moduleName} · {node.target}
-                    </span>
-                  </div>
 
-                  {node.kind === "minion" && node.askCommands && fk.commands.length > 0 && (
-                    <CommandPicker
-                      id={`run-cmds-${node.id}`}
-                      title="Commands"
-                      commands={targetCommands(fk, target, plat || undefined)}
-                      picked={st.commands}
-                      defaults={defaultCommands(fk, target, plat || undefined)}
-                      onChange={(picked) =>
-                        updateNodeState(node, fk, target, (cur) => ({
-                          ...cur,
-                          commands: pickedCommands(fk, target, picked, plat || undefined),
-                        }))
-                      }
-                      disabled={runRecipe.isPending}
-                    />
-                  )}
-
-                  {askFields.length > 0 && (
-                    <div className="flex flex-col gap-3">
-                      {askFields.map((f) => (
-                        <FieldRow
-                          key={f.key}
-                          idPrefix={`run-${node.id}`}
-                          field={f}
-                          draft={st.drafts[f.key]}
-                          onChange={(d) =>
-                            updateNodeState(node, fk, target, (cur) => ({
-                              ...cur,
-                              drafts: { ...cur.drafts, [f.key]: d },
-                            }))
-                          }
-                          error={shownErrors[`${prefix}.values.${f.key}`]}
-                          disabled={runRecipe.isPending}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  {node.kind === "minion" && (
-                    <MinionConnectionsBlock
-                      node={node}
-                      fk={fk}
-                      target={target}
-                      operationId={operationId}
-                      channels={channels}
-                      channelIcons={channelIcons}
-                      connections={st.connections}
-                      openConnections={st.openConnections}
-                      errors={shownErrors}
-                      errorPrefix={prefix}
-                      disabled={runRecipe.isPending}
-                      onToggleOpen={(key, open) =>
-                        updateNodeState(node, fk, target, (cur) => {
-                          const next = new Set(cur.openConnections)
-                          if (open) next.add(key)
-                          else next.delete(key)
-                          return { ...cur, openConnections: next }
-                        })
-                      }
-                      onUpdateConnections={(fn) =>
-                        updateNodeState(node, fk, target, (cur) => ({
-                          ...cur,
-                          connections: fn(cur.connections),
-                        }))
-                      }
-                      onOpenPicker={(fillKey) => setPicker({ nodeId: node.id, fillKey })}
-                      onSaveEndpoint={(connKey) => setSavingEp({ nodeId: node.id, connKey })}
-                    />
-                  )}
-                </div>
-              )
-            })}
-
-            {askedEdges.length > 0 && (
-              <SettingsSection id={sectionId("Intermediate filenames")} title="Intermediate filenames">
-                {askedEdges.map((edge) => {
-                  const src = graph.nodes.find((n) => n.id === edge.sourceNodeId)
-                  const dst = graph.nodes.find((n) => n.id === edge.targetNodeId)
-                  const label = `${src ? recipeNodeTitle(src, allKinds) : edge.sourceNodeId} → ${dst ? recipeNodeTitle(dst, allKinds) : edge.targetNodeId}`
-                  return (
-                    <SettingRow
-                      key={edge.id}
-                      id={`run-edge-${edge.id}`}
-                      label={label}
-                      help={`Filename passed into slot "${edge.targetSlot}". Leave empty to keep the upstream filename.`}
-                      error={shownErrors[`edgeFileNames.${edge.id}`]}
-                    >
-                      <Input
-                        id={`run-edge-${edge.id}`}
-                        value={edgeFileNames[edge.id] ?? ""}
-                        onChange={(e) => setEdgeFileNames((prev) => ({ ...prev, [edge.id]: e.target.value }))}
-                        placeholder="e.g. client-app.exe"
+                    {node.kind === "minion" && node.askCommands && fk.commands.length > 0 && (
+                      <CommandPicker
+                        id={`run-cmds-${node.id}`}
+                        title="Commands"
+                        commands={targetCommands(fk, target, plat || undefined)}
+                        picked={st.commands}
+                        defaults={defaultCommands(fk, target, plat || undefined)}
+                        onChange={(picked) => {
+                          clearServerError(`${prefix}.commands`)
+                          clearServerError(`${prefix}.commands[`)
+                          updateNodeState(node, fk, target, (cur) => ({
+                            ...cur,
+                            commands: pickedCommands(fk, target, picked, plat || undefined),
+                          }))
+                        }}
                         disabled={runRecipe.isPending}
                       />
-                    </SettingRow>
-                  )
-                })}
-              </SettingsSection>
-            )}
-          </div>
-        </div>
+                    )}
 
-        <DialogFooter className="border-t px-6 py-3.5">
+                    {askFields.length > 0 && (
+                      <div className="flex flex-col gap-3">
+                        {askFields.map((f) => (
+                          <FieldRow
+                            key={f.key}
+                            idPrefix={`run-${node.id}`}
+                            field={f}
+                            draft={st.drafts[f.key]}
+                            onChange={(d) => {
+                              clearServerError(`${prefix}.values.${f.key}`)
+                              updateNodeState(node, fk, target, (cur) => ({
+                                ...cur,
+                                drafts: { ...cur.drafts, [f.key]: d },
+                              }))
+                            }}
+                            error={shownErrors[`${prefix}.values.${f.key}`]}
+                            disabled={runRecipe.isPending}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {node.kind === "minion" && (
+                      <MinionConnectionsBlock
+                        node={node}
+                        fk={fk}
+                        target={target}
+                        operationId={operationId}
+                        channels={channels}
+                        channelIcons={channelIcons}
+                        connections={st.connections}
+                        openConnections={st.openConnections}
+                        errors={shownErrors}
+                        errorPrefix={prefix}
+                        disabled={runRecipe.isPending}
+                        onToggleOpen={(key, open) =>
+                          updateNodeState(node, fk, target, (cur) => {
+                            const next = new Set(cur.openConnections)
+                            if (open) next.add(key)
+                            else next.delete(key)
+                            return { ...cur, openConnections: next }
+                          })
+                        }
+                        onUpdateConnections={(fn) => {
+                          clearServerError(`${prefix}.connections`)
+                          clearServerError(`${prefix}.connections[`)
+                          updateNodeState(node, fk, target, (cur) => ({
+                            ...cur,
+                            connections: fn(cur.connections),
+                          }))
+                        }}
+                        onOpenPicker={(fillKey) => setPicker({ nodeId: node.id, fillKey })}
+                        onSaveEndpoint={(connKey) => setSavingEp({ nodeId: node.id, connKey })}
+                      />
+                    )}
+                  </div>
+                )
+              })}
+
+              {askedEdges.length > 0 && (
+                <SettingsSection id={sectionId("Intermediate filenames")} title="Intermediate filenames">
+                  {askedEdges.map((edge) => {
+                    const src = graph.nodes.find((n) => n.id === edge.sourceNodeId)
+                    const dst = graph.nodes.find((n) => n.id === edge.targetNodeId)
+                    const label = `${src ? recipeNodeTitle(src, allKinds) : edge.sourceNodeId} → ${dst ? recipeNodeTitle(dst, allKinds) : edge.targetNodeId}`
+                    return (
+                      <SettingRow
+                        key={edge.id}
+                        id={`run-edge-${edge.id}`}
+                        label={label}
+                        help={`Filename passed into slot "${edge.targetSlot}". Leave empty to keep the upstream filename.`}
+                        error={shownErrors[`edgeFileNames.${edge.id}`]}
+                      >
+                        <Input
+                          id={`run-edge-${edge.id}`}
+                          value={edgeFileNames[edge.id] ?? ""}
+                          onChange={(e) => {
+                            setEdgeFileNames((prev) => ({ ...prev, [edge.id]: e.target.value }))
+                            clearServerError(`edgeFileNames.${edge.id}`)
+                          }}
+                          placeholder="e.g. client-app.exe"
+                          maxLength={255}
+                          disabled={runRecipe.isPending}
+                          aria-invalid={!!shownErrors[`edgeFileNames.${edge.id}`] || undefined}
+                        />
+                      </SettingRow>
+                    )
+                  })}
+                </SettingsSection>
+              )}
+            </div>
+          </div>
+        )}
+
+        <DialogFooter className="mx-0 mb-0 rounded-none border-t px-6 py-3.5">
           <Button type="button" variant="outline" onClick={onClose} disabled={runRecipe.isPending}>
             Cancel
           </Button>
-          <Button type="submit" disabled={runRecipe.isPending}>
+          <Button type="submit" disabled={runRecipe.isPending || schemasLoading}>
             <PlayIcon className="size-4" />
             {runRecipe.isPending ? "Starting pipeline..." : "Run recipe"}
           </Button>

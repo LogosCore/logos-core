@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react"
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Background,
   Controls,
@@ -7,6 +7,7 @@ import {
   ReactFlowProvider,
   type Connection,
   type Edge,
+  type EdgeChange,
   type IsValidConnection,
   type NodeChange,
 } from "@xyflow/react"
@@ -18,6 +19,7 @@ import {
   CheckCircle2Icon,
   ChevronDownIcon,
   CopyIcon,
+  CopyPlusIcon,
   DownloadIcon,
   FileInputIcon,
   FileUpIcon,
@@ -52,9 +54,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { FieldControl } from "@/components/modules/management/field-control"
 import {
-  emptyDraft,
   fieldApplies,
-  initialDraft,
   parseDraft,
   type Draft,
   type FieldDef,
@@ -65,6 +65,7 @@ import { CommandPicker } from "./command-picker"
 import {
   defaultCommands,
   pickedCommands,
+  plainFilenameError,
   platformLabel,
   targetCommands,
   targetFields,
@@ -73,13 +74,17 @@ import {
   type Target,
 } from "./build-values"
 import {
+  MAX_RECIPE_DESCRIPTION_LENGTH,
+  MAX_RECIPE_NAME_LENGTH,
   canConnectRecipeEdge,
+  checkNodeFieldDraft,
   compatibleNextBundlesForNode,
   exportRecipeJson,
   isAlwaysAskField,
   isFieldAskedOnRun,
   makeFactoryNodeDraft,
   makeInputNodeDraft,
+  nodeFieldDraft,
   recipeExportFileName,
   recipeNodeTitle,
   resolveStaticNodePlatforms,
@@ -88,15 +93,35 @@ import {
   type RecipeImport,
   type RecipeNodeDraft,
 } from "./recipe-values"
-import { ImportRecipeDialog } from "./import-recipe-dialog"
 import { deliverRecipeJson } from "./recipe-export"
 import { RecipeFlowNode, type RecipeFlowNodeType } from "./recipe-canvas-nodes"
+
+const LazyImportRecipeDialog = lazy(() =>
+  import("./import-recipe-dialog").then((m) => ({ default: m.ImportRecipeDialog })),
+)
 
 const nodeTypes = {
   recipeNode: RecipeFlowNode,
 }
 
-const AS_TEXT = { secretAsText: true }
+function snapshotDraftState(
+  name: string,
+  description: string,
+  nodes: readonly RecipeNodeDraft[],
+  edges: readonly RecipeEdgeDraft[],
+): string {
+  return JSON.stringify({
+    name,
+    description,
+    nodes: nodes.map((n) => ({
+      ...n,
+      positionX: Math.round(n.positionX),
+      positionY: Math.round(n.positionY),
+      fieldDrafts: n.fieldDrafts ?? null,
+    })),
+    edges,
+  })
+}
 
 export interface RecipeEditorCanvasProps {
   initialId: string | null
@@ -105,13 +130,17 @@ export interface RecipeEditorCanvasProps {
   initialNodes: RecipeNodeDraft[]
   initialEdges: RecipeEdgeDraft[]
   initialNotes?: string[]
+  readOnly?: boolean
   allKinds: ReadonlyMap<string, FactoryKind>
   icons: ReadonlyMap<string, ModuleIconSvgs>
   canSave: boolean
   canRun: boolean
+  canDuplicate?: boolean
   saving: boolean
   saveError: string | null
+  onDirtyChange?: (dirty: boolean) => void
   onSave: (name: string, description: string, nodes: RecipeNodeDraft[], edges: RecipeEdgeDraft[]) => void
+  onDuplicate?: (name: string, description: string, nodes: RecipeNodeDraft[], edges: RecipeEdgeDraft[]) => void
   onRunNow: (name: string, description: string, nodes: RecipeNodeDraft[], edges: RecipeEdgeDraft[]) => void
   onClose: () => void
 }
@@ -131,13 +160,17 @@ function RecipeEditorCanvasInner({
   initialNodes,
   initialEdges,
   initialNotes,
+  readOnly = false,
   allKinds,
   icons,
   canSave,
   canRun,
+  canDuplicate = false,
   saving,
   saveError,
+  onDirtyChange,
   onSave,
+  onDuplicate,
   onRunNow,
   onClose,
 }: RecipeEditorCanvasProps) {
@@ -153,15 +186,34 @@ function RecipeEditorCanvasInner({
   const [nodeLayout, setNodeLayout] = useState<
     Record<string, { measured?: { width?: number; height?: number }; dragging?: boolean }>
   >({})
+
+  const [baselineSnapshot] = useState(() =>
+    snapshotDraftState(initialName, initialDescription, initialNodes, initialEdges),
+  )
+  const isDirty = useMemo(
+    () => !readOnly && snapshotDraftState(name, description, nodes, edges) !== baselineSnapshot,
+    [readOnly, name, description, nodes, edges, baselineSnapshot],
+  )
+  useEffect(() => {
+    onDirtyChange?.(isDirty)
+  }, [isDirty, onDirtyChange])
+
   const idCounter = useRef(initialNodes.length + initialEdges.length + 1)
 
-  const nextId = (prefix: string) => {
-    let candidate = `${prefix}_${idCounter.current++}`
-    while (nodes.some((n) => n.id === candidate) || edges.some((e) => e.id === candidate)) {
-      candidate = `${prefix}_${idCounter.current++}`
-    }
-    return candidate
-  }
+  const allocateGraphId = useCallback(
+    (prefix: string, extraTaken?: ReadonlySet<string>) => {
+      let candidate = `${prefix}_${idCounter.current++}`
+      while (
+        nodes.some((n) => n.id === candidate) ||
+        edges.some((e) => e.id === candidate) ||
+        extraTaken?.has(candidate)
+      ) {
+        candidate = `${prefix}_${idCounter.current++}`
+      }
+      return candidate
+    },
+    [nodes, edges],
+  )
 
   const minionTargets = useMemo(() => {
     const list: { factory: FactoryKind; target: Target }[] = []
@@ -189,20 +241,22 @@ function RecipeEditorCanvasInner({
   )
 
   const validationIssues = useMemo(
-    () => validateRecipeDraft(name, nodes, edges, allKinds, true),
-    [name, nodes, edges, allKinds],
+    () => validateRecipeDraft(name, nodes, edges, allKinds, true, description),
+    [name, description, nodes, edges, allKinds],
   )
 
   const runIssues = useMemo(
-    () => validateRecipeDraft(name || "Ad-hoc recipe", nodes, edges, allKinds, false),
-    [name, nodes, edges, allKinds],
+    () => validateRecipeDraft(name || "Ad-hoc recipe", nodes, edges, allKinds, false, description),
+    [name, description, nodes, edges, allKinds],
   )
 
   const handleQuickAddNext = useCallback(
     (sourceNodeId: string, option: BundleTargetOption) => {
+      if (readOnly) return
       const src = nodes.find((n) => n.id === sourceNodeId)
       if (!src) return
-      const newNodeId = `step_${idCounter.current++}`
+      const newNodeId = allocateGraphId("step")
+      const newEdgeId = allocateGraphId("edge", new Set([newNodeId]))
       const srcPlat = resolvedPlatforms.get(sourceNodeId) ?? ""
       const existingDownstream = edges.filter((e) => e.sourceNodeId === sourceNodeId).length
       const newNode = makeFactoryNodeDraft(
@@ -216,7 +270,7 @@ function RecipeEditorCanvasInner({
         srcPlat,
       )
       const newEdge: RecipeEdgeDraft = {
-        id: `edge_${idCounter.current++}`,
+        id: newEdgeId,
         sourceNodeId,
         targetNodeId: newNodeId,
         targetSlot: option.slot.key,
@@ -229,7 +283,7 @@ function RecipeEditorCanvasInner({
       setSelectedEdgeId(null)
       setSelectedNodeId(newNodeId)
     },
-    [nodes, edges, resolvedPlatforms],
+    [readOnly, nodes, edges, resolvedPlatforms, allocateGraphId],
   )
 
   const outgoingCount = useMemo(() => {
@@ -281,13 +335,25 @@ function RecipeEditorCanvasInner({
           platform: plat,
           askCount,
           isSink,
+          readOnly,
           slots,
-          nextOptions: compatibleNextBundlesForNode(nodes, edges, n.id, allKinds),
+          nextOptions: readOnly ? [] : compatibleNextBundlesForNode(nodes, edges, n.id, allKinds),
           onQuickAddNext: handleQuickAddNext,
         },
       }
     })
-  }, [nodes, edges, allKinds, icons, resolvedPlatforms, outgoingCount, selectedNodeId, nodeLayout, handleQuickAddNext])
+  }, [
+    nodes,
+    edges,
+    allKinds,
+    icons,
+    resolvedPlatforms,
+    outgoingCount,
+    selectedNodeId,
+    nodeLayout,
+    readOnly,
+    handleQuickAddNext,
+  ])
 
   const flowEdges: Edge[] = useMemo(() => {
     return edges.map((e) => {
@@ -316,55 +382,109 @@ function RecipeEditorCanvasInner({
     })
   }, [edges, selectedEdgeId])
 
-  const handleNodesChange = useCallback((changes: NodeChange<RecipeFlowNodeType>[]) => {
-    let hasPosition = false
-    let hasLayout = false
-    for (const ch of changes) {
-      if (ch.type === "position") {
-        if (ch.position) hasPosition = true
-        if (ch.dragging !== undefined) hasLayout = true
-      } else if (ch.type === "dimensions" && ch.dimensions) {
-        hasLayout = true
+  const handleNodesChange = useCallback(
+    (changes: NodeChange<RecipeFlowNodeType>[]) => {
+      let hasPosition = false
+      let hasLayout = false
+      const removedIds = new Set<string>()
+      let nextSelectedNode: string | null | undefined
+
+      for (const ch of changes) {
+        if (ch.type === "position") {
+          if (!readOnly && ch.position) hasPosition = true
+          if (ch.dragging !== undefined) hasLayout = true
+        } else if (ch.type === "dimensions" && ch.dimensions) {
+          hasLayout = true
+        } else if (ch.type === "remove" && !readOnly) {
+          removedIds.add(ch.id)
+        } else if (ch.type === "select") {
+          if (ch.selected) nextSelectedNode = ch.id
+        }
       }
-    }
-    if (hasPosition) {
-      setNodes((prev) => {
-        let updated = prev
-        for (const ch of changes) {
-          if (ch.type === "position" && ch.position) {
-            const { x, y } = ch.position
-            updated = updated.map((n) => (n.id === ch.id ? { ...n, positionX: x, positionY: y } : n))
+
+      if (removedIds.size > 0) {
+        setNodes((prev) => prev.filter((n) => !removedIds.has(n.id)))
+        setEdges((prev) => prev.filter((e) => !removedIds.has(e.sourceNodeId) && !removedIds.has(e.targetNodeId)))
+        setNodeLayout((prev) => {
+          const next = { ...prev }
+          for (const id of removedIds) delete next[id]
+          return next
+        })
+        setSelectedNodeId((cur) => (cur && removedIds.has(cur) ? null : cur))
+      }
+
+      if (hasPosition) {
+        setNodes((prev) => {
+          let updated = prev
+          for (const ch of changes) {
+            if (ch.type === "position" && ch.position) {
+              const { x, y } = ch.position
+              updated = updated.map((n) => (n.id === ch.id ? { ...n, positionX: x, positionY: y } : n))
+            }
           }
-        }
-        return updated
-      })
-    }
-    if (hasLayout) {
-      setNodeLayout((prev) => {
-        const next = { ...prev }
-        for (const ch of changes) {
-          if (ch.type === "dimensions" && ch.dimensions) {
-            next[ch.id] = { ...next[ch.id], measured: { ...ch.dimensions } }
-          } else if (ch.type === "position" && ch.dragging !== undefined) {
-            next[ch.id] = { ...next[ch.id], dragging: ch.dragging }
+          return updated
+        })
+      }
+
+      if (hasLayout) {
+        setNodeLayout((prev) => {
+          const next = { ...prev }
+          for (const ch of changes) {
+            if (removedIds.has("id" in ch ? ch.id : "")) continue
+            if (ch.type === "dimensions" && ch.dimensions) {
+              next[ch.id] = { ...next[ch.id], measured: { ...ch.dimensions } }
+            } else if (ch.type === "position" && ch.dragging !== undefined) {
+              next[ch.id] = { ...next[ch.id], dragging: ch.dragging }
+            }
           }
+          return next
+        })
+      }
+
+      if (nextSelectedNode !== undefined) {
+        setSelectedEdgeId(null)
+        setSelectedNodeId(nextSelectedNode)
+      }
+    },
+    [readOnly],
+  )
+
+  const handleEdgesChange = useCallback(
+    (changes: EdgeChange<Edge>[]) => {
+      const removedIds = new Set<string>()
+      let nextSelectedEdge: string | null | undefined
+
+      for (const ch of changes) {
+        if (ch.type === "remove" && !readOnly) {
+          removedIds.add(ch.id)
+        } else if (ch.type === "select" && ch.selected) {
+          nextSelectedEdge = ch.id
         }
-        return next
-      })
-    }
-  }, [])
+      }
+
+      if (removedIds.size > 0) {
+        setEdges((prev) => prev.filter((e) => !removedIds.has(e.id)))
+        setSelectedEdgeId((cur) => (cur && removedIds.has(cur) ? null : cur))
+      }
+      if (nextSelectedEdge !== undefined) {
+        setSelectedNodeId(null)
+        setSelectedEdgeId(nextSelectedEdge)
+      }
+    },
+    [readOnly],
+  )
 
   const isValidConnection: IsValidConnection = useCallback(
     (conn) => {
-      if (!conn.source || !conn.target || !conn.targetHandle) return false
+      if (readOnly || !conn.source || !conn.target || !conn.targetHandle) return false
       return canConnectRecipeEdge(nodes, edges, conn.source, conn.target, conn.targetHandle, allKinds) === null
     },
-    [nodes, edges, allKinds],
+    [readOnly, nodes, edges, allKinds],
   )
 
   const handleConnect = useCallback(
     (conn: Connection) => {
-      if (!conn.source || !conn.target || !conn.targetHandle) return
+      if (readOnly || !conn.source || !conn.target || !conn.targetHandle) return
       const issue = canConnectRecipeEdge(nodes, edges, conn.source, conn.target, conn.targetHandle, allKinds)
       if (issue) {
         toast.error("Incompatible connection", { description: issue })
@@ -372,7 +492,7 @@ function RecipeEditorCanvasInner({
       }
       const slotCount = edges.filter((e) => e.targetNodeId === conn.target && e.targetSlot === conn.targetHandle).length
       const newEdge: RecipeEdgeDraft = {
-        id: `edge_${idCounter.current++}`,
+        id: allocateGraphId("edge"),
         sourceNodeId: conn.source,
         targetNodeId: conn.target,
         targetSlot: conn.targetHandle,
@@ -384,11 +504,12 @@ function RecipeEditorCanvasInner({
       setSelectedNodeId(null)
       setSelectedEdgeId(newEdge.id)
     },
-    [nodes, edges, allKinds],
+    [readOnly, nodes, edges, allKinds, allocateGraphId],
   )
 
   function addMinionNode(factory: FactoryKind, target: Target) {
-    const id = nextId("minion")
+    if (readOnly) return
+    const id = allocateGraphId("minion")
     const rootCount = nodes.filter((n) => n.kind !== "bundle").length
     const draft = makeFactoryNodeDraft(id, factory, target, { x: 60, y: 80 + rootCount * 170 })
     setNodes((prev) => [...prev, draft])
@@ -397,7 +518,8 @@ function RecipeEditorCanvasInner({
   }
 
   function addInputNode() {
-    const id = nextId("input")
+    if (readOnly) return
+    const id = allocateGraphId("input")
     const rootCount = nodes.filter((n) => n.kind !== "bundle").length
     const inputCount = nodes.filter((n) => n.kind === "input").length
     const draft = makeInputNodeDraft(
@@ -411,7 +533,8 @@ function RecipeEditorCanvasInner({
   }
 
   function addBundleNode(factory: FactoryKind, target: Target) {
-    const id = nextId("bundle")
+    if (readOnly) return
+    const id = allocateGraphId("bundle")
     const maxX = nodes.reduce((acc, n) => Math.max(acc, n.positionX), 60)
     const draft = makeFactoryNodeDraft(id, factory, target, {
       x: nodes.length === 0 ? 340 : maxX + 340,
@@ -423,6 +546,7 @@ function RecipeEditorCanvasInner({
   }
 
   function removeNode(nodeId: string) {
+    if (readOnly) return
     setNodes((prev) => prev.filter((n) => n.id !== nodeId))
     setEdges((prev) => prev.filter((e) => e.sourceNodeId !== nodeId && e.targetNodeId !== nodeId))
     setNodeLayout((prev) => {
@@ -434,11 +558,13 @@ function RecipeEditorCanvasInner({
   }
 
   function removeEdge(edgeId: string) {
+    if (readOnly) return
     setEdges((prev) => prev.filter((e) => e.id !== edgeId))
     if (selectedEdgeId === edgeId) setSelectedEdgeId(null)
   }
 
   function applyImportedRecipe(imp: RecipeImport) {
+    if (readOnly) return
     setName(imp.name)
     setDescription(imp.description)
     setNodes(imp.nodes)
@@ -470,16 +596,22 @@ function RecipeEditorCanvasInner({
       {/* Top Header Bar */}
       <div className="flex flex-wrap items-center gap-3 border-b bg-card px-4 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Recipe name (e.g. Windows EXE → ZIP → ISO)..."
-            maxLength={120}
-            className="h-8 max-w-80 font-medium"
-            aria-label="Recipe name"
-          />
-          <Badge variant="outline" className="shrink-0 text-xs">
-            {initialId ? "Editing recipe" : "New recipe"}
+          {readOnly ? (
+            <span className="truncate text-sm font-semibold" title={name}>
+              {name || "Saved recipe"}
+            </span>
+          ) : (
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Recipe name (e.g. Windows EXE → ZIP → ISO)..."
+              maxLength={MAX_RECIPE_NAME_LENGTH}
+              className="h-8 max-w-80 font-medium"
+              aria-label="Recipe name"
+            />
+          )}
+          <Badge variant={readOnly ? "secondary" : "outline"} className="shrink-0 text-xs">
+            {readOnly ? "Read-only" : initialId ? "Editing recipe" : "New recipe"}
           </Badge>
           {runIssues.length === 0 ? (
             <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
@@ -487,7 +619,10 @@ function RecipeEditorCanvasInner({
               Valid pipeline
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 truncate text-xs text-amber-600 dark:text-amber-400" title={runIssues[0]}>
+            <span
+              className="inline-flex items-center gap-1 truncate text-xs text-amber-600 dark:text-amber-400"
+              title={runIssues[0]}
+            >
               <AlertCircleIcon className="size-3.5 shrink-0" />
               <span className="truncate">{runIssues[0]}</span>
             </span>
@@ -496,64 +631,72 @@ function RecipeEditorCanvasInner({
 
         {/* Palette & Actions */}
         <div className="flex flex-wrap items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="outline" size="sm" disabled={minionTargets.length === 0}>
-                  <HammerIcon className="size-3.5" />
-                  + Minion
-                  <ChevronDownIcon className="size-3.5" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" className="max-h-64 w-max min-w-56 max-w-80 overflow-y-auto">
-              {minionTargets.map(({ factory, target }) => (
-                <DropdownMenuItem
-                  key={`${factory.name}:${target.id}`}
-                  onClick={() => addMinionNode(factory, target)}
-                >
-                  <ModuleIcon type="factory" icon={icons.get(factory.name)} className="size-4 shrink-0" />
-                  <span className="truncate">
-                    <span className="font-mono">{factory.name}</span> · {target.label}
-                  </span>
-                  <span className="ml-auto shrink-0 pl-3 font-mono text-xs text-muted-foreground">{target.format}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {!readOnly && (
+            <>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="outline" size="sm" disabled={minionTargets.length === 0}>
+                      <HammerIcon className="size-3.5" />
+                      + Minion
+                      <ChevronDownIcon className="size-3.5" />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="max-h-64 w-max min-w-56 max-w-80 overflow-y-auto">
+                  {minionTargets.map(({ factory, target }) => (
+                    <DropdownMenuItem
+                      key={`${factory.name}:${target.id}`}
+                      onClick={() => addMinionNode(factory, target)}
+                    >
+                      <ModuleIcon type="factory" icon={icons.get(factory.name)} className="size-4 shrink-0" />
+                      <span className="truncate">
+                        <span className="font-mono">{factory.name}</span> · {target.label}
+                      </span>
+                      <span className="ml-auto shrink-0 pl-3 font-mono text-xs text-muted-foreground">
+                        {target.format}
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
 
-          <Button variant="outline" size="sm" onClick={addInputNode}>
-            <FileInputIcon className="size-3.5" />
-            + Input slot
-          </Button>
+              <Button variant="outline" size="sm" onClick={addInputNode}>
+                <FileInputIcon className="size-3.5" />
+                + Input slot
+              </Button>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="outline" size="sm" disabled={bundleTargets.length === 0}>
-                  <PackageIcon className="size-3.5" />
-                  + Bundle step
-                  <ChevronDownIcon className="size-3.5" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="end" className="max-h-64 w-max min-w-56 max-w-80 overflow-y-auto">
-              {bundleTargets.map(({ factory, target }) => (
-                <DropdownMenuItem
-                  key={`${factory.name}:${target.id}`}
-                  onClick={() => addBundleNode(factory, target)}
-                >
-                  <ModuleIcon type="factory" icon={icons.get(factory.name)} className="size-4 shrink-0" />
-                  <span className="truncate">
-                    <span className="font-mono">{factory.name}</span> · {target.label}
-                  </span>
-                  <span className="ml-auto shrink-0 pl-3 font-mono text-xs text-muted-foreground">{target.format}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="outline" size="sm" disabled={bundleTargets.length === 0}>
+                      <PackageIcon className="size-3.5" />
+                      + Bundle step
+                      <ChevronDownIcon className="size-3.5" />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="max-h-64 w-max min-w-56 max-w-80 overflow-y-auto">
+                  {bundleTargets.map(({ factory, target }) => (
+                    <DropdownMenuItem
+                      key={`${factory.name}:${target.id}`}
+                      onClick={() => addBundleNode(factory, target)}
+                    >
+                      <ModuleIcon type="factory" icon={icons.get(factory.name)} className="size-4 shrink-0" />
+                      <span className="truncate">
+                        <span className="font-mono">{factory.name}</span> · {target.label}
+                      </span>
+                      <span className="ml-auto shrink-0 pl-3 font-mono text-xs text-muted-foreground">
+                        {target.format}
+                      </span>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
 
-          <div className="mx-1 h-5 w-px bg-border" />
+              <div className="mx-1 h-5 w-px bg-border" />
+            </>
+          )}
 
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -574,13 +717,28 @@ function RecipeEditorCanvasInner({
                 <DownloadIcon className="size-4" />
                 Download as JSON
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setImportingJson(true)}>
-                <FileUpIcon className="size-4" />
-                Import from JSON…
-              </DropdownMenuItem>
+              {!readOnly && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setImportingJson(true)}>
+                    <FileUpIcon className="size-4" />
+                    Import from JSON…
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {readOnly && canDuplicate && onDuplicate && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onDuplicate(name, description, nodes, edges)}
+            >
+              <CopyPlusIcon className="size-3.5" />
+              Duplicate to edit
+            </Button>
+          )}
 
           {canRun && (
             <Button
@@ -593,7 +751,7 @@ function RecipeEditorCanvasInner({
               Run now…
             </Button>
           )}
-          {canSave && (
+          {!readOnly && canSave && (
             <Button
               size="sm"
               disabled={validationIssues.length > 0 || saving}
@@ -639,8 +797,12 @@ function RecipeEditorCanvasInner({
             edges={flowEdges}
             nodeTypes={nodeTypes}
             onNodesChange={handleNodesChange}
+            onEdgesChange={handleEdgesChange}
             onConnect={handleConnect}
             isValidConnection={isValidConnection}
+            nodesDraggable={!readOnly}
+            nodesConnectable={!readOnly}
+            deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
             onNodeClick={(_, node) => {
               setSelectedEdgeId(null)
               setSelectedNodeId(node.id)
@@ -664,7 +826,7 @@ function RecipeEditorCanvasInner({
             <Controls showInteractive={false} />
           </ReactFlow>
 
-          {nodes.length === 0 && (
+          {nodes.length === 0 && !readOnly && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
               <p className="text-sm font-medium">Start your build recipe</p>
               <p className="max-w-md text-xs text-muted-foreground">
@@ -684,6 +846,7 @@ function RecipeEditorCanvasInner({
               node={selectedNode}
               resolvedPlatform={resolvedPlatforms.get(selectedNode.id) ?? selectedNode.platform}
               allKinds={allKinds}
+              readOnly={readOnly}
               onUpdate={(updater) =>
                 setNodes((prev) => prev.map((n) => (n.id === selectedNode.id ? updater(n) : n)))
               }
@@ -694,6 +857,7 @@ function RecipeEditorCanvasInner({
               edge={selectedEdge}
               nodes={nodes}
               allKinds={allKinds}
+              readOnly={readOnly}
               onUpdate={(updater) =>
                 setEdges((prev) => prev.map((e) => (e.id === selectedEdge.id ? updater(e) : e)))
               }
@@ -703,6 +867,7 @@ function RecipeEditorCanvasInner({
             <RecipeOverviewInspector
               name={name}
               description={description}
+              readOnly={readOnly}
               onNameChange={setName}
               onDescriptionChange={setDescription}
               issues={validationIssues}
@@ -713,12 +878,16 @@ function RecipeEditorCanvasInner({
         </aside>
       </div>
 
-      <ImportRecipeDialog
-        open={importingJson}
-        onClose={() => setImportingJson(false)}
-        allKinds={allKinds}
-        onImported={applyImportedRecipe}
-      />
+      {importingJson && (
+        <Suspense fallback={null}>
+          <LazyImportRecipeDialog
+            open={importingJson}
+            onClose={() => setImportingJson(false)}
+            allKinds={allKinds}
+            onImported={applyImportedRecipe}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }
@@ -726,6 +895,7 @@ function RecipeEditorCanvasInner({
 function RecipeOverviewInspector({
   name,
   description,
+  readOnly,
   onNameChange,
   onDescriptionChange,
   issues,
@@ -734,6 +904,7 @@ function RecipeOverviewInspector({
 }: {
   name: string
   description: string
+  readOnly: boolean
   onNameChange: (v: string) => void
   onDescriptionChange: (v: string) => void
   issues: string[]
@@ -745,21 +916,22 @@ function RecipeOverviewInspector({
       <div>
         <h3 className="text-sm font-semibold">Recipe Details</h3>
         <p className="text-xs text-muted-foreground">
-          Saved recipes are shared across operations. Operation-specific items (connections, credentials, uploaded
-          files) are always asked when the recipe runs.
+          Saved recipes are shared across operations. Operation-specific items (connections, credentials, secrets,
+          uploaded files) are always asked when the recipe runs.
         </p>
       </div>
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor="recipe-overview-name" className="text-xs font-medium">
-          Name <span className="text-destructive">*</span>
+          Name {!readOnly && <span className="text-destructive">*</span>}
         </label>
         <Input
           id="recipe-overview-name"
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
           placeholder="e.g. Standard Delivery Container"
-          maxLength={120}
+          maxLength={MAX_RECIPE_NAME_LENGTH}
+          disabled={readOnly}
         />
       </div>
 
@@ -772,8 +944,9 @@ function RecipeOverviewInspector({
           value={description}
           onChange={(e) => onDescriptionChange(e.target.value)}
           rows={3}
-          maxLength={1000}
+          maxLength={MAX_RECIPE_DESCRIPTION_LENGTH}
           placeholder="Notes on when to use this pipeline..."
+          disabled={readOnly}
         />
       </div>
 
@@ -785,7 +958,9 @@ function RecipeOverviewInspector({
         {issues.length === 0 ? (
           <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
             <CheckCircle2Icon className="size-3.5 shrink-0" />
-            Ready to save or run. Click any node or edge on the canvas to configure parameters or filename overrides.
+            {readOnly
+              ? "Click any node or edge on the canvas to inspect its configuration."
+              : "Ready to save or run. Click any node or edge on the canvas to configure parameters or filename overrides."}
           </div>
         ) : (
           <ul className="flex flex-col gap-1 text-amber-600 dark:text-amber-400">
@@ -806,12 +981,14 @@ function NodeInspector({
   node,
   resolvedPlatform,
   allKinds,
+  readOnly,
   onUpdate,
   onDelete,
 }: {
   node: RecipeNodeDraft
   resolvedPlatform: string
   allKinds: ReadonlyMap<string, FactoryKind>
+  readOnly: boolean
   onUpdate: (fn: (n: RecipeNodeDraft) => RecipeNodeDraft) => void
   onDelete: () => void
 }) {
@@ -822,27 +999,38 @@ function NodeInspector({
     [fk, target, resolvedPlatform],
   )
 
-  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => {
+  const drafts = useMemo(() => {
     const out: Record<string, Draft> = {}
     for (const f of fields) {
-      out[f.key] = initialDraft(f, node.values[f.key] ?? f.default ?? null, AS_TEXT)
+      out[f.key] = nodeFieldDraft(node, f)
     }
     return out
-  })
+  }, [fields, node])
 
   function handleFieldDraft(field: FieldDef, d: Draft) {
-    setDrafts((prev) => ({ ...prev, [field.key]: d }))
+    if (readOnly) return
     const parsed = parseDraft(field, d)
-    if (parsed.ok) {
-      onUpdate((n) => ({
+    onUpdate((n) => {
+      const nextDrafts = { ...(n.fieldDrafts ?? {}), [field.key]: d }
+      if (!parsed.ok) {
+        return { ...n, fieldDrafts: nextDrafts }
+      }
+      const nextValues = { ...n.values }
+      if (parsed.value === null || parsed.value === undefined) {
+        delete nextValues[field.key]
+      } else {
+        nextValues[field.key] = parsed.value
+      }
+      return {
         ...n,
-        values: { ...n.values, [field.key]: parsed.value },
-      }))
-    }
+        values: nextValues,
+        fieldDrafts: nextDrafts,
+      }
+    })
   }
 
   function toggleAskField(field: FieldDef, ask: boolean) {
-    if (isAlwaysAskField(field)) return
+    if (readOnly || isAlwaysAskField(field)) return
     onUpdate((n) => {
       const nextAsk = ask
         ? [...new Set([...n.askFields, field.key])]
@@ -872,9 +1060,11 @@ function NodeInspector({
           </div>
           <h3 className="mt-1 truncate text-sm font-semibold">{recipeNodeTitle(node, allKinds)}</h3>
         </div>
-        <Button variant="ghost" size="icon-sm" onClick={onDelete} title="Remove step" className="text-destructive">
-          <Trash2Icon className="size-4" />
-        </Button>
+        {!readOnly && (
+          <Button variant="ghost" size="icon-sm" onClick={onDelete} title="Remove step" className="text-destructive">
+            <Trash2Icon className="size-4" />
+          </Button>
+        )}
       </div>
 
       {/* Custom Label */}
@@ -891,7 +1081,8 @@ function NodeInspector({
               ? "e.g. Primary Artifact"
               : `${node.moduleName} · ${target?.label ?? node.target}`
           }
-          maxLength={120}
+          maxLength={MAX_RECIPE_NAME_LENGTH}
+          disabled={readOnly}
         />
       </div>
 
@@ -907,6 +1098,7 @@ function NodeInspector({
             </div>
             <Switch
               checked={node.allowFiles}
+              disabled={readOnly}
               onCheckedChange={(checked) => onUpdate((n) => ({ ...n, allowFiles: checked }))}
             />
           </div>
@@ -920,13 +1112,14 @@ function NodeInspector({
                 Platform
               </label>
               {target.platformFrom ? (
-                <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                  Inherited from slot <span className="font-mono text-foreground">{target.platformFrom}</span>
+                <div className="flex h-8 items-center rounded-lg border bg-muted/40 px-2.5 text-xs text-muted-foreground">
+                  Inherited from slot <span className="ml-1 font-mono text-foreground">{target.platformFrom}</span>
                   {resolvedPlatform ? ` (${platformLabel(resolvedPlatform)})` : ""}
                 </div>
               ) : (
                 <Select
                   value={node.platform || target.platforms[0] || ""}
+                  disabled={readOnly}
                   onValueChange={(val) => {
                     if (typeof val === "string") onUpdate((n) => ({ ...n, platform: val }))
                   }}
@@ -961,6 +1154,7 @@ function NodeInspector({
                 <BindingToggle
                   asked={node.askCommands}
                   locked={false}
+                  disabled={readOnly}
                   onToggle={(ask) => onUpdate((n) => ({ ...n, askCommands: ask }))}
                 />
               </div>
@@ -977,7 +1171,7 @@ function NodeInspector({
                       commands: pickedCommands(fk, target, picked, resolvedPlatform || undefined),
                     }))
                   }
-                  disabled={false}
+                  disabled={readOnly}
                 />
               )}
             </div>
@@ -994,7 +1188,8 @@ function NodeInspector({
                 const alwaysAsk = isAlwaysAskField(f)
                 const asked = isFieldAskedOnRun(node, f)
                 if (!asked && !fieldApplies(f, fields, drafts)) return null
-                const draft = drafts[f.key] ?? emptyDraft(f, AS_TEXT)
+                const draft = drafts[f.key] ?? nodeFieldDraft(node, f)
+                const fieldErr = !asked ? checkNodeFieldDraft(f, draft) : null
                 return (
                   <div key={f.key} className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-3">
                     <div className="flex items-start justify-between gap-2">
@@ -1010,19 +1205,23 @@ function NodeInspector({
                       <BindingToggle
                         asked={asked}
                         locked={alwaysAsk}
+                        disabled={readOnly}
                         onToggle={(nextAsk) => toggleAskField(f, nextAsk)}
                       />
                     </div>
                     {!asked && (
-                      <FieldControl
-                        field={f}
-                        id={`recipe-field-${node.id}-${f.key}`}
-                        draft={draft}
-                        onChange={(d) => handleFieldDraft(f, d)}
-                        disabled={false}
-                        invalid={false}
-                        defaultValue={f.default}
-                      />
+                      <div className="flex flex-col gap-1">
+                        <FieldControl
+                          field={f}
+                          id={`recipe-field-${node.id}-${f.key}`}
+                          draft={draft}
+                          onChange={(d) => handleFieldDraft(f, d)}
+                          disabled={readOnly}
+                          invalid={!!fieldErr}
+                          defaultValue={f.default}
+                        />
+                        {fieldErr && <p className="text-xs text-destructive">{fieldErr}</p>}
+                      </div>
                     )}
                   </div>
                 )
@@ -1040,17 +1239,19 @@ function NodeInspector({
 function BindingToggle({
   asked,
   locked,
+  disabled,
   onToggle,
 }: {
   asked: boolean
   locked: boolean
+  disabled?: boolean
   onToggle: (ask: boolean) => void
 }) {
   if (locked) {
     return (
       <span
         className="inline-flex shrink-0 items-center gap-1 rounded border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
-        title="Operation-bound items are always chosen when the recipe runs"
+        title="Secrets and operation-bound items are always entered when the recipe runs"
       >
         <PinIcon className="size-2.5" />
         Always ask
@@ -1060,11 +1261,12 @@ function BindingToggle({
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={() => onToggle(!asked)}
       className={
         asked
-          ? "inline-flex shrink-0 items-center gap-1 rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary transition-colors hover:bg-primary/15"
-          : "inline-flex shrink-0 items-center gap-1 rounded border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          ? "inline-flex shrink-0 items-center gap-1 rounded border border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary transition-colors hover:bg-primary/15 disabled:pointer-events-none disabled:opacity-60"
+          : "inline-flex shrink-0 items-center gap-1 rounded border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
       }
       title={asked ? "Prompted when running the recipe (click to fix in recipe)" : "Saved in recipe (click to ask on run)"}
     >
@@ -1078,17 +1280,20 @@ function EdgeInspector({
   edge,
   nodes,
   allKinds,
+  readOnly,
   onUpdate,
   onDelete,
 }: {
   edge: RecipeEdgeDraft
   nodes: readonly RecipeNodeDraft[]
   allKinds: ReadonlyMap<string, FactoryKind>
+  readOnly: boolean
   onUpdate: (fn: (e: RecipeEdgeDraft) => RecipeEdgeDraft) => void
   onDelete: () => void
 }) {
   const src = nodes.find((n) => n.id === edge.sourceNodeId)
   const dst = nodes.find((n) => n.id === edge.targetNodeId)
+  const fnErr = plainFilenameError(edge.fileName)
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -1103,9 +1308,11 @@ function EdgeInspector({
           </h3>
           <p className="font-mono text-xs text-muted-foreground">slot: {edge.targetSlot}</p>
         </div>
-        <Button variant="ghost" size="icon-sm" onClick={onDelete} title="Disconnect" className="text-destructive">
-          <Trash2Icon className="size-4" />
-        </Button>
+        {!readOnly && (
+          <Button variant="ghost" size="icon-sm" onClick={onDelete} title="Disconnect" className="text-destructive">
+            <Trash2Icon className="size-4" />
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -1117,7 +1324,11 @@ function EdgeInspector({
           value={edge.fileName}
           onChange={(e) => onUpdate((ed) => ({ ...ed, fileName: e.target.value }))}
           placeholder="e.g. updater.exe (leave empty to keep upstream name)"
+          maxLength={255}
+          disabled={readOnly}
+          aria-invalid={!!fnErr || undefined}
         />
+        {fnErr && <p className="text-xs text-destructive">{fnErr}</p>}
         <p className="text-[11px] text-muted-foreground">
           Renames the artifact as seen by the downstream bundler without changing any stored upstream build record. Must
           be a plain filename without slashes.
@@ -1133,6 +1344,7 @@ function EdgeInspector({
         </div>
         <Switch
           checked={edge.askFileName}
+          disabled={readOnly}
           onCheckedChange={(checked) => onUpdate((ed) => ({ ...ed, askFileName: checked }))}
         />
       </div>

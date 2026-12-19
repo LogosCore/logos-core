@@ -62,7 +62,7 @@ func (r *buildRecipeRepository) List(ctx context.Context, search string) ([]mode
 		}
 	}
 	out := []models.BuildRecipe{}
-	err := r.coll.Find(ctx, q).Sort("-updated_at").All(&out)
+	err := r.coll.Find(ctx, q).Sort("-updated_at").Limit(500).All(&out)
 	return out, err
 }
 

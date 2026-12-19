@@ -44,6 +44,7 @@ function recordedInputsJson(
         source?: string
         buildId?: string | null
         fileId?: string | null
+        filename?: string | null
         platform?: string
         metadata?: unknown
       }[]
@@ -56,8 +57,10 @@ function recordedInputsJson(
     let item: unknown
     if (ref.source === "file" && ref.fileId) {
       const meta = isRecord(ref.metadata) && Object.keys(ref.metadata).length > 0 ? ref.metadata : null
+      const fn = ref.filename?.trim()
       item = {
         file_id: ref.fileId,
+        ...(fn ? { filename: fn } : {}),
         ...(ref.platform && ref.platform !== "any/any" ? { platform: ref.platform } : {}),
         ...(meta ? { metadata: meta } : {}),
       }

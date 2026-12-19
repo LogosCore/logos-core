@@ -105,6 +105,9 @@ func (s *Server) BuildFileHandler() gin.HandlerFunc {
 			if err != nil {
 				return toolResult{}, err
 			}
+			if models.IsPublicOperation(opID) {
+				return toolResult{}, refuse("builds are not permitted in the public operation")
+			}
 			body, err := header.Open()
 			if err != nil {
 				return toolResult{}, refuse("could not read file: %s", err.Error())
@@ -116,7 +119,7 @@ func (s *Server) BuildFileHandler() gin.HandlerFunc {
 			}
 			return toolResult{
 				Payload: uploadedBuildFileView{ID: f.FileID.String(), Name: f.Name, Size: f.Size, SHA256: f.SHA256, MediaType: f.MediaType,
-					Note: "Give the id as the value of a file field in create_build."},
+					Note: "Give the id as the value of a file field in create_build. An allowFiles input slot takes it as file_id."},
 				OperationID: &opID,
 				Summary:     "uploaded the build file " + f.Name,
 			}, nil

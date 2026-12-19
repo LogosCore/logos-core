@@ -167,6 +167,10 @@ type IBuildRepository interface {
 	ClaimQueued(ctx context.Context, now, leaseUntil time.Time) (*models.Build, error)
 	// ReleaseClaim ends a claim that placed the build nowhere.
 	ReleaseClaim(ctx context.Context, buildID uuid.UUID) error
+	// RenewLease extends lease_until on a BUILDING build (used by active recipe
+	// orchestrators across multi-replica deployments). Returns false when the
+	// build is no longer in BUILDING state (e.g. cancelled externally).
+	RenewLease(ctx context.Context, buildID uuid.UUID, leaseUntil time.Time) (bool, error)
 	// MarkBuilding moves a queued build to BUILDING on instance, with the
 	// deadline and artifact max size of the request it is offered with, and
 	// that request itself (the factory.build payload, as sent), and the id
@@ -485,6 +489,12 @@ func (r *buildRepository) ReleaseClaim(ctx context.Context, buildID uuid.UUID) e
 		return nil
 	}
 	return err
+}
+
+func (r *buildRepository) RenewLease(ctx context.Context, buildID uuid.UUID, leaseUntil time.Time) (bool, error) {
+	return matched(r.coll.UpdateOne(ctx,
+		bson.M{"build_id": buildID, "state": models.BuildStateBuilding},
+		bson.M{"$set": bson.M{"lease_until": leaseUntil}}))
 }
 
 func (r *buildRepository) MarkBuilding(ctx context.Context, buildID uuid.UUID, instance, factoryVersion, schemaID string, deadline time.Time, artifactMaxSize int64, request string, at time.Time) (bool, error) {

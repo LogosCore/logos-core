@@ -22,6 +22,7 @@ export interface RecipeCanvasNodeData extends Record<string, unknown> {
   platform: string
   askCount: number
   isSink: boolean
+  readOnly?: boolean
   slots: {
     slot: TargetInput
     connectedCount: number
@@ -127,7 +128,7 @@ export function RecipeFlowNode({ id, data, selected }: NodeProps<RecipeFlowNodeT
               {data.outputFormat}
             </Badge>
           )}
-          {data.nextOptions.length > 0 && (
+          {!data.readOnly && data.nextOptions.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={

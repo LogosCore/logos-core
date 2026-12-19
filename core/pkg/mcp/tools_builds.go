@@ -79,7 +79,7 @@ type createBuildArgs struct {
 	Target              string               `json:"target,omitempty" jsonschema:"What to build (get_build_schema: targets)."`
 	Platform            string               `json:"platform,omitempty" jsonschema:"The target's platform, os/arch (get_build_schema: platforms); optional when the target declares platformFrom."`
 	Values              map[string]any       `json:"values,omitempty" jsonschema:"Values by field key (get_build_schema: fields); keys left out take their defaults. A file field takes a build file's id, a credential field a credential's."`
-	Inputs              map[string]any       `json:"inputs,omitempty" jsonschema:"Artifact input bindings by slot key (get_build_schema: inputs): build ID string or list of build IDs."`
+	Inputs              map[string]any       `json:"inputs,omitempty" jsonschema:"Artifact input bindings by slot key (get_build_schema: inputs): build ID string, {build_id, filename}, {file_id, filename, platform, metadata}, or a list of them."`
 	Commands            []string             `json:"commands,omitempty" jsonschema:"What the minion can do, by command id; the target's required ones are added. Omitted: the target's defaults (omitted on bundle targets)."`
 	Connections         []buildConnectionArg `json:"connections,omitempty" jsonschema:"How the minion reaches core, in the order it tries them."`
 	PersistedSession    string               `json:"persisted_session,omitempty" jsonschema:"The open session the minion claims when it starts, for a factory with persistedSessions; not with new_persisted_session."`
@@ -136,19 +136,19 @@ func registerBuildTools(s *Server) {
 
 	register(s, &mcp.Tool{
 		Name:        "find_builds",
-		Description: "An operation's minion builds, newest first. Compact rows; get_build has one in full, with its log.",
+		Description: "An operation's minion and bundle builds, newest first. Compact rows; get_build has one in full, with its log.",
 	}, readTool, handleFindBuilds)
 
 	register(s, &mcp.Tool{
 		Name: "get_build",
-		Description: "One build in full: its stages, log, values, connections and error; a succeeded one says where its artifact " +
+		Description: "One build in full: its stages, log, values, inputs, connections and error; a succeeded one says where its artifact " +
 			"is fetched (GET with your agent key). Read it again to follow a queued or running build.",
 	}, readTool, handleGetBuild)
 
 	register(s, &mcp.Tool{
 		Name: "create_build",
-		Description: "Queue a build: a factory makes a minion with the target, fields, commands and connections given, or an " +
-			"earlier build's (from_build). get_build follows it; a succeeded one has an artifact to fetch.",
+		Description: "Queue a minion or bundle build: a factory builds the target with the fields, inputs, commands and connections given, or an " +
+			"earlier single-step build's (from_build). get_build follows it; a succeeded one has an artifact to fetch.",
 	}, writeTool, handleCreateBuild)
 
 	register(s, &mcp.Tool{
@@ -169,7 +169,7 @@ func registerBuildTools(s *Server) {
 
 	register(s, &mcp.Tool{
 		Name:        "list_build_files",
-		Description: "The operation's build files, for a build's file fields; each is a value create_build takes.",
+		Description: "The operation's uploaded build files, for file fields or bundle input slots with allowFiles; each is an id create_build takes.",
 	}, readTool, handleListBuildFiles)
 
 	register(s, &mcp.Tool{
@@ -299,18 +299,25 @@ type buildSummaryView struct {
 	CreatedAt   string `json:"createdAt"`
 }
 
+type buildRecipeSummaryView struct {
+	RecipeID   string `json:"recipeId,omitempty"`
+	RecipeName string `json:"recipeName,omitempty"`
+	StepCount  int    `json:"stepCount"`
+}
+
 // buildDetailView is one build in full: the row, and what its page shows
 // beside it.
 type buildDetailView struct {
 	buildRowView
-	SchemaVersion int                   `json:"schemaVersion"`
-	CurrentStage  string                `json:"currentStage,omitempty"`
-	Stages        []buildStageView      `json:"stages,omitempty"`
-	Commands      []string              `json:"commands,omitempty"`
-	Values        map[string]any        `json:"values,omitempty"`
-	Inputs        []buildInputRefView   `json:"inputs,omitempty"`
-	BundledInto   []buildSummaryView    `json:"bundledInto,omitempty"`
-	Connections   []buildConnectionView `json:"connections,omitempty"`
+	SchemaVersion int                     `json:"schemaVersion"`
+	CurrentStage  string                  `json:"currentStage,omitempty"`
+	Stages        []buildStageView        `json:"stages,omitempty"`
+	Commands      []string                `json:"commands,omitempty"`
+	Values        map[string]any          `json:"values,omitempty"`
+	Inputs        []buildInputRefView     `json:"inputs,omitempty"`
+	BundledInto   []buildSummaryView      `json:"bundledInto,omitempty"`
+	Recipe        *buildRecipeSummaryView `json:"recipe,omitempty"`
+	Connections   []buildConnectionView   `json:"connections,omitempty"`
 	// TargetConnections are its connections a target can be added to (a bind
 	// kind): what add_minion_target's conn and values take.
 	TargetConnections []bindConnectionView `json:"targetConnections,omitempty"`
@@ -411,6 +418,19 @@ func toBuildDetailRow(b *model.Build) *buildDetailView {
 			ID: d.ID, Description: d.Description, Factory: d.ModuleName, Target: d.Target, Kind: d.Kind,
 			Platform: d.Platform, State: d.State, Format: deref(d.Format), Filename: deref(d.Filename), CreatedAt: d.CreatedAt,
 		})
+	}
+	if b.RecipeSnapshot != nil {
+		steps := 0
+		for _, n := range b.RecipeSnapshot.Nodes {
+			if n.Kind != models.RecipeNodeKindInput {
+				steps++
+			}
+		}
+		v.Recipe = &buildRecipeSummaryView{
+			RecipeID:   deref(b.RecipeSnapshot.RecipeID),
+			RecipeName: b.RecipeSnapshot.RecipeName,
+			StepCount:  steps,
+		}
 	}
 	return v
 }
@@ -778,9 +798,21 @@ func fieldNotes(s *model.BuildSchema) []string {
 		}
 		return false
 	}
+	hasAllowFilesInput := false
+	for _, t := range s.Targets {
+		for _, in := range t.Inputs {
+			if in != nil && in.AllowFiles {
+				hasAllowFilesInput = true
+				break
+			}
+		}
+	}
 	var notes []string
 	if is(protocol.FieldFile) {
 		notes = append(notes, "a file field takes a build file's id: POST /api/v1/mcp/build-files answers it, list_build_files lists the operation's")
+	}
+	if hasAllowFilesInput {
+		notes = append(notes, "an allowFiles input slot takes {\"file_id\": \"...\", \"filename\": \"...\"}: POST /api/v1/mcp/build-files answers it, list_build_files lists the operation's")
 	}
 	if is(protocol.FieldCredential) || is(protocol.FieldCredentialList) {
 		notes = append(notes, "a credential field takes a credential's id")

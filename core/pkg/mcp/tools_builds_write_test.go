@@ -457,3 +457,58 @@ func TestHandler_CreateBuildDecodesItsArguments(t *testing.T) {
 		t.Errorf("build again from the transport: %+v", got)
 	}
 }
+
+func TestBundleInputFromBuildPreservesFilenamesAndRefusesRecipes(t *testing.T) {
+	s, w, ctx := newBuildWorld(t, models.OperationRoleOperator, true)
+	srcBuildID := "11111111-1111-4111-8111-111111111111"
+	srcFileID := "22222222-2222-4222-8222-222222222222"
+
+	w.builds["bundle-1"] = &model.Build{
+		ID:          "bundle-1",
+		OperationID: w.opID.String(),
+		Description: "Wrapped archive",
+		ModuleName:  "crate",
+		Target:      "zip",
+		Kind:        protocol.BuildKindBundle,
+		Platform:    "any/any",
+		State:       "SUCCEEDED",
+		Values:      map[string]any{"archive_name": "drop"},
+		Inputs: []*model.BuildInputRef{
+			{Key: "items", Source: protocol.BuildInputSourceBuild, BuildID: &srcBuildID, Filename: "CustomApp.exe", Platform: "windows/amd64"},
+			{Key: "items", Source: protocol.BuildInputSourceFile, FileID: &srcFileID, Filename: "ReadmeRenamed.txt", Platform: "any/any"},
+		},
+	}
+
+	in, err := s.buildInput(ctx, w.opID, createBuildArgs{FromBuild: "bundle-1"})
+	if err != nil {
+		t.Fatalf("buildInput(from_build=bundle-1): %v", err)
+	}
+	rawInputs, _ := in.Inputs.(map[string]any)
+	items, _ := rawInputs["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("expected 2 items in inputs.items, got %+v", rawInputs)
+	}
+	bEntry, _ := items[0].(map[string]any)
+	fEntry, _ := items[1].(map[string]any)
+	if bEntry["build_id"] != srcBuildID || bEntry["filename"] != "CustomApp.exe" {
+		t.Fatalf("expected build input with filename override, got %+v", bEntry)
+	}
+	if fEntry["file_id"] != srcFileID || fEntry["filename"] != "ReadmeRenamed.txt" {
+		t.Fatalf("expected file input with filename override, got %+v", fEntry)
+	}
+
+	// Recipe-produced builds refuse single-step from_build cleanly.
+	w.builds["recipe-bundle"] = &model.Build{
+		ID:             "recipe-bundle",
+		OperationID:    w.opID.String(),
+		Description:    "Multi-step output",
+		ModuleName:     "crate",
+		Target:         "iso",
+		Kind:           protocol.BuildKindBundle,
+		Platform:       "any/any",
+		State:          "SUCCEEDED",
+		RecipeSnapshot: &model.BuildRecipeSnapshot{RecipeName: "EXE -> ZIP -> ISO"},
+	}
+	_, err = s.buildInput(ctx, w.opID, createBuildArgs{FromBuild: "recipe-bundle"})
+	refusals(t, err, "multi-step build recipe")
+}

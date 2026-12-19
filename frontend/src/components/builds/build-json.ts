@@ -383,15 +383,19 @@ export function documentInput(doc: BuildDocument, kind?: FactoryKind): FormInput
           Object.entries(doc.inputs)
             .filter(([, items]) => items.length > 0)
             .map(([k, items]) => {
-              const list: InputBindingJSON[] = items.map((it) =>
-                it.source === "build"
-                  ? it.buildId
+              const list: InputBindingJSON[] = items.map((it) => {
+                const fn = it.filename?.trim()
+                return it.source === "build"
+                  ? fn
+                    ? { build_id: it.buildId, filename: fn }
+                    : it.buildId
                   : {
                       file_id: it.fileId,
+                      ...(fn ? { filename: fn } : {}),
                       ...(it.platform ? { platform: it.platform } : {}),
                       ...(it.metadata && Object.keys(it.metadata).length > 0 ? { metadata: it.metadata } : {}),
-                    },
-              )
+                    }
+              })
               return [k, list.length === 1 ? list[0] : list]
             }),
         )
@@ -760,12 +764,16 @@ export function buildProblemPointer(key: string): string {
   if (inputItemMeta) return childPointer(childPointer(childPointer(childPointer("/inputs", inputItemMeta[1]), inputItemMeta[2]), "metadata"), inputItemMeta[3])
   const inputItemPlatform = /^inputs\.([^.[]+)\[(\d+)\]\.platform$/.exec(key)
   if (inputItemPlatform) return childPointer(childPointer(childPointer("/inputs", inputItemPlatform[1]), inputItemPlatform[2]), "platform")
+  const inputItemFilename = /^inputs\.([^.[]+)\[(\d+)\]\.filename$/.exec(key)
+  if (inputItemFilename) return childPointer(childPointer(childPointer("/inputs", inputItemFilename[1]), inputItemFilename[2]), "filename")
   const inputItem = /^inputs\.([^.[]+)\[(\d+)\]$/.exec(key)
   if (inputItem) return childPointer(childPointer("/inputs", inputItem[1]), inputItem[2])
   const inputSlotMeta = /^inputs\.([^.[]+)\.metadata\.(.+)$/.exec(key)
   if (inputSlotMeta) return childPointer(childPointer(childPointer("/inputs", inputSlotMeta[1]), "metadata"), inputSlotMeta[2])
   const inputSlotPlatform = /^inputs\.([^.[]+)\.platform$/.exec(key)
   if (inputSlotPlatform) return childPointer(childPointer("/inputs", inputSlotPlatform[1]), "platform")
+  const inputSlotFilename = /^inputs\.([^.[]+)\.filename$/.exec(key)
+  if (inputSlotFilename) return childPointer(childPointer("/inputs", inputSlotFilename[1]), "filename")
   const inputSlot = /^inputs\.(.+)$/.exec(key)
   if (inputSlot) return childPointer("/inputs", inputSlot[1])
   const value = /^values\.(.+)$/.exec(key)

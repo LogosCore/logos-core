@@ -128,8 +128,14 @@ func (s *Service) FactoryArtifact(ctx context.Context, build uuid.UUID, body io.
 	if size > limit {
 		return &ArtifactTooLargeError{Size: size, Limit: limit}
 	}
-	if err := s.store.Put(ctx, artifactKey(b.OperationID, b.BuildID), body, size, contentType); err != nil {
+	key := artifactKey(b.OperationID, b.BuildID)
+	if err := s.store.Put(ctx, key, body, size, contentType); err != nil {
 		return fmt.Errorf("store artifact: %w", err)
+	}
+	// If the build was cancelled or failed while streaming, clean up the orphan object.
+	if latest, lerr := s.repos.Builds.FindByBuildID(context.WithoutCancel(ctx), build); lerr == nil && latest != nil && latest.Finished() && latest.State != models.BuildStateSucceeded {
+		_ = s.store.Delete(context.WithoutCancel(ctx), key)
+		return ErrBuildEnded
 	}
 	return nil
 }

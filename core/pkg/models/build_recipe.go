@@ -54,8 +54,10 @@ type BuildRecipeNode struct {
 	Values        JSONMap  `bson:"values,omitempty" json:"values,omitempty"`
 	AskFields     []string `bson:"ask_fields,omitempty" json:"ask_fields,omitempty"`
 
-	// For minion nodes:
-	Commands         []string       `bson:"commands,omitempty" json:"commands,omitempty"`
+	// For minion nodes (Commands uses bson:"commands" without omitempty so an
+	// explicit empty []string{} — meaning required commands only — is preserved
+	// separately from nil, which selects the target's default commands):
+	Commands         []string       `bson:"commands" json:"commands,omitempty"`
 	AskCommands      bool           `bson:"ask_commands,omitempty" json:"ask_commands,omitempty"`
 	Compression      *bool          `bson:"compression,omitempty" json:"compression,omitempty"`
 	UniqueErrorCodes *bool          `bson:"unique_error_codes,omitempty" json:"unique_error_codes,omitempty"`
@@ -63,8 +65,41 @@ type BuildRecipeNode struct {
 	Failover         *BuildFailover `bson:"failover,omitempty" json:"failover,omitempty"`
 
 	// For input root nodes:
-	AllowFiles bool                      `bson:"allow_files,omitempty" json:"allow_files,omitempty"`
-	Accepts    *protocol.ArtifactAccepts `bson:"accepts,omitempty" json:"accepts,omitempty"`
+	AllowFiles bool                   `bson:"allow_files,omitempty" json:"allow_files,omitempty"`
+	Accepts    *RecipeArtifactAccepts `bson:"accepts,omitempty" json:"accepts,omitempty"`
+}
+
+// RecipeArtifactAccepts stores protocol.ArtifactAccepts JSON-faithfully in BSON
+// (preserving snake_case keys such as exclude_traits).
+type RecipeArtifactAccepts protocol.ArtifactAccepts
+
+func NewRecipeArtifactAccepts(a *protocol.ArtifactAccepts) *RecipeArtifactAccepts {
+	if a == nil {
+		return nil
+	}
+	cp := RecipeArtifactAccepts(*a)
+	return &cp
+}
+
+func (a *RecipeArtifactAccepts) Protocol() *protocol.ArtifactAccepts {
+	if a == nil {
+		return nil
+	}
+	cp := protocol.ArtifactAccepts(*a)
+	return &cp
+}
+
+func (a RecipeArtifactAccepts) MarshalBSON() ([]byte, error) {
+	return jsonToBSONDoc(protocol.ArtifactAccepts(a))
+}
+
+func (a *RecipeArtifactAccepts) UnmarshalBSON(data []byte) error {
+	var p protocol.ArtifactAccepts
+	if err := bsonDocToJSON(data, &p); err != nil {
+		return err
+	}
+	*a = RecipeArtifactAccepts(p)
+	return nil
 }
 
 // BuildRecipeEdge connects a source node's output artifact to a target node's

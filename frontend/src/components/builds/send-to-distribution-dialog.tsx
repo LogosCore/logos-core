@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useNavigate } from "react-router"
 import { TruckIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -24,6 +24,7 @@ import { useInfiniteOperationFileGroups, useSendBuildArtifactsToDistribution } f
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
+import { plainFilenameError } from "./build-values"
 
 type Group = OperationFileGroupFieldsFragment
 
@@ -52,12 +53,13 @@ export function SendToDistributionDialog({
   onClose: () => void
   onSent?: (groupId: string) => void
 }) {
+  const send = useSendBuildArtifactsToDistribution()
   const open = builds !== null && builds.length > 0
   const key = builds?.map((b) => b.id).join(",") ?? ""
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && !send.isPending && onClose()}>
       <DialogContent className="sm:max-w-lg">
-        {open && <SendForm key={key} builds={builds} onClose={onClose} onSent={onSent} />}
+        {open && <SendForm key={key} builds={builds} send={send} onClose={onClose} onSent={onSent} />}
       </DialogContent>
     </Dialog>
   )
@@ -65,15 +67,16 @@ export function SendToDistributionDialog({
 
 function SendForm({
   builds,
+  send,
   onClose,
   onSent,
 }: {
   builds: SendableBuild[]
+  send: ReturnType<typeof useSendBuildArtifactsToDistribution>
   onClose: () => void
   onSent?: (groupId: string) => void
 }) {
   const navigate = useNavigate()
-  const send = useSendBuildArtifactsToDistribution()
   const operationId = builds[0].operationId
   const single = builds.length === 1
 
@@ -95,11 +98,38 @@ function SendForm({
   })
   const groups = useConnectionNodes(data, (p) => p.operationFileGroups)
 
+  const fileNameErrors = useMemo(() => {
+    const errs: Record<string, string> = {}
+    const seen = new Map<string, string>()
+    for (const b of builds) {
+      const raw = fileNames[b.id] ?? ""
+      const trimmed = raw.trim()
+      if (!trimmed) {
+        errs[b.id] = "Required"
+        continue
+      }
+      const fnErr = plainFilenameError(trimmed)
+      if (fnErr) {
+        errs[b.id] = fnErr
+        continue
+      }
+      const norm = trimmed.toLowerCase()
+      const prevId = seen.get(norm)
+      if (prevId) {
+        errs[b.id] = "Duplicate file name"
+        if (!errs[prevId]) errs[prevId] = "Duplicate file name"
+      } else {
+        seen.set(norm, b.id)
+      }
+    }
+    return errs
+  }, [builds, fileNames])
+
   const trimmedGroupName = groupName.trim()
-  const hasAllFileNames = builds.every((b) => (fileNames[b.id] ?? "").trim().length > 0)
+  const hasValidFileNames = Object.keys(fileNameErrors).length === 0
   const canSubmit =
     !send.isPending &&
-    hasAllFileNames &&
+    hasValidFileNames &&
     (mode === "new" ? trimmedGroupName.length > 0 : selectedGroup !== null)
 
   async function submit() {
@@ -243,25 +273,35 @@ function SendForm({
             id="dist-file-name"
             value={fileNames[builds[0].id] ?? ""}
             onChange={(e) => setFileNames({ [builds[0].id]: e.target.value })}
+            maxLength={255}
             disabled={send.isPending}
+            aria-invalid={!!fileNameErrors[builds[0].id] || undefined}
           />
+          {fileNameErrors[builds[0].id] && (
+            <span className="text-xs text-destructive">{fileNameErrors[builds[0].id]}</span>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-1.5">
           <Label>Files ({builds.length})</Label>
           <div className="flex max-h-40 flex-col gap-1.5 overflow-y-auto rounded-md border p-2">
             {builds.map((b) => (
-              <div key={b.id} className="flex items-center gap-2">
-                <Input
-                  aria-label={`File name for ${b.artifact.filename}`}
-                  value={fileNames[b.id] ?? ""}
-                  onChange={(e) => setFileNames((prev) => ({ ...prev, [b.id]: e.target.value }))}
-                  disabled={send.isPending}
-                  className="h-8 text-xs"
-                />
-                <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-                  {formatBytes(b.artifact.size)}
-                </span>
+              <div key={b.id} className="flex flex-col gap-1">
+                <div className="flex items-center gap-2">
+                  <Input
+                    aria-label={`File name for ${b.artifact.filename}`}
+                    value={fileNames[b.id] ?? ""}
+                    onChange={(e) => setFileNames((prev) => ({ ...prev, [b.id]: e.target.value }))}
+                    maxLength={255}
+                    disabled={send.isPending}
+                    aria-invalid={!!fileNameErrors[b.id] || undefined}
+                    className="h-8 text-xs"
+                  />
+                  <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                    {formatBytes(b.artifact.size)}
+                  </span>
+                </div>
+                {fileNameErrors[b.id] && <span className="text-xs text-destructive">{fileNameErrors[b.id]}</span>}
               </div>
             ))}
           </div>

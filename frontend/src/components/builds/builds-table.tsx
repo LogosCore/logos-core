@@ -93,7 +93,7 @@ export function BuildsTable({
   const modals = useRecordModals()
   const open = (b: BuildFieldsFragment) => modals.open({ kind: "build", id: b.id })
   const again = (b: BuildFieldsFragment) => {
-    const snapRun = onRunRecipe ? runInitFromBuildSnapshot(b) : null
+    const snapRun = onRunRecipe ? runInitFromBuildSnapshot(b, allKinds) : null
     if (snapRun && onRunRecipe) {
       onRunRecipe(snapRun)
       return

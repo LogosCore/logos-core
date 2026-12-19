@@ -1451,6 +1451,28 @@ const MAX_DESCRIPTION = 500
 
 const BUILD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * Why an entry filename override is invalid, or null when empty or valid.
+ * Mirrors isValidPlainFilename in core: plain filename with no path separators,
+ * no control characters, not "." or "..", and at most 255 UTF-8 bytes.
+ */
+export function plainFilenameError(raw: string): string | null {
+  const fn = raw.trim()
+  if (fn === "") return null
+  if (
+    fn.includes("/") ||
+    fn.includes("\\") ||
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f-\u009f]/.test(fn) ||
+    fn === "." ||
+    fn === ".." ||
+    new TextEncoder().encode(fn).length > 255
+  ) {
+    return "Must be a plain filename without path separators"
+  }
+  return null
+}
+
 /** What checkBuild looks at: a build's own parts, its values aside. */
 export interface BuildShape {
   description: string
@@ -1504,9 +1526,9 @@ export function checkBuild(
       const seenInSlot = new Set<string>()
       items.forEach((item, i) => {
         const at = slot.multiple ? `inputs.${slot.key}[${i}]` : `inputs.${slot.key}`
-        const fn = item.filename?.trim() ?? ""
-        if (fn !== "" && (fn.includes("/") || fn.includes("\\") || fn === "." || fn === ".." || fn.length > 255)) {
-          errors[`${at}.filename`] = "Must be a plain filename without path separators"
+        const fnErr = plainFilenameError(item.filename ?? "")
+        if (fnErr) {
+          errors[`${at}.filename`] = fnErr
         }
         if (item.source === "file") {
           if (!slot.allowFiles) {

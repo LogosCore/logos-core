@@ -21,6 +21,9 @@ func fileKey(op, fileID uuid.UUID) string {
 // UploadFile stores a build file for operation op. size is the length the
 // upload declared; body must deliver exactly that many bytes.
 func (s *Service) UploadFile(ctx context.Context, op uuid.UUID, name, mediaType string, body io.Reader, size int64, actor models.ModuleActor) (*models.BuildFile, error) {
+	if models.IsPublicOperation(op) {
+		return nil, invalid("builds are not allowed in the public operation")
+	}
 	if name == "" {
 		return nil, invalid("the file needs a name")
 	}
@@ -116,7 +119,7 @@ func (s *Service) removeFile(ctx context.Context, f *models.BuildFile) error {
 
 // sweepFiles removes uploads nothing referred to within FileGrace.
 func (s *Service) sweepFiles(ctx context.Context) {
-	old, err := s.repos.Files.ListCreatedBefore(ctx, s.now().Add(-s.cfg.FileGrace), 500)
+	old, err := s.repos.Files.ListCreatedBefore(ctx, s.now().Add(-s.cfg.FileGrace), 0)
 	if err != nil {
 		s.logger.Warn("build file sweep: list", zap.Error(err))
 		return
@@ -124,8 +127,8 @@ func (s *Service) sweepFiles(ctx context.Context) {
 	for i := range old {
 		builds, err := s.fileReferences(ctx, old[i].FileID)
 		if err != nil {
-			s.logger.Warn("build file sweep: references", zap.Error(err))
-			return
+			s.logger.Warn("build file sweep: references", zap.String("file_id", old[i].FileID.String()), zap.Error(err))
+			continue
 		}
 		if builds > 0 {
 			continue

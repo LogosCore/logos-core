@@ -551,6 +551,13 @@ var releases = []Release{
 			"Scheduled task stop: queue_minion_task now takes stop_at (RFC 3339) or run_for (duration like 30m, 2h, counted once execution begins), and set_minion_task_stop sets, changes, or clears the scheduled stop on an open task.",
 		},
 	},
+	{
+		Version: 64,
+		Date:    "2026-12-19",
+		Notes: []string{
+			"Bundle builds and self-describing artifacts: factories may declare bundle targets (kind: \"bundle\") with artifact input slots (get_build_schema: inputs). create_build takes inputs by slot key — a succeeded build ID, {build_id, filename}, or {file_id, filename, platform, metadata} when allowFiles is true. Succeeded artifacts carry format, platform, traits, and structured metadata, and get_build reports inputs, bundledInto lineage, and recipe summaries.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

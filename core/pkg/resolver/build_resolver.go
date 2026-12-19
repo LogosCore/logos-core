@@ -12,6 +12,7 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/apierr"
 	"github.com/logoscore/logos-core/core/pkg/authorization"
 	"github.com/logoscore/logos-core/core/pkg/builds"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
@@ -99,6 +100,9 @@ func NewBuildResolver(b BuildManager, operationRepo repository.IOperationReposit
 // take a key that allows writes (refuseAgentWithoutWrites): a second line, as
 // RequireHuman keeps agents out of GraphQL altogether.
 func (r *buildResolver) authorize(ctx context.Context, operationID uuid.UUID, minRole models.OperationRole, write bool) error {
+	if models.IsPublicOperation(operationID) {
+		return apierr.Forbidden("builds are not permitted in the public operation")
+	}
 	if write {
 		if err := refuseAgentWithoutWrites(ctx); err != nil {
 			return err
@@ -912,15 +916,53 @@ func (r *buildResolver) buildModelWithLineage(ctx context.Context, b *models.Bui
 		}
 		if hasFileInputs {
 			for _, ref := range out.Inputs {
-				if ref.Source == protocol.BuildInputSourceFile {
-					if slot, ok := t.Input(ref.Key); ok {
-						ref.MetadataFields = toBuildFieldModels(slot.FileMetadata)
-					}
+				if ref.Source != protocol.BuildInputSourceFile {
+					continue
+				}
+				if slot, ok := t.Input(ref.Key); ok {
+					ref.MetadataFields = toBuildFieldModels(slot.FileMetadata)
+				} else if b.RecipeSnapshot != nil {
+					ref.MetadataFields = resolveRecipeInputMetadataFields(ctx, lookup, b.RecipeSnapshot, ref.Key)
 				}
 			}
 		}
 	}
 	return out
+}
+
+func resolveRecipeInputMetadataFields(ctx context.Context, lookup buildSchemaLookup, snap *models.BuildRecipeSnapshot, nodeID string) []*model.ModuleField {
+	byID := make(map[string]models.BuildRecipeNode, len(snap.Nodes))
+	for _, n := range snap.Nodes {
+		byID[n.ID] = n
+	}
+	seenKeys := map[string]bool{}
+	var fields []protocol.FieldSpec
+	for _, e := range snap.Edges {
+		if e.SourceNodeID != nodeID {
+			continue
+		}
+		dst, ok := byID[e.TargetNodeID]
+		if !ok || dst.ModuleName == "" {
+			continue
+		}
+		dsc, err := lookup.BuildSchema(ctx, &models.Build{ModuleName: dst.ModuleName, SchemaVersion: dst.SchemaVersion})
+		if err != nil || dsc == nil {
+			continue
+		}
+		dt, ok := dsc.Target(dst.Target)
+		if !ok {
+			continue
+		}
+		if slot, ok := dt.Input(e.TargetSlot); ok {
+			for _, fm := range slot.FileMetadata {
+				if !seenKeys[fm.Key] {
+					seenKeys[fm.Key] = true
+					fields = append(fields, fm)
+				}
+			}
+		}
+	}
+	return toBuildFieldModels(fields)
 }
 
 func buildConnectionSelectsField(ctx context.Context, name string) bool {

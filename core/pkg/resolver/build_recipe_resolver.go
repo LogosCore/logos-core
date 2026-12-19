@@ -207,7 +207,13 @@ func (r *buildResolver) RunBuildRecipe(ctx context.Context, operationID string, 
 }
 
 func (r *buildResolver) authorizeRecipeCreate(ctx context.Context) (uuid.UUID, string, error) {
+	if err := refuseAgentWithoutWrites(ctx); err != nil {
+		return uuid.Nil, "", err
+	}
 	auth := gqlctx.AuthFromContext(ctx)
+	if auth.FactoryTask != nil {
+		return uuid.Nil, "", apierr.Forbidden("factory tasks cannot create build recipes")
+	}
 	callerID, err := uuid.Parse(auth.UserID)
 	if err != nil {
 		return uuid.Nil, "", apierr.Forbidden("invalid caller ID")
@@ -230,8 +236,11 @@ func (r *buildResolver) authorizeRecipeCreate(ctx context.Context) (uuid.UUID, s
 }
 
 func authorizationCheckMember(op *models.Operation, callerID uuid.UUID, auth gqlctx.AuthInfo, minRole models.OperationRole) bool {
+	if op == nil || models.IsPublicOperation(op.OperationID) || auth.FactoryTask != nil {
+		return false
+	}
 	if auth.Agent != nil {
-		if !auth.Agent.AllowsOperation(op.OperationID) || !auth.Agent.MaxRole.HasAtLeast(minRole) {
+		if !auth.Agent.AllowWrites || !auth.Agent.AllowsOperation(op.OperationID) || !auth.Agent.MaxRole.HasAtLeast(minRole) {
 			return false
 		}
 	}
@@ -244,7 +253,13 @@ func authorizationCheckMember(op *models.Operation, callerID uuid.UUID, auth gql
 }
 
 func authorizeRecipeModify(ctx context.Context, rec *models.BuildRecipe) error {
+	if err := refuseAgentWithoutWrites(ctx); err != nil {
+		return err
+	}
 	auth := gqlctx.AuthFromContext(ctx)
+	if auth.FactoryTask != nil || auth.Agent != nil {
+		return apierr.Forbidden("global build recipes can only be modified by their human creator or an administrator")
+	}
 	if isHumanAppAdmin(auth) {
 		return nil
 	}
@@ -329,7 +344,7 @@ func fromBuildRecipeNodeInputs(ctx context.Context, in []*model.BuildRecipeNodeI
 			node.AllowFiles = *n.AllowFiles
 		}
 		if n.Failover != nil {
-			var f protocol.BuildFailover
+			f := protocol.DefaultBuildFailover()
 			if err := decodeStrict(n.Failover, &f); err != nil {
 				return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("nodes[%d].failover: %v", i, err))
 			}
@@ -337,13 +352,13 @@ func fromBuildRecipeNodeInputs(ctx context.Context, in []*model.BuildRecipeNodeI
 			node.Failover = &mf
 		}
 		if n.Accepts != nil {
-			node.Accepts = &protocol.ArtifactAccepts{
+			node.Accepts = models.NewRecipeArtifactAccepts(&protocol.ArtifactAccepts{
 				Formats:       slices.Clone(n.Accepts.Formats),
 				Platforms:     slices.Clone(n.Accepts.Platforms),
 				Traits:        slices.Clone(n.Accepts.Traits),
 				ExcludeTraits: slices.Clone(n.Accepts.ExcludeTraits),
 				Metadata:      slices.Clone(n.Accepts.Metadata),
-			}
+			})
 		}
 		out = append(out, node)
 	}

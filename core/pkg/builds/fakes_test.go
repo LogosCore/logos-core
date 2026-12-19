@@ -285,6 +285,17 @@ func (f *fakeBuilds) ReleaseClaim(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (f *fakeBuilds) RenewLease(_ context.Context, id uuid.UUID, until time.Time) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.rows[id]
+	if !ok || b.State != models.BuildStateBuilding {
+		return false, nil
+	}
+	b.LeaseUntil = &until
+	return true, nil
+}
+
 func (f *fakeBuilds) MarkBuilding(_ context.Context, id uuid.UUID, instance, version, schemaID string, deadline time.Time, maxSize int64, request string, at time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

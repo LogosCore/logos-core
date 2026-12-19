@@ -8,6 +8,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -31,7 +32,9 @@ type InputItem struct {
 }
 
 func isValidPlainFilename(fn string) bool {
-	return fn != "" && !strings.ContainsAny(fn, "/\\\x00") && fn != "." && fn != ".." && len(fn) <= 255
+	return fn != "" && fn != "." && fn != ".." && len(fn) <= 255 &&
+		utf8.ValidString(fn) && !strings.ContainsAny(fn, "/\\") &&
+		strings.IndexFunc(fn, unicode.IsControl) < 0
 }
 
 // BuildInput is what an operator asks to build.
@@ -88,6 +91,20 @@ func artifactKey(op, buildID uuid.UUID) string {
 // connection's settings resolved against its channel's current schema, a
 // build id chosen. The scheduler then offers it to a factory instance.
 func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) (*models.Build, error) {
+	b, err := s.prepareBuild(ctx, op, in)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.insertPreparedBuild(ctx, op, b, in.NewPersistedSession); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+func (s *Service) prepareBuild(ctx context.Context, op uuid.UUID, in BuildInput) (*models.Build, error) {
+	if models.IsPublicOperation(op) {
+		return nil, invalid("builds are not allowed in the public operation")
+	}
 	moduleName := strings.TrimSpace(in.ModuleName)
 	schema, err := s.schema(ctx, moduleName)
 	if err != nil {
@@ -333,14 +350,18 @@ func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) 
 		return nil, &ValidationError{Message: "no running instance of the factory can build it",
 			Problems: map[string]string{"instances": why}}
 	}
+	return b, nil
+}
+
+func (s *Service) insertPreparedBuild(ctx context.Context, op uuid.UUID, b *models.Build, newPersistedSession bool) error {
 	if err := s.repos.Builds.Insert(ctx, b); err != nil {
-		return nil, fmt.Errorf("store build: %w", err)
+		return fmt.Errorf("store build: %w", err)
 	}
 	switch {
-	case in.NewPersistedSession:
+	case newPersistedSession && b.PersistedSessionID != nil:
 		res := &models.MinionSessionReservation{SessionID: *b.PersistedSessionID, OperationID: op, BuildID: b.BuildID, CreatedAt: s.now()}
 		if err := s.repos.Reservations.Insert(ctx, res); err != nil {
-			return nil, fmt.Errorf("reserve the persisted session: %w", err)
+			return fmt.Errorf("reserve the persisted session: %w", err)
 		}
 	case b.PersistedSessionID != nil:
 		// A reserved session is not one yet: it is persisted when it opens.
@@ -348,10 +369,10 @@ func (s *Service) CreateBuild(ctx context.Context, op uuid.UUID, in BuildInput) 
 			s.logger.Warn("mark a session persisted", zap.String("session_id", b.PersistedSessionID.String()), zap.Error(err))
 		}
 	}
-	s.logger.Info("build queued", zap.String("build_id", b.BuildID.String()), zap.String("factory", moduleName),
+	s.logger.Info("build queued", zap.String("build_id", b.BuildID.String()), zap.String("factory", b.ModuleName),
 		zap.String("target", b.Target), zap.String("platform", b.Platform))
 	s.wake()
-	return b, nil
+	return nil
 }
 
 // Builds returns a page of an operation's builds, newest first: those filter
@@ -399,9 +420,14 @@ func (s *Service) CancelBuild(ctx context.Context, id string, actor models.Modul
 		return nil, fmt.Errorf("cancel build: %w", err)
 	}
 	if ok && b.RecipeManaged {
-		s.cancelRecipeRun(ctx, b.BuildID, actor)
-	} else if ok && b.State == models.BuildStateBuilding {
-		s.cancelOn(b.BuildID, b.Instance)
+		if !s.cancelRecipeRun(ctx, b.BuildID, actor) {
+			s.cleanRecipeSnapshotBlobs(ctx, b)
+		}
+	} else if ok {
+		if b.State == models.BuildStateBuilding {
+			s.cancelOn(b.BuildID, b.Instance)
+		}
+		_ = s.store.Delete(ctx, artifactKey(b.OperationID, b.BuildID))
 	}
 	if ok {
 		s.logger.Info("build cancelled", zap.String("build_id", b.BuildID.String()), zap.String("by", actor.ID))
@@ -543,6 +569,7 @@ func (s *Service) DeleteBuild(ctx context.Context, id string, actor models.Modul
 	if err := s.store.Delete(ctx, artifactKey(b.OperationID, b.BuildID)); err != nil {
 		return fmt.Errorf("delete artifact: %w", err)
 	}
+	s.cleanRecipeSnapshotBlobs(ctx, b)
 	if err := s.repos.Minions.DeleteByBuildID(ctx, b.BuildID); err != nil {
 		return fmt.Errorf("delete minion: %w", err)
 	}
@@ -621,14 +648,18 @@ func (s *Service) DeleteOperationData(ctx context.Context, op uuid.UUID) error {
 	if err != nil {
 		return fmt.Errorf("list builds: %w", err)
 	}
-	for _, b := range builds {
+	for i := range builds {
+		b := &builds[i]
 		if !b.Finished() {
 			_, _ = s.repos.Builds.Finish(ctx, b.BuildID, []string{b.State},
 				repository.BuildOutcome{State: models.BuildStateCancelled, At: s.now()})
-			if b.State == models.BuildStateBuilding {
+			if b.RecipeManaged {
+				s.cancelRecipeRun(ctx, b.BuildID, models.ModuleActor{})
+			} else if b.State == models.BuildStateBuilding {
 				s.cancelOn(b.BuildID, b.Instance)
 			}
 		}
+		s.cleanRecipeSnapshotBlobs(ctx, b)
 		if err := s.store.Delete(ctx, artifactKey(op, b.BuildID)); err != nil {
 			s.logger.Warn("delete artifact with its operation", zap.String("build_id", b.BuildID.String()), zap.Error(err))
 		}
