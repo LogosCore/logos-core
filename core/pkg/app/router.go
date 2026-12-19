@@ -105,6 +105,7 @@ func (a *App) NewRouter() *gin.Engine {
 	v1 := r.Group("/api/v1")
 
 	a.mountPublicRoutes(v1, c)
+	a.mountDAVRoutes(v1, c, factoryTokenAuth)
 
 	// Authentication runs first: Authorization: Bearer lgf_... resolves to a
 	// factory task token, lgs_... to an API key, lga_... to a delegated agent

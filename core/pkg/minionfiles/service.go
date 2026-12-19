@@ -623,6 +623,19 @@ func (s *Service) FileByID(ctx context.Context, fileID uuid.UUID) (*models.Minio
 	return f, err
 }
 
+// FilesByIDs loads several files by id in one query, keyed by FileID.
+func (s *Service) FilesByIDs(ctx context.Context, fileIDs []uuid.UUID) (map[uuid.UUID]models.MinionFile, error) {
+	list, err := s.files.FindByIDs(ctx, fileIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]models.MinionFile, len(list))
+	for _, f := range list {
+		out[f.FileID] = f
+	}
+	return out, nil
+}
+
 // DeleteByOperation drops an operation's files, bytes and all.
 func (s *Service) DeleteByOperation(ctx context.Context, operationID uuid.UUID) error {
 	files, err := s.files.ListByOperation(ctx, operationID)

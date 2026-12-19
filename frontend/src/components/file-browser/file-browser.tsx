@@ -10,6 +10,7 @@ import {
   CopyIcon,
   DownloadIcon,
   FileIcon,
+  FolderDownIcon,
   FolderIcon,
   FolderLockIcon,
   FolderOpenIcon,
@@ -63,6 +64,8 @@ import { useWorkspaceActions } from "@/components/minion-sessions/workspace-tabs
 import { usePaneRow } from "@/components/minion-sessions/pane-text"
 import { FileNameIcon } from "@/components/file-preview/file-type-icon"
 import { DownloadedFileDialog } from "./downloaded-file-dialog"
+import { ExportSyncDialog } from "./export-sync-dialog"
+import { downloadCollectedZip } from "./file-browser-export"
 import { FolderTree } from "./file-browser-tree"
 import {
   byWhom,
@@ -172,6 +175,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
   const [deleting, setDeleting] = useState<{ target: DeleteTarget; commandId: string } | null>(null)
   const deleteCommandId = deleting?.commandId ?? null
   const [viewing, setViewing] = useState<string | null>(null)
+  const [exportOpen, setExportOpen] = useState(false)
   const [query, setQuery] = useState("")
   // The entry a search opened its folder at: marked.
   const [marked, setMarked] = useState<string | null>(null)
@@ -200,6 +204,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
     walk: (path, id) => run(id, { path }, `Walk ${path}`),
     walkCommands,
     view: (fileTaskId) => setViewing(fileTaskId),
+    exportZip: (folderPath) => void downloadCollectedZip(sessionId, folderPath),
   }
 
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null)
@@ -280,6 +285,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
               setQuery("")
               open(p)
             }}
+            onExportZip={(p) => void downloadCollectedZip(sessionId, p)}
           />
         }
         second={
@@ -318,6 +324,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
                 }
                 autoList={state.autoList}
                 toolsSlot={toolsSlot}
+                onOpenExport={() => setExportOpen(true)}
               />
             )}
           </div>
@@ -346,6 +353,13 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
         }}
       />
       <DownloadedFileDialog taskId={viewing} onClose={() => setViewing(null)} />
+      <ExportSyncDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        sessionId={sessionId}
+        operationId={own?.operationId ?? null}
+        currentPath={searching ? null : state.path}
+      />
     </div>
   )
 }
@@ -373,6 +387,8 @@ interface EntryActions {
   walkCommands: readonly MenuCommand[]
   /** Opens the kept file of a download task. */
   view: (taskId: string) => void
+  /** Downloads all kept downloads under a folder subtree as a .zip archive. */
+  exportZip: (folderPath: string) => void
 }
 
 function FolderView({
@@ -387,6 +403,7 @@ function FolderView({
   onRefresh,
   autoList,
   toolsSlot,
+  onOpenExport,
 }: {
   sessionId: string
   path: string | null
@@ -402,6 +419,7 @@ function FolderView({
   autoList: boolean
   /** Where the status and tools go: the browser's header. */
   toolsSlot: HTMLElement | null
+  onOpenExport: () => void
 }) {
   const [search, setSearch] = useState("")
   const workspace = useWorkspaceActions()
@@ -543,6 +561,15 @@ function FolderView({
                 onClick={() => onRefresh?.()}
               >
                 <RefreshCwIcon className={cn((here?.action === "list_dir" || here?.action === "list_volumes") && "animate-spin")} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Export / Sync"
+                title="Export or sync downloaded files (.zip, WebDAV, rclone)"
+                onClick={onOpenExport}
+              >
+                <FolderDownIcon />
               </Button>
               {workspace && (
                 <Button variant="ghost" size="icon-xs" aria-label="Interact" title="Interact: the session's console" onClick={() => workspace.openConsole(sessionId)}>
@@ -914,6 +941,12 @@ function EntryRow({
           <ContextMenuItem onClick={() => actions.view(kept.taskId)}>
             <FileIcon />
             Open downloaded file
+          </ContextMenuItem>
+        )}
+        {(isDir || !e.parent) && (
+          <ContextMenuItem onClick={() => actions.exportZip(e.path)}>
+            <FolderDownIcon />
+            Download collected files (.zip)
           </ContextMenuItem>
         )}
         {isFile && !gone && (

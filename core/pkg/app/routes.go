@@ -104,6 +104,35 @@ func (a *App) mountPublicRoutes(v1 *gin.RouterGroup, c *controllers) {
 	}
 }
 
+// mountDAVRoutes registers the read-only WebDAV views of collected files
+// (docs: contracts/file-browser.md, Exporting and syncing downloaded files).
+// Mounted with its own explicit auth chain so HTTP Basic auth carrying a
+// personal lgs_ API key is accepted here alone while keeping AuthN,
+// RequireHuman, and FactoryTaskRESTGate identical to human routes.
+func (a *App) mountDAVRoutes(v1 *gin.RouterGroup, c *controllers, factoryTokenAuth gin.HandlerFunc) {
+	davAuth := []gin.HandlerFunc{
+		middleware.DAVBasicAuth(),
+		factoryTokenAuth,
+		middleware.AuthN(a.authProvider, a.repos.APIKey, a.repos.AgentKey, a.repos.User, a.cache, a.env.APIKeyRequestsPerMinute),
+		middleware.RequireHuman(),
+		middleware.FactoryTaskRESTGate(),
+	}
+	davMethods := []string{
+		"OPTIONS", "PROPFIND", "GET", "HEAD",
+		"PUT", "POST", "DELETE", "MKCOL", "COPY", "MOVE", "LOCK", "UNLOCK", "PROPPATCH",
+	}
+	for _, m := range davMethods {
+		sRoot := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.SessionDAV)
+		sChain := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.SessionDAV)
+		oRoot := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.OperationDAV)
+		oChain := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.OperationDAV)
+		v1.Handle(m, "/sessions/:id/dav", sRoot...)
+		v1.Handle(m, "/sessions/:id/dav/*path", sChain...)
+		v1.Handle(m, "/operations/:id/dav", oRoot...)
+		v1.Handle(m, "/operations/:id/dav/*path", oChain...)
+	}
+}
+
 // mountAgentRoutes registers the MCP surface — the only thing a delegated
 // agent key can reach. It is mounted above RequireHuman for that reason, and
 // the handlers additionally refuse human and API-key callers, so the two
@@ -240,6 +269,8 @@ func (a *App) mountBuildRoutes(v1 *gin.RouterGroup, c *controllers) {
 	v1.GET("/recordings/:id/audio-map", c.recording.AudioMap)
 	v1.GET("/minion-files/:id", c.task.DownloadFile)
 	v1.POST("/minion-files", c.task.UploadFile)
+	v1.GET("/sessions/:id/file-browser/export.zip", c.fileBrowser.ExportZip)
+	v1.HEAD("/sessions/:id/file-browser/export.zip", c.fileBrowser.ExportZip)
 }
 
 // mountWikiRoutes registers the wiki REST surface. Every route here authorizes

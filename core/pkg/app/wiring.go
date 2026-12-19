@@ -43,6 +43,7 @@ type controllers struct {
 	// (compose serves those of both kinds of task).
 	factoryCommand *controller.FactoryCommandController
 	task           *controller.MinionTaskController
+	fileBrowser    *controller.FileBrowserController
 	stream         *controller.MinionStreamController
 	terminal       *controller.MinionTerminalController
 	media          *controller.MinionMediaController
@@ -131,6 +132,7 @@ func (a *App) buildControllers() *controllers {
 		compose:        controller.NewComposeController(a.composeTransfers(), a.logger),
 		factoryCommand: controller.NewFactoryCommandController(a.factoryCommandTransfers(), a.logger),
 		task:           controller.NewMinionTaskController(a.repos.MinionTask, a.minionFiles, a.repos.Operation, a.logger),
+		fileBrowser:    controller.NewFileBrowserController(a.repos.MinionSession, a.fileBrowser, a.minionFiles, a.repos.Operation, a.logger),
 		stream:         controller.NewMinionStreamController(a.minionStreams, a.repos.Operation, a.logger),
 		terminal: controller.NewMinionTerminalController(a.minionTunnels, a.repos.MinionTask, a.repos.Operation,
 			gql.WSOriginCheck(a.env.CORSAllowedOrigins), a.logger),

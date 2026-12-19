@@ -22,6 +22,7 @@ type IMinionFileRepository interface {
 	// with this xfer already.
 	Insert(ctx context.Context, f *models.MinionFile) error
 	FindByID(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error)
+	FindByIDs(ctx context.Context, fileIDs []uuid.UUID) ([]models.MinionFile, error)
 	// FindByXfer is a session's transfer by its id.
 	FindByXfer(ctx context.Context, sessionID uuid.UUID, xfer []byte) (*models.MinionFile, error)
 	// FindByTask is a task's file, its latest when there were several: one
@@ -101,6 +102,15 @@ func (r *minionFileRepository) one(ctx context.Context, filter bson.M) (*models.
 
 func (r *minionFileRepository) FindByID(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error) {
 	return r.one(ctx, bson.M{"file_id": fileID})
+}
+
+func (r *minionFileRepository) FindByIDs(ctx context.Context, fileIDs []uuid.UUID) ([]models.MinionFile, error) {
+	if len(fileIDs) == 0 {
+		return nil, nil
+	}
+	var out []models.MinionFile
+	err := r.coll.Find(ctx, bson.M{"file_id": bson.M{"$in": fileIDs}}).All(&out)
+	return out, err
 }
 
 func (r *minionFileRepository) FindByXfer(ctx context.Context, sessionID uuid.UUID, xfer []byte) (*models.MinionFile, error) {

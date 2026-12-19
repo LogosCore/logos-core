@@ -399,3 +399,36 @@ func RequireHuman() gin.HandlerFunc {
 		c.Next()
 	}
 }
+
+type davChallengeWriter struct {
+	gin.ResponseWriter
+}
+
+func (w *davChallengeWriter) WriteHeader(code int) {
+	if code == http.StatusUnauthorized && w.Header().Get("WWW-Authenticate") == "" {
+		w.Header().Set("WWW-Authenticate", `Basic realm="Logos"`)
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// DAVBasicAuth adapts HTTP Basic authentication carrying a personal API key
+// (lgs_...) as the password into Authorization: Bearer lgs_... for downstream
+// AuthN, and attaches WWW-Authenticate: Basic on 401 responses so rclone and
+// OS WebDAV clients prompt/send Basic credentials. Any Basic header whose
+// password is not an lgs_ personal API key fails closed with 401 without
+// falling back to browser cookies.
+func DAVBasicAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Writer = &davChallengeWriter{ResponseWriter: c.Writer}
+		header := c.GetHeader("Authorization")
+		if len(header) >= 6 && strings.EqualFold(header[:6], "Basic ") {
+			_, pass, ok := c.Request.BasicAuth()
+			if !ok || !strings.HasPrefix(pass, auth.APIKeyPrefix) {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, responses.ErrUnauthorized)
+				return
+			}
+			c.Request.Header.Set("Authorization", "Bearer "+pass)
+		}
+		c.Next()
+	}
+}

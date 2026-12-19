@@ -64,6 +64,12 @@ type IFsEntryRepository interface {
 	// Search is the machine's entries whose names match pattern (a
 	// regular expression over the lowercase name), by path, a page at a time.
 	Search(ctx context.Context, op uuid.UUID, machine string, pattern string, showDeleted bool, after string, first int64) ([]models.FsEntry, string, error)
+	// Downloaded are the machine's entries that hold at least one downloaded
+	// transfer (including entries later marked gone), ordered by path_key.
+	Downloaded(ctx context.Context, op uuid.UUID, machine string) ([]models.FsEntry, error)
+	// DownloadedInOperation are all entries across the operation that hold at
+	// least one downloaded transfer, ordered by machine and path_key.
+	DownloadedInOperation(ctx context.Context, op uuid.UUID) ([]models.FsEntry, error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
 
@@ -93,6 +99,10 @@ func NewFsEntryRepository(db database.Database) IFsEntryRepository {
 		{Key: []string{"operation_id", "machine", "parent_key", "dir_rank", "size_key", "path_key"}},
 		{Key: []string{"operation_id", "machine", "parent_key", "dir_rank", "mod_key", "path_key"}},
 		{Key: []string{"operation_id", "machine", "parent_key", "changed_at"}},
+		{
+			Key:          []string{"operation_id", "machine", "path_key"},
+			IndexOptions: new(options.IndexOptions).SetName("downloaded_entries").SetPartialFilterExpression(bson.M{"downloaded.0": bson.M{"$exists": true}}),
+		},
 	})
 	return &fsEntryRepository{coll: db.Collection(fsEntryCollection)}
 }
@@ -505,6 +515,25 @@ func (r *fsEntryRepository) Search(ctx context.Context, op uuid.UUID, machine st
 		next = encodeFsCursor(fsCursor{Path: out[len(out)-1].PathKey})
 	}
 	return out, next, nil
+}
+
+func (r *fsEntryRepository) Downloaded(ctx context.Context, op uuid.UUID, machine string) ([]models.FsEntry, error) {
+	var out []models.FsEntry
+	err := r.coll.Find(ctx, bson.M{
+		"operation_id": op,
+		"machine":      machine,
+		"downloaded.0": bson.M{"$exists": true},
+	}).Sort("path_key").All(&out)
+	return out, err
+}
+
+func (r *fsEntryRepository) DownloadedInOperation(ctx context.Context, op uuid.UUID) ([]models.FsEntry, error) {
+	var out []models.FsEntry
+	err := r.coll.Find(ctx, bson.M{
+		"operation_id": op,
+		"downloaded.0": bson.M{"$exists": true},
+	}).Sort("machine", "path_key").All(&out)
+	return out, err
 }
 
 func (r *fsEntryRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {
