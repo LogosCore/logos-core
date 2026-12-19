@@ -364,3 +364,45 @@ func TestMachineIDChangedFeedback(t *testing.T) {
 		t.Fatalf("ephemeral machine_id should not emit warning, got %+v", feedback.rows)
 	}
 }
+
+func TestDefaultFeedbackIgnoresSeededOnSessionOpen(t *testing.T) {
+	r := newRig(t)
+	feedback := &fakeFeedback{}
+	r.svc.WithFeedback(feedback)
+	r.build.ModuleName = "bob"
+	r.build.DefaultFeedbackIgnores = []string{models.FeedbackCodeRestart, "noisy_retry"}
+
+	sid, row := helloWith(t, r, nil)
+	if row.FeedbackIgnoresAt == nil {
+		t.Fatal("expected FeedbackIgnoresAt to be set when defaults are seeded")
+	}
+	if len(row.FeedbackIgnores) != 2 {
+		t.Fatalf("expected 2 seeded ignore rules, got %+v", row.FeedbackIgnores)
+	}
+	if row.FeedbackIgnores[0].Code != models.FeedbackCodeRestart || row.FeedbackIgnores[0].By != uuid.Nil || row.FeedbackIgnores[0].ByName != "bob (default)" {
+		t.Fatalf("unexpected seeded rule[0]: %+v", row.FeedbackIgnores[0])
+	}
+	if row.FeedbackIgnores[1].Code != "noisy_retry" || row.FeedbackIgnores[1].By != uuid.Nil || row.FeedbackIgnores[1].ByName != "bob (default)" {
+		t.Fatalf("unexpected seeded rule[1]: %+v", row.FeedbackIgnores[1])
+	}
+
+	// Matching feedback is marked ignored immediately; non-matching increments unread.
+	item := func(n byte, level int, code, msg string) protocol.FeedbackItem {
+		return protocol.FeedbackItem{T: protocol.ItemFeedback, ID: bytes.Repeat([]byte{n}, 8), Level: level, Code: code, Msg: msg}
+	}
+	if _, err := r.sendUnder(t, sid, r.keys, protocol.NewMessageID(),
+		item(1, protocol.FeedbackWarning, "noisy_retry", "retrying"),
+		item(2, protocol.FeedbackError, "real_error", "boom"),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if len(feedback.rows) != 2 {
+		t.Fatalf("expected 2 feedback rows, got %d", len(feedback.rows))
+	}
+	if !feedback.rows[0].Ignored || feedback.rows[1].Ignored {
+		t.Fatalf("unexpected ignored flags: %+v", feedback.rows)
+	}
+	if row.FeedbackErrors != 1 || row.FeedbackWarnings != 0 || row.FeedbackInfos != 0 {
+		t.Fatalf("session counts: errors=%d warnings=%d infos=%d", row.FeedbackErrors, row.FeedbackWarnings, row.FeedbackInfos)
+	}
+}

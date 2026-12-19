@@ -281,6 +281,7 @@ func (s *Service) prepareBuild(ctx context.Context, op uuid.UUID, in BuildInput)
 			b.UniqueErrorCodes = true
 		}
 		b.ErrorCodes = models.NewBuildErrorCodes(schema.ErrorCodes, drawn)
+		b.DefaultFeedbackIgnores = schema.TargetDefaultFeedbackIgnores(c.target)
 		// The target's codec (docs: Codecs). Core makes the keys of its own
 		// suite now; a factory makes those of its own as the build is offered
 		// (dispatch: factoryCrypto).

@@ -159,15 +159,22 @@ function IgnoreRules({ s, canWrite }: { s: MinionSessionFieldsFragment; canWrite
           {rules.map((r) => (
             <li key={r.id} className="flex items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted/60">
               <div className="min-w-0 flex-1">
-                {r.code ? (
-                  <span className="font-mono text-xs">{r.code}</span>
-                ) : (
-                  <span className="line-clamp-2 break-words" title={r.msg ?? undefined}>
-                    {r.msg}
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {r.code ? (
+                    <span className="font-mono text-xs">{r.code}</span>
+                  ) : (
+                    <span className="line-clamp-2 break-words" title={r.msg ?? undefined}>
+                      {r.msg}
+                    </span>
+                  )}
+                  {r.by === "00000000-0000-0000-0000-000000000000" && (
+                    <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      Default
+                    </span>
+                  )}
+                </div>
                 <div className="text-xs text-muted-foreground">
-                  {r.byName ?? "Someone"}, {formatDateTime(r.at)}
+                  {r.byName ?? (r.by === "00000000-0000-0000-0000-000000000000" ? "Factory default" : "Someone")}, {formatDateTime(r.at)}
                 </div>
               </div>
               {canWrite && (

@@ -856,6 +856,18 @@ func (s *Service) newSession(ctx context.Context, from *sender, peer string, hel
 		MaxTasks: models.MaxTasksOf(hello), MaxTasksSettable: b.MaxTasks != nil, CreatedAt: now, PurgeAt: &purge,
 	}
 	session.CopyBuild(b)
+	if len(b.DefaultFeedbackIgnores) > 0 {
+		session.FeedbackIgnores = make([]models.FeedbackIgnore, 0, len(b.DefaultFeedbackIgnores))
+		for _, code := range b.DefaultFeedbackIgnores {
+			session.FeedbackIgnores = append(session.FeedbackIgnores, models.FeedbackIgnore{
+				ID:     uuid.New(),
+				Code:   code,
+				ByName: b.ModuleName + " (default)",
+				At:     now,
+			})
+		}
+		session.FeedbackIgnoresAt = &now
+	}
 	// The minion's own connections when its hello says them, else the
 	// build's.
 	own := s.ownConns(ctx, hello.Connections)
