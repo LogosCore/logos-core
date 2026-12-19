@@ -1165,6 +1165,8 @@ function NodeInspector({
                   commands={commands}
                   picked={node.commands ?? cmdDefaults}
                   defaults={cmdDefaults}
+                  targetId={target?.id}
+                  commandLoader={Boolean(target?.hasCommandLoader && (node.commandLoader ?? true))}
                   onChange={(picked) =>
                     onUpdate((n) => ({
                       ...n,
@@ -1173,6 +1175,21 @@ function NodeInspector({
                   }
                   disabled={readOnly}
                 />
+              )}
+              {target?.hasCommandLoader && (
+                <div className="flex items-center justify-between gap-2 border-t pt-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium">Command loader</div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Allow live sessions from this minion to load and unload dynamic commands.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={node.commandLoader ?? true}
+                    disabled={readOnly}
+                    onCheckedChange={(checked) => onUpdate((n) => ({ ...n, commandLoader: checked }))}
+                  />
+                </div>
               )}
             </div>
           )}

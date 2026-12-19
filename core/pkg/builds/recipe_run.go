@@ -348,6 +348,7 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 				PersistedSession:    runIn.PersistedSession,
 				NewPersistedSession: runIn.NewPersistedSession,
 				Instance:            strings.TrimSpace(runIn.Instance),
+				CommandLoader:       n.CommandLoader,
 				Compression:         n.Compression,
 				UniqueErrorCodes:    n.UniqueErrorCodes,
 				MaxTasks:            n.MaxTasks,

@@ -428,6 +428,13 @@ func (t taskTransfers) PutFile(ctx context.Context, task uuid.UUID, name string,
 	return t.composites.PutFile(ctx, task, name, body, size)
 }
 
+func (t taskTransfers) PutPayload(ctx context.Context, task uuid.UUID, body io.Reader, size int64) error {
+	if t.composites == nil {
+		return composites.ErrTaskEnded
+	}
+	return t.composites.PutPayload(ctx, task, body, size)
+}
+
 // isFactory: task is a factory command's, whose links are the factory
 // commands' service's.
 func (t taskTransfers) isFactory(ctx context.Context, task uuid.UUID) (bool, error) {

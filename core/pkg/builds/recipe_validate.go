@@ -430,7 +430,7 @@ func (s *Service) validateRecipeGraph(
 				probs.add("nodes."+id, "input node must connect to at least one bundle slot")
 			}
 			if n.ModuleName != "" || n.Target != "" || len(n.Values) > 0 || len(n.AskFields) > 0 ||
-				n.Commands != nil || n.AskCommands || n.Compression != nil || n.UniqueErrorCodes != nil || n.MaxTasks != nil || n.Failover != nil {
+				n.Commands != nil || n.AskCommands || n.CommandLoader != nil || n.Compression != nil || n.UniqueErrorCodes != nil || n.MaxTasks != nil || n.Failover != nil {
 				probs.add("nodes."+id, "input node takes no factory or minion settings")
 			}
 			if acc := n.Accepts.Protocol(); acc != nil {
@@ -546,10 +546,13 @@ func (s *Service) validateRecipeGraph(
 		// target are never saved in the globally readable recipe template.
 		if checkFixedValues {
 			if n.Kind == models.RecipeNodeKindBundle {
-				if n.Commands != nil || n.AskCommands || n.Compression != nil || n.UniqueErrorCodes != nil || n.MaxTasks != nil || n.Failover != nil {
+				if n.Commands != nil || n.AskCommands || n.CommandLoader != nil || n.Compression != nil || n.UniqueErrorCodes != nil || n.MaxTasks != nil || n.Failover != nil {
 					probs.add("nodes."+id, "a bundle node takes no minion settings")
 				}
 			} else if n.Kind == models.RecipeNodeKindMinion {
+				if n.CommandLoader != nil && *n.CommandLoader && !sc.TargetHasCommandLoader(target) {
+					probs.add("nodes."+id+".commandLoader", "target %q supports no dynamic commands", target.ID)
+				}
 				if n.MaxTasks != nil {
 					if !sc.MaxTasks {
 						probs.add("nodes."+id+".maxTasks", "this factory's minions take no max tasks")

@@ -122,6 +122,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /api/v1/wiki/transfer/imports",
 		"PUT /api/factory/builds/:build/artifact",
 		"PUT /api/factory/tasks/:task/files",
+		"PUT /api/factory/tasks/:task/payload",
 		"PUT /api/v1/minion-streams/:id",
 	}
 	got := routeTable(t)
@@ -237,6 +238,7 @@ func TestRouteAuthTiers(t *testing.T) {
 		"GET /api/factory/tasks/:task/out":         404,
 		"GET /api/factory/tasks/:task/files/:file": 404,
 		"PUT /api/factory/tasks/:task/files":       404,
+		"PUT /api/factory/tasks/:task/payload":     404,
 		// A factory command's task's, the same (its files' are the ones
 		// above).
 		"GET /api/factory/tasks/:task/artifact":          404,

@@ -158,6 +158,8 @@ export interface Target {
   fields: FieldDef[]
   /** Channel kinds and connection schema versions the target can use, and the connection kinds through each, in the factory's order. */
   channels: { moduleName: string; versions: number[]; kinds: string[] }[]
+  /** Whether builds of this target can include the runtime command loader. */
+  hasCommandLoader?: boolean
 }
 
 export const DEFAULT_BUILD_INPUT_ITEMS = 16
@@ -218,6 +220,9 @@ export interface Command {
    */
   composite: boolean
   uses: string[]
+  /** Targets on which this command can be dynamically loaded / unloaded at runtime. */
+  dynamicAddTargets?: string[]
+  dynamicRemoveTargets?: string[]
   /** What a task of the command takes, sorted. */
   params: FieldDef[]
 }
@@ -346,6 +351,7 @@ export function factoryKindsByName(
         })),
         fields: sorted(t.fields),
         channels: t.channels.map((c) => ({ moduleName: c.moduleName, versions: c.versions, kinds: c.kinds })),
+        hasCommandLoader: Boolean(t.hasCommandLoader),
       })),
       commands: k.schema.commands.map((c) => ({
         id: c.id,
@@ -361,6 +367,8 @@ export function factoryKindsByName(
         kinds: c.kinds,
         composite: c.composite,
         uses: c.uses,
+        dynamicAddTargets: [...(c.dynamicAddTargets ?? [])],
+        dynamicRemoveTargets: [...(c.dynamicRemoveTargets ?? [])],
         params: sorted(c.params),
       })),
       errorCodes: k.schema.errorCodes.map((e) => ({
@@ -813,6 +821,8 @@ export interface BuildForm {
   compression: boolean
   /** Whether core draws the build's own exit codes; kept, unused, for a factory without them. */
   uniqueErrorCodes: boolean
+  /** Whether the build includes the runtime command loader; kept, unused, for targets without one. */
+  commandLoader: boolean
 }
 
 /** A connection as an earlier build's turns into ("Build again"). */
@@ -847,6 +857,8 @@ export interface FormSource {
   compression?: boolean | null
   /** Whether core drew its own exit codes; none: on. */
   uniqueErrorCodes?: boolean | null
+  /** Whether the build included the runtime command loader; none: on. */
+  commandLoader?: boolean | null
 }
 
 /** Creates a file InputBinding with initialized drafts for slot.fileMetadata. */
@@ -1168,6 +1180,7 @@ export function initialForm(
     maxTasks: kind.maxTasks ? String(source?.maxTasks ?? DEFAULT_MAX_TASKS) : "",
     compression: source?.compression ?? true,
     uniqueErrorCodes: source?.uniqueErrorCodes ?? true,
+    commandLoader: source?.commandLoader ?? true,
   }
 }
 
@@ -1236,6 +1249,8 @@ export interface BuildRecordLike {
   compression?: string | null
   /** Core drew its own exit codes. */
   uniqueErrorCodes?: boolean | null
+  /** The build included the runtime command loader. */
+  commandLoader?: boolean | null
   /** The factory instance it was pinned to; none for Auto. */
   pinnedInstance?: string | null
 }
@@ -1361,6 +1376,7 @@ export function sourceFromBuild(
     maxTasks: build.maxTasks ?? null,
     compression: build.compression != null,
     uniqueErrorCodes: build.uniqueErrorCodes ?? null,
+    commandLoader: build.commandLoader ?? null,
   }
 }
 
@@ -1415,6 +1431,8 @@ export interface FormInput {
   compression: boolean | null
   /** Whether core draws the build's own exit codes; null for a factory without them (or a bundle). */
   uniqueErrorCodes: boolean | null
+  /** Whether the build includes the runtime command loader; null for targets without one (or a bundle). */
+  commandLoader: boolean | null
 }
 
 /**
@@ -1685,6 +1703,7 @@ export function evaluateForm(
         maxTasks: null,
         compression: null,
         uniqueErrorCodes: null,
+        commandLoader: null,
       },
       errors,
     }
@@ -1723,6 +1742,7 @@ export function evaluateForm(
     maxTasks,
     compression: kind.compression ? form.compression : null,
     uniqueErrorCodes: kind.errorCodesPerBuild ? form.uniqueErrorCodes : null,
+    commandLoader: target?.hasCommandLoader ? form.commandLoader : null,
   }
   return { input, errors }
 }

@@ -200,7 +200,7 @@ func (s *Service) request(ctx context.Context, lk *look, event protocol.ComposeE
 	req := protocol.ComposeRequest{TaskID: t.TaskID.String(), OperationID: t.OperationID.String(), SessionID: t.SessionID.String(),
 		BuildID: lk.build.BuildID.String(), Seq: seq, Event: event, Deadline: deadline, Command: t.Command, Args: s.args(lk, t.Command, t.Args),
 		Actor: actor, Target: lk.build.Target, Platform: lk.build.Platform, OS: lk.session.Hello.OS, Arch: lk.session.Hello.Arch,
-		Commands: slices.Clone(lk.build.Commands), Ctx: c.Ctx, SubtasksUnderWay: under, SubtasksEnded: max(c.Subtasks-under, 0),
+		Commands: slices.Clone(lk.session.EffectiveCommands(lk.build)), Ctx: c.Ctx, SubtasksUnderWay: under, SubtasksEnded: max(c.Subtasks-under, 0),
 		UploadURL: s.links.Sign(UploadPath(t.TaskID), expires), APIToken: tok, APIScopes: scopes}
 	if req.Commands == nil {
 		req.Commands = []string{}

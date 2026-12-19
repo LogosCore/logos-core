@@ -102,6 +102,11 @@ function fits(param: CommandParam, text: string, connections: readonly Connectio
   switch (param.type) {
     case "enum":
       return !param.options?.length || param.options.includes(text)
+    case "enum_list": {
+      if (!param.options?.length) return true
+      const items = text.split(",").map((s) => s.trim()).filter((s) => s !== "")
+      return items.length > 0 && items.every((s) => param.options!.includes(s))
+    }
     case "bool":
       return BOOL_WORDS.includes(text.toLowerCase())
     case "int":
@@ -222,8 +227,15 @@ function convert(
       return v === undefined ? { ok: false, error: `${param.key}: JSON, in quotes ('{"a": 1}')` } : { ok: true, value: v }
     }
     case "string_list":
-    case "enum_list":
-      return { ok: true, value: text.split(",").map((s) => s.trim()).filter((s) => s !== "") }
+    case "enum_list": {
+      const items = text.split(",").map((s) => s.trim()).filter((s) => s !== "")
+      if (isRequired(param) && items.length === 0) return { ok: false, error: `${param.key}: at least one value` }
+      if (param.type === "enum_list" && param.options?.length) {
+        const bad = items.find((s) => !param.options!.includes(s))
+        if (bad !== undefined) return { ok: false, error: `${param.key}: "${bad}" is not one of ${param.options.join(", ")}` }
+      }
+      return { ok: true, value: items }
+    }
     case "string_map": {
       const out: Record<string, string> = {}
       for (const pair of text.split(",")) {
@@ -358,6 +370,24 @@ function readWords(command: CommandDef, line: string, ws: readonly Word[], conne
         texts.set(p.key, i === cut - 1 ? word : line.slice(ws[i].start, ws[cut - 1].end).trim())
         for (let j = i; j < cut; j++) at[j] = p.key
         took = restTaken = true
+      } else if (
+        (p.type === "enum_list" || p.type === "string_list") &&
+        params.slice(next + 1).every((x) => !open(x)) &&
+        (isRequired(p) || fits(p, word, connections))
+      ) {
+        const items: string[] = []
+        for (let j = i; j < cut; j++) {
+          const opt = option(j)
+          if (opt) {
+            texts.set(opt.key, opt.value)
+            j += opt.used - 1
+            continue
+          }
+          items.push(ws[j].text)
+          at[j] = p.key
+        }
+        texts.set(p.key, items.join(","))
+        took = restTaken = true
       } else if (isRequired(p) || (fits(p, word, connections) && wordsLeft(i) > requiredLeft(next + 1))) {
         texts.set(p.key, word)
         at[i] = p.key
@@ -490,6 +520,75 @@ export function valueCompletion(
   if (prev && byKey.has(prev[1])) return offer(byKey.get(prev[1]), current.start, current.text)
 
   // The word goes where the line read so far puts it.
+  const read = readWords(command, line, [...before, current], connections)
+  return offer(byKey.get(read.at[before.length] ?? ""), current.start, current.text)
+}
+
+/** Enum values the word (or comma-separated item) being typed could be. */
+export interface OptionCompletion {
+  key: string
+  /** Where the item starts: a completion replaces the line from here. */
+  start: number
+  partial: string
+  options: string[]
+}
+
+/**
+ * What the word (or comma-separated item) at the end of the line could be,
+ * when it belongs to an enum or enum_list param with declared options.
+ * For optional enum params (or enum_list params that already hold a value),
+ * suggestions only appear once typing begins so Enter on a finished line runs.
+ */
+export function optionCompletion(
+  line: string,
+  commands: readonly CommandDef[],
+  connections: readonly ConnectionChoice[] = [],
+): OptionCompletion | null {
+  const command = commandOf(line, commands)
+  if (!command) return null
+  const all = words(line)
+  const trailing = /\s$/.test(line)
+  if (all.length < 2 && !trailing) return null
+  const current: Word = trailing ? { text: "", start: line.length, end: line.length } : all[all.length - 1]
+  const before = trailing ? all.slice(1) : all.slice(1, -1)
+  const byKey = new Map(command.params.map((p) => [p.key, p]))
+
+  const beforeRead = before.length > 0 ? readWords(command, line, before, connections) : null
+  const offer = (param: CommandParam | undefined, rawStart: number, rawPartial: string): OptionCompletion | null => {
+    if (!param || (param.type !== "enum" && param.type !== "enum_list") || !param.options?.length) return null
+    const taken = new Set<string>()
+    let start = rawStart
+    let partial = rawPartial
+    if (param.type === "enum_list") {
+      const prior = beforeRead?.texts.get(param.key)
+      if (prior) {
+        for (const s of prior.split(",").map((x) => x.trim()).filter(Boolean)) taken.add(s)
+      }
+      const comma = rawPartial.lastIndexOf(",")
+      if (comma >= 0) {
+        for (const s of rawPartial.slice(0, comma).split(",").map((x) => x.trim()).filter(Boolean)) taken.add(s)
+        start = rawStart + comma + 1
+        partial = rawPartial.slice(comma + 1)
+      }
+    }
+    const trimmed = partial.trim()
+    // Once a line can already run (an optional enum, or an enum_list that has
+    // at least one item and no trailing comma), wait for a typed character so
+    // pressing Enter runs the command instead of picking another option.
+    if (trimmed === "" && (!isRequired(param) || (taken.size > 0 && !rawPartial.endsWith(",")))) {
+      return null
+    }
+    const low = trimmed.toLowerCase()
+    const options = param.options.filter((o) => !taken.has(o) && o.toLowerCase().startsWith(low))
+    return options.length > 0 ? { key: param.key, start, partial: trimmed, options } : null
+  }
+
+  const eq = /^--([A-Za-z0-9_.-]+)=(.*)$/.exec(current.text)
+  if (eq) return offer(byKey.get(eq[1]), current.start + eq[1].length + 3, eq[2])
+  if (current.text.startsWith("--")) return null
+  const prev = before.length > 0 ? /^--([A-Za-z0-9_.-]+)$/.exec(before[before.length - 1].text) : null
+  if (prev && byKey.has(prev[1])) return offer(byKey.get(prev[1]), current.start, current.text)
+
   const read = readWords(command, line, [...before, current], connections)
   return offer(byKey.get(read.at[before.length] ?? ""), current.start, current.text)
 }

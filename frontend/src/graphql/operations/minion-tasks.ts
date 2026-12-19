@@ -577,6 +577,49 @@ export const MinionTaskChangedSubscription = graphql(`
   }
 `)
 
+export const MinionSessionCommandCatalogQuery = graphql(`
+  query MinionSessionCommandCatalog($sessionId: ID!) {
+    minionSessionCommandCatalog(sessionId: $sessionId) {
+      commandLoader
+      supportsAdd
+      supportsRemove
+      commandsChangedAt
+      commands {
+        id
+        op
+        label
+        description
+        required
+        composite
+        uses
+        loaded
+        inBuild
+        canLoad
+        canUnload
+        unloadBlockedReason
+        pendingAction
+        pendingTaskId
+      }
+    }
+  }
+`)
+
+export const LoadMinionSessionCommandsMutation = graphql(`
+  mutation LoadMinionSessionCommands($sessionId: ID!, $commands: [String!]!) {
+    loadMinionSessionCommands(sessionId: $sessionId, commands: $commands) {
+      ...MinionTaskFields
+    }
+  }
+`)
+
+export const UnloadMinionSessionCommandsMutation = graphql(`
+  mutation UnloadMinionSessionCommands($sessionId: ID!, $commands: [String!]!) {
+    unloadMinionSessionCommands(sessionId: $sessionId, commands: $commands) {
+      ...MinionTaskFields
+    }
+  }
+`)
+
 // A process_list task's processes, a page at a time, ordered and searched by
 // core (docs: Task Results and Actions, process_list).
 export const MinionTaskProcessesQuery = graphql(`

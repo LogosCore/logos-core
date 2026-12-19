@@ -38,6 +38,7 @@ type IMinionTaskResolver interface {
 	// Feedback is MinionTask.feedback: what its minion said of it.
 	Feedback(ctx context.Context, t *model.MinionTask) ([]*model.MinionFeedback, error)
 	MinionSessionCommands(ctx context.Context, sessionID string) ([]*model.BuildCommand, error)
+	MinionSessionCommandCatalog(ctx context.Context, sessionID string) (*model.MinionSessionCommandCatalog, error)
 	// MinionDesktopSettings are the settings a desktop of front opens
 	// with (pkg/desktops).
 	MinionDesktopSettings(ctx context.Context, front string) ([]*model.ModuleField, error)
@@ -47,6 +48,8 @@ type IMinionTaskResolver interface {
 	// QueueMinionTask queues a command's task; with at (RFC 3339), one that
 	// waits SCHEDULED until then; with stopAt or runFor, one that stops on schedule.
 	QueueMinionTask(ctx context.Context, sessionID, command string, args any, at, stopAt, runFor *string) (*model.MinionTask, error)
+	LoadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error)
+	UnloadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error)
 	// SetMinionTaskStop sets, changes, or clears an open task's scheduled stop.
 	SetMinionTaskStop(ctx context.Context, id string, stopAt, runFor *string) (*model.MinionTask, error)
 	// RunMinionTaskNow takes a SCHEDULED task on at once, its time dropped.
@@ -498,12 +501,13 @@ func (r *minionTaskResolver) commandsOf(ctx context.Context, s *models.MinionSes
 	if err != nil {
 		return nil, nil, err
 	}
-	// What its build has, and each composite command with no op of its own
-	// whose commands the build all has (docs: Task Outsourcing). A target
-	// the factory no longer declares: what the build has.
-	has := b.Commands
+	// What the session's minion holds (its reported ops when present, else its
+	// build's initial commands), plus each composite command with no op of its
+	// own whose commands the minion all holds (docs: Task Outsourcing).
+	active := s.EffectiveCommands(b)
+	has := active
 	if t, ok := sc.Target(b.Target); ok {
-		has = sc.SessionCommands(t, b.Platform, b.Commands)
+		has = sc.SessionCommands(t, b.Platform, active)
 	}
 	var out []protocol.BuildCommand
 	for _, c := range sc.Commands {
@@ -555,6 +559,7 @@ func (r *minionTaskResolver) commandsOf(ctx context.Context, s *models.MinionSes
 	if r.limits != nil {
 		out = append(out, rehelloCommand())
 	}
+	out = append(out, dynamicConsoleCommands(sc.BuildSchema, b, s, active, has)...)
 	return &sc.BuildSchema, append(out, helpCommand(out)), nil
 }
 
@@ -666,8 +671,9 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	}
 	// when it is queued (queueFactory); the minion's go in their CBOR forms.
 	fc, isFactory := factoryCommandOf(schema, command)
+	isCmdCtl := command == protocol.CommandLoad || command == protocol.CommandUnload
 	var wire map[string]any
-	if !isFactory {
+	if !isFactory && !isCmdCtl {
 		var problems map[string]string
 		if wire, problems = protocol.TaskArgs(commands[i].Params, values); problems != nil {
 			return nil, moduleGQLError(ctx, errCodeBadUserInput, problemsText(problems))
@@ -683,6 +689,9 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	}
 	if s.Closed(time.Now().UTC()) {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "the session is closed: its minion takes no tasks")
+	}
+	if isCmdCtl {
+		return r.runCommandCtl(ctx, s, uid, command, values)
 	}
 	if command == protocol.CommandConnect || command == protocol.CommandDisconnect {
 		return r.runConnect(ctx, s, uid, values, command)
@@ -1445,7 +1454,7 @@ func (r *minionTaskResolver) CancelMinionTask(ctx context.Context, id string) (*
 	if err := agentMayStop(ctx, t); err != nil {
 		return nil, err
 	}
-	if models.IsCoreCommand(t.Command) && !t.Finished() {
+	if models.IsCoreCommand(t.Command) && t.CommandCtl == nil && !t.Finished() {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("core runs %s itself: it ends on its own", t.Command))
 	}
 	after, err := r.stopTask(ctx, t, "", time.Now().UTC())

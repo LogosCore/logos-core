@@ -205,6 +205,7 @@ describe("live updates", () => {
     target: "linux-elf",
     platform: "linux/amd64",
     staged: true,
+    commandLoader: false,
     pid: 1,
     os: "linux",
     arch: "amd64",

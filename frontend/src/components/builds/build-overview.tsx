@@ -159,6 +159,18 @@ export function BuildOverview({
               )}
             </LabelRow>
           )}
+          {!isBundle && (b.commandLoader || target?.hasCommandLoader) && (
+            <LabelRow label="Command loader">
+              {b.commandLoader ? (
+                <>
+                  enabled
+                  <span className="text-muted-foreground"> · live sessions can load and unload dynamic commands</span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">off · static command set</span>
+              )}
+            </LabelRow>
+          )}
           {/* How its messages are written and sealed, where not core's CBOR alone (docs: Codecs). */}
           {!isBundle && (b.envelope !== "cbor" || b.codec != null) && (
             <LabelRow label="Codec">

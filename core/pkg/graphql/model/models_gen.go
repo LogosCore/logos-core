@@ -91,6 +91,7 @@ type Build struct {
 	Compression            *string              `json:"compression,omitempty"`
 	ErrorCodes             []*BuildExitCode     `json:"errorCodes"`
 	UniqueErrorCodes       bool                 `json:"uniqueErrorCodes"`
+	CommandLoader          bool                 `json:"commandLoader"`
 	Crypto                 any                  `json:"crypto,omitempty"`
 	Envelope               string               `json:"envelope"`
 	Codec                  any                  `json:"codec,omitempty"`
@@ -164,29 +165,31 @@ type BuildChannelVersions struct {
 }
 
 type BuildCommand struct {
-	ID          string         `json:"id"`
-	Op          int            `json:"op"`
-	Label       string         `json:"label"`
-	Description *string        `json:"description,omitempty"`
-	Targets     []string       `json:"targets"`
-	Platforms   []string       `json:"platforms"`
-	Schedulable bool           `json:"schedulable"`
-	Stoppable   bool           `json:"stoppable"`
-	Default     bool           `json:"default"`
-	Required    bool           `json:"required"`
-	Legacy      bool           `json:"legacy"`
-	Result      *string        `json:"result,omitempty"`
-	Action      *string        `json:"action,omitempty"`
-	Kinds       []string       `json:"kinds"`
-	Serves      []*BuildServe  `json:"serves"`
-	Params      []*ModuleField `json:"params"`
-	Composite   bool           `json:"composite"`
-	Uses        []string       `json:"uses"`
-	Factory     bool           `json:"factory"`
-	Preprocess  bool           `json:"preprocess"`
-	Postprocess bool           `json:"postprocess"`
-	WireParams  []*ModuleField `json:"wireParams"`
-	APIScopes   []string       `json:"apiScopes"`
+	ID                   string         `json:"id"`
+	Op                   int            `json:"op"`
+	Label                string         `json:"label"`
+	Description          *string        `json:"description,omitempty"`
+	Targets              []string       `json:"targets"`
+	Platforms            []string       `json:"platforms"`
+	Schedulable          bool           `json:"schedulable"`
+	Stoppable            bool           `json:"stoppable"`
+	Default              bool           `json:"default"`
+	Required             bool           `json:"required"`
+	Legacy               bool           `json:"legacy"`
+	Result               *string        `json:"result,omitempty"`
+	Action               *string        `json:"action,omitempty"`
+	Kinds                []string       `json:"kinds"`
+	Serves               []*BuildServe  `json:"serves"`
+	Params               []*ModuleField `json:"params"`
+	Composite            bool           `json:"composite"`
+	Uses                 []string       `json:"uses"`
+	Factory              bool           `json:"factory"`
+	Preprocess           bool           `json:"preprocess"`
+	Postprocess          bool           `json:"postprocess"`
+	WireParams           []*ModuleField `json:"wireParams"`
+	APIScopes            []string       `json:"apiScopes"`
+	DynamicAddTargets    []string       `json:"dynamicAddTargets"`
+	DynamicRemoveTargets []string       `json:"dynamicRemoveTargets"`
 }
 
 type BuildConnection struct {
@@ -264,6 +267,7 @@ type BuildInput struct {
 	MaxTasks            *int                    `json:"maxTasks,omitempty"`
 	Compression         *bool                   `json:"compression,omitempty"`
 	UniqueErrorCodes    *bool                   `json:"uniqueErrorCodes,omitempty"`
+	CommandLoader       *bool                   `json:"commandLoader,omitempty"`
 	Instance            *string                 `json:"instance,omitempty"`
 }
 
@@ -384,6 +388,7 @@ type BuildRecipeNode struct {
 	AskCommands      bool                  `json:"askCommands"`
 	Compression      *bool                 `json:"compression,omitempty"`
 	UniqueErrorCodes *bool                 `json:"uniqueErrorCodes,omitempty"`
+	CommandLoader    *bool                 `json:"commandLoader,omitempty"`
 	MaxTasks         *int                  `json:"maxTasks,omitempty"`
 	Failover         any                   `json:"failover,omitempty"`
 	AllowFiles       bool                  `json:"allowFiles"`
@@ -406,6 +411,7 @@ type BuildRecipeNodeInput struct {
 	AskCommands      *bool                      `json:"askCommands,omitempty"`
 	Compression      *bool                      `json:"compression,omitempty"`
 	UniqueErrorCodes *bool                      `json:"uniqueErrorCodes,omitempty"`
+	CommandLoader    *bool                      `json:"commandLoader,omitempty"`
 	MaxTasks         *int                       `json:"maxTasks,omitempty"`
 	Failover         any                        `json:"failover,omitempty"`
 	AllowFiles       *bool                      `json:"allowFiles,omitempty"`
@@ -437,20 +443,21 @@ type BuildRecipeSnapshot struct {
 }
 
 type BuildSchema struct {
-	Version            int               `json:"version"`
-	Channels           []*BuildChannel   `json:"channels"`
-	Crypto             *string           `json:"crypto,omitempty"`
-	Fields             []*ModuleField    `json:"fields"`
-	Metadata           []*ModuleField    `json:"metadata"`
-	Targets            []*BuildTarget    `json:"targets"`
-	Commands           []*BuildCommand   `json:"commands"`
-	FactoryCommands    []*BuildCommand   `json:"factoryCommands"`
-	ErrorCodes         []*BuildErrorCode `json:"errorCodes"`
-	ErrorCodesPerBuild bool              `json:"errorCodesPerBuild"`
-	PersistedSessions  bool              `json:"persistedSessions"`
-	Failover           bool              `json:"failover"`
-	MaxTasks           bool              `json:"maxTasks"`
-	Compression        []string          `json:"compression"`
+	Version            int                    `json:"version"`
+	Channels           []*BuildChannel        `json:"channels"`
+	Crypto             *string                `json:"crypto,omitempty"`
+	Fields             []*ModuleField         `json:"fields"`
+	Metadata           []*ModuleField         `json:"metadata"`
+	Targets            []*BuildTarget         `json:"targets"`
+	Commands           []*BuildCommand        `json:"commands"`
+	FactoryCommands    []*BuildCommand        `json:"factoryCommands"`
+	ErrorCodes         []*BuildErrorCode      `json:"errorCodes"`
+	ErrorCodesPerBuild bool                   `json:"errorCodesPerBuild"`
+	PersistedSessions  bool                   `json:"persistedSessions"`
+	Failover           bool                   `json:"failover"`
+	MaxTasks           bool                   `json:"maxTasks"`
+	Compression        []string               `json:"compression"`
+	DynamicCommands    *DynamicCommandsPolicy `json:"dynamicCommands"`
 }
 
 type BuildServe struct {
@@ -483,21 +490,23 @@ type BuildSummary struct {
 }
 
 type BuildTarget struct {
-	ID             string                  `json:"id"`
-	Kind           string                  `json:"kind"`
-	Label          string                  `json:"label"`
-	Description    *string                 `json:"description,omitempty"`
-	Format         string                  `json:"format"`
-	Platforms      []string                `json:"platforms"`
-	PlatformFrom   *string                 `json:"platformFrom,omitempty"`
-	Traits         []string                `json:"traits"`
-	OptionalTraits []string                `json:"optionalTraits"`
-	Inputs         []*BuildTargetInput     `json:"inputs"`
-	Fields         []*ModuleField          `json:"fields"`
-	Metadata       []*ModuleField          `json:"metadata"`
-	Channels       []*BuildChannelVersions `json:"channels"`
-	Crypto         *string                 `json:"crypto,omitempty"`
-	Envelope       string                  `json:"envelope"`
+	ID               string                  `json:"id"`
+	Kind             string                  `json:"kind"`
+	Label            string                  `json:"label"`
+	Description      *string                 `json:"description,omitempty"`
+	Format           string                  `json:"format"`
+	Platforms        []string                `json:"platforms"`
+	PlatformFrom     *string                 `json:"platformFrom,omitempty"`
+	Traits           []string                `json:"traits"`
+	OptionalTraits   []string                `json:"optionalTraits"`
+	Inputs           []*BuildTargetInput     `json:"inputs"`
+	Fields           []*ModuleField          `json:"fields"`
+	Metadata         []*ModuleField          `json:"metadata"`
+	Channels         []*BuildChannelVersions `json:"channels"`
+	Crypto           *string                 `json:"crypto,omitempty"`
+	Envelope         string                  `json:"envelope"`
+	HasCommandLoader bool                    `json:"hasCommandLoader"`
+	DynamicCommands  *DynamicCommandsPolicy  `json:"dynamicCommands"`
 }
 
 type BuildTargetInput struct {
@@ -909,6 +918,12 @@ type DistributionStrategyPatch struct {
 type DistributionStrategyProblem struct {
 	Key     *string `json:"key,omitempty"`
 	Message string  `json:"message"`
+}
+
+type DynamicCommandsPolicy struct {
+	Add           bool `json:"add"`
+	Remove        bool `json:"remove"`
+	RemovePrepare bool `json:"removePrepare"`
 }
 
 type FactoryInstance struct {
@@ -1403,6 +1418,8 @@ type MinionSession struct {
 	ModuleName           string                  `json:"moduleName"`
 	Target               string                  `json:"target"`
 	Platform             string                  `json:"platform"`
+	CommandLoader        bool                    `json:"commandLoader"`
+	CommandsChangedAt    *string                 `json:"commandsChangedAt,omitempty"`
 	Staged               bool                    `json:"staged"`
 	Pid                  int                     `json:"pid"`
 	Os                   string                  `json:"os"`
@@ -1462,6 +1479,23 @@ type MinionSession struct {
 	BindTarget           *MinionTarget           `json:"bindTarget,omitempty"`
 }
 
+type MinionSessionCatalogCommand struct {
+	ID                  string   `json:"id"`
+	Op                  int      `json:"op"`
+	Label               string   `json:"label"`
+	Description         *string  `json:"description,omitempty"`
+	Required            bool     `json:"required"`
+	Composite           bool     `json:"composite"`
+	Uses                []string `json:"uses"`
+	Loaded              bool     `json:"loaded"`
+	InBuild             bool     `json:"inBuild"`
+	CanLoad             bool     `json:"canLoad"`
+	CanUnload           bool     `json:"canUnload"`
+	UnloadBlockedReason *string  `json:"unloadBlockedReason,omitempty"`
+	PendingAction       *string  `json:"pendingAction,omitempty"`
+	PendingTaskID       *string  `json:"pendingTaskId,omitempty"`
+}
+
 type MinionSessionColumnWidth struct {
 	Column string `json:"column"`
 	Px     int    `json:"px"`
@@ -1470,6 +1504,14 @@ type MinionSessionColumnWidth struct {
 type MinionSessionColumnWidthInput struct {
 	Column string `json:"column"`
 	Px     int    `json:"px"`
+}
+
+type MinionSessionCommandCatalog struct {
+	CommandLoader     bool                           `json:"commandLoader"`
+	SupportsAdd       bool                           `json:"supportsAdd"`
+	SupportsRemove    bool                           `json:"supportsRemove"`
+	CommandsChangedAt *string                        `json:"commandsChangedAt,omitempty"`
+	Commands          []*MinionSessionCatalogCommand `json:"commands"`
 }
 
 type MinionSessionConnection struct {

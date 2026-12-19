@@ -20,6 +20,8 @@ type IMinionTaskProcessingRepository interface {
 	UpdateProcess(ctx context.Context, taskID uuid.UUID, set map[string]any, unset []string) (*models.MinionTask, error)
 	FinishPreprocess(ctx context.Context, taskID uuid.UUID, op int, wire []byte, upload *models.MinionTaskUpload,
 		credentialIDs []uuid.UUID, wireArgs models.JSONMap, ctxBytes []byte, at time.Time) (*models.MinionTask, error)
+	SetCommandCtlUploadedFile(ctx context.Context, taskID, fileID uuid.UUID) (*uuid.UUID, error)
+	FinishCommandCtlPrepare(ctx context.Context, taskID uuid.UUID, payload []byte, upload *models.MinionTaskUpload) (*models.MinionTask, error)
 	FinishPostprocess(ctx context.Context, taskID uuid.UUID, res PostprocessApply) (*models.MinionTask, error)
 	EndProcess(ctx context.Context, taskID uuid.UUID, state string, ok *bool, errMsg string, at time.Time) (*models.MinionTask, error)
 }
@@ -159,6 +161,61 @@ func (r *minionTaskRepository) FinishPreprocess(ctx context.Context, taskID uuid
 	}
 	var after models.MinionTask
 	err := r.tasks.Find(ctx, bson.M{"task_id": taskID, "state": models.MinionTaskPreprocessing}).Apply(qmgo.Change{
+		Update:    bson.M{"$set": set, "$unset": unset, "$inc": bumpRev},
+		ReturnNew: true,
+	}, &after)
+	if err != nil {
+		return nil, err
+	}
+	return &after, nil
+}
+
+func (r *minionTaskRepository) SetCommandCtlUploadedFile(ctx context.Context, taskID, fileID uuid.UUID) (*uuid.UUID, error) {
+	var before models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{
+		"task_id":     taskID,
+		"state":       models.MinionTaskPreprocessing,
+		"command_ctl": bson.M{"$exists": true},
+	}).Apply(qmgo.Change{
+		Update:    bson.M{"$set": bson.M{"command_ctl.uploaded_file_id": fileID}, "$inc": bumpRev},
+		ReturnNew: false,
+	}, &before)
+	if err != nil {
+		return nil, err
+	}
+	if before.CommandCtl != nil && before.CommandCtl.UploadedFileID != nil && *before.CommandCtl.UploadedFileID != fileID {
+		return before.CommandCtl.UploadedFileID, nil
+	}
+	return nil, nil
+}
+
+func (r *minionTaskRepository) FinishCommandCtlPrepare(ctx context.Context, taskID uuid.UUID, payload []byte, upload *models.MinionTaskUpload) (*models.MinionTask, error) {
+	set := bson.M{"state": models.MinionTaskQueued}
+	unset := bson.M{
+		"command_ctl.uploaded_file_id": "",
+		"processing.wake_at":           "",
+		"processing.silent_since":      "",
+		"processing.call_at":           "",
+		"processing.call_deadline":     "",
+		"processing.lease_by":          "",
+		"processing.lease_until":       "",
+	}
+	if len(payload) > 0 {
+		set["command_ctl.payload"] = payload
+	} else {
+		unset["command_ctl.payload"] = ""
+	}
+	if upload != nil {
+		set["upload"] = upload
+	} else {
+		unset["upload"] = ""
+	}
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{
+		"task_id":     taskID,
+		"state":       models.MinionTaskPreprocessing,
+		"command_ctl": bson.M{"$exists": true},
+	}).Apply(qmgo.Change{
 		Update:    bson.M{"$set": set, "$unset": unset, "$inc": bumpRev},
 		ReturnNew: true,
 	}, &after)

@@ -40,6 +40,7 @@ type Tasks interface {
 	Parts(ctx context.Context, taskID uuid.UUID) ([]models.MinionTaskPart, error)
 	OutParts(ctx context.Context, taskID uuid.UUID) ([]models.MinionTaskPart, error)
 	RequestCancel(ctx context.Context, taskID uuid.UUID, at time.Time) (*models.MinionTask, error)
+	SetCommandCtlUploadedFile(ctx context.Context, taskID, fileID uuid.UUID) (*uuid.UUID, error)
 	repository.IMinionCompositeRepository
 }
 

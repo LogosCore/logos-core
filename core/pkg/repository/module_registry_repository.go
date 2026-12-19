@@ -606,10 +606,27 @@ func sessionSchema(built, latest *models.ModuleBuildSchema) *models.ModuleBuildS
 	planned := func(c protocol.BuildCommand) bool { return c.Composite && !c.HasOp() }
 	out := built.BuildSchema
 	out.FactoryCommands = slices.Clone(latest.FactoryCommands)
+	out.DynamicCommands = latest.DynamicCommands
+	out.Targets = slices.Clone(built.Targets)
+	for i := range out.Targets {
+		if lt, ok := latest.Target(out.Targets[i].ID); ok && !lt.IsBundle() {
+			out.Targets[i].DynamicCommands = lt.DynamicCommands
+		}
+	}
 	out.Commands = slices.DeleteFunc(slices.Clone(built.Commands), planned)
 	for _, c := range latest.Commands {
-		// One the minion has under that id stays its own.
-		if planned(c) && !slices.ContainsFunc(out.Commands, func(o protocol.BuildCommand) bool { return o.ID == c.ID }) {
+		if planned(c) {
+			// One the minion has under that id stays its own.
+			if !slices.ContainsFunc(out.Commands, func(o protocol.BuildCommand) bool { return o.ID == c.ID }) {
+				out.Commands = append(out.Commands, c)
+			}
+			continue
+		}
+		if idx := slices.IndexFunc(out.Commands, func(o protocol.BuildCommand) bool { return o.ID == c.ID && o.Op == c.Op }); idx >= 0 {
+			out.Commands[idx].DynamicCommands = c.DynamicCommands
+			continue
+		}
+		if c.HasOp() && !slices.ContainsFunc(out.Commands, func(o protocol.BuildCommand) bool { return o.ID == c.ID || o.Op == c.Op }) {
 			out.Commands = append(out.Commands, c)
 		}
 	}

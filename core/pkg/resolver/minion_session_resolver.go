@@ -940,6 +940,7 @@ func toMinionSessionModel(s *models.MinionSession) *model.MinionSession {
 	out := &model.MinionSession{
 		ID: s.SessionID.String(), Rev: int(s.Rev), State: sessionState(s), Archived: s.Archived, FolderID: uuidPtr(s.FolderID), Number: int(s.Number), OperationID: s.OperationID.String(), BuildID: s.BuildID.String(),
 		BuildDescription: s.BuildDescription, Description: s.Description, ModuleName: s.ModuleName, Target: s.Target, Platform: s.Platform,
+		CommandLoader: s.CommandLoader, CommandsChangedAt: timePtr(s.CommandsAt),
 		Staged: s.Staged, Pid: int(h.PID), Os: h.OS, Arch: h.Arch, Host: strPtr(h.Host), User: strPtr(h.User),
 		Domain: strPtr(h.Domain), Proc: strPtr(h.Proc), MachineID: strPtr(h.MachineID), Integrity: strPtr(h.Integrity), Addrs: orEmpty(h.Addrs),
 		Version: strPtr(h.Version), RoundtripTime: h.RoundtripTime, Address: strPtr(s.Address), AddressPicked: s.AddressPicked, OutputEncoding: strPtr(s.OutputEncoding),

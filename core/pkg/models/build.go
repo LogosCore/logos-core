@@ -117,10 +117,13 @@ type Build struct {
 	// factory, by id, once one took the build.
 	CredentialIDs  []uuid.UUID      `bson:"credential_ids,omitempty" json:"credential_ids,omitempty"`
 	CredentialRevs map[string]int64 `bson:"credential_revs,omitempty" json:"credential_revs,omitempty"`
-	// Commands are what the minion can do: the commands the operator picked,
-	// with the target's required ones, in the schema's order. The factory
-	// gets them, and the minion has these and no others.
+	// Commands are what the minion starts with: the commands the operator
+	// picked, with the target's required ones, in the schema's order.
 	Commands []string `bson:"commands,omitempty" json:"commands,omitempty"`
+	// CommandLoader says the build includes the runtime command loader
+	// (protocol.BuildRequest.CommandLoader), on by default where the target
+	// supports dynamic commands unless the operator turned it off.
+	CommandLoader bool `bson:"command_loader,omitempty" json:"command_loader,omitempty"`
 	// DefaultFeedbackIgnores are the feedback codes (merged from schema and
 	// target at queue time) seeded into new sessions' ignore rules when they
 	// open.

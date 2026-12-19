@@ -232,6 +232,28 @@ type MinionTask struct {
 	// task-processing): preprocess and/or postprocess around a minion op.
 	// Nil for any other task.
 	Processing *MinionTaskProcessing `bson:"processing,omitempty" json:"processing,omitempty"`
+
+	// CommandCtl holds core's state for a dynamic command load or unload task
+	// (protocol.CommandLoad / protocol.CommandUnload; docs: Dynamic Commands),
+	// sent to the minion as a protocol.CommandCtlItem rather than a TaskItem.
+	CommandCtl *MinionCommandCtl `bson:"command_ctl,omitempty" json:"command_ctl,omitempty"`
+}
+
+// MinionCommandCtl describes a dynamic command load or unload operation bound
+// to a MinionTask.
+type MinionCommandCtl struct {
+	// Action is protocol.CommandActionAdd (1) or protocol.CommandActionRemove (2).
+	Action   int      `bson:"action" json:"action"`
+	Commands []string `bson:"commands" json:"commands"`
+	Ops      []int    `bson:"ops" json:"ops"`
+	// Prepare is true when factory.commands.prepare runs before queuing for the minion.
+	Prepare bool `bson:"prepare,omitempty" json:"prepare,omitempty"`
+	// Payload holds inline bytes returned by factory.commands.prepare when <= 16 KiB
+	// and within the connection's message limit; larger payloads use MinionTask.Upload.
+	Payload []byte `bson:"payload,omitempty" json:"-"`
+	// UploadedFileID records a payload file PUT to /api/factory/tasks/:task/payload
+	// while factory.commands.prepare is in flight.
+	UploadedFileID *uuid.UUID `bson:"uploaded_file_id,omitempty" json:"-"`
 }
 
 // MinionTaskProcessing holds core's bookkeeping for a command that declares
@@ -609,6 +631,8 @@ func (t MinionTask) StartState() string {
 	case t.Factory != nil:
 		return MinionTaskFactory
 	case t.Processing != nil && t.Processing.Preprocess:
+		return MinionTaskPreprocessing
+	case t.CommandCtl != nil && t.CommandCtl.Prepare:
 		return MinionTaskPreprocessing
 	}
 	return MinionTaskQueued

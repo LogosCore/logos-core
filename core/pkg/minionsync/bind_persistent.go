@@ -727,6 +727,9 @@ func (s *Service) workWaits(ctx context.Context, t *models.MinionTarget) bool {
 	if waiting, err := s.tasks.ForDelivery(ctx, *t.SessionID, 1); err == nil && len(waiting) > 0 {
 		return true
 	}
+	if ctls, err := s.tasks.CommandCtlsForDelivery(ctx, *t.SessionID, 1); err == nil && len(ctls) > 0 {
+		return true
+	}
 	n, err := s.tasks.CountCancelling(ctx, *t.SessionID)
 	return err == nil && n > 0
 }

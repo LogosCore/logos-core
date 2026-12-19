@@ -118,6 +118,16 @@ func (r *mutationResolver) QueueMinionTask(ctx context.Context, sessionID string
 	return r.MinionTaskResolver.QueueMinionTask(ctx, sessionID, command, args, at, stopAt, runFor)
 }
 
+// LoadMinionSessionCommands is the resolver for the loadMinionSessionCommands field.
+func (r *mutationResolver) LoadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.LoadMinionSessionCommands(ctx, sessionID, commands)
+}
+
+// UnloadMinionSessionCommands is the resolver for the unloadMinionSessionCommands field.
+func (r *mutationResolver) UnloadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.UnloadMinionSessionCommands(ctx, sessionID, commands)
+}
+
 // SetMinionTaskStop is the resolver for the setMinionTaskStop field.
 func (r *mutationResolver) SetMinionTaskStop(ctx context.Context, id string, stopAt *string, runFor *string) (*model.MinionTask, error) {
 	return r.MinionTaskResolver.SetMinionTaskStop(ctx, id, stopAt, runFor)
@@ -221,6 +231,11 @@ func (r *queryResolver) MinionTunnelStreams(ctx context.Context, taskID string, 
 // MinionSessionCommands is the resolver for the minionSessionCommands field.
 func (r *queryResolver) MinionSessionCommands(ctx context.Context, sessionID string) ([]*model.BuildCommand, error) {
 	return r.MinionTaskResolver.MinionSessionCommands(ctx, sessionID)
+}
+
+// MinionSessionCommandCatalog is the resolver for the minionSessionCommandCatalog field.
+func (r *queryResolver) MinionSessionCommandCatalog(ctx context.Context, sessionID string) (*model.MinionSessionCommandCatalog, error) {
+	return r.MinionTaskResolver.MinionSessionCommandCatalog(ctx, sessionID)
 }
 
 // MinionDesktopSettings is the resolver for the minionDesktopSettings field.

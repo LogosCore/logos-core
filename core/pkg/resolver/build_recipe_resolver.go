@@ -314,6 +314,7 @@ func fromBuildRecipeNodeInputs(ctx context.Context, in []*model.BuildRecipeNodeI
 			Commands:         n.Commands,
 			Compression:      n.Compression,
 			UniqueErrorCodes: n.UniqueErrorCodes,
+			CommandLoader:    n.CommandLoader,
 			MaxTasks:         n.MaxTasks,
 		}
 		if n.Label != nil {
@@ -459,6 +460,7 @@ func toBuildRecipeNodeModels(nodes []models.BuildRecipeNode) []*model.BuildRecip
 			AskCommands:      n.AskCommands,
 			Compression:      n.Compression,
 			UniqueErrorCodes: n.UniqueErrorCodes,
+			CommandLoader:    n.CommandLoader,
 			MaxTasks:         n.MaxTasks,
 			Failover:         failover,
 			AllowFiles:       n.AllowFiles,

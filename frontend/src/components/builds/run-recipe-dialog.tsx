@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { CARD_GROUND } from "@/components/ui/record-modal"
+import { CARD_GROUND, RECORD_FORM_WIDTH } from "@/components/ui/record-modal"
 import { SettingRow, SettingsSection } from "@/components/ui/settings-rows"
 import { Textarea } from "@/components/ui/textarea"
 import { useChannelIcons, useChannelKinds } from "@/graphql/hooks/channel-endpoints"
@@ -108,7 +108,7 @@ export function RunRecipeDialog({
     >
       <DialogContent
         style={{ maxHeight: "90vh" }}
-        className="flex w-full max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        className={cn("flex w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0", RECORD_FORM_WIDTH)}
       >
         {request && (
           <RunRecipeDialogInner

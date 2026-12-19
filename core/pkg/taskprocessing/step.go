@@ -1,12 +1,15 @@
 package taskprocessing
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -53,6 +56,13 @@ func (s *Service) step(ctx context.Context, taskID uuid.UUID) {
 	}
 	if t.Processing.SilentSince != nil && now.Sub(*t.Processing.SilentSince) >= protocol.ProcessNoAnswer {
 		s.fail(ctx, t, "its factory did not answer in time")
+		return
+	}
+
+	if t.CommandCtl != nil {
+		if t.State == models.MinionTaskPreprocessing {
+			s.runPrepareCommands(ctx, t, now)
+		}
 		return
 	}
 
@@ -290,6 +300,293 @@ func (s *Service) runPostprocess(ctx context.Context, lk *look) {
 		return
 	}
 	s.retryLater(ctx, lk.t, why)
+}
+
+const commandCtlMessageReserve = 512
+
+func (s *Service) runPrepareCommands(ctx context.Context, t *models.MinionTask, now time.Time) {
+	sess, err := s.sessions.FindBySessionID(ctx, t.SessionID)
+	if err != nil {
+		s.fail(ctx, t, "its session is gone: "+err.Error())
+		return
+	}
+	if sess.Closed(now) {
+		s.fail(ctx, t, "the session is closed")
+		return
+	}
+	b, err := s.sessionBuild(ctx, sess)
+	if err != nil {
+		s.fail(ctx, t, err.Error())
+		return
+	}
+	sc, err := s.schemas.SessionSchemaOf(ctx, b)
+	if err != nil {
+		s.fail(ctx, t, "its build schema is gone: "+err.Error())
+		return
+	}
+	if sc == nil {
+		s.fail(ctx, t, fmt.Sprintf("no %q factory declares a build schema", b.ModuleName))
+		return
+	}
+
+	insts, err := s.prepareInstances(ctx, b)
+	if err != nil {
+		s.retryLater(ctx, t, err.Error())
+		return
+	}
+	if len(insts) == 0 {
+		s.retryLater(ctx, t, fmt.Sprintf("no registered %q factory supports dynamic command preparation for target %q", b.ModuleName, b.Target))
+		return
+	}
+
+	why := ""
+	transient := false
+	lastValidationMsg := ""
+	for _, inst := range insts {
+		deadline := s.now().Add(s.cfg.CallTimeout)
+		req := s.buildPrepareCommandsRequest(ctx, t, sess, b, &sc.BuildSchema, deadline)
+		if err := req.Validate(); err != nil {
+			s.fail(ctx, t, "core could not make the commands.prepare call: "+err.Error())
+			return
+		}
+		if err := req.ValidateFor(inst.Build.BuildSchema); err != nil {
+			lastValidationMsg = fmt.Sprintf("%s: %v", inst.Instance, err)
+			why = lastValidationMsg
+			continue
+		}
+		s.callOut(inst.Instance, t.SessionID, t.TaskID, true)
+		rep, err := s.rpc.Call(ctx, inst.RPCQueue, protocol.TypeFactoryCommandsPrepare, req, s.cfg.CallTimeout)
+		s.callIn(inst.Instance, t.SessionID, t.TaskID, true)
+		switch {
+		case errors.Is(err, messaging.ErrRPCTimeout):
+			s.retryLater(ctx, t, fmt.Sprintf("%s did not answer in time", inst.Instance))
+			return
+		case err != nil:
+			transient = true
+			why = fmt.Sprintf("%s: %v", inst.Instance, err)
+			continue
+		case rep.Status == protocol.StatusError || rep.Error != nil:
+			code, msg := protocol.CodeInternalError, ""
+			if rep.Error != nil {
+				code, msg = rep.Error.Code, rep.Error.Message
+			}
+			switch code {
+			case protocol.CodeBusy:
+				transient = true
+				why = fmt.Sprintf("%s: %s: %s", inst.Instance, code, msg)
+				continue
+			case protocol.CodeValidationFailed, protocol.CodeUnsupportedVersion:
+				if msg == "" {
+					msg = code
+				}
+				lastValidationMsg = msg
+				why = fmt.Sprintf("%s: %s: %s", inst.Instance, code, msg)
+				continue
+			}
+			if msg == "" {
+				msg = code
+			}
+			s.fail(ctx, t, "prepare commands failed: "+msg)
+			return
+		}
+
+		var reply protocol.PrepareCommandsReply
+		if err := json.Unmarshal(rep.Payload, &reply); err != nil {
+			s.fail(ctx, t, "commands.prepare reply does not read: "+err.Error())
+			return
+		}
+		if err := reply.Validate(); err != nil {
+			s.fail(ctx, t, "commands.prepare reply is invalid: "+err.Error())
+			return
+		}
+
+		var payload []byte
+		var upload *models.MinionTaskUpload
+		var staleUpload *uuid.UUID
+		cur, ferr := s.tasks.FindByTaskID(ctx, t.TaskID)
+		if ferr == nil && cur != nil && cur.CommandCtl != nil && cur.CommandCtl.UploadedFileID != nil {
+			staleUpload = cur.CommandCtl.UploadedFileID
+		}
+
+		switch {
+		case reply.PayloadUploaded:
+			if s.files == nil || staleUpload == nil {
+				s.fail(ctx, t, "commands.prepare marked payload_uploaded without uploading a payload")
+				return
+			}
+			f, err := s.files.FileByID(ctx, *staleUpload)
+			if err != nil || f == nil || f.State != models.MinionFileComplete || f.ForTask != t.TaskID || f.Total <= 0 {
+				s.fail(ctx, t, "commands.prepare uploaded payload is missing or empty")
+				return
+			}
+			upload = newTaskUpload(f)
+			staleUpload = nil
+		case len(reply.Payload) > 0:
+			if sess.ConnMaxMessage > 0 && len(reply.Payload)+commandCtlMessageReserve > sess.ConnMaxMessage && s.files != nil {
+				f, err := s.files.PutFactoryFileSized(ctx, t.OperationID, t.TaskID, t.IssuedBy, "commands.bin",
+					bytes.NewReader(reply.Payload), int64(len(reply.Payload)))
+				if err != nil {
+					s.fail(ctx, t, "store commands.prepare payload for chunked transfer: "+err.Error())
+					return
+				}
+				upload = newTaskUpload(f)
+			} else {
+				payload = reply.Payload
+			}
+		}
+
+		after, err := s.tasks.FinishCommandCtlPrepare(ctx, t.TaskID, payload, upload)
+		if staleUpload != nil && s.files != nil {
+			_ = s.files.DropTaskFile(ctx, *staleUpload)
+		}
+		if err != nil {
+			if upload != nil && s.files != nil {
+				_ = s.files.DropTaskFile(ctx, upload.FileID)
+			}
+			if repository.IsNotFound(err) {
+				return
+			}
+			s.fail(ctx, t, "finish commands.prepare: "+err.Error())
+			return
+		}
+		s.publish(after)
+		if s.nudger != nil {
+			s.nudger.Nudge(after.SessionID, false)
+		}
+		return
+	}
+
+	if !transient && lastValidationMsg != "" {
+		s.fail(ctx, t, "prepare commands refused: "+lastValidationMsg)
+		return
+	}
+	s.retryLater(ctx, t, why)
+}
+
+func (s *Service) prepareInstances(ctx context.Context, build *models.Build) ([]models.Module, error) {
+	mods, err := s.modules.ListActive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the factory's instances: %w", err)
+	}
+	var out []models.Module
+	for _, m := range mods {
+		if m.Type != protocol.ServiceFactory || m.Name != build.ModuleName || m.RPCQueue == "" || !m.Build.Current() ||
+			!models.FactoryWorkOn(build, m) {
+			continue
+		}
+		if tgt, ok := m.Build.Target(build.Target); ok && m.Build.TargetHasCommandLoader(tgt) {
+			out = append(out, m)
+		}
+	}
+	s.mu.Lock()
+	waiting := make(map[string]int, len(out))
+	for _, m := range out {
+		waiting[m.Instance] = s.waiting[m.Instance]
+	}
+	s.mu.Unlock()
+	slices.SortStableFunc(out, func(a, b models.Module) int {
+		if d := waiting[a.Instance] - waiting[b.Instance]; d != 0 {
+			return d
+		}
+		return strings.Compare(a.Instance, b.Instance)
+	})
+	return out, nil
+}
+
+func (s *Service) buildPrepareCommandsRequest(
+	ctx context.Context,
+	t *models.MinionTask,
+	sess *models.MinionSession,
+	b *models.Build,
+	schema *protocol.BuildSchema,
+	deadline time.Time,
+) protocol.PrepareCommandsRequest {
+	ctl := t.CommandCtl
+	action := protocol.PrepareActionAdd
+	if ctl.Action == protocol.CommandActionRemove {
+		action = protocol.PrepareActionRemove
+	}
+	ops := slices.Clone(ctl.Ops)
+	curCmds := slices.Clone(sess.EffectiveCommands(b))
+	var curOps []int
+	if sess.CommandsAt != nil {
+		curOps = slices.Clone(sess.MinionOps)
+	} else {
+		seen := map[int]bool{}
+		for _, id := range curCmds {
+			if c, ok := schema.Command(id); ok && c.Op > 0 {
+				if !seen[c.Op] {
+					seen[c.Op] = true
+					curOps = append(curOps, c.Op)
+				}
+			}
+		}
+	}
+
+	var buildVals map[string]any
+	if len(b.Values) > 0 {
+		buildVals = maps.Clone(map[string]any(b.Values))
+	} else if len(sess.BuildValues) > 0 {
+		buildVals = maps.Clone(map[string]any(sess.BuildValues))
+	}
+	var artMeta map[string]any
+	if b.Artifact != nil && len(b.Artifact.Metadata) > 0 {
+		artMeta = maps.Clone(map[string]any(b.Artifact.Metadata))
+	} else if len(sess.ArtifactMetadata) > 0 {
+		artMeta = maps.Clone(map[string]any(sess.ArtifactMetadata))
+	}
+	var helloX map[string]any
+	if len(sess.Hello.X) > 0 {
+		helloX = maps.Clone(sess.Hello.X)
+	}
+
+	schemaVer := b.SchemaVersion
+	if schemaVer < 1 && schema.Version >= 1 {
+		schemaVer = schema.Version
+	}
+	if schemaVer < 1 {
+		schemaVer = 1
+	}
+
+	expires := deadline.Add(time.Minute)
+	return protocol.PrepareCommandsRequest{
+		TaskID:          t.TaskID.String(),
+		OperationID:     t.OperationID.String(),
+		SessionID:       t.SessionID.String(),
+		BuildID:         b.BuildID.String(),
+		Deadline:        deadline,
+		Action:          action,
+		Commands:        slices.Clone(ctl.Commands),
+		Ops:             ops,
+		CurrentCommands: curCmds,
+		CurrentOps:      curOps,
+		Target:          b.Target,
+		Platform:        b.Platform,
+		OS:              sess.Hello.OS,
+		Arch:            sess.Hello.Arch,
+		HelloVersion:    sess.Hello.Version,
+		HelloX:          helloX,
+		Build: protocol.PrepareCommandsBuild{
+			FactoryVersion:   b.FactoryVersion,
+			SchemaVersion:    schemaVer,
+			Values:           buildVals,
+			ArtifactMetadata: artMeta,
+		},
+		UploadURL: s.links.Sign(composites.PayloadPath(t.TaskID), expires),
+		Actor:     s.actor(ctx, t),
+	}
+}
+
+func newTaskUpload(f *models.MinionFile) *models.MinionTaskUpload {
+	xfer := make([]byte, 16)
+	_, _ = rand.Read(xfer)
+	return &models.MinionTaskUpload{
+		FileID: f.FileID,
+		Name:   f.Name,
+		Size:   f.Total,
+		SHA256: slices.Clone(f.SHA256),
+		Xfer:   xfer,
+	}
 }
 
 func (s *Service) buildPreprocessRequest(ctx context.Context, lk *look, deadline time.Time) (protocol.PreprocessRequest, error) {

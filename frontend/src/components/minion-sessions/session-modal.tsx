@@ -21,6 +21,7 @@ import { MarkIcon } from "./mark-icon"
 import type { MinionSessionFieldsFragment } from "@/graphql/gql/graphql"
 import { useFactoryIcons } from "@/graphql/hooks/builds"
 import { useMinionSession, useMinionSessionConnections } from "@/graphql/hooks/minion-sessions"
+import { useMinionSessionCommands } from "@/graphql/hooks/minion-tasks"
 import { useNow } from "@/hooks/use-now"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { useSteadyTitle } from "@/hooks/use-steady-title"
@@ -31,6 +32,7 @@ import { formatAbsolute } from "@/lib/relative-time"
 import { cn } from "@/lib/utils"
 import { formatAgo, formatAgoExact, formatInterval, formatRoundtrip, lateness } from "./sessions-layout"
 import { ConnectionCards } from "./session-connections"
+import { SessionCommandsView } from "./session-commands"
 import { MaxTasksValue } from "./max-tasks"
 import { FeedbackCounts } from "./feedback-parts"
 import { FeedbackView } from "./feedback-view"
@@ -88,6 +90,10 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
   const icons = useFactoryIcons()
   const json = useMemo(() => formatJson(s), [s])
   const connections = useMinionSessionConnections(s.id).data?.minionSession?.connections.length ?? 0
+  const commandCount =
+    useMinionSessionCommands(s.id).data?.minionSessionCommands.filter(
+      (c) => c.id !== "help" && c.id !== "load" && c.id !== "unload",
+    ).length ?? 0
   const interact = useInteractWithSession()
   // Fetched once the modal has settled, so the JSON and Timeline tabs open at once.
   useEffect(() => {
@@ -102,7 +108,15 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
     <Tabs
       value={tab}
       onValueChange={(v) => {
-        if (v === "overview" || v === "timeline" || v === "connections" || v === "feedback" || v === "identity" || v === "json") {
+        if (
+          v === "overview" ||
+          v === "timeline" ||
+          v === "connections" ||
+          v === "commands" ||
+          v === "feedback" ||
+          v === "identity" ||
+          v === "json"
+        ) {
           open({ kind: "session", id: s.id, tab: v })
         }
       }}
@@ -120,6 +134,10 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
             <TabsTrigger value="connections" className={RECORD_TABS_TRIGGER}>
               Connections
               {connections > 0 && <span className="text-xs text-muted-foreground tabular-nums">{connections}</span>}
+            </TabsTrigger>
+            <TabsTrigger value="commands" className={RECORD_TABS_TRIGGER}>
+              Commands
+              {commandCount > 0 && <span className="text-xs text-muted-foreground tabular-nums">{commandCount}</span>}
             </TabsTrigger>
             <TabsTrigger value="feedback" className={RECORD_TABS_TRIGGER}>
               Feedback
@@ -189,6 +207,10 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
             </div>
           </CardColumns>
         </RecordModalBody>
+      </TabsContent>
+
+      <TabsContent value="commands" className="flex min-h-0 flex-col">
+        <SessionCommandsView sessionId={s.id} operationId={s.operationId} />
       </TabsContent>
 
       <TabsContent value="feedback" className="flex min-h-0 flex-col">
@@ -401,6 +423,7 @@ function BuildCard({
       <LabelRow label="Keys">
         {s.staged ? "its own, from a stage" : "the build's own (no stage)"}
       </LabelRow>
+      {s.commandLoader && <LabelRow label="Command loader">enabled (commands can be loaded or unloaded at runtime)</LabelRow>}
       <LabelRow label="Build id">
         <code className="font-mono text-xs break-all">{s.buildId}</code>
       </LabelRow>

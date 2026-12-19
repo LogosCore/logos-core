@@ -3,6 +3,7 @@ package models
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/netip"
 	"slices"
@@ -59,10 +60,22 @@ type MinionSession struct {
 	// snapshotted row (even with empty Commands) from a pre-snapshot row.
 	BuildCopied      bool             `bson:"build_copied,omitempty" json:"-"`
 	SchemaID         string           `bson:"schema_id,omitempty" json:"-"`
+	SchemaVersion    int              `bson:"schema_version,omitempty" json:"-"`
+	FactoryVersion   string           `bson:"factory_version,omitempty" json:"-"`
 	Commands         []string         `bson:"commands,omitempty" json:"-"`
+	CommandLoader    bool             `bson:"command_loader,omitempty" json:"command_loader,omitempty"`
+	BuildValues      JSONMap          `bson:"build_values,omitempty" json:"-"`
+	ArtifactMetadata JSONMap          `bson:"artifact_metadata,omitempty" json:"-"`
 	PinnedInstance   string           `bson:"pinned_instance,omitempty" json:"-"`
 	PinnedDev        bool             `bson:"pinned_dev,omitempty" json:"-"`
 	BuildConnections BuildConnections `bson:"build_connections,omitempty" json:"-"`
+	// MinionOps and MinionCommands are the commands the minion itself reported
+	// holding (HelloItem.Ops or CommandUpdateItem; docs: Dynamic Commands).
+	// When CommandsAt is non-nil, MinionCommands (even when empty) is the
+	// session's active command set in place of the build's initial Commands.
+	MinionOps      []int      `bson:"minion_ops,omitempty" json:"-"`
+	MinionCommands []string   `bson:"minion_commands,omitempty" json:"minion_commands,omitempty"`
+	CommandsAt     *time.Time `bson:"commands_at,omitempty" json:"commands_at,omitempty"`
 	// Staged is true for a session opened under a temporary id, false for a
 	// hello straight under the build id.
 	Staged bool `bson:"staged" json:"staged"`
@@ -244,10 +257,51 @@ func (s *MinionSession) CopyBuild(b *Build) {
 	}
 	s.BuildCopied = true
 	s.SchemaID = b.SchemaID
+	s.SchemaVersion = b.SchemaVersion
+	s.FactoryVersion = b.FactoryVersion
 	s.Commands = slices.Clone(b.Commands)
+	s.CommandLoader = b.CommandLoader
+	if len(b.Values) > 0 {
+		s.BuildValues = maps.Clone(b.Values)
+	} else {
+		s.BuildValues = nil
+	}
+	if b.Artifact != nil && len(b.Artifact.Metadata) > 0 {
+		s.ArtifactMetadata = maps.Clone(b.Artifact.Metadata)
+	} else {
+		s.ArtifactMetadata = nil
+	}
 	s.PinnedInstance = b.PinnedInstance
 	s.PinnedDev = b.PinnedDev
 	s.BuildConnections = BuildConnections{Items: slices.Clone(b.Connections.Items)}
+}
+
+// ActiveCommands returns the commands the session's minion currently holds:
+// MinionCommands once the minion reported ops in hello or command_update
+// (CommandsAt != nil, empty included), else the build's initial Commands.
+func (s *MinionSession) ActiveCommands() []string {
+	if s == nil {
+		return nil
+	}
+	if s.CommandsAt != nil {
+		if s.MinionCommands == nil {
+			return []string{}
+		}
+		return s.MinionCommands
+	}
+	return s.Commands
+}
+
+// EffectiveCommands returns the session's active commands, falling back to
+// b.Commands on pre-snapshot sessions (!s.BuildCopied && s.CommandsAt == nil).
+func (s *MinionSession) EffectiveCommands(b *Build) []string {
+	if s != nil && (s.CommandsAt != nil || s.BuildCopied) {
+		return s.ActiveCommands()
+	}
+	if b != nil {
+		return b.Commands
+	}
+	return nil
 }
 
 // AsBuild returns a synthetic Build carrying the build metadata snapshotted on
@@ -256,7 +310,7 @@ func (s *MinionSession) AsBuild() *Build {
 	if s == nil || !s.BuildCopied {
 		return nil
 	}
-	return &Build{
+	out := &Build{
 		BuildID:        s.BuildID,
 		OperationID:    s.OperationID,
 		ModuleName:     s.ModuleName,
@@ -264,11 +318,19 @@ func (s *MinionSession) AsBuild() *Build {
 		Target:         s.Target,
 		Platform:       s.Platform,
 		SchemaID:       s.SchemaID,
+		SchemaVersion:  s.SchemaVersion,
+		FactoryVersion: s.FactoryVersion,
 		Commands:       slices.Clone(s.Commands),
+		CommandLoader:  s.CommandLoader,
+		Values:         maps.Clone(s.BuildValues),
 		Connections:    BuildConnections{Items: slices.Clone(s.BuildConnections.Items)},
 		PinnedInstance: s.PinnedInstance,
 		PinnedDev:      s.PinnedDev,
 	}
+	if len(s.ArtifactMetadata) > 0 {
+		out.Artifact = &BuildArtifact{Metadata: maps.Clone(s.ArtifactMetadata)}
+	}
+	return out
 }
 
 // OrphanFallbackBuild synthesizes a best-effort Build from a pre-snapshot

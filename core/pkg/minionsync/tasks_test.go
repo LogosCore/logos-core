@@ -43,7 +43,28 @@ func (f *fakeTasks) ForDelivery(_ context.Context, sid uuid.UUID, limit int) ([]
 	defer f.mu.Unlock()
 	var resend, queued []models.MinionTask
 	for _, t := range f.rows {
-		if t.SessionID != sid || t.CancelRequestedAt != nil {
+		if t.SessionID != sid || t.CancelRequestedAt != nil || t.CommandCtl != nil {
+			continue
+		}
+		if t.State == models.MinionTaskSent && t.AckedAt == nil {
+			resend = append(resend, t)
+		} else if t.State == models.MinionTaskQueued {
+			queued = append(queued, t)
+		}
+	}
+	out := append(resend, queued...)
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (f *fakeTasks) CommandCtlsForDelivery(_ context.Context, sid uuid.UUID, limit int) ([]models.MinionTask, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var resend, queued []models.MinionTask
+	for _, t := range f.rows {
+		if t.SessionID != sid || t.CancelRequestedAt != nil || t.CommandCtl == nil {
 			continue
 		}
 		if t.State == models.MinionTaskSent && t.AckedAt == nil {

@@ -3,6 +3,7 @@ package taskprocessing
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
@@ -207,6 +208,42 @@ func (f *fakeTasks) FinishPreprocess(_ context.Context, taskID uuid.UUID, op int
 	return &cp, nil
 }
 
+func (f *fakeTasks) SetCommandCtlUploadedFile(_ context.Context, taskID, fileID uuid.UUID) (*uuid.UUID, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t := f.tasks[taskID]
+	if t == nil || t.CommandCtl == nil || t.State != models.MinionTaskPreprocessing {
+		return nil, repository.ErrNotFound
+	}
+	var prev *uuid.UUID
+	if t.CommandCtl.UploadedFileID != nil && *t.CommandCtl.UploadedFileID != fileID {
+		id := *t.CommandCtl.UploadedFileID
+		prev = &id
+	}
+	id := fileID
+	t.CommandCtl.UploadedFileID = &id
+	return prev, nil
+}
+
+func (f *fakeTasks) FinishCommandCtlPrepare(_ context.Context, taskID uuid.UUID, payload []byte, upload *models.MinionTaskUpload) (*models.MinionTask, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t := f.tasks[taskID]
+	if t == nil || t.CommandCtl == nil || t.State != models.MinionTaskPreprocessing {
+		return nil, repository.ErrNotFound
+	}
+	t.State = models.MinionTaskQueued
+	t.CommandCtl.Payload = append([]byte(nil), payload...)
+	t.CommandCtl.UploadedFileID = nil
+	t.Upload = upload
+	if t.Processing != nil {
+		t.Processing.LeaseBy = ""
+		t.Processing.LeaseUntil = nil
+	}
+	cp := *t
+	return &cp, nil
+}
+
 func (f *fakeTasks) FinishPostprocess(_ context.Context, taskID uuid.UUID, apply repository.PostprocessApply) (*models.MinionTask, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -330,6 +367,37 @@ func (f *fakeFiles) Open(_ context.Context, id uuid.UUID) (io.ReadCloser, *model
 }
 func (f *fakeFiles) DropTaskFile(_ context.Context, _ uuid.UUID) error    { return nil }
 func (f *fakeFiles) ReleaseTaskFile(_ context.Context, _ uuid.UUID) error { return nil }
+func (f *fakeFiles) PutFactoryFileSized(_ context.Context, op, forTask, by uuid.UUID, name string, body io.Reader, size int64) (*models.MinionFile, error) {
+	data, err := io.ReadAll(io.LimitReader(body, size))
+	if err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.files == nil {
+		f.files = map[uuid.UUID]*models.MinionFile{}
+	}
+	if f.bodies == nil {
+		f.bodies = map[uuid.UUID][]byte{}
+	}
+	id := uuid.New()
+	sum := sha256.Sum256(data)
+	mf := &models.MinionFile{
+		FileID:      id,
+		Kind:        models.MinionFileKindTask,
+		OperationID: op,
+		ForTask:     forTask,
+		UploadedBy:  by,
+		Name:        name,
+		Total:       int64(len(data)),
+		Received:    int64(len(data)),
+		SHA256:      sum[:],
+		State:       models.MinionFileComplete,
+	}
+	f.files[id] = mf
+	f.bodies[id] = data
+	return mf, nil
+}
 func (f *fakeFiles) AdoptFactoryFiles(_ context.Context, _ *models.MinionTask, ids []uuid.UUID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

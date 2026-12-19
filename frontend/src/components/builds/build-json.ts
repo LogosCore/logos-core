@@ -125,6 +125,8 @@ export interface BuildDocument {
   compression?: boolean
   /** Whether core draws the build's own exit codes; absent where the factory has none, or the JSON leaves it out (on). */
   uniqueErrorCodes?: boolean
+  /** Whether the build includes the runtime command loader; absent where the target has none, or the JSON leaves it out (on). */
+  commandLoader?: boolean
   /** The persisted session; absent where the factory has none, or the JSON leaves it out. */
   persisted?: PersistedChoice
 }
@@ -145,6 +147,7 @@ const KEYS = [
   "max_tasks",
   "compression",
   "unique_error_codes",
+  "command_loader",
   "persisted_session",
 ]
 const CONNECTION_KEYS = ["channel", "kind", "name", "description", "settings", "values", "failover"]
@@ -231,6 +234,7 @@ export function buildJson(kind: FactoryKind, channels: ReadonlyMap<string, Chann
     ...(doc.maxTasks !== undefined ? { max_tasks: doc.maxTasks } : {}),
     ...(doc.compression !== undefined ? { compression: doc.compression } : {}),
     ...(doc.uniqueErrorCodes !== undefined ? { unique_error_codes: doc.uniqueErrorCodes } : {}),
+    ...(doc.commandLoader !== undefined ? { command_loader: doc.commandLoader } : {}),
     ...(doc.persisted ? { persisted_session: persistedJson(doc.persisted) } : {}),
   })
 }
@@ -328,6 +332,7 @@ export function formDocument(kind: FactoryKind, channels: ReadonlyMap<string, Ch
     ...(kind.maxTasks ? { maxTasks: maxTasksOf(form.maxTasks) } : {}),
     ...(kind.compression ? { compression: form.compression } : {}),
     ...(kind.errorCodesPerBuild ? { uniqueErrorCodes: form.uniqueErrorCodes } : {}),
+    ...(target?.hasCommandLoader ? { commandLoader: form.commandLoader } : {}),
   }
 }
 
@@ -370,6 +375,7 @@ export function formFromDocument(kind: FactoryKind, channels: ReadonlyMap<string
     maxTasks: kind.maxTasks ? String(doc.maxTasks ?? DEFAULT_MAX_TASKS) : "",
     compression: doc.compression ?? true,
     uniqueErrorCodes: doc.uniqueErrorCodes ?? true,
+    commandLoader: doc.commandLoader ?? true,
   }
 }
 
@@ -413,6 +419,7 @@ export function documentInput(doc: BuildDocument, kind?: FactoryKind): FormInput
       maxTasks: null,
       compression: null,
       uniqueErrorCodes: null,
+      commandLoader: null,
     }
   }
   return {
@@ -435,6 +442,7 @@ export function documentInput(doc: BuildDocument, kind?: FactoryKind): FormInput
     maxTasks: typeof doc.maxTasks === "number" ? doc.maxTasks : null,
     compression: doc.compression ?? null,
     uniqueErrorCodes: doc.uniqueErrorCodes ?? null,
+    commandLoader: doc.commandLoader ?? null,
   }
 }
 
@@ -583,6 +591,12 @@ export function readBuildJson(
     else if (!kind.errorCodesPerBuild) at("/unique_error_codes", `${kind.name}'s minions take no exit codes per build`)
     else if (typeof root.unique_error_codes === "boolean") doc.uniqueErrorCodes = root.unique_error_codes
     else at("/unique_error_codes", "true or false")
+  }
+  if (root.command_loader !== undefined && root.command_loader !== null) {
+    if (bundle) at("/command_loader", "A bundle target takes no command loader")
+    else if (!target?.hasCommandLoader) at("/command_loader", `${target?.id ?? "This target"} supports no dynamic command loading`)
+    else if (typeof root.command_loader === "boolean") doc.commandLoader = root.command_loader
+    else at("/command_loader", "true or false")
   }
   if (root.persisted_session !== undefined) {
     if (bundle) {
@@ -884,6 +898,15 @@ export function buildJsonHints(
                     key: "unique_error_codes",
                     detail: "boolean",
                     info: "Whether core draws the build's own exit codes, 3 to 255, for the factory's error codes but the fixed ones. Left out: true. Off: the factory's codes.",
+                  },
+                ]
+              : []),
+            ...(target?.hasCommandLoader
+              ? [
+                  {
+                    key: "command_loader",
+                    detail: "boolean",
+                    info: "Whether the minion includes the runtime command loader so live sessions can load and unload commands. Left out: true. Off builds a static minion.",
                   },
                 ]
               : []),

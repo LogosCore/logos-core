@@ -76,6 +76,15 @@ type BuildSchema {
   # packs its messages with the first unless turned off
   # (BuildInput.compression). Empty: none.
   compression: [String!]!
+  # Schema-wide dynamic command loading/unloading defaults.
+  dynamicCommands: DynamicCommandsPolicy!
+}
+
+# Effective dynamic command policy (schema, target, or command).
+type DynamicCommandsPolicy {
+  add: Boolean!
+  remove: Boolean!
+  removePrepare: Boolean!
 }
 
 # One of a factory's error codes.
@@ -175,6 +184,9 @@ type BuildCommand {
   # calls a short-lived task token (lgf_...) for core's API in the task's
   # operation.
   apiScopes: [String!]!
+  # Targets on which this command can be dynamically loaded / unloaded at runtime.
+  dynamicAddTargets: [String!]!
+  dynamicRemoveTargets: [String!]!
 }
 
 # A channel kind a delegate command's minions serve: its connection schema
@@ -264,6 +276,10 @@ type BuildTarget {
   # "<module_name>.<name>"), the schema's where the target names none.
   crypto: String
   envelope: String!
+  # Whether builds of this target can include the runtime command loader.
+  hasCommandLoader: Boolean!
+  # Resolved target-level dynamic command policy.
+  dynamicCommands: DynamicCommandsPolicy!
 }
 
 # A factory kind minions can be built with.
@@ -396,6 +412,9 @@ input BuildInput {
   # errorCodesPerBuild; null: on there. Off: the minion exits with the
   # declared codes.
   uniqueErrorCodes: Boolean
+  # Whether the build includes the runtime command loader, for a target with
+  # hasCommandLoader; null: on there. Off: static minion with no runtime loader.
+  commandLoader: Boolean
   # The factory instance to build it, one of the kind's running instances
   # (FactoryKind.instances): the build follows its schema, core offers it
   # there alone, and it waits while that one does not run. null: any
@@ -550,6 +569,8 @@ type Build {
   # Core drew the build's exit codes (its factory has errorCodesPerBuild,
   # and the build did not turn it off).
   uniqueErrorCodes: Boolean!
+  # Whether the build includes the runtime command loader.
+  commandLoader: Boolean!
   # The minion's payload crypto as the factory got it: {suite, material}.
   # null when its factory declares no suite (or, for a suite of the
   # factory's own, before the factory made the keys).
@@ -795,6 +816,7 @@ type BuildRecipeNode {
   askCommands: Boolean!
   compression: Boolean
   uniqueErrorCodes: Boolean
+  commandLoader: Boolean
   maxTasks: Int
   failover: JSON
   allowFiles: Boolean!
@@ -847,6 +869,7 @@ input BuildRecipeNodeInput {
   askCommands: Boolean
   compression: Boolean
   uniqueErrorCodes: Boolean
+  commandLoader: Boolean
   maxTasks: Int
   failover: JSON
   allowFiles: Boolean

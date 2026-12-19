@@ -577,6 +577,7 @@ function Editor({
                 maxTasks: kind.maxTasks ? request.maxTasks : null,
                 compression: kind.compression ? request.compression : null,
                 uniqueErrorCodes: kind.errorCodesPerBuild ? request.uniqueErrorCodes : null,
+                commandLoader: reqTarget?.hasCommandLoader ? request.commandLoader : null,
                 ...(activePersistedOptions
                   ? persistedInput(read?.ok && read.doc.persisted ? read.doc.persisted : persisted)
                   : {}),
@@ -898,10 +899,27 @@ function Editor({
               commands={commands}
               picked={form.commands}
               defaults={defaults}
+              targetId={target?.id}
+              commandLoader={Boolean(target?.hasCommandLoader && form.commandLoader)}
               onChange={pickCommands}
               error={commandsError}
               disabled={disabled}
             >
+              {target?.hasCommandLoader && (
+                <SettingRow
+                  id="build-command-loader"
+                  label="Command loader"
+                  help="Includes the runtime command loader so open sessions can load and unload dynamic commands on the fly. Turn off to build a static minion containing only the commands selected above."
+                  error={shown.commandLoader}
+                >
+                  <Switch
+                    id="build-command-loader"
+                    checked={form.commandLoader}
+                    onCheckedChange={(commandLoader) => setForm((f) => ({ ...f, commandLoader }))}
+                    disabled={disabled}
+                  />
+                </SettingRow>
+              )}
               {kind.maxTasks && (
                 <SettingRow
                   id="build-max-tasks"

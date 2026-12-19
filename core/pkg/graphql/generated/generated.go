@@ -196,6 +196,7 @@ type ComplexityRoot struct {
 		BundledInto            func(childComplexity int) int
 		CancelledBy            func(childComplexity int) int
 		Codec                  func(childComplexity int) int
+		CommandLoader          func(childComplexity int) int
 		Commands               func(childComplexity int) int
 		Compression            func(childComplexity int) int
 		ConnectionDescriptions func(childComplexity int) int
@@ -274,29 +275,31 @@ type ComplexityRoot struct {
 	}
 
 	BuildCommand struct {
-		APIScopes   func(childComplexity int) int
-		Action      func(childComplexity int) int
-		Composite   func(childComplexity int) int
-		Default     func(childComplexity int) int
-		Description func(childComplexity int) int
-		Factory     func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Kinds       func(childComplexity int) int
-		Label       func(childComplexity int) int
-		Legacy      func(childComplexity int) int
-		Op          func(childComplexity int) int
-		Params      func(childComplexity int) int
-		Platforms   func(childComplexity int) int
-		Postprocess func(childComplexity int) int
-		Preprocess  func(childComplexity int) int
-		Required    func(childComplexity int) int
-		Result      func(childComplexity int) int
-		Schedulable func(childComplexity int) int
-		Serves      func(childComplexity int) int
-		Stoppable   func(childComplexity int) int
-		Targets     func(childComplexity int) int
-		Uses        func(childComplexity int) int
-		WireParams  func(childComplexity int) int
+		APIScopes            func(childComplexity int) int
+		Action               func(childComplexity int) int
+		Composite            func(childComplexity int) int
+		Default              func(childComplexity int) int
+		Description          func(childComplexity int) int
+		DynamicAddTargets    func(childComplexity int) int
+		DynamicRemoveTargets func(childComplexity int) int
+		Factory              func(childComplexity int) int
+		ID                   func(childComplexity int) int
+		Kinds                func(childComplexity int) int
+		Label                func(childComplexity int) int
+		Legacy               func(childComplexity int) int
+		Op                   func(childComplexity int) int
+		Params               func(childComplexity int) int
+		Platforms            func(childComplexity int) int
+		Postprocess          func(childComplexity int) int
+		Preprocess           func(childComplexity int) int
+		Required             func(childComplexity int) int
+		Result               func(childComplexity int) int
+		Schedulable          func(childComplexity int) int
+		Serves               func(childComplexity int) int
+		Stoppable            func(childComplexity int) int
+		Targets              func(childComplexity int) int
+		Uses                 func(childComplexity int) int
+		WireParams           func(childComplexity int) int
 	}
 
 	BuildConnection struct {
@@ -416,6 +419,7 @@ type ComplexityRoot struct {
 		AllowFiles       func(childComplexity int) int
 		AskCommands      func(childComplexity int) int
 		AskFields        func(childComplexity int) int
+		CommandLoader    func(childComplexity int) int
 		Commands         func(childComplexity int) int
 		Compression      func(childComplexity int) int
 		Failover         func(childComplexity int) int
@@ -450,6 +454,7 @@ type ComplexityRoot struct {
 		Commands           func(childComplexity int) int
 		Compression        func(childComplexity int) int
 		Crypto             func(childComplexity int) int
+		DynamicCommands    func(childComplexity int) int
 		ErrorCodes         func(childComplexity int) int
 		ErrorCodesPerBuild func(childComplexity int) int
 		FactoryCommands    func(childComplexity int) int
@@ -492,21 +497,23 @@ type ComplexityRoot struct {
 	}
 
 	BuildTarget struct {
-		Channels       func(childComplexity int) int
-		Crypto         func(childComplexity int) int
-		Description    func(childComplexity int) int
-		Envelope       func(childComplexity int) int
-		Fields         func(childComplexity int) int
-		Format         func(childComplexity int) int
-		ID             func(childComplexity int) int
-		Inputs         func(childComplexity int) int
-		Kind           func(childComplexity int) int
-		Label          func(childComplexity int) int
-		Metadata       func(childComplexity int) int
-		OptionalTraits func(childComplexity int) int
-		PlatformFrom   func(childComplexity int) int
-		Platforms      func(childComplexity int) int
-		Traits         func(childComplexity int) int
+		Channels         func(childComplexity int) int
+		Crypto           func(childComplexity int) int
+		Description      func(childComplexity int) int
+		DynamicCommands  func(childComplexity int) int
+		Envelope         func(childComplexity int) int
+		Fields           func(childComplexity int) int
+		Format           func(childComplexity int) int
+		HasCommandLoader func(childComplexity int) int
+		ID               func(childComplexity int) int
+		Inputs           func(childComplexity int) int
+		Kind             func(childComplexity int) int
+		Label            func(childComplexity int) int
+		Metadata         func(childComplexity int) int
+		OptionalTraits   func(childComplexity int) int
+		PlatformFrom     func(childComplexity int) int
+		Platforms        func(childComplexity int) int
+		Traits           func(childComplexity int) int
 	}
 
 	BuildTargetInput struct {
@@ -805,6 +812,12 @@ type ComplexityRoot struct {
 	DistributionStrategyProblem struct {
 		Key     func(childComplexity int) int
 		Message func(childComplexity int) int
+	}
+
+	DynamicCommandsPolicy struct {
+		Add           func(childComplexity int) int
+		Remove        func(childComplexity int) int
+		RemovePrepare func(childComplexity int) int
 	}
 
 	FactoryInstance struct {
@@ -1313,6 +1326,8 @@ type ComplexityRoot struct {
 		BuildDescription     func(childComplexity int) int
 		BuildID              func(childComplexity int) int
 		CodecDownSince       func(childComplexity int) int
+		CommandLoader        func(childComplexity int) int
+		CommandsChangedAt    func(childComplexity int) int
 		Conn                 func(childComplexity int) int
 		ConnChanges          func(childComplexity int) int
 		ConnCount            func(childComplexity int) int
@@ -1372,9 +1387,34 @@ type ComplexityRoot struct {
 		X                    func(childComplexity int) int
 	}
 
+	MinionSessionCatalogCommand struct {
+		CanLoad             func(childComplexity int) int
+		CanUnload           func(childComplexity int) int
+		Composite           func(childComplexity int) int
+		Description         func(childComplexity int) int
+		ID                  func(childComplexity int) int
+		InBuild             func(childComplexity int) int
+		Label               func(childComplexity int) int
+		Loaded              func(childComplexity int) int
+		Op                  func(childComplexity int) int
+		PendingAction       func(childComplexity int) int
+		PendingTaskID       func(childComplexity int) int
+		Required            func(childComplexity int) int
+		UnloadBlockedReason func(childComplexity int) int
+		Uses                func(childComplexity int) int
+	}
+
 	MinionSessionColumnWidth struct {
 		Column func(childComplexity int) int
 		Px     func(childComplexity int) int
+	}
+
+	MinionSessionCommandCatalog struct {
+		CommandLoader     func(childComplexity int) int
+		Commands          func(childComplexity int) int
+		CommandsChangedAt func(childComplexity int) int
+		SupportsAdd       func(childComplexity int) int
+		SupportsRemove    func(childComplexity int) int
 	}
 
 	MinionSessionConnection struct {
@@ -2118,6 +2158,7 @@ type ComplexityRoot struct {
 		ImportLocalPreferences           func(childComplexity int, input model.ImportLocalPreferencesInput) int
 		InstantiateTemplate              func(childComplexity int, templateID string, targetOperationID string, parentDocumentID *string, title *string, emoji *string, icon *string, color *string) int
 		InvokeModuleAction               func(childComplexity int, instance string, action string, params interface{}) int
+		LoadMinionSessionCommands        func(childComplexity int, sessionID string, commands []string) int
 		MarkHashCracked                  func(childComplexity int, id string, input model.MarkHashCrackedInput) int
 		MarkMinionFeedbackRead           func(childComplexity int, id string) int
 		MinionStreamLink                 func(childComplexity int, taskID string) int
@@ -2184,6 +2225,7 @@ type ComplexityRoot struct {
 		TrackWikiDocumentVisit           func(childComplexity int, documentID string) int
 		TransferSkill                    func(childComplexity int, name string, userID string) int
 		UnblockModule                    func(childComplexity int, instance string) int
+		UnloadMinionSessionCommands      func(childComplexity int, sessionID string, commands []string) int
 		UpdateAgentKey                   func(childComplexity int, id string, input model.UpdateAgentKeyInput) int
 		UpdateBuildDescription           func(childComplexity int, id string, description string) int
 		UpdateBuildRecipe                func(childComplexity int, id string, input model.BuildRecipeInput) int
@@ -2450,6 +2492,7 @@ type ComplexityRoot struct {
 		MinionIdentities                   func(childComplexity int, sessionID string, after *string, first *int) int
 		MinionListeners                    func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
 		MinionSession                      func(childComplexity int, id string) int
+		MinionSessionCommandCatalog        func(childComplexity int, sessionID string) int
 		MinionSessionCommands              func(childComplexity int, sessionID string) int
 		MinionSessionCount                 func(childComplexity int, operationID string) int
 		MinionSessionFolders               func(childComplexity int, operationID string) int
@@ -3564,6 +3607,8 @@ type MutationResolver interface {
 	DisconnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	RemoveMinionTarget(ctx context.Context, id string) (bool, error)
 	QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) (*model.MinionTask, error)
+	LoadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error)
+	UnloadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error)
 	SetMinionTaskStop(ctx context.Context, id string, stopAt *string, runFor *string) (*model.MinionTask, error)
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
 	ApproveMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
@@ -3724,6 +3769,7 @@ type QueryResolver interface {
 	MinionTaskImportantCount(ctx context.Context, sessionID string) (int, error)
 	MinionTunnelStreams(ctx context.Context, taskID string, last *int, before *string, search *string, state *string) (*model.MinionTunnelStreamPage, error)
 	MinionSessionCommands(ctx context.Context, sessionID string) ([]*model.BuildCommand, error)
+	MinionSessionCommandCatalog(ctx context.Context, sessionID string) (*model.MinionSessionCommandCatalog, error)
 	MinionDesktopSettings(ctx context.Context, front string) ([]*model.ModuleField, error)
 	Recordings(ctx context.Context, taskID string, last *int, before *string) (*model.RecordingPage, error)
 	OperationRecordings(ctx context.Context, operationID string, sessionID *string, front *string, since *string, last *int, before *string) (*model.RecordingPage, error)
@@ -4414,6 +4460,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Build.Codec(childComplexity), true
+	case "Build.commandLoader":
+		if e.ComplexityRoot.Build.CommandLoader == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.CommandLoader(childComplexity), true
 	case "Build.commands":
 		if e.ComplexityRoot.Build.Commands == nil {
 			break
@@ -4810,6 +4862,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildCommand.Description(childComplexity), true
+	case "BuildCommand.dynamicAddTargets":
+		if e.ComplexityRoot.BuildCommand.DynamicAddTargets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildCommand.DynamicAddTargets(childComplexity), true
+	case "BuildCommand.dynamicRemoveTargets":
+		if e.ComplexityRoot.BuildCommand.DynamicRemoveTargets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildCommand.DynamicRemoveTargets(childComplexity), true
 	case "BuildCommand.factory":
 		if e.ComplexityRoot.BuildCommand.Factory == nil {
 			break
@@ -5394,6 +5458,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildRecipeNode.AskFields(childComplexity), true
+	case "BuildRecipeNode.commandLoader":
+		if e.ComplexityRoot.BuildRecipeNode.CommandLoader == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildRecipeNode.CommandLoader(childComplexity), true
 	case "BuildRecipeNode.commands":
 		if e.ComplexityRoot.BuildRecipeNode.Commands == nil {
 			break
@@ -5547,6 +5617,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildSchema.Crypto(childComplexity), true
+	case "BuildSchema.dynamicCommands":
+		if e.ComplexityRoot.BuildSchema.DynamicCommands == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSchema.DynamicCommands(childComplexity), true
 	case "BuildSchema.errorCodes":
 		if e.ComplexityRoot.BuildSchema.ErrorCodes == nil {
 			break
@@ -5749,6 +5825,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTarget.Description(childComplexity), true
+	case "BuildTarget.dynamicCommands":
+		if e.ComplexityRoot.BuildTarget.DynamicCommands == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.DynamicCommands(childComplexity), true
 	case "BuildTarget.envelope":
 		if e.ComplexityRoot.BuildTarget.Envelope == nil {
 			break
@@ -5767,6 +5849,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTarget.Format(childComplexity), true
+	case "BuildTarget.hasCommandLoader":
+		if e.ComplexityRoot.BuildTarget.HasCommandLoader == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTarget.HasCommandLoader(childComplexity), true
 	case "BuildTarget.id":
 		if e.ComplexityRoot.BuildTarget.ID == nil {
 			break
@@ -7014,6 +7102,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DistributionStrategyProblem.Message(childComplexity), true
+
+	case "DynamicCommandsPolicy.add":
+		if e.ComplexityRoot.DynamicCommandsPolicy.Add == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DynamicCommandsPolicy.Add(childComplexity), true
+	case "DynamicCommandsPolicy.remove":
+		if e.ComplexityRoot.DynamicCommandsPolicy.Remove == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DynamicCommandsPolicy.Remove(childComplexity), true
+	case "DynamicCommandsPolicy.removePrepare":
+		if e.ComplexityRoot.DynamicCommandsPolicy.RemovePrepare == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DynamicCommandsPolicy.RemovePrepare(childComplexity), true
 
 	case "FactoryInstance.commands":
 		if e.ComplexityRoot.FactoryInstance.Commands == nil {
@@ -9161,6 +9268,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionSession.CodecDownSince(childComplexity), true
+	case "MinionSession.commandLoader":
+		if e.ComplexityRoot.MinionSession.CommandLoader == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSession.CommandLoader(childComplexity), true
+	case "MinionSession.commandsChangedAt":
+		if e.ComplexityRoot.MinionSession.CommandsChangedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSession.CommandsChangedAt(childComplexity), true
 	case "MinionSession.conn":
 		if e.ComplexityRoot.MinionSession.Conn == nil {
 			break
@@ -9504,6 +9623,91 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MinionSession.X(childComplexity), true
 
+	case "MinionSessionCatalogCommand.canLoad":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.CanLoad == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.CanLoad(childComplexity), true
+	case "MinionSessionCatalogCommand.canUnload":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.CanUnload == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.CanUnload(childComplexity), true
+	case "MinionSessionCatalogCommand.composite":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.Composite == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.Composite(childComplexity), true
+	case "MinionSessionCatalogCommand.description":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.Description(childComplexity), true
+	case "MinionSessionCatalogCommand.id":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.ID(childComplexity), true
+	case "MinionSessionCatalogCommand.inBuild":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.InBuild == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.InBuild(childComplexity), true
+	case "MinionSessionCatalogCommand.label":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.Label(childComplexity), true
+	case "MinionSessionCatalogCommand.loaded":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.Loaded == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.Loaded(childComplexity), true
+	case "MinionSessionCatalogCommand.op":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.Op == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.Op(childComplexity), true
+	case "MinionSessionCatalogCommand.pendingAction":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.PendingAction == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.PendingAction(childComplexity), true
+	case "MinionSessionCatalogCommand.pendingTaskId":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.PendingTaskID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.PendingTaskID(childComplexity), true
+	case "MinionSessionCatalogCommand.required":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.Required == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.Required(childComplexity), true
+	case "MinionSessionCatalogCommand.unloadBlockedReason":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.UnloadBlockedReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.UnloadBlockedReason(childComplexity), true
+	case "MinionSessionCatalogCommand.uses":
+		if e.ComplexityRoot.MinionSessionCatalogCommand.Uses == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCatalogCommand.Uses(childComplexity), true
+
 	case "MinionSessionColumnWidth.column":
 		if e.ComplexityRoot.MinionSessionColumnWidth.Column == nil {
 			break
@@ -9516,6 +9720,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionSessionColumnWidth.Px(childComplexity), true
+
+	case "MinionSessionCommandCatalog.commandLoader":
+		if e.ComplexityRoot.MinionSessionCommandCatalog.CommandLoader == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCommandCatalog.CommandLoader(childComplexity), true
+	case "MinionSessionCommandCatalog.commands":
+		if e.ComplexityRoot.MinionSessionCommandCatalog.Commands == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCommandCatalog.Commands(childComplexity), true
+	case "MinionSessionCommandCatalog.commandsChangedAt":
+		if e.ComplexityRoot.MinionSessionCommandCatalog.CommandsChangedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCommandCatalog.CommandsChangedAt(childComplexity), true
+	case "MinionSessionCommandCatalog.supportsAdd":
+		if e.ComplexityRoot.MinionSessionCommandCatalog.SupportsAdd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCommandCatalog.SupportsAdd(childComplexity), true
+	case "MinionSessionCommandCatalog.supportsRemove":
+		if e.ComplexityRoot.MinionSessionCommandCatalog.SupportsRemove == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionSessionCommandCatalog.SupportsRemove(childComplexity), true
 
 	case "MinionSessionConnection.edges":
 		if e.ComplexityRoot.MinionSessionConnection.Edges == nil {
@@ -13339,6 +13574,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.InvokeModuleAction(childComplexity, args["instance"].(string), args["action"].(string), args["params"].(interface{})), true
+	case "Mutation.loadMinionSessionCommands":
+		if e.ComplexityRoot.Mutation.LoadMinionSessionCommands == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_loadMinionSessionCommands_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.LoadMinionSessionCommands(childComplexity, args["sessionId"].(string), args["commands"].([]string)), true
 	case "Mutation.markHashCracked":
 		if e.ComplexityRoot.Mutation.MarkHashCracked == nil {
 			break
@@ -14055,6 +14301,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnblockModule(childComplexity, args["instance"].(string)), true
+	case "Mutation.unloadMinionSessionCommands":
+		if e.ComplexityRoot.Mutation.UnloadMinionSessionCommands == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unloadMinionSessionCommands_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnloadMinionSessionCommands(childComplexity, args["sessionId"].(string), args["commands"].([]string)), true
 	case "Mutation.updateAgentKey":
 		if e.ComplexityRoot.Mutation.UpdateAgentKey == nil {
 			break
@@ -15460,6 +15717,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MinionSession(childComplexity, args["id"].(string)), true
+	case "Query.minionSessionCommandCatalog":
+		if e.ComplexityRoot.Query.MinionSessionCommandCatalog == nil {
+			break
+		}
+
+		args, err := ec.field_Query_minionSessionCommandCatalog_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.MinionSessionCommandCatalog(childComplexity, args["sessionId"].(string)), true
 	case "Query.minionSessionCommands":
 		if e.ComplexityRoot.Query.MinionSessionCommands == nil {
 			break
@@ -20299,6 +20567,15 @@ type BuildSchema {
   # packs its messages with the first unless turned off
   # (BuildInput.compression). Empty: none.
   compression: [String!]!
+  # Schema-wide dynamic command loading/unloading defaults.
+  dynamicCommands: DynamicCommandsPolicy!
+}
+
+# Effective dynamic command policy (schema, target, or command).
+type DynamicCommandsPolicy {
+  add: Boolean!
+  remove: Boolean!
+  removePrepare: Boolean!
 }
 
 # One of a factory's error codes.
@@ -20398,6 +20675,9 @@ type BuildCommand {
   # calls a short-lived task token (lgf_...) for core's API in the task's
   # operation.
   apiScopes: [String!]!
+  # Targets on which this command can be dynamically loaded / unloaded at runtime.
+  dynamicAddTargets: [String!]!
+  dynamicRemoveTargets: [String!]!
 }
 
 # A channel kind a delegate command's minions serve: its connection schema
@@ -20487,6 +20767,10 @@ type BuildTarget {
   # "<module_name>.<name>"), the schema's where the target names none.
   crypto: String
   envelope: String!
+  # Whether builds of this target can include the runtime command loader.
+  hasCommandLoader: Boolean!
+  # Resolved target-level dynamic command policy.
+  dynamicCommands: DynamicCommandsPolicy!
 }
 
 # A factory kind minions can be built with.
@@ -20619,6 +20903,9 @@ input BuildInput {
   # errorCodesPerBuild; null: on there. Off: the minion exits with the
   # declared codes.
   uniqueErrorCodes: Boolean
+  # Whether the build includes the runtime command loader, for a target with
+  # hasCommandLoader; null: on there. Off: static minion with no runtime loader.
+  commandLoader: Boolean
   # The factory instance to build it, one of the kind's running instances
   # (FactoryKind.instances): the build follows its schema, core offers it
   # there alone, and it waits while that one does not run. null: any
@@ -20773,6 +21060,8 @@ type Build {
   # Core drew the build's exit codes (its factory has errorCodesPerBuild,
   # and the build did not turn it off).
   uniqueErrorCodes: Boolean!
+  # Whether the build includes the runtime command loader.
+  commandLoader: Boolean!
   # The minion's payload crypto as the factory got it: {suite, material}.
   # null when its factory declares no suite (or, for a suite of the
   # factory's own, before the factory made the keys).
@@ -21018,6 +21307,7 @@ type BuildRecipeNode {
   askCommands: Boolean!
   compression: Boolean
   uniqueErrorCodes: Boolean
+  commandLoader: Boolean
   maxTasks: Int
   failover: JSON
   allowFiles: Boolean!
@@ -21070,6 +21360,7 @@ input BuildRecipeNodeInput {
   askCommands: Boolean
   compression: Boolean
   uniqueErrorCodes: Boolean
+  commandLoader: Boolean
   maxTasks: Int
   failover: JSON
   allowFiles: Boolean
@@ -23261,6 +23552,11 @@ type MinionSession {
   moduleName: String!
   target: String!
   platform: String!
+  # Whether the session's build included the runtime command loader.
+  commandLoader: Boolean!
+  # When the minion's active command set last changed (a hello with ops, or a
+  # command_update); null when the minion never reported ops.
+  commandsChangedAt: DateTime
   # Opened under a temporary id after a stage (new keys), not straight under
   # the build id (the build's own keys).
   staged: Boolean!
@@ -24966,6 +25262,11 @@ extend type Query {
   minionSessionCommands(sessionId: ID!): [BuildCommand!]!
     @hasPermission(permission: "operation:member")
 
+  # Full catalog of commands for a session's target and platform, with live
+  # loaded, pending, loadable and unloadable state for the session Commands UI.
+  minionSessionCommandCatalog(sessionId: ID!): MinionSessionCommandCatalog!
+    @hasPermission(permission: "operation:member")
+
   # The settings a desktop of front (rdp, vnc, ssh or telnet) opens with in
   # the web app, picked each time one opens (the desktop socket's
   # settings): fields, each with its default; none for another front.
@@ -25040,6 +25341,18 @@ extend type Mutation {
   # commands and tunnels take none. Needs operator; an agent key (through
   # MCP) when it allows commands, and lists this one if it lists any.
   queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime, stopAt: DateTime, runFor: String): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Dynamically loads one or more commands onto an open session whose build
+  # has commandLoader enabled. Composite commands automatically include any
+  # missing commands from uses. Returns the load MinionTask.
+  loadMinionSessionCommands(sessionId: ID!, commands: [String!]!): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Dynamically unloads one or more commands from an open session whose build
+  # has commandLoader enabled. Refused while any requested command (or a
+  # composite using it) has unfinished tasks. Returns the unload MinionTask.
+  unloadMinionSessionCommands(sessionId: ID!, commands: [String!]!): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Sets, changes or clears when an open task automatically stops: give
@@ -25337,6 +25650,38 @@ enum MinionProcessFold {
   NONE
   SYSTEM
   ALL
+}
+
+# One command of a session's target and platform in its dynamic command catalog.
+type MinionSessionCatalogCommand {
+  id: String!
+  op: Int!
+  label: String!
+  description: String
+  required: Boolean!
+  composite: Boolean!
+  uses: [String!]!
+  # Loaded on the minion right now (or active op-less composite whose uses are all loaded).
+  loaded: Boolean!
+  # Included in the build's initial command set.
+  inBuild: Boolean!
+  # Can be loaded right now via loadMinionSessionCommands.
+  canLoad: Boolean!
+  # Can be unloaded right now via unloadMinionSessionCommands.
+  canUnload: Boolean!
+  # Why it cannot be unloaded right now when loaded && !canUnload.
+  unloadBlockedReason: String
+  # Active load/unload task currently in flight for this command ("add" or "remove"), if any.
+  pendingAction: String
+  pendingTaskId: ID
+}
+
+type MinionSessionCommandCatalog {
+  commandLoader: Boolean!
+  supportsAdd: Boolean!
+  supportsRemove: Boolean!
+  commandsChangedAt: DateTime
+  commands: [MinionSessionCatalogCommand!]!
 }
 `, BuiltIn: false},
 	{Name: "../schema/module_logs.graphql", Input: `# =============================================================================
@@ -29741,6 +30086,22 @@ func (ec *executionContext) field_Mutation_invokeModuleAction_args(ctx context.C
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_loadMinionSessionCommands_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "commands", ec.unmarshalNString2ᚕstringᚄ)
+	if err != nil {
+		return nil, err
+	}
+	args["commands"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_markHashCracked_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -30727,6 +31088,22 @@ func (ec *executionContext) field_Mutation_unblockModule_args(ctx context.Contex
 		return nil, err
 	}
 	args["instance"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_unloadMinionSessionCommands_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "commands", ec.unmarshalNString2ᚕstringᚄ)
+	if err != nil {
+		return nil, err
+	}
+	args["commands"] = arg1
 	return args, nil
 }
 
@@ -31832,6 +32209,17 @@ func (ec *executionContext) field_Query_minionListeners_args(ctx context.Context
 		return nil, err
 	}
 	args["before"] = arg5
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_minionSessionCommandCatalog_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
 	return args, nil
 }
 
@@ -36923,6 +37311,35 @@ func (ec *executionContext) fieldContext_Build_uniqueErrorCodes(_ context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Build_commandLoader(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Build_commandLoader,
+		func(ctx context.Context) (any, error) {
+			return obj.CommandLoader, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Build_commandLoader(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Build",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Build_crypto(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39257,6 +39674,64 @@ func (ec *executionContext) fieldContext_BuildCommand_apiScopes(_ context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildCommand_dynamicAddTargets(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildCommand_dynamicAddTargets,
+		func(ctx context.Context) (any, error) {
+			return obj.DynamicAddTargets, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildCommand_dynamicAddTargets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildCommand_dynamicRemoveTargets(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildCommand_dynamicRemoveTargets,
+		func(ctx context.Context) (any, error) {
+			return obj.DynamicRemoveTargets, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildCommand_dynamicRemoveTargets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.BuildConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39354,6 +39829,8 @@ func (ec *executionContext) fieldContext_BuildConnection_nodes(_ context.Context
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -39537,6 +40014,8 @@ func (ec *executionContext) fieldContext_BuildEdge_node(_ context.Context, field
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -39942,6 +40421,8 @@ func (ec *executionContext) fieldContext_BuildEvent_build(_ context.Context, fie
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -41393,6 +41874,8 @@ func (ec *executionContext) fieldContext_BuildRecipe_nodes(_ context.Context, fi
 				return ec.fieldContext_BuildRecipeNode_compression(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_BuildRecipeNode_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_BuildRecipeNode_commandLoader(ctx, field)
 			case "maxTasks":
 				return ec.fieldContext_BuildRecipeNode_maxTasks(ctx, field)
 			case "failover":
@@ -42207,6 +42690,35 @@ func (ec *executionContext) fieldContext_BuildRecipeNode_uniqueErrorCodes(_ cont
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildRecipeNode_commandLoader(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildRecipeNode_commandLoader,
+		func(ctx context.Context) (any, error) {
+			return obj.CommandLoader, nil
+		},
+		nil,
+		ec.marshalOBoolean2ᚖbool,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildRecipeNode_commandLoader(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildRecipeNode",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildRecipeNode_maxTasks(ctx context.Context, field graphql.CollectedField, obj *model.BuildRecipeNode) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -42397,6 +42909,8 @@ func (ec *executionContext) fieldContext_BuildRecipeRunResult_bundleBuild(_ cont
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -42512,6 +43026,8 @@ func (ec *executionContext) fieldContext_BuildRecipeRunResult_minionBuilds(_ con
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -42677,6 +43193,8 @@ func (ec *executionContext) fieldContext_BuildRecipeSnapshot_nodes(_ context.Con
 				return ec.fieldContext_BuildRecipeNode_compression(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_BuildRecipeNode_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_BuildRecipeNode_commandLoader(ctx, field)
 			case "maxTasks":
 				return ec.fieldContext_BuildRecipeNode_maxTasks(ctx, field)
 			case "failover":
@@ -43046,6 +43564,10 @@ func (ec *executionContext) fieldContext_BuildSchema_targets(_ context.Context, 
 				return ec.fieldContext_BuildTarget_crypto(ctx, field)
 			case "envelope":
 				return ec.fieldContext_BuildTarget_envelope(ctx, field)
+			case "hasCommandLoader":
+				return ec.fieldContext_BuildTarget_hasCommandLoader(ctx, field)
+			case "dynamicCommands":
+				return ec.fieldContext_BuildTarget_dynamicCommands(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildTarget", field.Name)
 		},
@@ -43123,6 +43645,10 @@ func (ec *executionContext) fieldContext_BuildSchema_commands(_ context.Context,
 				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
 			case "apiScopes":
 				return ec.fieldContext_BuildCommand_apiScopes(ctx, field)
+			case "dynamicAddTargets":
+				return ec.fieldContext_BuildCommand_dynamicAddTargets(ctx, field)
+			case "dynamicRemoveTargets":
+				return ec.fieldContext_BuildCommand_dynamicRemoveTargets(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -43200,6 +43726,10 @@ func (ec *executionContext) fieldContext_BuildSchema_factoryCommands(_ context.C
 				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
 			case "apiScopes":
 				return ec.fieldContext_BuildCommand_apiScopes(ctx, field)
+			case "dynamicAddTargets":
+				return ec.fieldContext_BuildCommand_dynamicAddTargets(ctx, field)
+			case "dynamicRemoveTargets":
+				return ec.fieldContext_BuildCommand_dynamicRemoveTargets(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -43386,6 +43916,43 @@ func (ec *executionContext) fieldContext_BuildSchema_compression(_ context.Conte
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSchema_dynamicCommands(ctx context.Context, field graphql.CollectedField, obj *model.BuildSchema) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSchema_dynamicCommands,
+		func(ctx context.Context) (any, error) {
+			return obj.DynamicCommands, nil
+		},
+		nil,
+		ec.marshalNDynamicCommandsPolicy2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDynamicCommandsPolicy,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSchema_dynamicCommands(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSchema",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "add":
+				return ec.fieldContext_DynamicCommandsPolicy_add(ctx, field)
+			case "remove":
+				return ec.fieldContext_DynamicCommandsPolicy_remove(ctx, field)
+			case "removePrepare":
+				return ec.fieldContext_DynamicCommandsPolicy_removePrepare(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DynamicCommandsPolicy", field.Name)
 		},
 	}
 	return fc, nil
@@ -44533,6 +45100,72 @@ func (ec *executionContext) fieldContext_BuildTarget_envelope(_ context.Context,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTarget_hasCommandLoader(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_hasCommandLoader,
+		func(ctx context.Context) (any, error) {
+			return obj.HasCommandLoader, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_hasCommandLoader(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTarget_dynamicCommands(ctx context.Context, field graphql.CollectedField, obj *model.BuildTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTarget_dynamicCommands,
+		func(ctx context.Context) (any, error) {
+			return obj.DynamicCommands, nil
+		},
+		nil,
+		ec.marshalNDynamicCommandsPolicy2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDynamicCommandsPolicy,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTarget_dynamicCommands(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTarget",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "add":
+				return ec.fieldContext_DynamicCommandsPolicy_add(ctx, field)
+			case "remove":
+				return ec.fieldContext_DynamicCommandsPolicy_remove(ctx, field)
+			case "removePrepare":
+				return ec.fieldContext_DynamicCommandsPolicy_removePrepare(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DynamicCommandsPolicy", field.Name)
 		},
 	}
 	return fc, nil
@@ -51165,6 +51798,93 @@ func (ec *executionContext) fieldContext_DistributionStrategyProblem_message(_ c
 	return fc, nil
 }
 
+func (ec *executionContext) _DynamicCommandsPolicy_add(ctx context.Context, field graphql.CollectedField, obj *model.DynamicCommandsPolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DynamicCommandsPolicy_add,
+		func(ctx context.Context) (any, error) {
+			return obj.Add, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DynamicCommandsPolicy_add(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DynamicCommandsPolicy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DynamicCommandsPolicy_remove(ctx context.Context, field graphql.CollectedField, obj *model.DynamicCommandsPolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DynamicCommandsPolicy_remove,
+		func(ctx context.Context) (any, error) {
+			return obj.Remove, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DynamicCommandsPolicy_remove(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DynamicCommandsPolicy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DynamicCommandsPolicy_removePrepare(ctx context.Context, field graphql.CollectedField, obj *model.DynamicCommandsPolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DynamicCommandsPolicy_removePrepare,
+		func(ctx context.Context) (any, error) {
+			return obj.RemovePrepare, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DynamicCommandsPolicy_removePrepare(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DynamicCommandsPolicy",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _FactoryInstance_instance(ctx context.Context, field graphql.CollectedField, obj *model.FactoryInstance) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -51304,6 +52024,8 @@ func (ec *executionContext) fieldContext_FactoryInstance_schema(_ context.Contex
 				return ec.fieldContext_BuildSchema_maxTasks(ctx, field)
 			case "compression":
 				return ec.fieldContext_BuildSchema_compression(ctx, field)
+			case "dynamicCommands":
+				return ec.fieldContext_BuildSchema_dynamicCommands(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildSchema", field.Name)
 		},
@@ -51479,6 +52201,8 @@ func (ec *executionContext) fieldContext_FactoryKind_schema(_ context.Context, f
 				return ec.fieldContext_BuildSchema_maxTasks(ctx, field)
 			case "compression":
 				return ec.fieldContext_BuildSchema_compression(ctx, field)
+			case "dynamicCommands":
+				return ec.fieldContext_BuildSchema_dynamicCommands(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildSchema", field.Name)
 		},
@@ -57988,6 +58712,10 @@ func (ec *executionContext) fieldContext_MinionDelegateConnection_session(_ cont
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -62768,6 +63496,64 @@ func (ec *executionContext) fieldContext_MinionSession_platform(_ context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionSession_commandLoader(ctx context.Context, field graphql.CollectedField, obj *model.MinionSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSession_commandLoader,
+		func(ctx context.Context) (any, error) {
+			return obj.CommandLoader, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSession_commandLoader(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSession_commandsChangedAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSession_commandsChangedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.CommandsChangedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSession_commandsChangedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionSession_staged(ctx context.Context, field graphql.CollectedField, obj *model.MinionSession) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -64573,6 +65359,412 @@ func (ec *executionContext) fieldContext_MinionSession_bindTarget(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionSessionCatalogCommand_id(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_op(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_op,
+		func(ctx context.Context) (any, error) {
+			return obj.Op, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_op(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_label(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_label,
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_description(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_description,
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_required(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_required,
+		func(ctx context.Context) (any, error) {
+			return obj.Required, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_required(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_composite(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_composite,
+		func(ctx context.Context) (any, error) {
+			return obj.Composite, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_composite(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_uses(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_uses,
+		func(ctx context.Context) (any, error) {
+			return obj.Uses, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_uses(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_loaded(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_loaded,
+		func(ctx context.Context) (any, error) {
+			return obj.Loaded, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_loaded(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_inBuild(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_inBuild,
+		func(ctx context.Context) (any, error) {
+			return obj.InBuild, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_inBuild(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_canLoad(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_canLoad,
+		func(ctx context.Context) (any, error) {
+			return obj.CanLoad, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_canLoad(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_canUnload(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_canUnload,
+		func(ctx context.Context) (any, error) {
+			return obj.CanUnload, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_canUnload(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_unloadBlockedReason(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_unloadBlockedReason,
+		func(ctx context.Context) (any, error) {
+			return obj.UnloadBlockedReason, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_unloadBlockedReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_pendingAction(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_pendingAction,
+		func(ctx context.Context) (any, error) {
+			return obj.PendingAction, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_pendingAction(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCatalogCommand_pendingTaskId(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCatalogCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCatalogCommand_pendingTaskId,
+		func(ctx context.Context) (any, error) {
+			return obj.PendingTaskID, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCatalogCommand_pendingTaskId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCatalogCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionSessionColumnWidth_column(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionColumnWidth) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -64626,6 +65818,181 @@ func (ec *executionContext) fieldContext_MinionSessionColumnWidth_px(_ context.C
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCommandCatalog_commandLoader(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCommandCatalog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCommandCatalog_commandLoader,
+		func(ctx context.Context) (any, error) {
+			return obj.CommandLoader, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCommandCatalog_commandLoader(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCommandCatalog",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCommandCatalog_supportsAdd(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCommandCatalog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCommandCatalog_supportsAdd,
+		func(ctx context.Context) (any, error) {
+			return obj.SupportsAdd, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCommandCatalog_supportsAdd(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCommandCatalog",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCommandCatalog_supportsRemove(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCommandCatalog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCommandCatalog_supportsRemove,
+		func(ctx context.Context) (any, error) {
+			return obj.SupportsRemove, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCommandCatalog_supportsRemove(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCommandCatalog",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCommandCatalog_commandsChangedAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCommandCatalog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCommandCatalog_commandsChangedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.CommandsChangedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCommandCatalog_commandsChangedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCommandCatalog",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionSessionCommandCatalog_commands(ctx context.Context, field graphql.CollectedField, obj *model.MinionSessionCommandCatalog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionSessionCommandCatalog_commands,
+		func(ctx context.Context) (any, error) {
+			return obj.Commands, nil
+		},
+		nil,
+		ec.marshalNMinionSessionCatalogCommand2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionCatalogCommandᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionSessionCommandCatalog_commands(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionSessionCommandCatalog",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_MinionSessionCatalogCommand_id(ctx, field)
+			case "op":
+				return ec.fieldContext_MinionSessionCatalogCommand_op(ctx, field)
+			case "label":
+				return ec.fieldContext_MinionSessionCatalogCommand_label(ctx, field)
+			case "description":
+				return ec.fieldContext_MinionSessionCatalogCommand_description(ctx, field)
+			case "required":
+				return ec.fieldContext_MinionSessionCatalogCommand_required(ctx, field)
+			case "composite":
+				return ec.fieldContext_MinionSessionCatalogCommand_composite(ctx, field)
+			case "uses":
+				return ec.fieldContext_MinionSessionCatalogCommand_uses(ctx, field)
+			case "loaded":
+				return ec.fieldContext_MinionSessionCatalogCommand_loaded(ctx, field)
+			case "inBuild":
+				return ec.fieldContext_MinionSessionCatalogCommand_inBuild(ctx, field)
+			case "canLoad":
+				return ec.fieldContext_MinionSessionCatalogCommand_canLoad(ctx, field)
+			case "canUnload":
+				return ec.fieldContext_MinionSessionCatalogCommand_canUnload(ctx, field)
+			case "unloadBlockedReason":
+				return ec.fieldContext_MinionSessionCatalogCommand_unloadBlockedReason(ctx, field)
+			case "pendingAction":
+				return ec.fieldContext_MinionSessionCatalogCommand_pendingAction(ctx, field)
+			case "pendingTaskId":
+				return ec.fieldContext_MinionSessionCatalogCommand_pendingTaskId(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionSessionCatalogCommand", field.Name)
 		},
 	}
 	return fc, nil
@@ -64712,6 +66079,10 @@ func (ec *executionContext) fieldContext_MinionSessionConnection_nodes(_ context
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -64947,6 +66318,10 @@ func (ec *executionContext) fieldContext_MinionSessionEdge_node(_ context.Contex
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -65230,6 +66605,10 @@ func (ec *executionContext) fieldContext_MinionSessionEvent_session(_ context.Co
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -67654,6 +69033,10 @@ func (ec *executionContext) fieldContext_MinionSessionVia_session(_ context.Cont
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -68973,6 +70356,10 @@ func (ec *executionContext) fieldContext_MinionTarget_session(_ context.Context,
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -69169,6 +70556,10 @@ func (ec *executionContext) fieldContext_MinionTarget_delegate(_ context.Context
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -77404,6 +78795,8 @@ func (ec *executionContext) fieldContext_Module_build(_ context.Context, field g
 				return ec.fieldContext_BuildSchema_maxTasks(ctx, field)
 			case "compression":
 				return ec.fieldContext_BuildSchema_compression(ctx, field)
+			case "dynamicCommands":
+				return ec.fieldContext_BuildSchema_dynamicCommands(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildSchema", field.Name)
 		},
@@ -83362,6 +84755,8 @@ func (ec *executionContext) fieldContext_Mutation_createBuild(ctx context.Contex
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -83507,6 +84902,8 @@ func (ec *executionContext) fieldContext_Mutation_cancelBuild(ctx context.Contex
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -83652,6 +85049,8 @@ func (ec *executionContext) fieldContext_Mutation_updateBuildDescription(ctx con
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -83797,6 +85196,8 @@ func (ec *executionContext) fieldContext_Mutation_setBuildAllowNewSessions(ctx c
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -83942,6 +85343,8 @@ func (ec *executionContext) fieldContext_Mutation_deleteBuildArtifact(ctx contex
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -87396,6 +88799,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionArchived(ctx c
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -87652,6 +89059,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionDescription(ct
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -87849,6 +89260,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionMark(ctx conte
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -88105,6 +89520,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionAddress(ctx co
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -88302,6 +89721,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionOutputEncoding
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -88499,6 +89922,10 @@ func (ec *executionContext) fieldContext_Mutation_markMinionFeedbackRead(ctx con
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -88696,6 +90123,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionFeedbackIgnored(ctx c
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -88893,6 +90324,10 @@ func (ec *executionContext) fieldContext_Mutation_removeMinionFeedbackIgnore(ctx
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -89090,6 +90525,10 @@ func (ec *executionContext) fieldContext_Mutation_setMinionSessionMaxTasks(ctx c
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -90154,6 +91593,396 @@ func (ec *executionContext) fieldContext_Mutation_queueMinionTask(ctx context.Co
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_queueMinionTask_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_loadMinionSessionCommands(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_loadMinionSessionCommands,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().LoadMinionSessionCommands(ctx, fc.Args["sessionId"].(string), fc.Args["commands"].([]string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMinionTask2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTask,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_loadMinionSessionCommands(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_MinionTask_id(ctx, field)
+			case "feedback":
+				return ec.fieldContext_MinionTask_feedback(ctx, field)
+			case "feedbackErrors":
+				return ec.fieldContext_MinionTask_feedbackErrors(ctx, field)
+			case "feedbackWarnings":
+				return ec.fieldContext_MinionTask_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionTask_feedbackInfos(ctx, field)
+			case "feedbackIgnored":
+				return ec.fieldContext_MinionTask_feedbackIgnored(ctx, field)
+			case "recordings":
+				return ec.fieldContext_MinionTask_recordings(ctx, field)
+			case "rev":
+				return ec.fieldContext_MinionTask_rev(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_MinionTask_sessionId(ctx, field)
+			case "operationId":
+				return ec.fieldContext_MinionTask_operationId(ctx, field)
+			case "command":
+				return ec.fieldContext_MinionTask_command(ctx, field)
+			case "line":
+				return ec.fieldContext_MinionTask_line(ctx, field)
+			case "args":
+				return ec.fieldContext_MinionTask_args(ctx, field)
+			case "as":
+				return ec.fieldContext_MinionTask_as(ctx, field)
+			case "issuedBy":
+				return ec.fieldContext_MinionTask_issuedBy(ctx, field)
+			case "issuedByName":
+				return ec.fieldContext_MinionTask_issuedByName(ctx, field)
+			case "issuedByAgent":
+				return ec.fieldContext_MinionTask_issuedByAgent(ctx, field)
+			case "importantAt":
+				return ec.fieldContext_MinionTask_importantAt(ctx, field)
+			case "importantBy":
+				return ec.fieldContext_MinionTask_importantBy(ctx, field)
+			case "importantByName":
+				return ec.fieldContext_MinionTask_importantByName(ctx, field)
+			case "state":
+				return ec.fieldContext_MinionTask_state(ctx, field)
+			case "queuedAt":
+				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
+			case "scheduledAt":
+				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
+			case "approvalUntil":
+				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
+			case "decidedBy":
+				return ec.fieldContext_MinionTask_decidedBy(ctx, field)
+			case "decidedByName":
+				return ec.fieldContext_MinionTask_decidedByName(ctx, field)
+			case "decidedAt":
+				return ec.fieldContext_MinionTask_decidedAt(ctx, field)
+			case "sentAt":
+				return ec.fieldContext_MinionTask_sentAt(ctx, field)
+			case "sendCount":
+				return ec.fieldContext_MinionTask_sendCount(ctx, field)
+			case "ackedAt":
+				return ec.fieldContext_MinionTask_ackedAt(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_MinionTask_startedAt(ctx, field)
+			case "doneAt":
+				return ec.fieldContext_MinionTask_doneAt(ctx, field)
+			case "cancelReason":
+				return ec.fieldContext_MinionTask_cancelReason(ctx, field)
+			case "cancelRequestedAt":
+				return ec.fieldContext_MinionTask_cancelRequestedAt(ctx, field)
+			case "ok":
+				return ec.fieldContext_MinionTask_ok(ctx, field)
+			case "exit":
+				return ec.fieldContext_MinionTask_exit(ctx, field)
+			case "err":
+				return ec.fieldContext_MinionTask_err(ctx, field)
+			case "output":
+				return ec.fieldContext_MinionTask_output(ctx, field)
+			case "outputSize":
+				return ec.fieldContext_MinionTask_outputSize(ctx, field)
+			case "outputUtf8":
+				return ec.fieldContext_MinionTask_outputUtf8(ctx, field)
+			case "outputDecodings":
+				return ec.fieldContext_MinionTask_outputDecodings(ctx, field)
+			case "outputTruncated":
+				return ec.fieldContext_MinionTask_outputTruncated(ctx, field)
+			case "parts":
+				return ec.fieldContext_MinionTask_parts(ctx, field)
+			case "dataParts":
+				return ec.fieldContext_MinionTask_dataParts(ctx, field)
+			case "result":
+				return ec.fieldContext_MinionTask_result(ctx, field)
+			case "action":
+				return ec.fieldContext_MinionTask_action(ctx, field)
+			case "tunnel":
+				return ec.fieldContext_MinionTask_tunnel(ctx, field)
+			case "data":
+				return ec.fieldContext_MinionTask_data(ctx, field)
+			case "dataSize":
+				return ec.fieldContext_MinionTask_dataSize(ctx, field)
+			case "dataTruncated":
+				return ec.fieldContext_MinionTask_dataTruncated(ctx, field)
+			case "dataProblem":
+				return ec.fieldContext_MinionTask_dataProblem(ctx, field)
+			case "missingParts":
+				return ec.fieldContext_MinionTask_missingParts(ctx, field)
+			case "file":
+				return ec.fieldContext_MinionTask_file(ctx, field)
+			case "files":
+				return ec.fieldContext_MinionTask_files(ctx, field)
+			case "upload":
+				return ec.fieldContext_MinionTask_upload(ctx, field)
+			case "stream":
+				return ec.fieldContext_MinionTask_stream(ctx, field)
+			case "document":
+				return ec.fieldContext_MinionTask_document(ctx, field)
+			case "composite":
+				return ec.fieldContext_MinionTask_composite(ctx, field)
+			case "parentId":
+				return ec.fieldContext_MinionTask_parentId(ctx, field)
+			case "subtaskAs":
+				return ec.fieldContext_MinionTask_subtaskAs(ctx, field)
+			case "connectionText":
+				return ec.fieldContext_MinionTask_connectionText(ctx, field)
+			case "cleanup":
+				return ec.fieldContext_MinionTask_cleanup(ctx, field)
+			case "resultOf":
+				return ec.fieldContext_MinionTask_resultOf(ctx, field)
+			case "factory":
+				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "delegate":
+				return ec.fieldContext_MinionTask_delegate(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTask", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_loadMinionSessionCommands_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_unloadMinionSessionCommands(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_unloadMinionSessionCommands,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UnloadMinionSessionCommands(ctx, fc.Args["sessionId"].(string), fc.Args["commands"].([]string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMinionTask2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTask,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_unloadMinionSessionCommands(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_MinionTask_id(ctx, field)
+			case "feedback":
+				return ec.fieldContext_MinionTask_feedback(ctx, field)
+			case "feedbackErrors":
+				return ec.fieldContext_MinionTask_feedbackErrors(ctx, field)
+			case "feedbackWarnings":
+				return ec.fieldContext_MinionTask_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionTask_feedbackInfos(ctx, field)
+			case "feedbackIgnored":
+				return ec.fieldContext_MinionTask_feedbackIgnored(ctx, field)
+			case "recordings":
+				return ec.fieldContext_MinionTask_recordings(ctx, field)
+			case "rev":
+				return ec.fieldContext_MinionTask_rev(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_MinionTask_sessionId(ctx, field)
+			case "operationId":
+				return ec.fieldContext_MinionTask_operationId(ctx, field)
+			case "command":
+				return ec.fieldContext_MinionTask_command(ctx, field)
+			case "line":
+				return ec.fieldContext_MinionTask_line(ctx, field)
+			case "args":
+				return ec.fieldContext_MinionTask_args(ctx, field)
+			case "as":
+				return ec.fieldContext_MinionTask_as(ctx, field)
+			case "issuedBy":
+				return ec.fieldContext_MinionTask_issuedBy(ctx, field)
+			case "issuedByName":
+				return ec.fieldContext_MinionTask_issuedByName(ctx, field)
+			case "issuedByAgent":
+				return ec.fieldContext_MinionTask_issuedByAgent(ctx, field)
+			case "importantAt":
+				return ec.fieldContext_MinionTask_importantAt(ctx, field)
+			case "importantBy":
+				return ec.fieldContext_MinionTask_importantBy(ctx, field)
+			case "importantByName":
+				return ec.fieldContext_MinionTask_importantByName(ctx, field)
+			case "state":
+				return ec.fieldContext_MinionTask_state(ctx, field)
+			case "queuedAt":
+				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
+			case "scheduledAt":
+				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
+			case "approvalUntil":
+				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
+			case "decidedBy":
+				return ec.fieldContext_MinionTask_decidedBy(ctx, field)
+			case "decidedByName":
+				return ec.fieldContext_MinionTask_decidedByName(ctx, field)
+			case "decidedAt":
+				return ec.fieldContext_MinionTask_decidedAt(ctx, field)
+			case "sentAt":
+				return ec.fieldContext_MinionTask_sentAt(ctx, field)
+			case "sendCount":
+				return ec.fieldContext_MinionTask_sendCount(ctx, field)
+			case "ackedAt":
+				return ec.fieldContext_MinionTask_ackedAt(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_MinionTask_startedAt(ctx, field)
+			case "doneAt":
+				return ec.fieldContext_MinionTask_doneAt(ctx, field)
+			case "cancelReason":
+				return ec.fieldContext_MinionTask_cancelReason(ctx, field)
+			case "cancelRequestedAt":
+				return ec.fieldContext_MinionTask_cancelRequestedAt(ctx, field)
+			case "ok":
+				return ec.fieldContext_MinionTask_ok(ctx, field)
+			case "exit":
+				return ec.fieldContext_MinionTask_exit(ctx, field)
+			case "err":
+				return ec.fieldContext_MinionTask_err(ctx, field)
+			case "output":
+				return ec.fieldContext_MinionTask_output(ctx, field)
+			case "outputSize":
+				return ec.fieldContext_MinionTask_outputSize(ctx, field)
+			case "outputUtf8":
+				return ec.fieldContext_MinionTask_outputUtf8(ctx, field)
+			case "outputDecodings":
+				return ec.fieldContext_MinionTask_outputDecodings(ctx, field)
+			case "outputTruncated":
+				return ec.fieldContext_MinionTask_outputTruncated(ctx, field)
+			case "parts":
+				return ec.fieldContext_MinionTask_parts(ctx, field)
+			case "dataParts":
+				return ec.fieldContext_MinionTask_dataParts(ctx, field)
+			case "result":
+				return ec.fieldContext_MinionTask_result(ctx, field)
+			case "action":
+				return ec.fieldContext_MinionTask_action(ctx, field)
+			case "tunnel":
+				return ec.fieldContext_MinionTask_tunnel(ctx, field)
+			case "data":
+				return ec.fieldContext_MinionTask_data(ctx, field)
+			case "dataSize":
+				return ec.fieldContext_MinionTask_dataSize(ctx, field)
+			case "dataTruncated":
+				return ec.fieldContext_MinionTask_dataTruncated(ctx, field)
+			case "dataProblem":
+				return ec.fieldContext_MinionTask_dataProblem(ctx, field)
+			case "missingParts":
+				return ec.fieldContext_MinionTask_missingParts(ctx, field)
+			case "file":
+				return ec.fieldContext_MinionTask_file(ctx, field)
+			case "files":
+				return ec.fieldContext_MinionTask_files(ctx, field)
+			case "upload":
+				return ec.fieldContext_MinionTask_upload(ctx, field)
+			case "stream":
+				return ec.fieldContext_MinionTask_stream(ctx, field)
+			case "document":
+				return ec.fieldContext_MinionTask_document(ctx, field)
+			case "composite":
+				return ec.fieldContext_MinionTask_composite(ctx, field)
+			case "parentId":
+				return ec.fieldContext_MinionTask_parentId(ctx, field)
+			case "subtaskAs":
+				return ec.fieldContext_MinionTask_subtaskAs(ctx, field)
+			case "connectionText":
+				return ec.fieldContext_MinionTask_connectionText(ctx, field)
+			case "cleanup":
+				return ec.fieldContext_MinionTask_cleanup(ctx, field)
+			case "resultOf":
+				return ec.fieldContext_MinionTask_resultOf(ctx, field)
+			case "factory":
+				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "delegate":
+				return ec.fieldContext_MinionTask_delegate(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTask", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_unloadMinionSessionCommands_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -102673,6 +104502,8 @@ func (ec *executionContext) fieldContext_Query_build(ctx context.Context, field 
 				return ec.fieldContext_Build_errorCodes(ctx, field)
 			case "uniqueErrorCodes":
 				return ec.fieldContext_Build_uniqueErrorCodes(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_Build_commandLoader(ctx, field)
 			case "crypto":
 				return ec.fieldContext_Build_crypto(ctx, field)
 			case "envelope":
@@ -105555,6 +107386,10 @@ func (ec *executionContext) fieldContext_Query_minionSession(ctx context.Context
 				return ec.fieldContext_MinionSession_target(ctx, field)
 			case "platform":
 				return ec.fieldContext_MinionSession_platform(ctx, field)
+			case "commandLoader":
+				return ec.fieldContext_MinionSession_commandLoader(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSession_commandsChangedAt(ctx, field)
 			case "staged":
 				return ec.fieldContext_MinionSession_staged(ctx, field)
 			case "pid":
@@ -106543,6 +108378,10 @@ func (ec *executionContext) fieldContext_Query_minionSessionCommands(ctx context
 				return ec.fieldContext_BuildCommand_wireParams(ctx, field)
 			case "apiScopes":
 				return ec.fieldContext_BuildCommand_apiScopes(ctx, field)
+			case "dynamicAddTargets":
+				return ec.fieldContext_BuildCommand_dynamicAddTargets(ctx, field)
+			case "dynamicRemoveTargets":
+				return ec.fieldContext_BuildCommand_dynamicRemoveTargets(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -106555,6 +108394,77 @@ func (ec *executionContext) fieldContext_Query_minionSessionCommands(ctx context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_minionSessionCommands_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_minionSessionCommandCatalog(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_minionSessionCommandCatalog,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().MinionSessionCommandCatalog(ctx, fc.Args["sessionId"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MinionSessionCommandCatalog
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MinionSessionCommandCatalog
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMinionSessionCommandCatalog2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionCommandCatalog,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_minionSessionCommandCatalog(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "commandLoader":
+				return ec.fieldContext_MinionSessionCommandCatalog_commandLoader(ctx, field)
+			case "supportsAdd":
+				return ec.fieldContext_MinionSessionCommandCatalog_supportsAdd(ctx, field)
+			case "supportsRemove":
+				return ec.fieldContext_MinionSessionCommandCatalog_supportsRemove(ctx, field)
+			case "commandsChangedAt":
+				return ec.fieldContext_MinionSessionCommandCatalog_commandsChangedAt(ctx, field)
+			case "commands":
+				return ec.fieldContext_MinionSessionCommandCatalog_commands(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionSessionCommandCatalog", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_minionSessionCommandCatalog_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -131977,7 +133887,7 @@ func (ec *executionContext) unmarshalInputBuildInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"description", "moduleName", "target", "platform", "values", "inputs", "commands", "connections", "persistedSession", "newPersistedSession", "failover", "maxTasks", "compression", "uniqueErrorCodes", "instance"}
+	fieldsInOrder := [...]string{"description", "moduleName", "target", "platform", "values", "inputs", "commands", "connections", "persistedSession", "newPersistedSession", "failover", "maxTasks", "compression", "uniqueErrorCodes", "commandLoader", "instance"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -132082,6 +133992,13 @@ func (ec *executionContext) unmarshalInputBuildInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.UniqueErrorCodes = data
+		case "commandLoader":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("commandLoader"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CommandLoader = data
 		case "instance":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("instance"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -132388,7 +134305,7 @@ func (ec *executionContext) unmarshalInputBuildRecipeNodeInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"id", "kind", "label", "positionX", "positionY", "moduleName", "target", "schemaVersion", "platform", "values", "askFields", "commands", "askCommands", "compression", "uniqueErrorCodes", "maxTasks", "failover", "allowFiles", "accepts"}
+	fieldsInOrder := [...]string{"id", "kind", "label", "positionX", "positionY", "moduleName", "target", "schemaVersion", "platform", "values", "askFields", "commands", "askCommands", "compression", "uniqueErrorCodes", "commandLoader", "maxTasks", "failover", "allowFiles", "accepts"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -132500,6 +134417,13 @@ func (ec *executionContext) unmarshalInputBuildRecipeNodeInput(ctx context.Conte
 				return it, err
 			}
 			it.UniqueErrorCodes = data
+		case "commandLoader":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("commandLoader"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CommandLoader = data
 		case "maxTasks":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("maxTasks"))
 			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
@@ -137101,6 +139025,11 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "commandLoader":
+			out.Values[i] = ec._Build_commandLoader(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "crypto":
 			out.Values[i] = ec._Build_crypto(ctx, field, obj)
 		case "envelope":
@@ -137626,6 +139555,16 @@ func (ec *executionContext) _BuildCommand(ctx context.Context, sel ast.Selection
 			}
 		case "apiScopes":
 			out.Values[i] = ec._BuildCommand_apiScopes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dynamicAddTargets":
+			out.Values[i] = ec._BuildCommand_dynamicAddTargets(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dynamicRemoveTargets":
+			out.Values[i] = ec._BuildCommand_dynamicRemoveTargets(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -138534,6 +140473,8 @@ func (ec *executionContext) _BuildRecipeNode(ctx context.Context, sel ast.Select
 			out.Values[i] = ec._BuildRecipeNode_compression(ctx, field, obj)
 		case "uniqueErrorCodes":
 			out.Values[i] = ec._BuildRecipeNode_uniqueErrorCodes(ctx, field, obj)
+		case "commandLoader":
+			out.Values[i] = ec._BuildRecipeNode_commandLoader(ctx, field, obj)
 		case "maxTasks":
 			out.Values[i] = ec._BuildRecipeNode_maxTasks(ctx, field, obj)
 		case "failover":
@@ -138738,6 +140679,11 @@ func (ec *executionContext) _BuildSchema(ctx context.Context, sel ast.SelectionS
 			}
 		case "compression":
 			out.Values[i] = ec._BuildSchema_compression(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dynamicCommands":
+			out.Values[i] = ec._BuildSchema_dynamicCommands(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -139025,6 +140971,16 @@ func (ec *executionContext) _BuildTarget(ctx context.Context, sel ast.SelectionS
 			out.Values[i] = ec._BuildTarget_crypto(ctx, field, obj)
 		case "envelope":
 			out.Values[i] = ec._BuildTarget_envelope(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hasCommandLoader":
+			out.Values[i] = ec._BuildTarget_hasCommandLoader(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dynamicCommands":
+			out.Values[i] = ec._BuildTarget_dynamicCommands(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -141805,6 +143761,55 @@ func (ec *executionContext) _DistributionStrategyProblem(ctx context.Context, se
 			out.Values[i] = ec._DistributionStrategyProblem_key(ctx, field, obj)
 		case "message":
 			out.Values[i] = ec._DistributionStrategyProblem_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var dynamicCommandsPolicyImplementors = []string{"DynamicCommandsPolicy"}
+
+func (ec *executionContext) _DynamicCommandsPolicy(ctx context.Context, sel ast.SelectionSet, obj *model.DynamicCommandsPolicy) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, dynamicCommandsPolicyImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DynamicCommandsPolicy")
+		case "add":
+			out.Values[i] = ec._DynamicCommandsPolicy_add(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "remove":
+			out.Values[i] = ec._DynamicCommandsPolicy_remove(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "removePrepare":
+			out.Values[i] = ec._DynamicCommandsPolicy_removePrepare(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -145657,6 +147662,13 @@ func (ec *executionContext) _MinionSession(ctx context.Context, sel ast.Selectio
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "commandLoader":
+			out.Values[i] = ec._MinionSession_commandLoader(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "commandsChangedAt":
+			out.Values[i] = ec._MinionSession_commandsChangedAt(ctx, field, obj)
 		case "staged":
 			out.Values[i] = ec._MinionSession_staged(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -146055,6 +148067,98 @@ func (ec *executionContext) _MinionSession(ctx context.Context, sel ast.Selectio
 	return out
 }
 
+var minionSessionCatalogCommandImplementors = []string{"MinionSessionCatalogCommand"}
+
+func (ec *executionContext) _MinionSessionCatalogCommand(ctx context.Context, sel ast.SelectionSet, obj *model.MinionSessionCatalogCommand) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionSessionCatalogCommandImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionSessionCatalogCommand")
+		case "id":
+			out.Values[i] = ec._MinionSessionCatalogCommand_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "op":
+			out.Values[i] = ec._MinionSessionCatalogCommand_op(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "label":
+			out.Values[i] = ec._MinionSessionCatalogCommand_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._MinionSessionCatalogCommand_description(ctx, field, obj)
+		case "required":
+			out.Values[i] = ec._MinionSessionCatalogCommand_required(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "composite":
+			out.Values[i] = ec._MinionSessionCatalogCommand_composite(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uses":
+			out.Values[i] = ec._MinionSessionCatalogCommand_uses(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "loaded":
+			out.Values[i] = ec._MinionSessionCatalogCommand_loaded(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "inBuild":
+			out.Values[i] = ec._MinionSessionCatalogCommand_inBuild(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "canLoad":
+			out.Values[i] = ec._MinionSessionCatalogCommand_canLoad(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "canUnload":
+			out.Values[i] = ec._MinionSessionCatalogCommand_canUnload(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unloadBlockedReason":
+			out.Values[i] = ec._MinionSessionCatalogCommand_unloadBlockedReason(ctx, field, obj)
+		case "pendingAction":
+			out.Values[i] = ec._MinionSessionCatalogCommand_pendingAction(ctx, field, obj)
+		case "pendingTaskId":
+			out.Values[i] = ec._MinionSessionCatalogCommand_pendingTaskId(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var minionSessionColumnWidthImplementors = []string{"MinionSessionColumnWidth"}
 
 func (ec *executionContext) _MinionSessionColumnWidth(ctx context.Context, sel ast.SelectionSet, obj *model.MinionSessionColumnWidth) graphql.Marshaler {
@@ -146073,6 +148177,62 @@ func (ec *executionContext) _MinionSessionColumnWidth(ctx context.Context, sel a
 			}
 		case "px":
 			out.Values[i] = ec._MinionSessionColumnWidth_px(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var minionSessionCommandCatalogImplementors = []string{"MinionSessionCommandCatalog"}
+
+func (ec *executionContext) _MinionSessionCommandCatalog(ctx context.Context, sel ast.SelectionSet, obj *model.MinionSessionCommandCatalog) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionSessionCommandCatalogImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionSessionCommandCatalog")
+		case "commandLoader":
+			out.Values[i] = ec._MinionSessionCommandCatalog_commandLoader(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "supportsAdd":
+			out.Values[i] = ec._MinionSessionCommandCatalog_supportsAdd(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "supportsRemove":
+			out.Values[i] = ec._MinionSessionCommandCatalog_supportsRemove(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "commandsChangedAt":
+			out.Values[i] = ec._MinionSessionCommandCatalog_commandsChangedAt(ctx, field, obj)
+		case "commands":
+			out.Values[i] = ec._MinionSessionCommandCatalog_commands(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -151417,6 +153577,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "loadMinionSessionCommands":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_loadMinionSessionCommands(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unloadMinionSessionCommands":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_unloadMinionSessionCommands(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "setMinionTaskStop":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setMinionTaskStop(ctx, field)
@@ -155030,6 +157204,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_minionSessionCommands(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "minionSessionCommandCatalog":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_minionSessionCommandCatalog(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -166195,6 +168391,16 @@ func (ec *executionContext) marshalNDistributionStrategyState2githubᚗcomᚋlog
 	return v
 }
 
+func (ec *executionContext) marshalNDynamicCommandsPolicy2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDynamicCommandsPolicy(ctx context.Context, sel ast.SelectionSet, v *model.DynamicCommandsPolicy) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DynamicCommandsPolicy(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNEventAction2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐEventAction(ctx context.Context, v any) (model.EventAction, error) {
 	var res model.EventAction
 	err := res.UnmarshalGQL(v)
@@ -167489,6 +169695,32 @@ func (ec *executionContext) marshalNMinionSession2ᚖgithubᚗcomᚋlogoscoreᚋ
 	return ec._MinionSession(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNMinionSessionCatalogCommand2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionCatalogCommandᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionSessionCatalogCommand) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMinionSessionCatalogCommand2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionCatalogCommand(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMinionSessionCatalogCommand2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionCatalogCommand(ctx context.Context, sel ast.SelectionSet, v *model.MinionSessionCatalogCommand) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionSessionCatalogCommand(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNMinionSessionColumnWidth2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionColumnWidthᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionSessionColumnWidth) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -167518,6 +169750,20 @@ func (ec *executionContext) marshalNMinionSessionColumnWidth2ᚖgithubᚗcomᚋl
 func (ec *executionContext) unmarshalNMinionSessionColumnWidthInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionColumnWidthInput(ctx context.Context, v any) (*model.MinionSessionColumnWidthInput, error) {
 	res, err := ec.unmarshalInputMinionSessionColumnWidthInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMinionSessionCommandCatalog2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionCommandCatalog(ctx context.Context, sel ast.SelectionSet, v model.MinionSessionCommandCatalog) graphql.Marshaler {
+	return ec._MinionSessionCommandCatalog(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMinionSessionCommandCatalog2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionCommandCatalog(ctx context.Context, sel ast.SelectionSet, v *model.MinionSessionCommandCatalog) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionSessionCommandCatalog(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMinionSessionConnection2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionSessionConnection(ctx context.Context, sel ast.SelectionSet, v model.MinionSessionConnection) graphql.Marshaler {

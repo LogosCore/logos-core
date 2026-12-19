@@ -22,6 +22,8 @@ export const MinionSessionFields = graphql(`
     moduleName
     target
     platform
+    commandLoader
+    commandsChangedAt
     staged
     pid
     os

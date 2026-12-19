@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { ChevronRightIcon, DatabaseIcon, PlayIcon, SlidersHorizontalIcon, FolderTreeIcon } from "lucide-react"
+import { BlocksIcon, ChevronRightIcon, DatabaseIcon, PlayIcon, SlidersHorizontalIcon, FolderTreeIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { rfc3339ToLocalInput, type Draft, type FieldDef } from "@/components/modules/management/field-values"
 import { SessionCommandDialog } from "./session-command-dialog"
+import { SessionCommandsDialog } from "./session-commands"
 import { draftsFromTexts } from "@/components/command-form/command-drafts"
 import type { MinionTaskFieldsFragment } from "@/graphql/gql/graphql"
 import { useQueueMinionTask } from "@/graphql/hooks/minion-tasks"
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils"
 import { useWorkspaceActions } from "./workspace-tabs"
 import { actionCommands } from "./action-commands"
 import { TaskFilesProvider } from "./task-files"
-import { commandOf, lineTexts, paramApplies, parseCommandLine, usage, valueCompletion, words, type CommandDef } from "./command-line"
+import { commandOf, lineTexts, optionCompletion, paramApplies, parseCommandLine, usage, valueCompletion, words, type CommandDef } from "./command-line"
 import { RUN_FOR_KEY, SCHEDULE_KEY, STOP_AT_KEY, takeSchedule } from "./task-schedule"
 import { choiceDetail, choiceTitle, connectionText, isConnectionPlace, withConnection, type ConnectionChoice } from "./connection-choices"
 import { ConnectionChoicesProvider } from "./session-connection-choices"
@@ -153,6 +154,11 @@ export function CommandBar({
   // start, and which were typed; key starts it over. Kept while it closes,
   // so it does not change on its way out.
   const [formOpen, setFormOpen] = useState(false)
+  const [commandsOpen, setCommandsOpen] = useState(false)
+  const hasDynamicCommands = useMemo(
+    () => commands.some((c) => c.id === "load" || c.id === "unload"),
+    [commands],
+  )
   const [form, setForm] = useState<{
     id: string | null
     picking: boolean
@@ -201,7 +207,24 @@ export function CommandBar({
     () => (back === null && !typingCommand && !builtinLine ? valueCompletion(line, commands, connections) : null),
     [back, typingCommand, builtinLine, line, commands, connections],
   )
+  const optionHint = useMemo(
+    () =>
+      back === null && !typingCommand && !builtinLine && !valueHint
+        ? optionCompletion(line, commands, connections)
+        : null,
+    [back, typingCommand, builtinLine, valueHint, line, commands, connections],
+  )
   const command = builtinLine ? undefined : commandOf(line, commands)
+  const consoleCommand = useMemo(
+    () => (command ? commands.find((c) => c.id === command.id) : undefined),
+    [command, commands],
+  )
+  const optionLabels = useMemo(() => {
+    if (!consoleCommand || !optionHint) return null
+    const field = consoleCommand.fields.find((f) => f.key === optionHint.key)
+    if (!field?.options) return null
+    return new Map<string, string>(field.options.map((o) => [o.value, o.label ?? ""]))
+  }, [consoleCommand, optionHint])
   // A time (--at=) is the task's, not a param's: the line is read without it.
   const parsed = line.trim() === "" || builtinLine ? null : parseCommandLine(takeSchedule(line, commands).line, commands, connections)
 
@@ -323,6 +346,12 @@ export function CommandBar({
     completeWith(`${line.slice(0, builtinHint.start)}${o.text} `, builtinHint.start, builtinHint.start + o.text.length)
   }
 
+  // An enum / enum_list option picked.
+  const completeOption = (opt: string) => {
+    if (!optionHint) return
+    completeWith(`${line.slice(0, optionHint.start)}${opt} `, optionHint.start, optionHint.start + opt.length)
+  }
+
   // Opens the command form on the line: its command's params filled from
   // what was typed for them; an empty line, to pick a command. A console
   // command has no form: it runs.
@@ -379,6 +408,14 @@ export function CommandBar({
     valueHint !== null &&
     valueHint.options.length > 0 &&
     !(valueHint.options.length === 1 && String(valueHint.options[0].place) === partial)
+  const optionPartial = optionHint?.partial.trim().toLowerCase() ?? ""
+  const suggestingOptions =
+    !suggesting &&
+    !suggestingBuiltins &&
+    !suggestingValues &&
+    optionHint !== null &&
+    optionHint.options.length > 0 &&
+    !(optionHint.options.length === 1 && optionHint.options[0].toLowerCase() === optionPartial)
   // Nothing while the first word is no command yet: it is being typed.
   const message =
     error ??
@@ -440,6 +477,19 @@ export function CommandBar({
         return
       }
     }
+    if (suggestingOptions && optionHint) {
+      const n = optionHint.options.length
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault()
+        setPick((p) => (p + (e.key === "ArrowDown" ? 1 : n - 1)) % n)
+        return
+      }
+      if (e.key === "Tab" || e.key === "Enter") {
+        e.preventDefault()
+        completeOption(optionHint.options[Math.min(pick, n - 1)])
+        return
+      }
+    }
     // Tab completes (above), or stays: with nothing to complete ("tub", an
     // empty line, a value with no suggestions) it said nothing and moved the
     // focus off the prompt. Now it says so, as ↑ past the oldest line does.
@@ -493,7 +543,7 @@ export function CommandBar({
       {/* How the line reads, or why it does not: floating above the line,
           as the suggestions do (which it gives way to), so the line keeps
           its place. While it is being typed; an error from a run stays. */}
-      {!suggesting && !suggestingValues && !suggestingBuiltins && message && (focused || error !== null) && (
+      {!suggesting && !suggestingValues && !suggestingOptions && !suggestingBuiltins && message && (focused || error !== null) && (
         <div
           role={problem ? "alert" : "status"}
           className={cn(
@@ -575,6 +625,27 @@ export function CommandBar({
           ))}
         </div>
       )}
+      {suggestingOptions && optionHint && (
+        <div className="absolute inset-x-2 bottom-full z-20 mb-1 max-h-60 overflow-y-auto rounded-md border bg-popover shadow-md" role="listbox">
+          {optionHint.options.map((opt, i) => {
+            const label = optionLabels?.get(opt)
+            return (
+              <button
+                key={opt}
+                type="button"
+                role="option"
+                aria-selected={i === pick}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => completeOption(opt)}
+                className={cn("flex w-full cursor-pointer items-baseline gap-3 px-3 py-1.5 text-left text-sm", i === pick && "bg-muted")}
+              >
+                <code className="font-mono text-xs">{opt}</code>
+                {label && label !== opt && <span className="truncate text-xs text-muted-foreground">{label}</span>}
+              </button>
+            )
+          })}
+        </div>
+      )}
       <div className="flex items-center gap-2 px-3 py-2">
         <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
         <input
@@ -620,6 +691,18 @@ export function CommandBar({
           <Button variant="ghost" size="icon-xs" title="Registry browser" aria-label="Registry browser"
             onMouseDown={(e) => e.preventDefault()} onClick={() => workspace.openRegistryBrowser(sessionId)}>
             <DatabaseIcon />
+          </Button>
+        )}
+        {hasDynamicCommands && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title="Manage loaded commands"
+            aria-label="Manage loaded commands"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setCommandsOpen(true)}
+          >
+            <BlocksIcon />
           </Button>
         )}
         <Button variant="ghost" size="icon-xs" title="Fill the command's params in a form (Shift+Enter)" aria-label="Command form"
@@ -675,6 +758,17 @@ export function CommandBar({
         />
         </ConnectionChoicesProvider>
       </TaskFilesProvider>
+      {hasDynamicCommands && (
+        <SessionCommandsDialog
+          sessionId={sessionId}
+          operationId={operationId}
+          open={commandsOpen}
+          onOpenChange={setCommandsOpen}
+          onQueued={(task) => {
+            onQueued?.(task)
+          }}
+        />
+      )}
 
     </div>
   )

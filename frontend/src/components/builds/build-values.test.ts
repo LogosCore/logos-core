@@ -62,6 +62,7 @@ const schema: BuildSchemaFieldsFragment = {
   compression: [],
   persistedSessions: false,
   errorCodesPerBuild: true,
+  dynamicCommands: { add: true, remove: true, removePrepare: false },
   factoryCommands: [],
   errorCodes: [
     { code: 5, label: "No connection it can use", description: null, fixed: false },
@@ -107,6 +108,8 @@ const schema: BuildSchemaFieldsFragment = {
       fields: [],
       metadata: [],
       channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call", "reverse-persistent"] }],
+      hasCommandLoader: true,
+      dynamicCommands: { add: true, remove: true, removePrepare: false },
     },
     {
       id: "service",
@@ -122,6 +125,8 @@ const schema: BuildSchemaFieldsFragment = {
       fields: [field({ key: "service_name", type: "string", required: true })],
       metadata: [],
       channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }],
+      hasCommandLoader: false,
+      dynamicCommands: { add: false, remove: false, removePrepare: false },
     },
   ],
   commands: [
@@ -140,12 +145,14 @@ const schema: BuildSchemaFieldsFragment = {
       kinds: [],
       composite: false,
       uses: [],
+      dynamicAddTargets: [],
+      dynamicRemoveTargets: [],
       params: [field({ key: "jitter", type: "int", order: 2 }), field({ key: "interval", type: "duration", order: 1 })],
     },
-    { id: "hello", op: 2, label: "Say hello", description: "Answers.", targets: ["dummy", "service"], platforms: [], default: true, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], params: [] },
-    { id: "ls", op: 3, label: "List", description: null, targets: ["dummy", "service"], platforms: [], default: false, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], params: [] },
-    { id: "shell", op: 4, label: "Shell", description: null, targets: ["dummy"], platforms: [], default: true, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], params: [] },
-    { id: "stop", op: 5, label: "Stop the service", description: null, targets: ["service"], platforms: [], default: true, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], params: [] },
+    { id: "hello", op: 2, label: "Say hello", description: "Answers.", targets: ["dummy", "service"], platforms: [], default: true, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], dynamicAddTargets: ["dummy"], dynamicRemoveTargets: ["dummy"], params: [] },
+    { id: "ls", op: 3, label: "List", description: null, targets: ["dummy", "service"], platforms: [], default: false, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], dynamicAddTargets: ["dummy"], dynamicRemoveTargets: ["dummy"], params: [] },
+    { id: "shell", op: 4, label: "Shell", description: null, targets: ["dummy"], platforms: [], default: true, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], dynamicAddTargets: ["dummy"], dynamicRemoveTargets: ["dummy"], params: [] },
+    { id: "stop", op: 5, label: "Stop the service", description: null, targets: ["service"], platforms: [], default: true, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], dynamicAddTargets: [], dynamicRemoveTargets: [], params: [] },
   ],
 }
 
@@ -413,7 +420,17 @@ describe("the build form", () => {
       maxTasks: null,
       compression: null,
       uniqueErrorCodes: true,
+      commandLoader: true,
     })
+  })
+
+  it("enables commandLoader by default on targets with a loader, allows disabling it, and omits it on targets without one", () => {
+    const form = initialForm(kind, null, channels)
+    expect(form.commandLoader).toBe(true)
+    expect(evaluateForm(kind, form, channels).input.commandLoader).toBe(true)
+    expect(evaluateForm(kind, { ...form, commandLoader: false }, channels).input.commandLoader).toBe(false)
+    const serviceForm = initialForm(kind, { target: "service" }, channels)
+    expect(evaluateForm(kind, serviceForm, channels).input.commandLoader).toBeNull()
   })
 
   it("draws unique error codes by default where the factory's minions take them, and says off", () => {
@@ -990,6 +1007,7 @@ describe("bundle targets and artifact inputs", () => {
     compression: [],
     persistedSessions: false,
     errorCodesPerBuild: false,
+    dynamicCommands: { add: false, remove: false, removePrepare: false },
     factoryCommands: [],
     errorCodes: [],
     fields: [field({ key: "comment", type: "string", default: "packaged" })],
@@ -1031,6 +1049,8 @@ describe("bundle targets and artifact inputs", () => {
         fields: [field({ key: "section_name", type: "string", default: ".text" })],
         metadata: [],
         channels: [],
+        hasCommandLoader: false,
+        dynamicCommands: { add: false, remove: false, removePrepare: false },
       },
       {
         id: "zip",
@@ -1060,6 +1080,8 @@ describe("bundle targets and artifact inputs", () => {
         fields: [],
         metadata: [],
         channels: [],
+        hasCommandLoader: false,
+        dynamicCommands: { add: false, remove: false, removePrepare: false },
       },
     ],
   }
@@ -1180,6 +1202,7 @@ describe("bundle targets and artifact inputs", () => {
       maxTasks: null,
       compression: null,
       uniqueErrorCodes: null,
+      commandLoader: null,
     })
 
     // Clearing the platformFrom slot clears the derived platform and flags the required input.

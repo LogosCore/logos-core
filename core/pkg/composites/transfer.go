@@ -37,6 +37,10 @@ func DataPath(task uuid.UUID) string { return linkPrefix + task.String() + "/dat
 // OutPath is a task's output: GET.
 func OutPath(task uuid.UUID) string { return linkPrefix + task.String() + "/out" }
 
+// PayloadPath is where factory.commands.prepare puts a large (>16 KiB) command
+// loader payload for a dynamic command task: PUT.
+func PayloadPath(task uuid.UUID) string { return linkPrefix + task.String() + "/payload" }
+
 // Transfer errors.
 var (
 	// ErrNotFound: no such task, or no such file of it.
@@ -48,6 +52,8 @@ var (
 	ErrNoFileName = errors.New("the file needs a name (" + protocol.HeaderFileName + "): a file's name alone, at most 255 bytes")
 	// ErrLengthRequired: a put that does not say its length.
 	ErrLengthRequired = errors.New("the file's length is required (Content-Length)")
+	// ErrBadPayload: an empty payload put for factory.commands.prepare.
+	ErrBadPayload = errors.New("the payload must not be empty")
 )
 
 // FileTooLargeError is a put over the largest file core takes.
@@ -153,6 +159,51 @@ func (s *Service) PutFile(ctx context.Context, task uuid.UUID, name string, body
 	out := s.buildFile(t, f, s.now())
 	out.Name, out.URL = name, ""
 	return out, nil
+}
+
+// PutPayload keeps a command loader payload (>16 KiB) put by
+// factory.commands.prepare for a preprocessing command_ctl task.
+func (s *Service) PutPayload(ctx context.Context, task uuid.UUID, body io.Reader, size int64) error {
+	if size < 0 {
+		return ErrLengthRequired
+	}
+	if size == 0 {
+		return ErrBadPayload
+	}
+	if size > s.cfg.MaxFileSize {
+		return &FileTooLargeError{Max: s.cfg.MaxFileSize}
+	}
+	if s.files == nil {
+		return ErrTaskEnded
+	}
+	t, err := s.tasks.FindByTaskID(ctx, task)
+	if repository.IsNotFound(err) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if t.CommandCtl == nil || t.State != models.MinionTaskPreprocessing {
+		return ErrTaskEnded
+	}
+	f, err := s.files.PutFactoryFileSized(ctx, t.OperationID, t.TaskID, t.IssuedBy, "commands.bin", io.LimitReader(body, size), size)
+	if err != nil {
+		return err
+	}
+	prev, err := s.tasks.SetCommandCtlUploadedFile(ctx, t.TaskID, f.FileID)
+	if err != nil {
+		_ = s.files.DropTaskFile(ctx, f.FileID)
+		if repository.IsNotFound(err) {
+			return ErrTaskEnded
+		}
+		return err
+	}
+	if prev != nil {
+		_ = s.files.DropTaskFile(ctx, *prev)
+	}
+	s.logger.Info("factory put a command loader payload", zap.String("task_id", t.TaskID.String()),
+		zap.String("file_id", f.FileID.String()), zap.Int64("size", f.Total))
+	return nil
 }
 
 // task is a task by its id: ErrNotFound for none.

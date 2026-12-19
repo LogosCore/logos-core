@@ -119,6 +119,9 @@ func (s *Server) buildInput(ctx context.Context, opID uuid.UUID, args createBuil
 	if args.UniqueErrorCodes != nil {
 		input.UniqueErrorCodes = args.UniqueErrorCodes
 	}
+	if args.CommandLoader != nil {
+		input.CommandLoader = args.CommandLoader
+	}
 	switch strings.ToLower(strings.TrimSpace(args.Instance)) {
 	case "":
 	case "auto":
@@ -178,6 +181,7 @@ func inputFromBuild(b *model.Build) model.BuildInput {
 	input.Commands = b.Commands
 	input.MaxTasks = b.MaxTasks
 	input.UniqueErrorCodes = ptr(b.UniqueErrorCodes)
+	input.CommandLoader = ptr(b.CommandLoader)
 	if f, ok := b.Failover.(protocol.BuildFailover); ok {
 		input.Failover = map[string]any{"enabled": f.Enabled, "fail_after": f.FailAfter, "fail_for": f.FailFor, "wrap": f.Wrap,
 			"cycle_pause": f.CyclePause, "failback_after": f.FailbackAfter}

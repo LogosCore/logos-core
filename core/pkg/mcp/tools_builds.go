@@ -88,6 +88,7 @@ type createBuildArgs struct {
 	MaxTasks            *int                 `json:"max_tasks,omitempty" jsonschema:"How many tasks the minion runs at once as it starts, 0 to 64; default 5."`
 	Compression         *bool                `json:"compression,omitempty" jsonschema:"It packs its messages; default on where the factory's minions inflate."`
 	UniqueErrorCodes    *bool                `json:"unique_error_codes,omitempty" jsonschema:"Core draws the build's own exit codes; default on where the factory takes them."`
+	CommandLoader       *bool                `json:"command_loader,omitempty" jsonschema:"Include the runtime dynamic command loader; default on where the target supports dynamic commands."`
 	Instance            string               `json:"instance,omitempty" jsonschema:"The factory instance to build it; \"auto\" or omitted: any that is not a development one."`
 	FromBuild           string               `json:"from_build,omitempty" jsonschema:"Build again: an earlier build of this operation whose settings this one starts from. What you send replaces its."`
 }
@@ -325,6 +326,7 @@ type buildDetailView struct {
 	MaxTasks          *int                 `json:"maxTasks,omitempty"`
 	Compression       string               `json:"compression,omitempty"`
 	UniqueErrorCodes  bool                 `json:"uniqueErrorCodes,omitempty"`
+	CommandLoader     bool                 `json:"commandLoader,omitempty"`
 	ErrorCodes        []buildExitCodeView  `json:"errorCodes,omitempty"`
 	PersistedSession  string               `json:"persistedSession,omitempty"`
 	PinnedInstance    string               `json:"pinnedInstance,omitempty"`
@@ -384,7 +386,7 @@ func toBuildRowView(b *model.Build) buildRowView {
 func toBuildDetailRow(b *model.Build) *buildDetailView {
 	v := &buildDetailView{buildRowView: toBuildRowView(b), SchemaVersion: b.SchemaVersion, CurrentStage: currentStage(b.Stages),
 		Commands: b.Commands, Values: valuesOf(b.Values), MaxTasks: b.MaxTasks, Compression: deref(b.Compression),
-		UniqueErrorCodes: b.UniqueErrorCodes, PersistedSession: deref(b.PersistedSession), PinnedInstance: deref(b.PinnedInstance),
+		UniqueErrorCodes: b.UniqueErrorCodes, CommandLoader: b.CommandLoader, PersistedSession: deref(b.PersistedSession), PinnedInstance: deref(b.PinnedInstance),
 		FactoryVersion: deref(b.FactoryVersion), Deadline: b.Deadline, Warnings: b.Warnings, CancelledBy: actorName(b.CancelledBy)}
 	if b.Artifact != nil && b.Artifact.Deleted {
 		v.Artifact = toArtifactView(b.ID, b.Artifact)

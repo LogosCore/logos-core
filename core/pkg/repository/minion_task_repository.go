@@ -103,6 +103,15 @@ type IMinionTaskRepository interface {
 	// tasks sent before and not yet acked first, then queued ones, oldest
 	// first; none an operator asked to cancel.
 	ForDelivery(ctx context.Context, sessionID uuid.UUID, limit int) ([]models.MinionTask, error)
+	// CommandCtlsForDelivery returns the session's command_ctl tasks ready to
+	// go to the minion (sent and unacked first, then queued), independent of
+	// get_tasks / max_tasks.
+	CommandCtlsForDelivery(ctx context.Context, sessionID uuid.UUID, limit int) ([]models.MinionTask, error)
+	// OpenCommandCtls returns the session's unfinished command_ctl tasks.
+	OpenCommandCtls(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error)
+	// OpenOfCommands returns the session's unfinished tasks whose command is
+	// in commands.
+	OpenOfCommands(ctx context.Context, sessionID uuid.UUID, commands []string) ([]models.MinionTask, error)
 	// ScheduledDue returns the SCHEDULED tasks whose time came by now, the
 	// earliest first, at most limit.
 	ScheduledDue(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error)
@@ -453,16 +462,58 @@ func (r *minionTaskRepository) OpenOfCommand(ctx context.Context, sessionID uuid
 	return out, err
 }
 
+func (r *minionTaskRepository) OpenOfCommands(ctx context.Context, sessionID uuid.UUID, commands []string) ([]models.MinionTask, error) {
+	if len(commands) == 0 {
+		return nil, nil
+	}
+	in := make(bson.A, len(commands))
+	for i, c := range commands {
+		in[i] = c
+	}
+	var out []models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "command": bson.M{"$in": in},
+		"state": bson.M{"$in": openStatesA()}}).Sort("queued_at").All(&out)
+	return out, err
+}
+
+func (r *minionTaskRepository) OpenCommandCtls(ctx context.Context, sessionID uuid.UUID) ([]models.MinionTask, error) {
+	var out []models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "command_ctl": bson.M{"$exists": true},
+		"state": bson.M{"$in": openStatesA()}}).Sort("queued_at").All(&out)
+	return out, err
+}
+
 func (r *minionTaskRepository) ForDelivery(ctx context.Context, sessionID uuid.UUID, limit int) ([]models.MinionTask, error) {
 	var resend, queued []models.MinionTask
 	notCancelled := bson.M{"$exists": false}
+	noCtl := bson.M{"$exists": false}
 	if err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "state": models.MinionTaskSent,
-		"acked_at": bson.M{"$exists": false}, "cancel_requested_at": notCancelled}).
+		"acked_at": bson.M{"$exists": false}, "cancel_requested_at": notCancelled, "command_ctl": noCtl}).
 		Sort("queued_at").Limit(int64(limit)).All(&resend); err != nil {
 		return nil, err
 	}
 	if left := limit - len(resend); left > 0 {
-		if err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "state": models.MinionTaskQueued, "cancel_requested_at": notCancelled}).
+		if err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "state": models.MinionTaskQueued,
+			"cancel_requested_at": notCancelled, "command_ctl": noCtl}).
+			Sort("queued_at").Limit(int64(left)).All(&queued); err != nil {
+			return nil, err
+		}
+	}
+	return append(resend, queued...), nil
+}
+
+func (r *minionTaskRepository) CommandCtlsForDelivery(ctx context.Context, sessionID uuid.UUID, limit int) ([]models.MinionTask, error) {
+	var resend, queued []models.MinionTask
+	notCancelled := bson.M{"$exists": false}
+	hasCtl := bson.M{"$exists": true}
+	if err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "state": models.MinionTaskSent,
+		"acked_at": bson.M{"$exists": false}, "cancel_requested_at": notCancelled, "command_ctl": hasCtl}).
+		Sort("queued_at").Limit(int64(limit)).All(&resend); err != nil {
+		return nil, err
+	}
+	if left := limit - len(resend); left > 0 {
+		if err := r.tasks.Find(ctx, bson.M{"session_id": sessionID, "state": models.MinionTaskQueued,
+			"cancel_requested_at": notCancelled, "command_ctl": hasCtl}).
 			Sort("queued_at").Limit(int64(left)).All(&queued); err != nil {
 			return nil, err
 		}
@@ -1290,7 +1341,12 @@ func (r *minionTaskRepository) PacedUploads(ctx context.Context, sessionID uuid.
 }
 
 func (r *minionTaskRepository) UploadFileUse(ctx context.Context, fileID uuid.UUID) (bool, bool, error) {
-	names := bson.A{bson.M{"upload.file_id": fileID}, bson.M{"factory.files": fileID}, bson.M{"processing.files": fileID}}
+	names := bson.A{
+		bson.M{"upload.file_id": fileID},
+		bson.M{"factory.files": fileID},
+		bson.M{"processing.files": fileID},
+		bson.M{"command_ctl.uploaded_file_id": fileID},
+	}
 	named, err := r.tasks.Find(ctx, bson.M{"$or": names}).Count()
 	if err != nil || named == 0 {
 		return false, false, err

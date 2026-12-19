@@ -25,6 +25,7 @@ type ComposeTransfers interface {
 	Out(ctx context.Context, task uuid.UUID) ([]byte, error)
 	File(ctx context.Context, task, file uuid.UUID) (io.ReadCloser, *models.MinionFile, error)
 	PutFile(ctx context.Context, task uuid.UUID, name string, body io.Reader, size int64) (protocol.BuildFile, error)
+	PutPayload(ctx context.Context, task uuid.UUID, body io.Reader, size int64) error
 }
 
 // ComposeController serves the links a composite task's calls carry (docs:
@@ -166,6 +167,19 @@ func (cc *ComposeController) PutFile(c *gin.Context) {
 	c.JSON(http.StatusCreated, f)
 }
 
+// PutPayload handles PUT /api/factory/tasks/{task}/payload: a command loader
+// payload (>16 KiB) put by factory.commands.prepare via its signed upload_url.
+func (cc *ComposeController) PutPayload(c *gin.Context) {
+	task, ok := cc.task(c, composites.PayloadPath)
+	if !ok {
+		return
+	}
+	if err := cc.transfers.PutPayload(c.Request.Context(), task, c.Request.Body, c.Request.ContentLength); !cc.transferOK(c, task, err) {
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 // task reads the path's task and checks the link followed to it: false
 // once it has answered.
 func (cc *ComposeController) task(c *gin.Context, path func(uuid.UUID) string) (uuid.UUID, bool) {
@@ -193,7 +207,7 @@ func (cc *ComposeController) transferOK(c *gin.Context, task uuid.UUID, err erro
 		c.JSON(http.StatusNotFound, responses.NewErrorResponse("%s", err.Error()))
 	case errors.Is(err, composites.ErrTaskEnded), errors.Is(err, factorycommands.ErrTaskEnded):
 		c.JSON(http.StatusConflict, responses.NewErrorResponse("%s", err.Error()))
-	case errors.Is(err, composites.ErrNoFileName), errors.Is(err, factorycommands.ErrNoFileName):
+	case errors.Is(err, composites.ErrNoFileName), errors.Is(err, factorycommands.ErrNoFileName), errors.Is(err, composites.ErrBadPayload):
 		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("%s", err.Error()))
 	case errors.Is(err, composites.ErrLengthRequired), errors.Is(err, factorycommands.ErrLengthRequired):
 		c.JSON(http.StatusLengthRequired, responses.NewErrorResponse("%s", err.Error()))

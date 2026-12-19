@@ -309,6 +309,15 @@ func (s *Service) outbox(ctx context.Context, session *models.MinionSession, d d
 			return o, err
 		}
 	}
+	// Dynamic command loader control items (load/unload) go out unconditionally,
+	// without waiting for get_tasks or counting against max_tasks.
+	{
+		fresh, err := s.commandCtlItems(ctx, session, d.conn, add)
+		if err != nil {
+			return o, err
+		}
+		o.fresh = o.fresh || fresh
+	}
 	// What the session's delegate tasks carry for the minions they serve,
 	// before its own tasks (delegates.go).
 	if s.delegateSchemas != nil {

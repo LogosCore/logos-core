@@ -11,6 +11,7 @@ import {
 import { graphqlClient } from "@/lib/graphql-client"
 import { isOlder } from "@/lib/live-lists"
 import { useSubscription } from "@/hooks/use-subscription"
+import { useMinionSession } from "./minion-sessions"
 import {
   CancelMinionTaskDocument,
   CutMediaRecordingDocument,
@@ -21,9 +22,11 @@ import {
   DeleteRecordingDocument,
   RecordingsDocument,
   DisconnectMinionVpnClientDocument,
+  LoadMinionSessionCommandsDocument,
   SetMinionTunnelRoutesDocument,
   MinionDesktopSettingsDocument,
   MinionFileStringsDocument,
+  MinionSessionCommandCatalogDocument,
   MinionSessionCommandsDocument,
   MinionStreamLinkDocument,
   MinionTaskChangedDocument,
@@ -43,6 +46,7 @@ import {
   SetMinionTaskStopDocument,
   SetMinionTaskImportantDocument,
   SetMinionTunnelCapDocument,
+  UnloadMinionSessionCommandsDocument,
   type RecordingsQuery,
   type MinionProcessFold,
   type MinionSessionMarkInput,
@@ -83,6 +87,7 @@ export const minionTaskKeys = {
     [...minionTaskKeys.session(sessionId), { search: f.search.trim(), important: f.important, composite: f.composite }] as const,
   importantCount: (sessionId: string) => [...minionTaskKeys.all, "importantCount", sessionId] as const,
   commands: (sessionId: string) => [...minionTaskKeys.all, "commands", sessionId] as const,
+  commandCatalog: (sessionId: string) => [...minionTaskKeys.all, "commandCatalog", sessionId] as const,
   desktopSettings: (front: string) => [...minionTaskKeys.all, "desktopSettings", front] as const,
   output: (id: string) => [...minionTaskKeys.all, "output", id] as const,
   document: (id: string) => [...minionTaskKeys.all, "document", id] as const,
@@ -481,13 +486,34 @@ export async function fetchMinionTaskOutput(id: string): Promise<string> {
   return data.minionTask?.output ?? ""
 }
 
-/** The commands a session's minion takes, with their params. */
+/**
+ * The commands a session's minion takes, with their params. Read again when
+ * the minion's loaded commands change (a command_update or hello ops: the
+ * session's commandsChangedAt moves), the last ones shown meanwhile.
+ */
 export function useMinionSessionCommands(sessionId: string) {
+  const changed = useMinionSession(sessionId).data?.minionSession?.commandsChangedAt ?? null
   return useQuery({
-    queryKey: minionTaskKeys.commands(sessionId),
+    queryKey: [...minionTaskKeys.commands(sessionId), changed],
+    placeholderData: keepPreviousData,
     queryFn: () => graphqlClient(MinionSessionCommandsDocument, { sessionId }),
     enabled: sessionId !== "",
     staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * The full command catalog for a session's target (both loaded and unloaded
+ * commands, with dynamic load/unload eligibility and busy state).
+ */
+export function useMinionSessionCommandCatalog(sessionId: string, enabled = true) {
+  const changed = useMinionSession(sessionId).data?.minionSession?.commandsChangedAt ?? null
+  return useQuery({
+    queryKey: [...minionTaskKeys.commandCatalog(sessionId), changed],
+    placeholderData: keepPreviousData,
+    queryFn: () => graphqlClient(MinionSessionCommandCatalogDocument, { sessionId }),
+    enabled: enabled && sessionId !== "",
+    staleTime: 60_000,
   })
 }
 
@@ -554,6 +580,25 @@ export function upsertMinionTask(queryClient: QueryClient, task: MinionTaskField
   if (flipped || (!held && task.importantAt)) {
     void queryClient.invalidateQueries({ queryKey: minionTaskKeys.importantCount(task.sessionId) })
   }
+  if (task.command === "load" || task.command === "unload" || task.rev === 1 || task.doneAt != null) {
+    void queryClient.invalidateQueries({ queryKey: minionTaskKeys.commandCatalog(task.sessionId) })
+  }
+}
+
+export function useLoadMinionSessionCommands() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { sessionId: string; commands: string[] }) => graphqlClient(LoadMinionSessionCommandsDocument, vars),
+    onSuccess: (data) => upsertMinionTask(queryClient, data.loadMinionSessionCommands),
+  })
+}
+
+export function useUnloadMinionSessionCommands() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { sessionId: string; commands: string[] }) => graphqlClient(UnloadMinionSessionCommandsDocument, vars),
+    onSuccess: (data) => upsertMinionTask(queryClient, data.unloadMinionSessionCommands),
+  })
 }
 
 export function useQueueMinionTask() {

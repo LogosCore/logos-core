@@ -20,6 +20,8 @@ export function CommandPicker({
   commands,
   picked,
   defaults,
+  targetId,
+  commandLoader,
   onChange,
   error,
   disabled,
@@ -33,6 +35,10 @@ export function CommandPicker({
   picked: readonly string[]
   /** What a new build of the target starts with. */
   defaults: readonly string[]
+  /** Current target id, used with commandLoader to mark static-only commands. */
+  targetId?: string
+  /** Whether the runtime command loader is enabled on this build. */
+  commandLoader?: boolean
   onChange: (picked: string[]) => void
   error?: string
   disabled: boolean
@@ -42,13 +48,17 @@ export function CommandPicker({
   const users = usedBy(commands, picked)
   const items = commands.map((c): TransferItem => {
     const by = users.get(c.id)
+    const staticOnly = Boolean(
+      commandLoader && targetId && !c.required && !(c.dynamicAddTargets ?? []).includes(targetId),
+    )
     return {
       id: c.id,
       label: c.label,
-      hint: c.id,
+      hint: staticOnly ? `${c.id} · static` : c.id,
       description: [
         c.description,
         compositeNote(c),
+        staticOnly ? "Static only: cannot be loaded dynamically after the minion is built." : "",
         c.params.length > 0 ? `Takes ${c.params.map((f) => f.key).join(", ")}.` : "",
         // Where it works, when not over every kind: a minion on another is
         // switched first.

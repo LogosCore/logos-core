@@ -5,6 +5,7 @@ import {
   conditionText,
   lineOf,
   lineTexts,
+  optionCompletion,
   parseCommandLine,
   restParam,
   usage,
@@ -309,5 +310,98 @@ describe("a structured param", () => {
     expect(parseCommandLine("scan [1,2]", [scan])).toMatchObject({ ok: true, args: { targets: [1, 2] } })
     expect(parseCommandLine("scan {hosts", [scan])).toMatchObject({ ok: false, error: expect.stringContaining("targets: JSON") })
     expect(usage({ ...scan, params: [{ ...scan.params[0], required: false, default: { a: 1 } }] })).toBe('scan [targets={"a":1}]')
+  })
+})
+
+describe("dynamic load/unload enum_list params and option completion", () => {
+  const load: CommandDef = {
+    id: "load",
+    label: "Load commands",
+    params: [
+      {
+        key: "commands",
+        type: "enum_list",
+        label: "Commands",
+        required: true,
+        options: ["shell", "upload_file", "download_file"],
+      },
+    ],
+  }
+  const unload: CommandDef = {
+    id: "unload",
+    label: "Unload commands",
+    params: [
+      {
+        key: "commands",
+        type: "enum_list",
+        label: "Commands",
+        required: true,
+        options: ["ls", "cat"],
+      },
+    ],
+  }
+  const help: CommandDef = {
+    id: "help",
+    label: "Help",
+    params: [{ key: "command", type: "enum", label: "Command", required: false, options: ["load", "unload", "ls"] }],
+  }
+  const cmds = [load, unload, help]
+
+  test("takes multi-word, comma-separated, and --commands= forms and round-trips through lineOf", () => {
+    expect(parseCommandLine("load shell upload_file", cmds)).toEqual({
+      ok: true,
+      command: load,
+      args: { commands: ["shell", "upload_file"] },
+    })
+    expect(parseCommandLine("load shell,upload_file", cmds)).toEqual({
+      ok: true,
+      command: load,
+      args: { commands: ["shell", "upload_file"] },
+    })
+    const line = lineOf("load", { commands: ["shell", "upload_file"] }, load)
+    expect(line).toBe("load --commands=shell,upload_file")
+    expect(parseCommandLine(line, cmds)).toEqual({
+      ok: true,
+      command: load,
+      args: { commands: ["shell", "upload_file"] },
+    })
+    expect(parseCommandLine("unload bogus", cmds)).toMatchObject({
+      ok: false,
+      error: 'commands: "bogus" is not one of ls, cat',
+    })
+  })
+
+  test("completes unloaded/loaded command options without hijacking Enter once a command is ready to run", () => {
+    // Right after "load ", required enum_list with 0 items offers all options.
+    expect(optionCompletion("load ", cmds)).toEqual({
+      key: "commands",
+      start: 5,
+      partial: "",
+      options: ["shell", "upload_file", "download_file"],
+    })
+    // Once one item is completed ("load shell "), trailing space returns null so Enter runs the command.
+    expect(optionCompletion("load shell ", cmds)).toBeNull()
+    // Typing a second word offers remaining options excluding already-picked "shell".
+    expect(optionCompletion("load shell up", cmds)).toEqual({
+      key: "commands",
+      start: 11,
+      partial: "up",
+      options: ["upload_file"],
+    })
+    // Comma-separated completion also excludes prior items and anchors after the comma.
+    expect(optionCompletion("load shell,do", cmds)).toEqual({
+      key: "commands",
+      start: 11,
+      partial: "do",
+      options: ["download_file"],
+    })
+    // Optional enum ("help ") waits for a character so Enter runs "help".
+    expect(optionCompletion("help ", cmds)).toBeNull()
+    expect(optionCompletion("help l", cmds)).toEqual({
+      key: "command",
+      start: 5,
+      partial: "l",
+      options: ["load", "ls"],
+    })
   })
 })

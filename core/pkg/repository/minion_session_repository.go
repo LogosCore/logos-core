@@ -53,6 +53,9 @@ type IMinionSessionRepository interface {
 	// SetConnections keeps the minion's own connections, as a hello said
 	// them, with how many there are (ConnCount).
 	SetConnections(ctx context.Context, sessionID uuid.UUID, conns []models.MinionSessionConnSpec) error
+	// SetCommands keeps the minion's active op numbers and resolved command IDs
+	// as reported by a hello or command_update item.
+	SetCommands(ctx context.Context, sessionID uuid.UUID, ops []int, commands []string, at time.Time) error
 	// SetAddress sets the address the session shows, one of its hello's;
 	// IsNotFound when the session has no such address.
 	SetAddress(ctx context.Context, sessionID uuid.UUID, address string, picked bool) error
@@ -410,6 +413,17 @@ func (r *minionSessionRepository) SetConnections(ctx context.Context, sessionID 
 		withRev(bson.M{"$set": bson.M{"connections": conns, "conn_count": len(conns), "connections_at": time.Now().UTC()}}))
 }
 
+func (r *minionSessionRepository) SetCommands(ctx context.Context, sessionID uuid.UUID, ops []int, commands []string, at time.Time) error {
+	if ops == nil {
+		ops = []int{}
+	}
+	if commands == nil {
+		commands = []string{}
+	}
+	return r.coll.UpdateOne(ctx, bson.M{"session_id": sessionID},
+		withRev(bson.M{"$set": bson.M{"minion_ops": ops, "minion_commands": commands, "commands_at": at}}))
+}
+
 func (r *minionSessionRepository) SetAddress(ctx context.Context, sessionID uuid.UUID, address string, picked bool) error {
 	filter := bson.M{"session_id": sessionID}
 	if address != "" {
@@ -540,10 +554,20 @@ type MinionSessionClaim struct {
 	ConnCount   int
 	// Build snapshot fields copied from the claiming build.
 	SchemaID         string
+	SchemaVersion    int
+	FactoryVersion   string
 	Commands         []string
+	CommandLoader    bool
+	BuildValues      models.JSONMap
+	ArtifactMetadata models.JSONMap
 	PinnedInstance   string
 	PinnedDev        bool
 	BuildConnections models.BuildConnections
+	// Minion-reported active commands from the claiming hello (when hello.Ops != nil).
+	// When HasMinionCommands is false, any previous process's reported commands are cleared.
+	HasMinionCommands bool
+	MinionOps         []int
+	MinionCommands    []string
 }
 
 func (r *minionSessionRepository) SetArchived(ctx context.Context, sessionID uuid.UUID, archived bool) error {
@@ -881,6 +905,26 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 	if len(c.Commands) > 0 {
 		cmds = lit(c.Commands)
 	}
+	var buildVals any = "$$REMOVE"
+	if len(c.BuildValues) > 0 {
+		buildVals = lit(c.BuildValues)
+	}
+	var artMeta any = "$$REMOVE"
+	if len(c.ArtifactMetadata) > 0 {
+		artMeta = lit(c.ArtifactMetadata)
+	}
+	var minionOps, minionCmds, cmdsAt any = "$$REMOVE", "$$REMOVE", "$$REMOVE"
+	if c.HasMinionCommands {
+		ops := c.MinionOps
+		if ops == nil {
+			ops = []int{}
+		}
+		mcmds := c.MinionCommands
+		if mcmds == nil {
+			mcmds = []string{}
+		}
+		minionOps, minionCmds, cmdsAt = lit(ops), lit(mcmds), c.At
+	}
 	var buildConns any = "$$REMOVE"
 	if len(c.BuildConnections.Items) > 0 {
 		buildConns = lit(c.BuildConnections)
@@ -903,7 +947,15 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 		"platform":           lit(c.Platform),
 		"build_copied":       true,
 		"schema_id":          strOrRemove(c.SchemaID),
+		"schema_version":     nzIntOrRemove(c.SchemaVersion),
+		"factory_version":    strOrRemove(c.FactoryVersion),
 		"commands":           cmds,
+		"command_loader":     c.CommandLoader,
+		"build_values":       buildVals,
+		"artifact_metadata":  artMeta,
+		"minion_ops":         minionOps,
+		"minion_commands":    minionCmds,
+		"commands_at":        cmdsAt,
 		"pinned_instance":    strOrRemove(c.PinnedInstance),
 		"pinned_dev":         c.PinnedDev,
 		"build_connections":  buildConns,
@@ -932,6 +984,13 @@ func intOrRemove(n *int) any {
 		return "$$REMOVE"
 	}
 	return bson.M{"$literal": *n}
+}
+
+func nzIntOrRemove(n int) any {
+	if n == 0 {
+		return "$$REMOVE"
+	}
+	return bson.M{"$literal": n}
 }
 
 func sleepOrRemove(s *models.MinionSessionSleep) any {
@@ -1006,8 +1065,23 @@ func (r *minionSessionRepository) BackfillBuildSnapshots(ctx context.Context, bu
 		if b.SchemaID != "" {
 			set["schema_id"] = b.SchemaID
 		}
+		if b.SchemaVersion != 0 {
+			set["schema_version"] = b.SchemaVersion
+		}
+		if b.FactoryVersion != "" {
+			set["factory_version"] = b.FactoryVersion
+		}
 		if len(b.Commands) > 0 {
 			set["commands"] = slices.Clone(b.Commands)
+		}
+		if b.CommandLoader {
+			set["command_loader"] = true
+		}
+		if len(b.Values) > 0 {
+			set["build_values"] = b.Values
+		}
+		if b.Artifact != nil && len(b.Artifact.Metadata) > 0 {
+			set["artifact_metadata"] = b.Artifact.Metadata
 		}
 		if b.PinnedInstance != "" {
 			set["pinned_instance"] = b.PinnedInstance

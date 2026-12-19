@@ -59,6 +59,7 @@ type BuildRecipeNode struct {
 	// separately from nil, which selects the target's default commands):
 	Commands         []string       `bson:"commands" json:"commands,omitempty"`
 	AskCommands      bool           `bson:"ask_commands,omitempty" json:"ask_commands,omitempty"`
+	CommandLoader    *bool          `bson:"command_loader,omitempty" json:"command_loader,omitempty"`
 	Compression      *bool          `bson:"compression,omitempty" json:"compression,omitempty"`
 	UniqueErrorCodes *bool          `bson:"unique_error_codes,omitempty" json:"unique_error_codes,omitempty"`
 	MaxTasks         *int           `bson:"max_tasks,omitempty" json:"max_tasks,omitempty"`

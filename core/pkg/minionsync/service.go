@@ -856,6 +856,10 @@ func (s *Service) newSession(ctx context.Context, from *sender, peer string, hel
 		MaxTasks: models.MaxTasksOf(hello), MaxTasksSettable: b.MaxTasks != nil, CreatedAt: now, PurgeAt: &purge,
 	}
 	session.CopyBuild(b)
+	if hello.Ops != nil {
+		ops, cmds := s.resolveOps(ctx, session, b, *hello.Ops)
+		session.MinionOps, session.MinionCommands, session.CommandsAt = ops, cmds, &now
+	}
 	if len(b.DefaultFeedbackIgnores) > 0 {
 		session.FeedbackIgnores = make([]models.FeedbackIgnore, 0, len(b.DefaultFeedbackIgnores))
 		for _, code := range b.DefaultFeedbackIgnores {
@@ -953,14 +957,25 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	// build's (docs: Sessions, Connections); the earlier process's go.
 	own := s.ownConns(ctx, hello.Connections)
 	count := len(connsOf(b, own))
+	var hasMinionCmds bool
+	var minionOps []int
+	var minionCmds []string
+	if hello.Ops != nil {
+		hasMinionCmds = true
+		minionOps, minionCmds = s.resolveOps(ctx, sess, b, *hello.Ops)
+	}
 	err = s.sessions.Claim(ctx, sid, repository.MinionSessionClaim{
 		At: now, BuildID: b.BuildID, BuildDescription: b.Description, ModuleName: b.ModuleName, Target: b.Target,
 		Platform: b.Platform, Staged: from.staging != nil, Crypto: from.crypto, Hello: models.MinionHelloFrom(hello).KeepingRoundtrip(sess.Hello),
 		Address: address, AddressPicked: picked, Sleep: sleepOf(hello), MaxTasks: models.MaxTasksOf(hello),
 		MaxTasksSettable: b.MaxTasks != nil, Compression: b.Compression, Envelope: b.Envelope, Codec: b.Codec,
 		Connections: own, ConnCount: count,
-		SchemaID: b.SchemaID, Commands: slices.Clone(b.Commands), PinnedInstance: b.PinnedInstance,
-		PinnedDev: b.PinnedDev, BuildConnections: models.BuildConnections{Items: slices.Clone(b.Connections.Items)},
+		SchemaID: b.SchemaID, SchemaVersion: b.SchemaVersion, FactoryVersion: b.FactoryVersion,
+		Commands: slices.Clone(b.Commands), CommandLoader: b.CommandLoader,
+		BuildValues: cloneBuildValues(b), ArtifactMetadata: claimArtifactMeta(b),
+		PinnedInstance: b.PinnedInstance, PinnedDev: b.PinnedDev,
+		BuildConnections:  models.BuildConnections{Items: slices.Clone(b.Connections.Items)},
+		HasMinionCommands: hasMinionCmds, MinionOps: minionOps, MinionCommands: minionCmds,
 	})
 	if repository.IsNotFound(err) {
 		return refuse("the session closed meanwhile")
@@ -1011,6 +1026,12 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 		s.coreFeedback(ctx, sess, protocol.FeedbackWarning, models.FeedbackCodeMachineIDChanged,
 			machineIDChangedMsg(sess.Hello, hello, true),
 			fmt.Sprintf("machine_id_changed:restart:%d", sess.RestartCount+1))
+	}
+	sess.CopyBuild(b)
+	if hasMinionCmds {
+		sess.MinionOps, sess.MinionCommands, sess.CommandsAt = minionOps, minionCmds, &now
+	} else {
+		sess.MinionOps, sess.MinionCommands, sess.CommandsAt = nil, nil, nil
 	}
 	s.bus.Publish(eventbus.NewMinionSessionUpdatedEvent(sessionPayload(sess)))
 	// A new process (or a re-stage after backstop): the tasks the earlier
@@ -1136,6 +1157,17 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 				}
 				session.Connections, session.ConnCount, replaced = own, len(own), true
 			}
+			if hello.Ops != nil {
+				at := s.now()
+				ops, cmds := s.resolveOps(ctx, session, nil, *hello.Ops)
+				if err = s.sessions.SetCommands(ctx, session.SessionID, ops, cmds, at); err != nil {
+					return nil, fmt.Errorf("rehello: %w", err)
+				}
+				session.MinionOps, session.MinionCommands, session.CommandsAt = ops, cmds, &at
+				if s.bus != nil {
+					s.bus.Publish(eventbus.NewMinionSessionUpdatedEvent(sessionPayload(session)))
+				}
+			}
 			// An operator's pick stays while the host still has it.
 			address, picked := models.DefaultAddress(hello.AddrStrings()), false
 			if session.AddressPicked && slices.Contains(hello.AddrStrings(), session.Address) {
@@ -1199,6 +1231,8 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 			// The minion's connections again: they replace the session's;
 			// the connection in use keeps its place. Nothing to answer.
 			out, err = s.takeConnectionUpdate(ctx, session, raw, i)
+		case protocol.ItemCommandUpdate:
+			out, err = s.takeCommandUpdate(ctx, session, raw, i)
 		case protocol.ItemConnUpdate:
 			// Recorded; nothing to answer.
 			u, rErr := readConnUpdate(raw)

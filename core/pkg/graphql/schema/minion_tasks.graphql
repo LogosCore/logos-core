@@ -763,6 +763,11 @@ extend type Query {
   minionSessionCommands(sessionId: ID!): [BuildCommand!]!
     @hasPermission(permission: "operation:member")
 
+  # Full catalog of commands for a session's target and platform, with live
+  # loaded, pending, loadable and unloadable state for the session Commands UI.
+  minionSessionCommandCatalog(sessionId: ID!): MinionSessionCommandCatalog!
+    @hasPermission(permission: "operation:member")
+
   # The settings a desktop of front (rdp, vnc, ssh or telnet) opens with in
   # the web app, picked each time one opens (the desktop socket's
   # settings): fields, each with its default; none for another front.
@@ -837,6 +842,18 @@ extend type Mutation {
   # commands and tunnels take none. Needs operator; an agent key (through
   # MCP) when it allows commands, and lists this one if it lists any.
   queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime, stopAt: DateTime, runFor: String): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Dynamically loads one or more commands onto an open session whose build
+  # has commandLoader enabled. Composite commands automatically include any
+  # missing commands from uses. Returns the load MinionTask.
+  loadMinionSessionCommands(sessionId: ID!, commands: [String!]!): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Dynamically unloads one or more commands from an open session whose build
+  # has commandLoader enabled. Refused while any requested command (or a
+  # composite using it) has unfinished tasks. Returns the unload MinionTask.
+  unloadMinionSessionCommands(sessionId: ID!, commands: [String!]!): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Sets, changes or clears when an open task automatically stops: give
@@ -1134,4 +1151,36 @@ enum MinionProcessFold {
   NONE
   SYSTEM
   ALL
+}
+
+# One command of a session's target and platform in its dynamic command catalog.
+type MinionSessionCatalogCommand {
+  id: String!
+  op: Int!
+  label: String!
+  description: String
+  required: Boolean!
+  composite: Boolean!
+  uses: [String!]!
+  # Loaded on the minion right now (or active op-less composite whose uses are all loaded).
+  loaded: Boolean!
+  # Included in the build's initial command set.
+  inBuild: Boolean!
+  # Can be loaded right now via loadMinionSessionCommands.
+  canLoad: Boolean!
+  # Can be unloaded right now via unloadMinionSessionCommands.
+  canUnload: Boolean!
+  # Why it cannot be unloaded right now when loaded && !canUnload.
+  unloadBlockedReason: String
+  # Active load/unload task currently in flight for this command ("add" or "remove"), if any.
+  pendingAction: String
+  pendingTaskId: ID
+}
+
+type MinionSessionCommandCatalog {
+  commandLoader: Boolean!
+  supportsAdd: Boolean!
+  supportsRemove: Boolean!
+  commandsChangedAt: DateTime
+  commands: [MinionSessionCatalogCommand!]!
 }

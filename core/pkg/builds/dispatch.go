@@ -490,8 +490,8 @@ func (s *Service) baseRequest(ctx context.Context, b *models.Build, deadline tim
 	expires := deadline.Add(time.Minute)
 	req := protocol.BuildRequest{
 		BuildID: b.BuildID.String(), Target: b.Target, Platform: b.Platform,
-		SchemaVersion: b.SchemaVersion, Values: b.Values, Commands: b.Commands, Connections: b.Connections.Items,
-		Crypto: b.Crypto, Deadline: deadline, Actor: b.CreatedBy.Protocol(),
+		SchemaVersion: b.SchemaVersion, Values: b.Values, Commands: b.Commands, CommandLoader: b.CommandLoader,
+		Connections: b.Connections.Items, Crypto: b.Crypto, Deadline: deadline, Actor: b.CreatedBy.Protocol(),
 	}
 	if !b.IsBundle() {
 		failover := b.FailoverPolicy()

@@ -33,6 +33,7 @@ const schema: BuildSchemaFieldsFragment = {
   compression: [],
   errorCodesPerBuild: false,
   persistedSessions: false,
+  dynamicCommands: { add: true, remove: true, removePrepare: false },
   factoryCommands: [],
   errorCodes: [],
   fields: [
@@ -54,7 +55,7 @@ const schema: BuildSchemaFieldsFragment = {
     },
   ],
   targets: [
-    { id: "dummy", kind: "minion", label: "Dummy", description: null, format: "json", platforms: ["any/any"], platformFrom: null, traits: [], optionalTraits: [], inputs: [], fields: [], metadata: [], channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }] },
+    { id: "dummy", kind: "minion", label: "Dummy", description: null, format: "json", platforms: ["any/any"], platformFrom: null, traits: [], optionalTraits: [], inputs: [], fields: [], metadata: [], channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }], hasCommandLoader: true, dynamicCommands: { add: true, remove: true, removePrepare: false } },
     {
       id: "service",
       kind: "minion",
@@ -73,12 +74,14 @@ const schema: BuildSchemaFieldsFragment = {
       ],
       metadata: [],
       channels: [{ moduleName: "http", versions: [2], kinds: ["reverse-call"] }],
+      hasCommandLoader: false,
+      dynamicCommands: { add: false, remove: false, removePrepare: false },
     },
   ],
   commands: [
-    { id: "sleep", op: 1, label: "Sleep", description: null, targets: ["dummy", "service"], platforms: [], default: false, required: true, legacy: false, action: null, kinds: [], composite: false, uses: [], params: [] },
-    { id: "hello", op: 2, label: "Say hello", description: "Answers.", targets: ["dummy", "service"], platforms: [], default: true, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], params: [] },
-    { id: "shell", op: 3, label: "Shell", description: null, targets: ["dummy"], platforms: [], default: false, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], params: [] },
+    { id: "sleep", op: 1, label: "Sleep", description: null, targets: ["dummy", "service"], platforms: [], default: false, required: true, legacy: false, action: null, kinds: [], composite: false, uses: [], dynamicAddTargets: [], dynamicRemoveTargets: [], params: [] },
+    { id: "hello", op: 2, label: "Say hello", description: "Answers.", targets: ["dummy", "service"], platforms: [], default: true, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], dynamicAddTargets: ["dummy"], dynamicRemoveTargets: ["dummy"], params: [] },
+    { id: "shell", op: 3, label: "Shell", description: null, targets: ["dummy"], platforms: [], default: false, required: false, legacy: false, action: null, kinds: [], composite: false, uses: [], dynamicAddTargets: ["dummy"], dynamicRemoveTargets: ["dummy"], params: [] },
   ],
 }
 const kind = factoryKindsByName([{ moduleName: "bob", instances: running(), schema }]).get("bob")!
@@ -436,6 +439,7 @@ describe("form and document", () => {
     expect(formFromDocument(kind, channels, { ...good, commands: ["shell", "hello"] }).commands).toEqual(["sleep", "hello", "shell"])
     expect(formDocument(kind, channels, form)).toEqual({
       ...good,
+      commandLoader: true,
       values: { greeting: "hello from BOB", punches: ["jab"] },
       connections: [
         {
@@ -478,6 +482,7 @@ describe("documentInput", () => {
       maxTasks: null,
       compression: null,
       uniqueErrorCodes: null,
+      commandLoader: null,
     })
   })
 })
@@ -503,7 +508,16 @@ describe("buildJsonHints", () => {
   const hints = buildJsonHints(kind, channels, "dummy", [{ moduleName: "http", kind: "" }])
 
   it("offers the build's keys, its targets and the target's platforms", () => {
-    expect(hints[""].map((h) => h.key)).toEqual(["description", "target", "platform", "commands", "values", "connections", "failover"])
+    expect(hints[""].map((h) => h.key)).toEqual([
+      "description",
+      "target",
+      "platform",
+      "commands",
+      "values",
+      "connections",
+      "failover",
+      "command_loader",
+    ])
     expect(hints[""].find((h) => h.key === "commands")!.items).toEqual([
       { value: "sleep", detail: "Sleep, required", info: undefined },
       { value: "hello", detail: "Say hello", info: "Answers." },
@@ -562,6 +576,7 @@ describe("bundle build JSON", () => {
     compression: [],
     errorCodesPerBuild: false,
     persistedSessions: false,
+    dynamicCommands: { add: false, remove: false, removePrepare: false },
     factoryCommands: [],
     errorCodes: [],
     fields: [],
@@ -586,6 +601,8 @@ describe("bundle build JSON", () => {
         fields: [field({ key: "password", type: "string", default: "" })],
         metadata: [],
         channels: [],
+        hasCommandLoader: false,
+        dynamicCommands: { add: false, remove: false, removePrepare: false },
       },
     ],
   }
@@ -629,6 +646,7 @@ describe("bundle build JSON", () => {
         maxTasks: null,
         compression: null,
         uniqueErrorCodes: null,
+        commandLoader: null,
       })
     }
 
@@ -669,6 +687,43 @@ describe("bundle build JSON", () => {
         extras: [BUILD_A, { file_id: FILE_ID }],
       })
     }
+  })
+
+  it("round-trips command_loader: false on targets with a loader and rejects it on targets without one", () => {
+    const disabled = readBuildJson(
+      JSON.stringify({
+        factory: { module_name: "bob", schema_version: 1 },
+        description: "Static dummy",
+        target: "dummy",
+        platform: "any/any",
+        command_loader: false,
+        commands: ["sleep", "hello"],
+        values: {},
+        connections: [{ channel: "http", kind: "reverse-call", settings: { base_url: "https://a.example" } }],
+      }),
+      kind,
+      channels,
+    )
+    expect(disabled.ok && disabled.problems).toEqual([])
+    if (disabled.ok) {
+      expect(documentInput(disabled.doc, kind).commandLoader).toBe(false)
+    }
+
+    const unsupported = readBuildJson(
+      JSON.stringify({
+        factory: { module_name: "bob", schema_version: 1 },
+        description: "Service with loader flag",
+        target: "service",
+        platform: "windows/amd64",
+        command_loader: true,
+        commands: ["sleep"],
+        values: { service_name: "svc" },
+        connections: [{ channel: "http", kind: "reverse-call", settings: { base_url: "https://a.example" } }],
+      }),
+      kind,
+      channels,
+    )
+    expect(unsupported.ok && unsupported.problems.map((p) => p.path)).toEqual(["/command_loader"])
   })
 })
 

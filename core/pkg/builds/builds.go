@@ -78,7 +78,11 @@ type BuildInput struct {
 	// for a factory that declares protocol.BuildSchema.ErrorCodesPerBuild;
 	// nil: on there. Off: the minion exits with the declared codes.
 	UniqueErrorCodes *bool
-	Actor            models.ModuleActor
+	// CommandLoader turns the runtime command loader on or off, for a target
+	// that supports dynamic commands (protocol.BuildSchema.TargetHasCommandLoader);
+	// nil: on there. Off: static minion without loader runtime.
+	CommandLoader *bool
+	Actor         models.ModuleActor
 }
 
 // artifactKey is where a build's artifact is uploaded.
@@ -178,6 +182,9 @@ func (s *Service) prepareBuild(ctx context.Context, op uuid.UUID, in BuildInput)
 		if in.UniqueErrorCodes != nil {
 			probs.add("uniqueErrorCodes", "a bundle target takes no error codes")
 		}
+		if in.CommandLoader != nil {
+			probs.add("commandLoader", "a bundle target takes no command loader")
+		}
 	} else {
 		if in.PersistedSession != nil || in.NewPersistedSession {
 			if probs == nil {
@@ -216,6 +223,12 @@ func (s *Service) prepareBuild(ctx context.Context, op uuid.UUID, in BuildInput)
 				probs = problems{}
 			}
 			probs.add("uniqueErrorCodes", "this factory's minions take no error codes per build")
+		}
+		if in.CommandLoader != nil && *in.CommandLoader && !schema.TargetHasCommandLoader(c.target) {
+			if probs == nil {
+				probs = problems{}
+			}
+			probs.add("commandLoader", "target %q supports no dynamic commands", c.target.ID)
 		}
 	}
 	codec := schema.TargetCodec(c.target)
@@ -282,6 +295,9 @@ func (s *Service) prepareBuild(ctx context.Context, op uuid.UUID, in BuildInput)
 		}
 		b.ErrorCodes = models.NewBuildErrorCodes(schema.ErrorCodes, drawn)
 		b.DefaultFeedbackIgnores = schema.TargetDefaultFeedbackIgnores(c.target)
+		if schema.TargetHasCommandLoader(c.target) && (in.CommandLoader == nil || *in.CommandLoader) {
+			b.CommandLoader = true
+		}
 		// The target's codec (docs: Codecs). Core makes the keys of its own
 		// suite now; a factory makes those of its own as the build is offered
 		// (dispatch: factoryCrypto).

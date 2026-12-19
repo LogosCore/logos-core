@@ -58,6 +58,7 @@ export interface RecipeNodeDraft {
   askCommands: boolean
   compression: boolean | null
   uniqueErrorCodes: boolean | null
+  commandLoader: boolean | null
   maxTasks: number | null
   failover?: Record<string, unknown> | null
   // For input root nodes:
@@ -240,6 +241,7 @@ export function nodeDraftFromFragment(n: BuildRecipeFieldsFragment["nodes"][numb
     askCommands: n.askCommands,
     compression: n.compression ?? null,
     uniqueErrorCodes: n.uniqueErrorCodes ?? null,
+    commandLoader: n.commandLoader ?? null,
     maxTasks: n.maxTasks ?? null,
     failover: isRecord(n.failover) ? { ...n.failover } : null,
     allowFiles: n.allowFiles,
@@ -295,6 +297,7 @@ export function makeFactoryNodeDraft(
     askCommands: false,
     compression: kind === "minion" && factory.compression ? true : null,
     uniqueErrorCodes: kind === "minion" && factory.errorCodesPerBuild ? true : null,
+    commandLoader: kind === "minion" && target.hasCommandLoader ? true : null,
     maxTasks: null,
     failover: null,
     allowFiles: false,
@@ -319,6 +322,7 @@ export function makeInputNodeDraft(id: string, position: { x: number; y: number 
     askCommands: false,
     compression: null,
     uniqueErrorCodes: null,
+    commandLoader: null,
     maxTasks: null,
     allowFiles: true,
     accepts: null,
@@ -944,6 +948,7 @@ export function toBuildRecipeNodeInputs(
             askCommands: n.askCommands,
             compression: n.compression,
             uniqueErrorCodes: n.uniqueErrorCodes,
+            commandLoader: n.commandLoader,
             maxTasks: n.maxTasks,
             ...(n.failover ? { failover: n.failover } : {}),
           }
@@ -1054,6 +1059,7 @@ export function exportRecipeJson(
               ask_commands: n.askCommands,
               compression: n.compression,
               unique_error_codes: n.uniqueErrorCodes,
+              command_loader: n.commandLoader,
               max_tasks: n.maxTasks,
               ...(n.failover ? { failover: n.failover } : {}),
             }
@@ -1179,6 +1185,7 @@ export function parseRecipeImport(
         askCommands: false,
         compression: null,
         uniqueErrorCodes: null,
+        commandLoader: null,
         maxTasks: null,
         allowFiles,
         accepts,
@@ -1303,6 +1310,9 @@ export function parseRecipeImport(
     const rawUniqueErr = raw.unique_error_codes ?? raw.uniqueErrorCodes
     const uniqueErrorCodes =
       kind === "minion" ? (typeof rawUniqueErr === "boolean" ? rawUniqueErr : null) : null
+    const rawCmdLoader = raw.command_loader ?? raw.commandLoader
+    const commandLoader =
+      kind === "minion" ? (typeof rawCmdLoader === "boolean" ? rawCmdLoader : null) : null
     const rawMaxTasks = raw.max_tasks ?? raw.maxTasks
     const maxTasks =
       kind === "minion" && typeof rawMaxTasks === "number" && Number.isInteger(rawMaxTasks) && rawMaxTasks >= 0
@@ -1326,6 +1336,7 @@ export function parseRecipeImport(
       askCommands,
       compression,
       uniqueErrorCodes,
+      commandLoader,
       maxTasks,
       failover,
       allowFiles: false,

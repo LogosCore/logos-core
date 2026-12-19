@@ -35,6 +35,11 @@ type MinionSession {
   moduleName: String!
   target: String!
   platform: String!
+  # Whether the session's build included the runtime command loader.
+  commandLoader: Boolean!
+  # When the minion's active command set last changed (a hello with ops, or a
+  # command_update); null when the minion never reported ops.
+  commandsChangedAt: DateTime
   # Opened under a temporary id after a stage (new keys), not straight under
   # the build id (the build's own keys).
   staged: Boolean!

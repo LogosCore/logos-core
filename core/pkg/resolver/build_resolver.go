@@ -296,6 +296,7 @@ func (r *buildResolver) CreateBuild(ctx context.Context, operationID string, inp
 	in.MaxTasks = input.MaxTasks
 	in.Compression = input.Compression
 	in.UniqueErrorCodes = input.UniqueErrorCodes
+	in.CommandLoader = input.CommandLoader
 	in.NewPersistedSession = input.NewPersistedSession != nil && *input.NewPersistedSession
 	if input.Instance != nil {
 		in.Instance = *input.Instance
@@ -616,11 +617,24 @@ func mapBuildError(ctx context.Context, err error) error {
 
 // --- mapping ---
 
+func toDynamicCommandsPolicyModel(d protocol.BuildDynamicCommands) *model.DynamicCommandsPolicy {
+	return &model.DynamicCommandsPolicy{
+		Add:           d.Add,
+		Remove:        d.Remove,
+		RemovePrepare: d.RemovePrepare,
+	}
+}
+
 func toBuildSchemaModel(s *protocol.BuildSchema) *model.BuildSchema {
+	var schemaDyn protocol.BuildDynamicCommands
+	if s.DynamicCommands != nil {
+		schemaDyn = *s.DynamicCommands
+	}
 	out := &model.BuildSchema{Version: s.Version, Crypto: strPtr(s.Crypto), Fields: toBuildFieldModels(s.Fields),
 		Metadata:          toBuildFieldModels(s.Metadata),
 		PersistedSessions: s.PersistedSessions, Failover: s.Failover, MaxTasks: s.MaxTasks, Compression: orEmpty(s.Compression),
-		ErrorCodesPerBuild: s.ErrorCodesPerBuild}
+		ErrorCodesPerBuild: s.ErrorCodesPerBuild,
+		DynamicCommands:    toDynamicCommandsPolicyModel(schemaDyn)}
 	for _, c := range s.Channels {
 		ch := &model.BuildChannel{ModuleName: c.ModuleName, Num: positive(c.Num), Versions: c.Versions, Kinds: []*model.BuildChannelKind{}}
 		for _, k := range c.Kinds {
@@ -638,6 +652,8 @@ func toBuildSchemaModel(s *protocol.BuildSchema) *model.BuildSchema {
 		}
 		codec := s.TargetCodec(t)
 		mt.Crypto, mt.Envelope = strPtr(codec.Suite), codec.Envelope
+		mt.HasCommandLoader = s.TargetHasCommandLoader(t)
+		mt.DynamicCommands = toDynamicCommandsPolicyModel(s.TargetDynamicCommands(t))
 		for _, c := range s.TargetChannels(t) {
 			mt.Channels = append(mt.Channels, &model.BuildChannelVersions{ModuleName: c.ModuleName, Versions: c.Versions,
 				Kinds: s.TargetKinds(t, c.ModuleName)})
@@ -669,7 +685,10 @@ func toBuildCommandModel(s protocol.BuildSchema, c protocol.BuildCommand) *model
 		Result: strPtr(c.Result), Action: strPtr(c.Action), Kinds: append([]string{}, c.Kinds...),
 		Serves: []*model.BuildServe{}, Composite: c.Composite, Uses: append([]string{}, c.Uses...),
 		Preprocess: c.Preprocess, Postprocess: c.Postprocess, WireParams: toBuildFieldModels(c.WireParams),
-		APIScopes: orEmpty(c.APIScopes), Schedulable: schedulable(c), Stoppable: !models.IsCoreCommand(c.ID),
+		APIScopes: orEmpty(c.APIScopes), Schedulable: schedulable(c),
+		Stoppable:            !models.IsCoreCommand(c.ID) || c.ID == protocol.CommandLoad || c.ID == protocol.CommandUnload,
+		DynamicAddTargets:    []string{},
+		DynamicRemoveTargets: []string{},
 	}
 	for _, sv := range c.Serves {
 		mc.Serves = append(mc.Serves, &model.BuildServe{ModuleName: sv.ModuleName, Versions: append([]int{}, sv.Versions...),
@@ -678,6 +697,29 @@ func toBuildCommandModel(s protocol.BuildSchema, c protocol.BuildCommand) *model
 	for _, t := range s.Targets {
 		if !t.IsBundle() && c.For(t.ID) {
 			mc.Targets = append(mc.Targets, t.ID)
+			if !c.Legacy {
+				if c.Composite && !c.HasOp() {
+					canAddAll := len(c.Uses) > 0
+					for _, u := range c.Uses {
+						uc, ok := s.Command(u)
+						if !ok || (!uc.Required && !s.CommandDynamicCommands(t, uc).Add) {
+							canAddAll = false
+							break
+						}
+					}
+					if canAddAll {
+						mc.DynamicAddTargets = append(mc.DynamicAddTargets, t.ID)
+					}
+				} else if c.HasOp() {
+					eff := s.CommandDynamicCommands(t, c)
+					if eff.Add {
+						mc.DynamicAddTargets = append(mc.DynamicAddTargets, t.ID)
+					}
+					if eff.Remove && !c.Required {
+						mc.DynamicRemoveTargets = append(mc.DynamicRemoveTargets, t.ID)
+					}
+				}
+			}
 		}
 	}
 	return mc
@@ -800,6 +842,7 @@ func toBuildModel(b *models.Build) *model.Build {
 		out.ErrorCodes[i] = &model.BuildExitCode{ExitCode: e.ExitCode, Code: e.Code, Label: e.Label, Description: strPtr(e.Description), Fixed: e.Fixed}
 	}
 	out.UniqueErrorCodes = b.UniqueErrorCodes
+	out.CommandLoader = b.CommandLoader
 	if b.Codec != nil {
 		out.Codec = b.Codec
 	}

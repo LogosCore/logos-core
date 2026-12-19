@@ -63,6 +63,13 @@ func clone(t *models.MinionTask) *models.MinionTask {
 		out.Composite.CallAt, out.Composite.CallDeadline, out.Composite.CallEvent = c.CallAt, c.CallDeadline, c.CallEvent
 		out.Composite.StoppedCallAt, out.Composite.LeaseBy, out.Composite.LeaseUntil, out.Composite.WakeAt = c.StoppedCallAt, c.LeaseBy, c.LeaseUntil, c.WakeAt
 	}
+	if c := t.CommandCtl; c != nil {
+		out.CommandCtl.Payload = slices.Clone(c.Payload)
+		if c.UploadedFileID != nil {
+			id := *c.UploadedFileID
+			out.CommandCtl.UploadedFileID = &id
+		}
+	}
 	return &out
 }
 
@@ -116,6 +123,23 @@ func (s *store) RequestCancel(_ context.Context, id uuid.UUID, at time.Time) (*m
 		t.CancelRequestedAt = &at
 	}
 	return clone(t), nil
+}
+
+func (s *store) SetCommandCtlUploadedFile(_ context.Context, taskID, fileID uuid.UUID) (*uuid.UUID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.tasks[taskID]
+	if !ok || t.CommandCtl == nil || t.State != models.MinionTaskPreprocessing {
+		return nil, notFound
+	}
+	var prev *uuid.UUID
+	if t.CommandCtl.UploadedFileID != nil && *t.CommandCtl.UploadedFileID != fileID {
+		id := *t.CommandCtl.UploadedFileID
+		prev = &id
+	}
+	id := fileID
+	t.CommandCtl.UploadedFileID = &id
+	return prev, nil
 }
 
 func open(t *models.MinionTask) bool { return slices.Contains(models.MinionTaskOpenStates, t.State) }

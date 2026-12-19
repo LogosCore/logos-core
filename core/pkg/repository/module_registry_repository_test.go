@@ -336,9 +336,10 @@ func TestPickBuildSchema(t *testing.T) {
 	}
 }
 
-// A session's schema: the minion's commands (with an op) from the schema it
-// was built with, the factory's own (factory commands, composite commands
-// without an op) from the kind's latest.
+// A session's schema: existing minion commands (with an op) keep their built
+// params/ops while refreshing dynamic_commands flags from latest; the factory's
+// own (factory commands, op-less composites) and new non-colliding op-bearing
+// commands come from the kind's latest so dynamic command loading can load them.
 func TestSessionSchema(t *testing.T) {
 	built := &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{
 		Commands: []protocol.BuildCommand{
@@ -349,8 +350,9 @@ func TestSessionSchema(t *testing.T) {
 		FactoryCommands: []protocol.FactoryCommand{{ID: "build_info"}},
 	}}
 	latest := &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{
+		DynamicCommands: &protocol.BuildDynamicCommands{Add: true, Remove: true},
 		Commands: []protocol.BuildCommand{
-			{ID: "ls", Op: 4, Params: []protocol.FieldSpec{{Key: "dir", Num: 1}}},
+			{ID: "ls", Op: 4, Params: []protocol.FieldSpec{{Key: "dir", Num: 1}}, DynamicCommands: &protocol.DynamicCommandsOverride{Remove: protocol.Bool(false)}},
 			{ID: "screen", Op: 39},
 			{ID: "sweep", Composite: true, Uses: []string{"ls"}},
 		},
@@ -361,11 +363,17 @@ func TestSessionSchema(t *testing.T) {
 	for _, c := range got.Commands {
 		ids = append(ids, c.ID)
 	}
-	if strings.Join(ids, " ") != "ls grab sweep" {
+	if strings.Join(ids, " ") != "ls grab screen sweep" {
 		t.Errorf("commands %v", ids)
 	}
 	if got.Commands[0].Params[0].Key != "path" {
 		t.Errorf("ls is not the minion's: %+v", got.Commands[0])
+	}
+	if got.DynamicCommands == nil || !got.DynamicCommands.Add {
+		t.Errorf("dynamic commands not refreshed: %+v", got.DynamicCommands)
+	}
+	if got.Commands[0].DynamicCommands == nil || got.Commands[0].DynamicCommands.Remove == nil || *got.Commands[0].DynamicCommands.Remove {
+		t.Errorf("ls dynamic command override not refreshed: %+v", got.Commands[0].DynamicCommands)
 	}
 	if len(got.FactoryCommands) != 2 || got.FactoryCommands[1].ID != "session_info" {
 		t.Errorf("factory commands %+v", got.FactoryCommands)

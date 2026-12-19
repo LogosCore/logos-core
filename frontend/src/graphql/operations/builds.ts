@@ -9,6 +9,11 @@ export const BuildSchemaFields = graphql(`
     maxTasks
     compression
     errorCodesPerBuild
+    dynamicCommands {
+      add
+      remove
+      removePrepare
+    }
     fields {
       ...ModuleFieldDefFields
     }
@@ -68,6 +73,12 @@ export const BuildSchemaFields = graphql(`
         versions
         kinds
       }
+      hasCommandLoader
+      dynamicCommands {
+        add
+        remove
+        removePrepare
+      }
     }
     commands {
       id
@@ -83,6 +94,8 @@ export const BuildSchemaFields = graphql(`
       kinds
       composite
       uses
+      dynamicAddTargets
+      dynamicRemoveTargets
       params {
         ...ModuleFieldDefFields
       }
@@ -142,6 +155,7 @@ export const BuildRecipeFields = graphql(`
       askCommands
       compression
       uniqueErrorCodes
+      commandLoader
       maxTasks
       failover
       allowFiles
@@ -200,6 +214,7 @@ export const BuildFields = graphql(`
         askCommands
         compression
         uniqueErrorCodes
+        commandLoader
         maxTasks
         failover
         allowFiles
@@ -403,6 +418,7 @@ export const BuildQuery = graphql(`
         fixed
       }
       uniqueErrorCodes
+      commandLoader
       crypto
       envelope
       codec

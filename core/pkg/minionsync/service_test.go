@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -172,6 +173,24 @@ func (f *fakeSessions) SetConnections(_ context.Context, id uuid.UUID, conns []m
 	return repository.ErrNotFound
 }
 
+func (f *fakeSessions) SetCommands(_ context.Context, id uuid.UUID, ops []int, cmds []string, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.rows {
+		if f.rows[i].SessionID == id {
+			f.rows[i].MinionOps = slices.Clone(ops)
+			f.rows[i].MinionCommands = slices.Clone(cmds)
+			if f.rows[i].MinionCommands == nil {
+				f.rows[i].MinionCommands = []string{}
+			}
+			t := at
+			f.rows[i].CommandsAt = &t
+			return nil
+		}
+	}
+	return repository.ErrNotFound
+}
+
 func (f *fakeSessions) SetConn(_ context.Context, id uuid.UUID, conn models.MinionSessionConn, change *models.MinionSessionConnChange) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -253,6 +272,21 @@ func (f *fakeSessions) Claim(_ context.Context, id uuid.UUID, c repository.Minio
 		r.MaxTasks, r.MaxTasksSettable, r.MaxTasksSends = c.MaxTasks, c.MaxTasksSettable, 0
 		r.RehelloAt, r.RehelloSends = nil, 0
 		r.Connections, r.ConnCount = c.Connections, c.ConnCount
+		r.BuildCopied = true
+		r.SchemaID, r.SchemaVersion, r.FactoryVersion = c.SchemaID, c.SchemaVersion, c.FactoryVersion
+		r.Commands, r.CommandLoader = slices.Clone(c.Commands), c.CommandLoader
+		r.BuildValues, r.ArtifactMetadata = c.BuildValues, c.ArtifactMetadata
+		if c.HasMinionCommands {
+			at := c.At
+			r.MinionOps = slices.Clone(c.MinionOps)
+			r.MinionCommands = slices.Clone(c.MinionCommands)
+			if r.MinionCommands == nil {
+				r.MinionCommands = []string{}
+			}
+			r.CommandsAt = &at
+		} else {
+			r.MinionOps, r.MinionCommands, r.CommandsAt = nil, nil, nil
+		}
 		return nil
 	}
 	return qmgo.ErrNoSuchDocuments

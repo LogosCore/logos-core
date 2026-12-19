@@ -72,6 +72,7 @@ type Files interface {
 	File(ctx context.Context, taskID uuid.UUID) (*models.MinionFile, error)
 	FileByID(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error)
 	Open(ctx context.Context, fileID uuid.UUID) (io.ReadCloser, *models.MinionFile, error)
+	PutFactoryFileSized(ctx context.Context, operationID, forTask, by uuid.UUID, name string, body io.Reader, size int64) (*models.MinionFile, error)
 	DropTaskFile(ctx context.Context, fileID uuid.UUID) error
 	ReleaseTaskFile(ctx context.Context, fileID uuid.UUID) error
 	AdoptFactoryFiles(ctx context.Context, task *models.MinionTask, ids []uuid.UUID) error
@@ -366,11 +367,16 @@ func (s *Service) StopTask(ctx context.Context, t *models.MinionTask) (*models.M
 }
 
 func (s *Service) releaseInputFiles(ctx context.Context, t *models.MinionTask) {
-	if s.files == nil || t == nil || t.Processing == nil {
+	if s.files == nil || t == nil {
 		return
 	}
-	for _, id := range t.Processing.Files {
-		_ = s.files.ReleaseTaskFile(ctx, id)
+	if t.Processing != nil {
+		for _, id := range t.Processing.Files {
+			_ = s.files.ReleaseTaskFile(ctx, id)
+		}
+	}
+	if t.CommandCtl != nil && t.CommandCtl.UploadedFileID != nil {
+		_ = s.files.DropTaskFile(ctx, *t.CommandCtl.UploadedFileID)
 	}
 }
 
