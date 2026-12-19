@@ -226,15 +226,7 @@ export function BuildsTable({
                     </ContextMenuSubContent>
                   </ContextMenuSub>
                 )}
-                {recipeOptions.length === 1 && onRunRecipe && (
-                  <ContextMenuItem
-                    onClick={() => onRunRecipe(runInitFromBundleWithRecipe(b.operationId, b, recipeOptions[0]))}
-                  >
-                    <WorkflowIcon className="size-4" />
-                    Bundle with recipe ({recipeOptions[0].recipe.name})
-                  </ContextMenuItem>
-                )}
-                {recipeOptions.length > 1 && onRunRecipe && (
+                {recipeOptions.length > 0 && onRunRecipe && (
                   <ContextMenuSub>
                     <ContextMenuSubTrigger>
                       <WorkflowIcon className="size-4" />
