@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
 // The endpoints a factory.build's links lead to (links.go): core streams a
@@ -24,6 +25,10 @@ var (
 	ErrBuildEnded = errors.New("the build has ended")
 	// ErrLengthRequired: an artifact's upload says its length.
 	ErrLengthRequired = errors.New("the artifact's length is required (Content-Length)")
+	// ErrInvalidSidecarKey: sidecar upload header missing or invalid slug.
+	ErrInvalidSidecarKey = errors.New("invalid sidecar key")
+	// ErrTooManySidecars: build exceeded MaxBuildSidecars distinct sidecar uploads.
+	ErrTooManySidecars = errors.New("too many sidecars uploaded for this build")
 )
 
 // ArtifactTooLargeError is an artifact over its build's limit, refused
@@ -138,6 +143,84 @@ func (s *Service) FactoryArtifact(ctx context.Context, build uuid.UUID, body io.
 		return ErrBuildEnded
 	}
 	return nil
+}
+
+// FactoryPutSidecar stores one named sidecar file for a running build. Another
+// upload with the same key replaces the first.
+func (s *Service) FactoryPutSidecar(ctx context.Context, build uuid.UUID, key string, body io.Reader, size int64, contentType string) error {
+	if !protocol.ValidSidecarKey(key) {
+		return ErrInvalidSidecarKey
+	}
+	b, err := s.transferBuild(ctx, build)
+	if err != nil {
+		return err
+	}
+	if size < 0 {
+		return ErrLengthRequired
+	}
+	limit := b.ArtifactMaxSize
+	if limit <= 0 {
+		limit = s.cfg.ArtifactMaxSize
+	}
+	if size > limit {
+		return &ArtifactTooLargeError{Size: size, Limit: limit}
+	}
+	if !slices.Contains(b.UploadedSidecarKeys, key) && len(b.UploadedSidecarKeys) >= protocol.MaxBuildSidecars {
+		return ErrTooManySidecars
+	}
+	objKey := sidecarKey(b.OperationID, b.BuildID, key)
+	if err := s.store.Put(ctx, objKey, body, size, contentType); err != nil {
+		return fmt.Errorf("store sidecar %q: %w", key, err)
+	}
+	if err := s.repos.Builds.AddUploadedSidecarKey(ctx, build, key); err != nil {
+		_ = s.store.Delete(context.WithoutCancel(ctx), objKey)
+		return fmt.Errorf("record uploaded sidecar %q: %w", key, err)
+	}
+	if latest, lerr := s.repos.Builds.FindByBuildID(context.WithoutCancel(ctx), build); lerr == nil && latest != nil && latest.Finished() && latest.State != models.BuildStateSucceeded {
+		_ = s.store.Delete(context.WithoutCancel(ctx), objKey)
+		return ErrBuildEnded
+	}
+	return nil
+}
+
+// FactoryGetSidecar opens one sidecar of build for a runtime factory hook
+// (hello_hook, commands.prepare, task hooks). Works even if the build record
+// was deleted while an open session of build still holds its snapshot.
+func (s *Service) FactoryGetSidecar(ctx context.Context, build uuid.UUID, key string) (io.ReadCloser, models.BuildSidecar, error) {
+	if !protocol.ValidSidecarKey(key) {
+		return nil, models.BuildSidecar{}, ErrTransferNotFound
+	}
+	var sidecars []models.BuildSidecar
+	b, err := s.repos.Builds.FindByBuildID(ctx, build)
+	switch {
+	case err == nil && b != nil:
+		if b.State != models.BuildStateSucceeded {
+			return nil, models.BuildSidecar{}, ErrTransferNotFound
+		}
+		sidecars = b.Sidecars
+	case repository.IsNotFound(err) && s.repos.Sessions != nil:
+		sess, serr := s.repos.Sessions.FindOneByBuildID(ctx, build)
+		if repository.IsNotFound(serr) {
+			return nil, models.BuildSidecar{}, ErrTransferNotFound
+		}
+		if serr != nil {
+			return nil, models.BuildSidecar{}, fmt.Errorf("load session for sidecar: %w", serr)
+		}
+		sidecars = sess.BuildSidecars
+	case repository.IsNotFound(err):
+		return nil, models.BuildSidecar{}, ErrTransferNotFound
+	default:
+		return nil, models.BuildSidecar{}, fmt.Errorf("load build for sidecar: %w", err)
+	}
+	sc, ok := models.SidecarByKey(sidecars, key)
+	if !ok {
+		return nil, models.BuildSidecar{}, ErrTransferNotFound
+	}
+	r, _, err := s.store.Get(ctx, sc.ObjectKey)
+	if err != nil {
+		return nil, sc, fmt.Errorf("open sidecar %q: %w", key, err)
+	}
+	return r, sc, nil
 }
 
 // transferBuild is the build a link names, while its links hold: not yet

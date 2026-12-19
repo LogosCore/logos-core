@@ -476,6 +476,14 @@ type BuildArtifact {
   deleted: Boolean!
 }
 
+type BuildSidecar {
+  key: String!
+  filename: String!
+  size: Int!
+  sha256: String!
+  mediaType: String
+}
+
 type BuildError {
   # The factory's own code, or core's: timeout, factory_lost, refused,
   # schema_changed, artifact_mismatch, artifact_too_large.
@@ -616,6 +624,7 @@ type Build {
   # The build's pipeline, in order.
   stages: [BuildStage!]!
   artifact: BuildArtifact
+  sidecars: [BuildSidecar!]!
   warnings: [String!]!
   # The output the factory sent with its result, its last 64 KiB: only for a
   # factory that sends no live log (buildLog has the log either way).

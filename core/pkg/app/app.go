@@ -403,7 +403,7 @@ func NewApp() (*App, error) {
 		return nil, fmt.Errorf("failed to initialize the composite tasks' links: %w", err)
 	}
 	factoryTokens := factorytokens.New([]byte(e.JWTSecretKey), repos.Operation, repos.AgentKey)
-	minionSync.WithHelloHook(rpcClient, repos.ModuleRegistry, factoryTokens)
+	minionSync.WithHelloHook(rpcClient, repos.ModuleRegistry, factoryTokens).WithHelloHookLinks(compositeLinks)
 	compositeSvc := composites.New(composites.Config{MaxFileSize: e.MinionFileMaxSize}, repos.MinionTask, repos.MinionSession, repos.Build,
 		repos.ModuleRegistry, repos.ModuleRegistry, repos.User, rpcClient, compositeLinks, minionFiles, bus, l.Named("composites")).
 		WithNudger(minionSync).WithTokens(factoryTokens)

@@ -66,6 +66,7 @@ type MinionSession struct {
 	CommandLoader    bool             `bson:"command_loader,omitempty" json:"command_loader,omitempty"`
 	BuildValues      JSONMap          `bson:"build_values,omitempty" json:"-"`
 	ArtifactMetadata JSONMap          `bson:"artifact_metadata,omitempty" json:"-"`
+	BuildSidecars    []BuildSidecar   `bson:"build_sidecars,omitempty" json:"-"`
 	PinnedInstance   string           `bson:"pinned_instance,omitempty" json:"-"`
 	PinnedDev        bool             `bson:"pinned_dev,omitempty" json:"-"`
 	BuildCreatedBy   ModuleActor      `bson:"build_created_by,omitempty" json:"-"`
@@ -272,6 +273,7 @@ func (s *MinionSession) CopyBuild(b *Build) {
 	} else {
 		s.ArtifactMetadata = nil
 	}
+	s.BuildSidecars = slices.Clone(b.Sidecars)
 	s.PinnedInstance = b.PinnedInstance
 	s.PinnedDev = b.PinnedDev
 	s.BuildCreatedBy = b.CreatedBy
@@ -332,6 +334,9 @@ func (s *MinionSession) AsBuild() *Build {
 	}
 	if len(s.ArtifactMetadata) > 0 {
 		out.Artifact = &BuildArtifact{Metadata: maps.Clone(s.ArtifactMetadata)}
+	}
+	if len(s.BuildSidecars) > 0 {
+		out.Sidecars = slices.Clone(s.BuildSidecars)
 	}
 	return out
 }

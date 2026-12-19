@@ -226,6 +226,7 @@ type ComplexityRoot struct {
 		RecipeSnapshot         func(childComplexity int) int
 		Request                func(childComplexity int) int
 		SchemaVersion          func(childComplexity int) int
+		Sidecars               func(childComplexity int) int
 		Stages                 func(childComplexity int) int
 		StartedAt              func(childComplexity int) int
 		State                  func(childComplexity int) int
@@ -479,6 +480,14 @@ type ComplexityRoot struct {
 		Kinds      func(childComplexity int) int
 		ModuleName func(childComplexity int) int
 		Versions   func(childComplexity int) int
+	}
+
+	BuildSidecar struct {
+		Filename  func(childComplexity int) int
+		Key       func(childComplexity int) int
+		MediaType func(childComplexity int) int
+		Sha256    func(childComplexity int) int
+		Size      func(childComplexity int) int
 	}
 
 	BuildStage struct {
@@ -4649,6 +4658,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Build.SchemaVersion(childComplexity), true
+	case "Build.sidecars":
+		if e.ComplexityRoot.Build.Sidecars == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Sidecars(childComplexity), true
 	case "Build.stages":
 		if e.ComplexityRoot.Build.Stages == nil {
 			break
@@ -5742,6 +5757,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildServe.Versions(childComplexity), true
+
+	case "BuildSidecar.filename":
+		if e.ComplexityRoot.BuildSidecar.Filename == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSidecar.Filename(childComplexity), true
+	case "BuildSidecar.key":
+		if e.ComplexityRoot.BuildSidecar.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSidecar.Key(childComplexity), true
+	case "BuildSidecar.mediaType":
+		if e.ComplexityRoot.BuildSidecar.MediaType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSidecar.MediaType(childComplexity), true
+	case "BuildSidecar.sha256":
+		if e.ComplexityRoot.BuildSidecar.Sha256 == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSidecar.Sha256(childComplexity), true
+	case "BuildSidecar.size":
+		if e.ComplexityRoot.BuildSidecar.Size == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSidecar.Size(childComplexity), true
 
 	case "BuildStage.core":
 		if e.ComplexityRoot.BuildStage.Core == nil {
@@ -21013,6 +21059,14 @@ type BuildArtifact {
   deleted: Boolean!
 }
 
+type BuildSidecar {
+  key: String!
+  filename: String!
+  size: Int!
+  sha256: String!
+  mediaType: String
+}
+
 type BuildError {
   # The factory's own code, or core's: timeout, factory_lost, refused,
   # schema_changed, artifact_mismatch, artifact_too_large.
@@ -21153,6 +21207,7 @@ type Build {
   # The build's pipeline, in order.
   stages: [BuildStage!]!
   artifact: BuildArtifact
+  sidecars: [BuildSidecar!]!
   warnings: [String!]!
   # The output the factory sent with its result, its last 64 KiB: only for a
   # factory that sends no live log (buildLog has the log either way).
@@ -37784,6 +37839,47 @@ func (ec *executionContext) fieldContext_Build_artifact(_ context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _Build_sidecars(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Build_sidecars,
+		func(ctx context.Context) (any, error) {
+			return obj.Sidecars, nil
+		},
+		nil,
+		ec.marshalNBuildSidecar2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSidecarᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Build_sidecars(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Build",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "key":
+				return ec.fieldContext_BuildSidecar_key(ctx, field)
+			case "filename":
+				return ec.fieldContext_BuildSidecar_filename(ctx, field)
+			case "size":
+				return ec.fieldContext_BuildSidecar_size(ctx, field)
+			case "sha256":
+				return ec.fieldContext_BuildSidecar_sha256(ctx, field)
+			case "mediaType":
+				return ec.fieldContext_BuildSidecar_mediaType(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BuildSidecar", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Build_warnings(ctx context.Context, field graphql.CollectedField, obj *model.Build) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39913,6 +40009,8 @@ func (ec *executionContext) fieldContext_BuildConnection_nodes(_ context.Context
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -40098,6 +40196,8 @@ func (ec *executionContext) fieldContext_BuildEdge_node(_ context.Context, field
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -40505,6 +40605,8 @@ func (ec *executionContext) fieldContext_BuildEvent_build(_ context.Context, fie
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -43109,6 +43211,8 @@ func (ec *executionContext) fieldContext_BuildRecipeRunResult_bundleBuild(_ cont
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -43226,6 +43330,8 @@ func (ec *executionContext) fieldContext_BuildRecipeRunResult_minionBuilds(_ con
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -44250,6 +44356,151 @@ func (ec *executionContext) _BuildServe_kinds(ctx context.Context, field graphql
 func (ec *executionContext) fieldContext_BuildServe_kinds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "BuildServe",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSidecar_key(ctx context.Context, field graphql.CollectedField, obj *model.BuildSidecar) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSidecar_key,
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSidecar_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSidecar",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSidecar_filename(ctx context.Context, field graphql.CollectedField, obj *model.BuildSidecar) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSidecar_filename,
+		func(ctx context.Context) (any, error) {
+			return obj.Filename, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSidecar_filename(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSidecar",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSidecar_size(ctx context.Context, field graphql.CollectedField, obj *model.BuildSidecar) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSidecar_size,
+		func(ctx context.Context) (any, error) {
+			return obj.Size, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSidecar_size(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSidecar",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSidecar_sha256(ctx context.Context, field graphql.CollectedField, obj *model.BuildSidecar) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSidecar_sha256,
+		func(ctx context.Context) (any, error) {
+			return obj.Sha256, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSidecar_sha256(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSidecar",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSidecar_mediaType(ctx context.Context, field graphql.CollectedField, obj *model.BuildSidecar) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildSidecar_mediaType,
+		func(ctx context.Context) (any, error) {
+			return obj.MediaType, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildSidecar_mediaType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSidecar",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
@@ -85041,6 +85292,8 @@ func (ec *executionContext) fieldContext_Mutation_createBuild(ctx context.Contex
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -85188,6 +85441,8 @@ func (ec *executionContext) fieldContext_Mutation_cancelBuild(ctx context.Contex
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -85335,6 +85590,8 @@ func (ec *executionContext) fieldContext_Mutation_updateBuildDescription(ctx con
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -85482,6 +85739,8 @@ func (ec *executionContext) fieldContext_Mutation_setBuildAllowNewSessions(ctx c
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -85629,6 +85888,8 @@ func (ec *executionContext) fieldContext_Mutation_deleteBuildArtifact(ctx contex
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -104788,6 +105049,8 @@ func (ec *executionContext) fieldContext_Query_build(ctx context.Context, field 
 				return ec.fieldContext_Build_stages(ctx, field)
 			case "artifact":
 				return ec.fieldContext_Build_artifact(ctx, field)
+			case "sidecars":
+				return ec.fieldContext_Build_sidecars(ctx, field)
 			case "warnings":
 				return ec.fieldContext_Build_warnings(ctx, field)
 			case "log":
@@ -139326,6 +139589,11 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "artifact":
 			out.Values[i] = ec._Build_artifact(ctx, field, obj)
+		case "sidecars":
+			out.Values[i] = ec._Build_sidecars(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "warnings":
 			out.Values[i] = ec._Build_warnings(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -141052,6 +141320,62 @@ func (ec *executionContext) _BuildServe(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var buildSidecarImplementors = []string{"BuildSidecar"}
+
+func (ec *executionContext) _BuildSidecar(ctx context.Context, sel ast.SelectionSet, obj *model.BuildSidecar) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildSidecarImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildSidecar")
+		case "key":
+			out.Values[i] = ec._BuildSidecar_key(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "filename":
+			out.Values[i] = ec._BuildSidecar_filename(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "size":
+			out.Values[i] = ec._BuildSidecar_size(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sha256":
+			out.Values[i] = ec._BuildSidecar_sha256(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mediaType":
+			out.Values[i] = ec._BuildSidecar_mediaType(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -167511,6 +167835,32 @@ func (ec *executionContext) marshalNBuildServe2ᚖgithubᚗcomᚋlogoscoreᚋlog
 		return graphql.Null
 	}
 	return ec._BuildServe(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNBuildSidecar2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSidecarᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildSidecar) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuildSidecar2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSidecar(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuildSidecar2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildSidecar(ctx context.Context, sel ast.SelectionSet, v *model.BuildSidecar) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._BuildSidecar(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNBuildStage2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBuildStageᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.BuildStage) graphql.Marshaler {

@@ -107,6 +107,7 @@ type BuildOutcome struct {
 	State          string
 	Error          *models.BuildError
 	Artifact       *models.BuildArtifact
+	Sidecars       []models.BuildSidecar
 	Warnings       []string
 	Log            string
 	CancelledBy    *models.ModuleActor
@@ -199,11 +200,14 @@ type IBuildRepository interface {
 	// TrimmedLog records that the start of the build's live log went:
 	// bytes of text, lines lines.
 	TrimmedLog(ctx context.Context, buildID uuid.UUID, bytes, lines int64) error
+	// AddUploadedSidecarKey records a sidecar key uploaded during a build so
+	// unreported or aborted sidecar objects can be cleaned up.
+	AddUploadedSidecarKey(ctx context.Context, buildID uuid.UUID, key string) error
 	// RecordResult stores a succeeded result, received at at, whose artifact
-	// is still to be checked. False when the build is not building on
-	// instance, or a result was already recorded. When searchText is
-	// non-empty, search_text is updated alongside the artifact.
-	RecordResult(ctx context.Context, buildID uuid.UUID, instance string, artifact models.BuildArtifact, warnings []string, log, searchText string, at time.Time) (bool, error)
+	// and sidecars are still to be checked. False when the build is not
+	// building on instance, or a result was already recorded. When searchText
+	// is non-empty, search_text is updated alongside the artifact.
+	RecordResult(ctx context.Context, buildID uuid.UUID, instance string, artifact models.BuildArtifact, sidecars []models.BuildSidecar, warnings []string, log, searchText string, at time.Time) (bool, error)
 	// Finish moves a build in one of the from states to a final one. False
 	// when it was in none of them.
 	Finish(ctx context.Context, buildID uuid.UUID, from []string, out BuildOutcome) (bool, error)
@@ -565,10 +569,17 @@ func (r *buildRepository) TrimmedLog(ctx context.Context, buildID uuid.UUID, byt
 	return r.coll.UpdateOne(ctx, bson.M{"build_id": buildID}, bson.M{"$inc": bson.M{"log_bytes": -bytes, "log_trimmed": lines}})
 }
 
-func (r *buildRepository) RecordResult(ctx context.Context, buildID uuid.UUID, instance string, artifact models.BuildArtifact, warnings []string, log, searchText string, at time.Time) (bool, error) {
+func (r *buildRepository) AddUploadedSidecarKey(ctx context.Context, buildID uuid.UUID, key string) error {
+	return r.coll.UpdateOne(ctx, bson.M{"build_id": buildID}, bson.M{"$addToSet": bson.M{"uploaded_sidecar_keys": key}})
+}
+
+func (r *buildRepository) RecordResult(ctx context.Context, buildID uuid.UUID, instance string, artifact models.BuildArtifact, sidecars []models.BuildSidecar, warnings []string, log, searchText string, at time.Time) (bool, error) {
 	filter := buildingOn(buildID, instance)
 	filter["result_received"] = bson.M{"$ne": true}
 	set := bson.M{"result_received": true, "result_at": at, "artifact": artifact, "log": log}
+	if len(sidecars) > 0 {
+		set["sidecars"] = sidecars
+	}
 	if len(warnings) > 0 {
 		set["warnings"] = warnings
 	}
@@ -586,6 +597,9 @@ func finishUpdate(out BuildOutcome) bson.M {
 	}
 	if out.Artifact != nil {
 		set["artifact"] = out.Artifact
+	}
+	if len(out.Sidecars) > 0 {
+		set["sidecars"] = out.Sidecars
 	}
 	if len(out.Warnings) > 0 {
 		set["warnings"] = out.Warnings

@@ -119,6 +119,18 @@ func (f *fakeSessions) FindBySessionID(_ context.Context, id uuid.UUID) (*models
 	return nil, qmgo.ErrNoSuchDocuments
 }
 
+func (f *fakeSessions) FindOneByBuildID(_ context.Context, buildID uuid.UUID) (*models.MinionSession, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.rows {
+		if f.rows[i].BuildID == buildID && f.rows[i].ClosedAt == nil {
+			row := f.rows[i]
+			return &row, nil
+		}
+	}
+	return nil, qmgo.ErrNoSuchDocuments
+}
+
 func (f *fakeSessions) CheckIn(_ context.Context, id uuid.UUID, c repository.MinionSessionCheckIn) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

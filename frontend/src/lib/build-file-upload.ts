@@ -22,6 +22,11 @@ export function artifactUrl(buildId: string): string {
   return `${API_URL}/builds/${encodeURIComponent(buildId)}/artifact`
 }
 
+/** The URL a build's sidecar downloads from (the session cookie authenticates it). */
+export function sidecarUrl(buildId: string, key: string): string {
+  return `${API_URL}/builds/${encodeURIComponent(buildId)}/sidecars/${encodeURIComponent(key)}`
+}
+
 
 /**
  * POST a file for a build's file fields to the operation, with upload

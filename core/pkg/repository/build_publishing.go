@@ -101,8 +101,8 @@ func (r *buildPublisher) ReportStep(ctx context.Context, id uuid.UUID, instance,
 	return ok, err
 }
 
-func (r *buildPublisher) RecordResult(ctx context.Context, id uuid.UUID, instance string, artifact models.BuildArtifact, warnings []string, log, searchText string, at time.Time) (bool, error) {
-	ok, err := r.IBuildRepository.RecordResult(ctx, id, instance, artifact, warnings, log, searchText, at)
+func (r *buildPublisher) RecordResult(ctx context.Context, id uuid.UUID, instance string, artifact models.BuildArtifact, sidecars []models.BuildSidecar, warnings []string, log, searchText string, at time.Time) (bool, error) {
+	ok, err := r.IBuildRepository.RecordResult(ctx, id, instance, artifact, sidecars, warnings, log, searchText, at)
 	r.changed(ctx, id, ok && err == nil)
 	return ok, err
 }

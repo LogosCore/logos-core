@@ -886,6 +886,18 @@ func toBuildModel(b *models.Build) *model.Build {
 			Deleted:        a.Deleted,
 		}
 	}
+	out.Sidecars = make([]*model.BuildSidecar, 0, len(b.Sidecars))
+	if b.State == models.BuildStateSucceeded {
+		for _, sc := range b.Sidecars {
+			out.Sidecars = append(out.Sidecars, &model.BuildSidecar{
+				Key:       sc.Key,
+				Filename:  sc.Filename,
+				Size:      int(sc.Size),
+				Sha256:    sc.SHA256,
+				MediaType: strPtr(sc.MediaType),
+			})
+		}
+	}
 	if b.Error != nil {
 		out.Error = &model.BuildError{Code: b.Error.Code, Message: b.Error.Message}
 	}

@@ -77,6 +77,8 @@ func (a *App) NewRouter() *gin.Engine {
 	factory.GET("/builds/:build/files/:file", c.build.FactoryFile)
 	factory.GET("/builds/:build/inputs/:input", c.build.FactoryInput)
 	factory.PUT("/builds/:build/artifact", c.build.FactoryArtifact)
+	factory.PUT("/builds/:build/sidecars", c.build.FactoryPutSidecar)
+	factory.GET("/builds/:build/sidecars/:key", c.build.FactoryGetSidecar)
 	// A composite task's, for its factory: what an end returned when it is
 	// larger than a call carries, the files its tasks got, and the files the
 	// factory puts for it; the links its calls carry, signed for the call

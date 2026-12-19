@@ -90,6 +90,36 @@ func artifactKey(op, buildID uuid.UUID) string {
 	return path.Join("artifacts", op.String(), buildID.String())
 }
 
+// sidecarKey is where one sidecar of a build is stored.
+func sidecarKey(op, buildID uuid.UUID, key string) string {
+	return path.Join("sidecars", op.String(), buildID.String(), key)
+}
+
+func (s *Service) deleteSidecarKeys(ctx context.Context, op, buildID uuid.UUID, keys []string) {
+	seen := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		if err := s.store.Delete(ctx, sidecarKey(op, buildID, k)); err != nil {
+			s.logger.Warn("delete build sidecar", zap.String("build_id", buildID.String()), zap.String("key", k), zap.Error(err))
+		}
+	}
+}
+
+func (s *Service) deleteAllBuildSidecars(ctx context.Context, b *models.Build) {
+	if b == nil {
+		return
+	}
+	keys := make([]string, 0, len(b.Sidecars)+len(b.UploadedSidecarKeys))
+	for _, sc := range b.Sidecars {
+		keys = append(keys, sc.Key)
+	}
+	keys = append(keys, b.UploadedSidecarKeys...)
+	s.deleteSidecarKeys(ctx, b.OperationID, b.BuildID, keys)
+}
+
 // CreateBuild validates a build against the factory kind's current schema and
 // queues it: defaults filled in, the target's required commands added, each
 // connection's settings resolved against its channel's current schema, a
@@ -445,6 +475,7 @@ func (s *Service) CancelBuild(ctx context.Context, id string, actor models.Modul
 			s.cancelOn(b.BuildID, b.Instance)
 		}
 		_ = s.store.Delete(ctx, artifactKey(b.OperationID, b.BuildID))
+		s.deleteAllBuildSidecars(ctx, b)
 	}
 	if ok {
 		s.logger.Info("build cancelled", zap.String("build_id", b.BuildID.String()), zap.String("by", actor.ID))
@@ -488,6 +519,26 @@ func (s *Service) OpenArtifact(ctx context.Context, id string) (io.ReadCloser, *
 		return nil, b, fmt.Errorf("open artifact: %w", err)
 	}
 	return r, b, nil
+}
+
+// OpenSidecar streams one sidecar of a succeeded build for operator download.
+func (s *Service) OpenSidecar(ctx context.Context, id, key string) (io.ReadCloser, *models.Build, models.BuildSidecar, error) {
+	b, err := s.Build(ctx, id)
+	if err != nil {
+		return nil, nil, models.BuildSidecar{}, err
+	}
+	if b.State != models.BuildStateSucceeded {
+		return nil, b, models.BuildSidecar{}, invalid("the build has no sidecars to download")
+	}
+	sc, ok := models.SidecarByKey(b.Sidecars, key)
+	if !ok {
+		return nil, b, models.BuildSidecar{}, invalid("sidecar %q not found on this build", key)
+	}
+	r, _, err := s.store.Get(ctx, sc.ObjectKey)
+	if err != nil {
+		return nil, b, sc, fmt.Errorf("open sidecar %q: %w", key, err)
+	}
+	return r, b, sc, nil
 }
 
 // DeleteArtifact removes a finished build's artifact bytes; the build record
@@ -586,6 +637,17 @@ func (s *Service) DeleteBuild(ctx context.Context, id string, actor models.Modul
 	if err := s.store.Delete(ctx, artifactKey(b.OperationID, b.BuildID)); err != nil {
 		return fmt.Errorf("delete artifact: %w", err)
 	}
+	// Keep sidecar blobs alive while any open session of this build exists so
+	// runtime hooks (hello_hook, commands.prepare, task hooks) keep working.
+	keepSidecars := false
+	if s.repos.Sessions != nil && len(b.Sidecars) > 0 {
+		if sess, serr := s.repos.Sessions.FindOneByBuildID(ctx, b.BuildID); serr == nil && sess != nil {
+			keepSidecars = true
+		}
+	}
+	if !keepSidecars {
+		s.deleteAllBuildSidecars(ctx, b)
+	}
 	s.cleanRecipeSnapshotBlobs(ctx, b)
 	if err := s.repos.Minions.DeleteByBuildID(ctx, b.BuildID); err != nil {
 		return fmt.Errorf("delete minion: %w", err)
@@ -680,6 +742,7 @@ func (s *Service) DeleteOperationData(ctx context.Context, op uuid.UUID) error {
 		if err := s.store.Delete(ctx, artifactKey(op, b.BuildID)); err != nil {
 			s.logger.Warn("delete artifact with its operation", zap.String("build_id", b.BuildID.String()), zap.Error(err))
 		}
+		s.deleteAllBuildSidecars(ctx, b)
 	}
 	files, err := s.repos.Files.List(ctx, op)
 	if err != nil {

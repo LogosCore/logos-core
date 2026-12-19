@@ -16,6 +16,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/builds"
 	"github.com/logoscore/logos-core/core/pkg/composites"
 	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
@@ -27,6 +28,16 @@ import (
 )
 
 const leaseBuffer = 30 * time.Second
+
+func effectiveSidecars(b *models.Build, sess *models.MinionSession) []models.BuildSidecar {
+	if b != nil && len(b.Sidecars) > 0 {
+		return b.Sidecars
+	}
+	if sess != nil {
+		return sess.BuildSidecars
+	}
+	return nil
+}
 
 type look struct {
 	t       *models.MinionTask
@@ -549,6 +560,10 @@ func (s *Service) buildPrepareCommandsRequest(
 	}
 
 	expires := deadline.Add(time.Minute)
+	sidecars := b.Sidecars
+	if len(sidecars) == 0 {
+		sidecars = sess.BuildSidecars
+	}
 	return protocol.PrepareCommandsRequest{
 		TaskID:          t.TaskID.String(),
 		OperationID:     t.OperationID.String(),
@@ -571,6 +586,7 @@ func (s *Service) buildPrepareCommandsRequest(
 			SchemaVersion:    schemaVer,
 			Values:           buildVals,
 			ArtifactMetadata: artMeta,
+			Sidecars:         builds.SignSidecars(s.links, b.BuildID, sidecars, expires),
 		},
 		UploadURL: s.links.Sign(composites.PayloadPath(t.TaskID), expires),
 		Actor:     s.actor(ctx, t),
@@ -615,6 +631,7 @@ func (s *Service) buildPreprocessRequest(ctx context.Context, lk *look, deadline
 		Platform:    lk.build.Platform,
 		OS:          lk.session.Hello.OS,
 		Arch:        lk.session.Hello.Arch,
+		Sidecars:    builds.SignSidecars(s.links, lk.build.BuildID, effectiveSidecars(lk.build, lk.session), expires),
 		UploadURL:   s.links.Sign(composites.UploadPath(t.TaskID), expires),
 		APIToken:    tok,
 		APIScopes:   scopes,
@@ -670,6 +687,7 @@ func (s *Service) buildPostprocessRequest(ctx context.Context, lk *look, deadlin
 		OS:          lk.session.Hello.OS,
 		Arch:        lk.session.Hello.Arch,
 		Ctx:         p.Ctx,
+		Sidecars:    builds.SignSidecars(s.links, lk.build.BuildID, effectiveSidecars(lk.build, lk.session), expires),
 		UploadURL:   s.links.Sign(composites.UploadPath(t.TaskID), expires),
 		APIToken:    tok,
 		APIScopes:   scopes,

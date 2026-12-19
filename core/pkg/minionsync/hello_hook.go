@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/builds"
 	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -37,6 +38,13 @@ func (s *Service) WithHelloHook(rpc HelloHookCaller, reg HelloHookRegistry, toke
 	return s
 }
 
+// WithHelloHookLinks sets the build link signer used to attach signed sidecar
+// download URLs to factory.hello requests.
+func (s *Service) WithHelloHookLinks(links *builds.Links) *Service {
+	s.helloHookLinks = links
+	return s
+}
+
 type helloHookContext struct {
 	event       string
 	operationID uuid.UUID
@@ -52,6 +60,7 @@ type helloHookContext struct {
 	codec       *protocol.BuildCodec
 	hello       protocol.HelloItem
 	buildSnap   protocol.FactoryHelloBuild
+	sidecars    []models.BuildSidecar
 	creator     models.ModuleActor
 	pinnedInst  string
 	pinnedDev   bool
@@ -142,6 +151,10 @@ func (s *Service) runHelloHook(ctx context.Context, hctx helloHookContext) ([]by
 		deadline := s.now().Add(timeout)
 		lastRequired = cand.hook.Required
 
+		buildSnap := hctx.buildSnap
+		if len(hctx.sidecars) > 0 && s.helloHookLinks != nil {
+			buildSnap.Sidecars = builds.SignSidecars(s.helloHookLinks, hctx.buildID, hctx.sidecars, deadline.Add(time.Minute))
+		}
 		req := protocol.FactoryHelloRequest{
 			CallID:       callID.String(),
 			OperationID:  hctx.operationID.String(),
@@ -156,7 +169,7 @@ func (s *Service) runHelloHook(ctx context.Context, hctx helloHookContext) ([]by
 			Conn:         hctx.conn,
 			MaxDataBytes: maxData,
 			Hello:        helloInfo,
-			Build:        hctx.buildSnap,
+			Build:        buildSnap,
 			Actor:        actor,
 		}
 		if len(cand.hook.APIScopes) > 0 && s.helloHookTokens != nil {

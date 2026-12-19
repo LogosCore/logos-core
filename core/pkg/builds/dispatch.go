@@ -111,6 +111,7 @@ func (s *Service) fail(ctx context.Context, b *models.Build, code, msg string) {
 		return
 	}
 	if ok {
+		s.deleteAllBuildSidecars(ctx, b)
 		s.logger.Info("build failed", zap.String("build_id", b.BuildID.String()), zap.String("code", code), zap.String("reason", msg))
 		s.onBuildFinished(b.BuildID)
 	}
@@ -595,6 +596,7 @@ func (s *Service) baseRequest(ctx context.Context, b *models.Build, deadline tim
 		}
 	}
 	req.Artifact = protocol.ArtifactUpload{UploadURL: s.links.Sign(ArtifactPath(b.BuildID), expires), MaxSize: s.cfg.ArtifactMaxSize}
+	req.Sidecars = &protocol.ArtifactUpload{UploadURL: s.links.Sign(SidecarsUploadPath(b.BuildID), expires), MaxSize: s.cfg.ArtifactMaxSize}
 	return req, revs, nil
 }
 
@@ -644,11 +646,48 @@ func (s *Service) verify(ctx context.Context, buildID uuid.UUID) {
 			"the stored artifact's SHA-256 is %s; the factory reported %s", sum, b.Artifact.SHA256))
 		return
 	}
+	keptSidecars := make(map[string]bool, len(b.Sidecars))
+	for _, sc := range b.Sidecars {
+		keptSidecars[sc.Key] = true
+		scSize, scSum, scErr := s.digest(ctx, sc.ObjectKey, sc.Size)
+		switch {
+		case blob.IsNotFound(scErr):
+			_ = s.store.Delete(ctx, b.Artifact.ObjectKey)
+			s.fail(ctx, b, models.BuildErrorSidecarMismatch, fmt.Sprintf("the factory reported sidecar %q it did not upload", sc.Key))
+			return
+		case scErr != nil:
+			if s.now().After(b.Deadline.Add(verifyGiveUp)) {
+				_ = s.store.Delete(ctx, b.Artifact.ObjectKey)
+				s.fail(ctx, b, models.BuildErrorSidecarMismatch, fmt.Sprintf("sidecar %q could not be read to check it", sc.Key))
+				return
+			}
+			s.logger.Warn("check a build sidecar; will retry", zap.String("build_id", buildID.String()), zap.String("key", sc.Key), zap.Error(scErr))
+			return
+		case scSize != sc.Size:
+			_ = s.store.Delete(ctx, b.Artifact.ObjectKey)
+			s.fail(ctx, b, models.BuildErrorSidecarMismatch, fmt.Sprintf(
+				"the stored sidecar %q is %d bytes; the factory reported %d", sc.Key, scSize, sc.Size))
+			return
+		case scSum != sc.SHA256:
+			_ = s.store.Delete(ctx, b.Artifact.ObjectKey)
+			s.fail(ctx, b, models.BuildErrorSidecarMismatch, fmt.Sprintf(
+				"the stored sidecar %q SHA-256 is %s; the factory reported %s", sc.Key, scSum, sc.SHA256))
+			return
+		}
+	}
 	ok, err := s.repos.Builds.Finish(ctx, buildID, []string{models.BuildStateBuilding},
 		repository.BuildOutcome{State: models.BuildStateSucceeded, At: s.now()})
 	if err != nil || !ok {
 		return // cancelled meanwhile, or another core instance finished it
 	}
+	// Discard any sidecar uploads the factory did not report in result.sidecars.
+	var extra []string
+	for _, k := range b.UploadedSidecarKeys {
+		if !keptSidecars[k] {
+			extra = append(extra, k)
+		}
+	}
+	s.deleteSidecarKeys(ctx, b.OperationID, b.BuildID, extra)
 	if !b.IsBundle() {
 		m := &models.Minion{
 			BuildID: b.BuildID, OperationID: b.OperationID, ModuleName: b.ModuleName,

@@ -52,6 +52,7 @@ func TestRouteTable(t *testing.T) {
 		"GET /api/channel/link",
 		"GET /api/factory/builds/:build/files/:file",
 		"GET /api/factory/builds/:build/inputs/:input",
+		"GET /api/factory/builds/:build/sidecars/:key",
 		"GET /api/factory/link",
 		"GET /api/factory/sessions/:session",
 		"GET /api/factory/sessions/:session/artifact",
@@ -66,6 +67,7 @@ func TestRouteTable(t *testing.T) {
 		"GET /api/factory/tasks/:task/session",
 		"GET /api/v1/",
 		"GET /api/v1/builds/:id/artifact",
+		"GET /api/v1/builds/:id/sidecars/:key",
 		"GET /api/v1/exports/credentials.csv",
 		"GET /api/v1/exports/hashes.csv",
 		"GET /api/v1/graphql/ws",
@@ -125,6 +127,7 @@ func TestRouteTable(t *testing.T) {
 		"POST /api/v1/wiki/transfer/exports",
 		"POST /api/v1/wiki/transfer/imports",
 		"PUT /api/factory/builds/:build/artifact",
+		"PUT /api/factory/builds/:build/sidecars",
 		"PUT /api/factory/tasks/:task/files",
 		"PUT /api/factory/tasks/:task/payload",
 		"PUT /api/v1/minion-streams/:id",
@@ -154,6 +157,7 @@ func TestRouteAuthTiers(t *testing.T) {
 		// Behind AuthN.
 		"DELETE /api/v1/mcp":                          401,
 		"GET /api/v1/builds/:id/artifact":             401,
+		"GET /api/v1/builds/:id/sidecars/:key":        401,
 		"GET /api/v1/graphql/ws":                      401,
 		"GET /api/v1/login/me":                        401,
 		"GET /api/v1/mcp":                             401,
@@ -235,7 +239,9 @@ func TestRouteAuthTiers(t *testing.T) {
 		// build ends there first.
 		"GET /api/factory/builds/:build/files/:file":   404,
 		"GET /api/factory/builds/:build/inputs/:input": 404,
+		"GET /api/factory/builds/:build/sidecars/:key": 404,
 		"PUT /api/factory/builds/:build/artifact":      404,
+		"PUT /api/factory/builds/:build/sidecars":      404,
 		// A composite task's links, the same: a path naming no task ends
 		// there first.
 		"GET /api/factory/tasks/:task/data":        404,

@@ -26,6 +26,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/builds"
 	"github.com/logoscore/logos-core/core/pkg/cache"
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/factorytokens"
@@ -209,6 +210,7 @@ type Service struct {
 	helloHookRPC    HelloHookCaller
 	helloHookReg    HelloHookRegistry
 	helloHookTokens *factorytokens.Service
+	helloHookLinks  *builds.Links
 	// composites runs composite commands' tasks; nil: no reply waits for a
 	// factory's decision.
 	composites Composites
@@ -925,6 +927,7 @@ func (s *Service) newSession(ctx context.Context, from *sender, peer string, hel
 		codec:      b.Codec,
 		hello:      hello,
 		buildSnap:  factoryHelloBuildFromBuild(b),
+		sidecars:   b.Sidecars,
 		creator:    b.CreatedBy,
 		pinnedInst: b.PinnedInstance,
 		pinnedDev:  b.PinnedDev,
@@ -1029,6 +1032,7 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 		codec:      b.Codec,
 		hello:      hello,
 		buildSnap:  factoryHelloBuildFromBuild(b),
+		sidecars:   b.Sidecars,
 		creator:    b.CreatedBy,
 		pinnedInst: b.PinnedInstance,
 		pinnedDev:  b.PinnedDev,
@@ -1045,6 +1049,7 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 		SchemaID: b.SchemaID, SchemaVersion: b.SchemaVersion, FactoryVersion: b.FactoryVersion,
 		Commands: slices.Clone(b.Commands), CommandLoader: b.CommandLoader,
 		BuildValues: cloneBuildValues(b), ArtifactMetadata: claimArtifactMeta(b),
+		BuildSidecars:  slices.Clone(b.Sidecars),
 		PinnedInstance: b.PinnedInstance, PinnedDev: b.PinnedDev, BuildCreatedBy: b.CreatedBy,
 		BuildConnections:  models.BuildConnections{Items: slices.Clone(b.Connections.Items)},
 		HasMinionCommands: hasMinionCmds, MinionOps: minionOps, MinionCommands: minionCmds,
@@ -1314,6 +1319,7 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 				codec:      session.Codec,
 				hello:      hello,
 				buildSnap:  factoryHelloBuildFromSession(session),
+				sidecars:   session.BuildSidecars,
 				creator:    session.BuildCreatedBy,
 				pinnedInst: session.PinnedInstance,
 				pinnedDev:  session.PinnedDev,

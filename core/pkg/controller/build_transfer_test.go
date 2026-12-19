@@ -78,6 +78,18 @@ func (f *transferBuilds) FactoryArtifact(_ context.Context, build uuid.UUID, bod
 	return err
 }
 
+func (f *transferBuilds) OpenSidecar(_ context.Context, _, _ string) (io.ReadCloser, *models.Build, models.BuildSidecar, error) {
+	return nil, nil, models.BuildSidecar{}, builds.ErrBuildNotFound
+}
+
+func (f *transferBuilds) FactoryPutSidecar(_ context.Context, _ uuid.UUID, _ string, _ io.Reader, _ int64, _ string) error {
+	return nil
+}
+
+func (f *transferBuilds) FactoryGetSidecar(_ context.Context, _ uuid.UUID, _ string) (io.ReadCloser, models.BuildSidecar, error) {
+	return nil, models.BuildSidecar{}, builds.ErrTransferNotFound
+}
+
 // A factory follows its build's links: the file and the upload go through
 // with a link of core's, and nothing goes without one (no signature,
 // another build's, expired); the service's refusals keep their statuses.

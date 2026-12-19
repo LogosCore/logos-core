@@ -53,6 +53,8 @@ const (
 	BuildErrorSchemaChanged    = "schema_changed"
 	BuildErrorRefused          = "refused"            // the factory would not take the build
 	BuildErrorArtifactTooLarge = "artifact_too_large" // over the max_size the factory was given
+	BuildErrorSidecarTooLarge  = "sidecar_too_large"  // a sidecar over sidecars.max_size
+	BuildErrorSidecarMismatch  = "sidecar_mismatch"   // a reported sidecar missing or digest/size mismatch
 	// BuildErrorCredentials: a credential the build names is gone, or not
 	// of a type its field takes any more (converted since).
 	BuildErrorCredentials = "credentials"
@@ -219,8 +221,10 @@ type Build struct {
 	// arrive before the plan, and a step outside the plan is never shown.
 	StepReports map[string]BuildStepReport `bson:"step_reports,omitempty" json:"step_reports,omitempty"`
 
-	Artifact *BuildArtifact `bson:"artifact,omitempty" json:"artifact,omitempty"`
-	Warnings []string       `bson:"warnings,omitempty" json:"warnings,omitempty"`
+	Artifact            *BuildArtifact `bson:"artifact,omitempty" json:"artifact,omitempty"`
+	Sidecars            []BuildSidecar `bson:"sidecars,omitempty" json:"sidecars,omitempty"`
+	UploadedSidecarKeys []string       `bson:"uploaded_sidecar_keys,omitempty" json:"-"`
+	Warnings            []string       `bson:"warnings,omitempty" json:"warnings,omitempty"`
 	// Log is the output the factory sent with its result: kept only when
 	// it sent no live log (LogStreamed), which is in the build log chunks
 	// instead.
@@ -355,6 +359,28 @@ type BuildArtifact struct {
 	SecretKeys []string `bson:"secret_keys,omitempty" json:"-"`
 	ObjectKey  string   `bson:"object_key" json:"-"`
 	Deleted    bool     `bson:"deleted,omitempty" json:"deleted,omitempty"`
+}
+
+// BuildSidecar is a companion file emitted alongside a build's main artifact
+// (for example a linker .map, debug symbols, or an obfuscation table), stored
+// in the build bucket under ObjectKey.
+type BuildSidecar struct {
+	Key       string `bson:"key" json:"key"`
+	Filename  string `bson:"filename" json:"filename"`
+	Size      int64  `bson:"size" json:"size"`
+	SHA256    string `bson:"sha256" json:"sha256"`
+	MediaType string `bson:"media_type,omitempty" json:"media_type,omitempty"`
+	ObjectKey string `bson:"object_key" json:"-"`
+}
+
+// SidecarByKey returns the sidecar with key from sidecars, if present.
+func SidecarByKey(sidecars []BuildSidecar, key string) (BuildSidecar, bool) {
+	for _, sc := range sidecars {
+		if sc.Key == key {
+			return sc, true
+		}
+	}
+	return BuildSidecar{}, false
 }
 
 // BuildError is why a build failed: the factory's code, or core's own

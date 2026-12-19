@@ -292,6 +292,13 @@ export const BuildFields = graphql(`
       }
       deleted
     }
+    sidecars {
+      key
+      filename
+      size
+      sha256
+      mediaType
+    }
     error {
       code
       message

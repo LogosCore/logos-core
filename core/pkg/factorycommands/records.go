@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/builds"
 	"github.com/logoscore/logos-core/core/pkg/credentialrefs"
 	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/models"
@@ -29,10 +30,15 @@ const commandTokenTTL = 5 * time.Minute
 func (s *Service) request(ctx context.Context, t *models.MinionTask, sess *models.MinionSession, b *models.Build, declared []string) (protocol.FactoryCommandRequest, error) {
 	expires := s.now().Add(s.cfg.LinkTTL)
 	actor := s.actor(ctx, t)
+	sidecars := b.Sidecars
+	if len(sidecars) == 0 {
+		sidecars = sess.BuildSidecars
+	}
 	req := protocol.FactoryCommandRequest{
 		TaskID:    t.TaskID.String(),
 		Command:   t.Command,
 		Actor:     actor,
+		Sidecars:  builds.SignSidecars(s.links, b.BuildID, sidecars, expires),
 		UploadURL: s.links.Sign(UploadPath(t.TaskID), expires),
 	}
 	if len(t.Factory.Args) > 0 {
@@ -141,6 +147,7 @@ func (s *Service) Build(ctx context.Context, taskID uuid.UUID) (protocol.BuildRe
 			Target:        snap.Target,
 			Platform:      snap.Platform,
 			SchemaVersion: snap.SchemaVersion,
+			Sidecars:      builds.SignSidecars(s.links, snap.BuildID, snap.Sidecars, s.now().Add(s.cfg.LinkTTL)),
 			BuildDeleted:  true,
 			Commands:      append([]string(nil), snap.Commands...),
 			Compression:   snap.Compression,
@@ -191,6 +198,7 @@ func (s *Service) BuildBySession(ctx context.Context, sessionID, buildID uuid.UU
 			Target:        snap.Target,
 			Platform:      snap.Platform,
 			SchemaVersion: snap.SchemaVersion,
+			Sidecars:      builds.SignSidecars(s.links, snap.BuildID, snap.Sidecars, s.now().Add(s.cfg.LinkTTL)),
 			BuildDeleted:  true,
 			Commands:      append([]string(nil), snap.Commands...),
 			Compression:   snap.Compression,
@@ -312,6 +320,7 @@ func (s *Service) buildRecordWithPaths(ctx context.Context, b *models.Build, exp
 			r.Artifact.URL = s.links.Sign(artifactPath(), expires)
 		}
 	}
+	r.Sidecars = builds.SignSidecars(s.links, b.BuildID, b.Sidecars, expires)
 	for _, id := range b.FileIDs {
 		f, err := s.buildFiles.File(ctx, id.String())
 		if err != nil {

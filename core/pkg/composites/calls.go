@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/builds"
 	"github.com/logoscore/logos-core/core/pkg/factorytokens"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
 	"github.com/logoscore/logos-core/core/pkg/models"
@@ -197,10 +198,15 @@ func (s *Service) request(ctx context.Context, lk *look, event protocol.ComposeE
 		actorName = actor.Name
 	}
 	tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, lk.session, lk.build.ModuleName, lk.cmd.APIScopes, actorName, time.Until(expires))
+	sidecars := lk.build.Sidecars
+	if len(sidecars) == 0 {
+		sidecars = lk.session.BuildSidecars
+	}
 	req := protocol.ComposeRequest{TaskID: t.TaskID.String(), OperationID: t.OperationID.String(), SessionID: t.SessionID.String(),
 		BuildID: lk.build.BuildID.String(), Seq: seq, Event: event, Deadline: deadline, Command: t.Command, Args: s.args(lk, t.Command, t.Args),
 		Actor: actor, Target: lk.build.Target, Platform: lk.build.Platform, OS: lk.session.Hello.OS, Arch: lk.session.Hello.Arch,
 		Commands: slices.Clone(lk.session.EffectiveCommands(lk.build)), Ctx: c.Ctx, SubtasksUnderWay: under, SubtasksEnded: max(c.Subtasks-under, 0),
+		Sidecars:  builds.SignSidecars(s.links, lk.build.BuildID, sidecars, expires),
 		UploadURL: s.links.Sign(UploadPath(t.TaskID), expires), APIToken: tok, APIScopes: scopes}
 	if req.Commands == nil {
 		req.Commands = []string{}

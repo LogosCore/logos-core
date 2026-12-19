@@ -14,6 +14,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-core/core/pkg/responses"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
 
@@ -23,10 +24,13 @@ type BuildService interface {
 	UploadFile(ctx context.Context, op uuid.UUID, name, mediaType string, body io.Reader, size int64, actor models.ModuleActor) (*models.BuildFile, error)
 	Build(ctx context.Context, id string) (*models.Build, error)
 	OpenArtifact(ctx context.Context, buildID string) (io.ReadCloser, *models.Build, error)
+	OpenSidecar(ctx context.Context, buildID, key string) (io.ReadCloser, *models.Build, models.BuildSidecar, error)
 	CheckLink(path, expires, sig string) error
 	FactoryFile(ctx context.Context, build, file uuid.UUID) (io.ReadCloser, *models.BuildFile, error)
 	FactoryInput(ctx context.Context, build, sourceBuild uuid.UUID) (io.ReadCloser, *models.BuildArtifact, error)
 	FactoryArtifact(ctx context.Context, build uuid.UUID, body io.Reader, size int64, contentType string) error
+	FactoryPutSidecar(ctx context.Context, build uuid.UUID, key string, body io.Reader, size int64, contentType string) error
+	FactoryGetSidecar(ctx context.Context, build uuid.UUID, key string) (io.ReadCloser, models.BuildSidecar, error)
 }
 
 // BuildController serves the byte paths of minion builds: build file uploads
@@ -168,6 +172,52 @@ func (bc *BuildController) DownloadArtifact(c *gin.Context) {
 	}
 }
 
+// DownloadSidecar handles GET /api/v1/builds/{id}/sidecars/{key}.
+// Operators and admins of the build's operation may download any sidecar of a
+// succeeded build as an attachment.
+func (bc *BuildController) DownloadSidecar(c *gin.Context) {
+	ctx := c.Request.Context()
+	b, err := bc.builds.Build(ctx, c.Param("id"))
+	switch {
+	case errors.Is(err, builds.ErrBuildNotFound):
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("build not found"))
+		return
+	case err != nil:
+		bc.logger.Error("Failed to look up build for sidecar", zap.String("build_id", c.Param("id")), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+		return
+	}
+	if models.IsPublicOperation(b.OperationID) || !callerHasOperationRole(c, bc.opRepo, b.OperationID, models.OperationRoleOperator) {
+		c.JSON(http.StatusForbidden, responses.ErrForbidden)
+		return
+	}
+	key := c.Param("key")
+	r, _, sc, err := bc.builds.OpenSidecar(ctx, b.BuildID.String(), key)
+	var invalid *builds.ValidationError
+	switch {
+	case errors.As(err, &invalid):
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("%s", invalid.Message))
+		return
+	case err != nil:
+		bc.logger.Error("Failed to open a build sidecar", zap.String("build_id", c.Param("id")), zap.String("key", key), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+		return
+	}
+	defer r.Close()
+
+	c.Header("Content-Type", "application/octet-stream")
+	c.Header("Content-Disposition", contentDispositionFor(sc.Filename, "application/octet-stream", false))
+	c.Header("Content-Length", strconv.FormatInt(sc.Size, 10))
+	c.Header("Cache-Control", "private, no-store")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
+	c.Header("ETag", `"`+strings.ToLower(sc.SHA256)+`"`)
+	c.Status(http.StatusOK)
+	if _, err := io.Copy(c.Writer, r); err != nil {
+		bc.logger.Debug("Sidecar stream aborted", zap.Error(err))
+	}
+}
+
 // FactoryFile handles GET /api/factory/builds/{build}/files/{file}: one of a
 // build's files, for the factory building it, from the link its
 // factory.build carries (docs: minion-build, Files). The link is the
@@ -284,6 +334,56 @@ func (bc *BuildController) FactoryArtifact(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// FactoryPutSidecar handles PUT /api/factory/builds/{build}/sidecars: a named
+// companion file uploaded by the factory building it, with Logos-Sidecar-Key.
+func (bc *BuildController) FactoryPutSidecar(c *gin.Context) {
+	build, err := uuid.Parse(c.Param("build"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("%s", builds.ErrTransferNotFound.Error()))
+		return
+	}
+	if !bc.linkOK(c, builds.SidecarsUploadPath(build)) {
+		return
+	}
+	err = bc.builds.FactoryPutSidecar(c.Request.Context(), build, c.GetHeader(protocol.HeaderSidecarKey),
+		c.Request.Body, c.Request.ContentLength, canonicalContentType(c.GetHeader("Content-Type")))
+	if !bc.transferOK(c, build, err) {
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// FactoryGetSidecar handles GET /api/factory/builds/{build}/sidecars/{key}:
+// one sidecar of a build, for a runtime factory hook via its signed link.
+func (bc *BuildController) FactoryGetSidecar(c *gin.Context) {
+	build, err := uuid.Parse(c.Param("build"))
+	key := c.Param("key")
+	if err != nil || !protocol.ValidSidecarKey(key) {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("%s", builds.ErrTransferNotFound.Error()))
+		return
+	}
+	if !bc.linkOK(c, builds.SidecarPath(build, key)) {
+		return
+	}
+	r, sc, err := bc.builds.FactoryGetSidecar(c.Request.Context(), build, key)
+	if !bc.transferOK(c, build, err) {
+		return
+	}
+	defer r.Close()
+
+	mediaType := sc.MediaType
+	if mediaType == "" {
+		mediaType = "application/octet-stream"
+	}
+	c.Header("Content-Type", mediaType)
+	c.Header("Content-Length", strconv.FormatInt(sc.Size, 10))
+	c.Header("Cache-Control", "private, no-store")
+	c.Status(http.StatusOK)
+	if _, err := io.Copy(c.Writer, r); err != nil {
+		bc.logger.Debug("Build sidecar stream aborted", zap.String("build_id", build.String()), zap.String("key", key), zap.Error(err))
+	}
+}
+
 // linkOK checks the link a factory followed to path: false once it has
 // answered.
 func (bc *BuildController) linkOK(c *gin.Context, path string) bool {
@@ -307,6 +407,8 @@ func (bc *BuildController) transferOK(c *gin.Context, build uuid.UUID, err error
 		c.JSON(http.StatusConflict, responses.NewErrorResponse("%s", err.Error()))
 	case errors.Is(err, builds.ErrLengthRequired):
 		c.JSON(http.StatusLengthRequired, responses.NewErrorResponse("%s", err.Error()))
+	case errors.Is(err, builds.ErrInvalidSidecarKey), errors.Is(err, builds.ErrTooManySidecars):
+		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("%s", err.Error()))
 	case errors.As(err, &tooLarge):
 		c.JSON(http.StatusRequestEntityTooLarge, responses.NewErrorResponse("%s", err.Error()))
 	default:

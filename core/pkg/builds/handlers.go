@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/messaging"
@@ -93,6 +94,7 @@ func (s *Service) HandleResult(ctx context.Context, req messaging.Envelope) (any
 			return nil, notWaiting(r.BuildID, instance)
 		}
 		s.logger.Info("build failed", zap.String("build_id", r.BuildID), zap.String("code", r.Error.Code), zap.String("reason", r.Error.Message))
+		s.deleteAllBuildSidecars(ctx, b)
 		s.onBuildFinished(b.BuildID)
 		return recorded, nil
 	}
@@ -108,6 +110,7 @@ func (s *Service) HandleResult(ctx context.Context, req messaging.Envelope) (any
 		if err := s.store.Delete(ctx, artifactKey(b.OperationID, b.BuildID)); err != nil {
 			s.logger.Warn("delete an artifact over its limit", zap.String("build_id", r.BuildID), zap.Error(err))
 		}
+		s.deleteAllBuildSidecars(ctx, b)
 		ok, err := s.repos.Builds.Finish(ctx, b.BuildID, []string{models.BuildStateBuilding}, repository.BuildOutcome{
 			State: models.BuildStateFailed, Error: &models.BuildError{Code: models.BuildErrorArtifactTooLarge, Message: fmt.Sprintf(
 				"the factory reported a %d-byte artifact; it was given a limit of %d bytes", r.Artifact.Size, limit)},
@@ -122,6 +125,40 @@ func (s *Service) HandleResult(ctx context.Context, req messaging.Envelope) (any
 		s.logger.Info("build failed", zap.String("build_id", r.BuildID), zap.String("code", models.BuildErrorArtifactTooLarge))
 		s.onBuildFinished(b.BuildID)
 		return recorded, nil
+	}
+
+	var sidecars []models.BuildSidecar
+	if len(r.Sidecars) > 0 {
+		sidecars = make([]models.BuildSidecar, 0, len(r.Sidecars))
+		for _, k := range slices.Sorted(maps.Keys(r.Sidecars)) {
+			sc := r.Sidecars[k]
+			if sc.Size > limit {
+				_ = s.store.Delete(ctx, artifactKey(b.OperationID, b.BuildID))
+				s.deleteAllBuildSidecars(ctx, b)
+				ok, err := s.repos.Builds.Finish(ctx, b.BuildID, []string{models.BuildStateBuilding}, repository.BuildOutcome{
+					State: models.BuildStateFailed, Error: &models.BuildError{Code: models.BuildErrorSidecarTooLarge, Message: fmt.Sprintf(
+						"the factory reported a %d-byte sidecar %q; it was given a limit of %d bytes", sc.Size, k, limit)},
+					Warnings: r.Warnings, Log: resultLog(b, r), At: s.now(),
+				})
+				if err != nil {
+					return nil, fmt.Errorf("record a build over its sidecar limit: %w", err)
+				}
+				if !ok {
+					return nil, notWaiting(r.BuildID, instance)
+				}
+				s.logger.Info("build failed", zap.String("build_id", r.BuildID), zap.String("code", models.BuildErrorSidecarTooLarge))
+				s.onBuildFinished(b.BuildID)
+				return recorded, nil
+			}
+			sidecars = append(sidecars, models.BuildSidecar{
+				Key:       k,
+				Filename:  sc.Filename,
+				Size:      sc.Size,
+				SHA256:    sc.SHA256,
+				MediaType: sc.MediaType,
+				ObjectKey: sidecarKey(b.OperationID, b.BuildID, k),
+			})
+		}
 	}
 
 	art := models.BuildArtifact{
@@ -162,7 +199,7 @@ func (s *Service) HandleResult(ctx context.Context, req messaging.Envelope) (any
 	bCopy.Artifact = &art
 	searchText := models.BuildSearchText(&bCopy)
 
-	ok, err := s.repos.Builds.RecordResult(ctx, b.BuildID, instance, art, r.Warnings, resultLog(b, r), searchText, s.now())
+	ok, err := s.repos.Builds.RecordResult(ctx, b.BuildID, instance, art, sidecars, r.Warnings, resultLog(b, r), searchText, s.now())
 	if err != nil {
 		return nil, fmt.Errorf("record a build result: %w", err)
 	}
@@ -198,7 +235,7 @@ func resultRecorded(b *models.Build) bool {
 		switch b.Error.Code {
 		case models.BuildErrorTimeout, models.BuildErrorFactoryLost, models.BuildErrorSchemaChanged, models.BuildErrorRefused:
 			return false
-		case models.BuildErrorArtifactMismatch:
+		case models.BuildErrorArtifactMismatch, models.BuildErrorSidecarMismatch:
 			return b.ResultReceived
 		}
 		return true // the factory's code, or artifact_too_large: core's verdict on its result

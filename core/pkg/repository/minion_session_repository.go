@@ -34,6 +34,9 @@ type IMinionSessionRepository interface {
 	ByMachine(ctx context.Context, operationID uuid.UUID, machineID string) ([]models.MinionSession, error)
 	// FindBySessionID returns one session; IsNotFound on a miss.
 	FindBySessionID(ctx context.Context, sessionID uuid.UUID) (*models.MinionSession, error)
+	// FindOneByBuildID returns any non-closed session of buildID; IsNotFound
+	// when none exist.
+	FindOneByBuildID(ctx context.Context, buildID uuid.UUID) (*models.MinionSession, error)
 	// CheckIn records a message under the session id (MinionSessionCheckIn):
 	// the time, the end of the wait for the first check-in, where it came
 	// from in the session's external addresses, and when the session turns
@@ -242,6 +245,14 @@ func (r *minionSessionRepository) Insert(ctx context.Context, s *models.MinionSe
 func (r *minionSessionRepository) FindBySessionID(ctx context.Context, sessionID uuid.UUID) (*models.MinionSession, error) {
 	var s models.MinionSession
 	if err := r.coll.Find(ctx, bson.M{"session_id": sessionID}).One(&s); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+func (r *minionSessionRepository) FindOneByBuildID(ctx context.Context, buildID uuid.UUID) (*models.MinionSession, error) {
+	var s models.MinionSession
+	if err := r.coll.Find(ctx, bson.M{"build_id": buildID, "closed_at": nil}).One(&s); err != nil {
 		return nil, err
 	}
 	return &s, nil
@@ -560,6 +571,7 @@ type MinionSessionClaim struct {
 	CommandLoader    bool
 	BuildValues      models.JSONMap
 	ArtifactMetadata models.JSONMap
+	BuildSidecars    []models.BuildSidecar
 	PinnedInstance   string
 	PinnedDev        bool
 	BuildCreatedBy   models.ModuleActor
@@ -914,6 +926,10 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 	if len(c.ArtifactMetadata) > 0 {
 		artMeta = lit(c.ArtifactMetadata)
 	}
+	var buildSidecars any = "$$REMOVE"
+	if len(c.BuildSidecars) > 0 {
+		buildSidecars = lit(c.BuildSidecars)
+	}
 	var minionOps, minionCmds, cmdsAt any = "$$REMOVE", "$$REMOVE", "$$REMOVE"
 	if c.HasMinionCommands {
 		ops := c.MinionOps
@@ -958,6 +974,7 @@ func (r *minionSessionRepository) Claim(ctx context.Context, sessionID uuid.UUID
 		"command_loader":     c.CommandLoader,
 		"build_values":       buildVals,
 		"artifact_metadata":  artMeta,
+		"build_sidecars":     buildSidecars,
 		"minion_ops":         minionOps,
 		"minion_commands":    minionCmds,
 		"commands_at":        cmdsAt,

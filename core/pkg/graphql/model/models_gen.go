@@ -104,6 +104,7 @@ type Build struct {
 	Request                *string              `json:"request,omitempty"`
 	Stages                 []*BuildStage        `json:"stages"`
 	Artifact               *BuildArtifact       `json:"artifact,omitempty"`
+	Sidecars               []*BuildSidecar      `json:"sidecars"`
 	Warnings               []string             `json:"warnings"`
 	Log                    *string              `json:"log,omitempty"`
 	Error                  *BuildError          `json:"error,omitempty"`
@@ -472,6 +473,14 @@ type BuildServe struct {
 	ModuleName string   `json:"moduleName"`
 	Versions   []int    `json:"versions"`
 	Kinds      []string `json:"kinds"`
+}
+
+type BuildSidecar struct {
+	Key       string  `json:"key"`
+	Filename  string  `json:"filename"`
+	Size      int     `json:"size"`
+	Sha256    string  `json:"sha256"`
+	MediaType *string `json:"mediaType,omitempty"`
 }
 
 type BuildStage struct {

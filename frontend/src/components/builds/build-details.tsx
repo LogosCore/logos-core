@@ -67,6 +67,7 @@ import { useCanBuild } from "@/components/builds/build-access"
 import { BuildOverview } from "@/components/builds/build-overview"
 import { BuildCommands } from "@/components/builds/build-commands"
 import { BuildConnections } from "@/components/builds/build-connections"
+import { BuildSidecars } from "@/components/builds/build-sidecars"
 import { BuildRun } from "@/components/builds/build-run"
 import { StageIcon } from "@/components/builds/build-pipeline"
 import { BuildStateBadge } from "@/components/builds/build-state-badge"
@@ -150,6 +151,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
   const connections = isBundle ? 0 : recordedConnections(b).length
   // A tab for the minion's commands, unless it is a bundle or neither it nor its factory has any.
   const hasCommands = !isBundle && (b.commands.length > 0 || (allKinds.get(b.moduleName)?.commands.length ?? 0) > 0)
+  const sidecarsCount = b.sidecars?.length ?? 0
   const { canWrite } = useCanBuild(b.operationId)
   const cancel = useCancelBuild()
   const setAllowNewSessions = useSetBuildAllowNewSessions()
@@ -210,7 +212,15 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
       <Tabs
         value={tab}
         onValueChange={(v) => {
-          if (v === "overview" || v === "json" || v === "pipeline" || v === "connections" || v === "commands" || v === "targets") {
+          if (
+            v === "overview" ||
+            v === "json" ||
+            v === "pipeline" ||
+            v === "connections" ||
+            v === "commands" ||
+            v === "sidecars" ||
+            v === "targets"
+          ) {
             open({ kind: "build", id: b.id, tab: v })
           }
         }}
@@ -245,6 +255,12 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                 <TabsTrigger value="commands" className={RECORD_TABS_TRIGGER}>
                   Commands
                   <span className="text-xs text-muted-foreground tabular-nums">{b.commands.length}</span>
+                </TabsTrigger>
+              )}
+              {sidecarsCount > 0 && (
+                <TabsTrigger value="sidecars" className={RECORD_TABS_TRIGGER}>
+                  Sidecars
+                  <span className="text-xs text-muted-foreground tabular-nums">{sidecarsCount}</span>
                 </TabsTrigger>
               )}
               {hasTargets && (
@@ -428,6 +444,14 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
           <TabsContent value="commands" className="flex min-h-0 flex-col">
             <RecordModalBody cards>
               <BuildCommands build={b} />
+            </RecordModalBody>
+          </TabsContent>
+        )}
+
+        {sidecarsCount > 0 && (
+          <TabsContent value="sidecars" className="flex min-h-0 flex-col">
+            <RecordModalBody cards>
+              <BuildSidecars build={b} canWrite={canWrite} />
             </RecordModalBody>
           </TabsContent>
         )}

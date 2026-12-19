@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
 // A build's files and its artifact go through core (docs: minion-build,
@@ -34,6 +36,43 @@ func InputPath(build, sourceBuild uuid.UUID) string {
 // ArtifactPath is the path build's artifact is uploaded to: PUT.
 func ArtifactPath(build uuid.UUID) string {
 	return linkPrefix + build.String() + "/artifact"
+}
+
+// SidecarsUploadPath is the path build's sidecars are uploaded to: PUT with
+// Logos-Sidecar-Key.
+func SidecarsUploadPath(build uuid.UUID) string {
+	return linkPrefix + build.String() + "/sidecars"
+}
+
+// SidecarPath is the path of one sidecar of build: GET.
+func SidecarPath(build uuid.UUID, key string) string {
+	return linkPrefix + build.String() + "/sidecars/" + key
+}
+
+// LinkSigner signs a transfer path until expires (satisfied by *Links and the
+// per-package Links interfaces).
+type LinkSigner interface {
+	Sign(path string, expires time.Time) string
+}
+
+// SignSidecars converts stored BuildSidecars into a protocol map with signed
+// download URLs valid until expires. Returns nil when sidecars is empty or
+// links is nil.
+func SignSidecars(links LinkSigner, build uuid.UUID, sidecars []models.BuildSidecar, expires time.Time) map[string]protocol.BuildSidecar {
+	if len(sidecars) == 0 || links == nil {
+		return nil
+	}
+	out := make(map[string]protocol.BuildSidecar, len(sidecars))
+	for _, sc := range sidecars {
+		out[sc.Key] = protocol.BuildSidecar{
+			Filename:  sc.Filename,
+			Size:      sc.Size,
+			SHA256:    sc.SHA256,
+			MediaType: sc.MediaType,
+			URL:       links.Sign(SidecarPath(build, sc.Key), expires),
+		}
+	}
+	return out
 }
 
 // Link errors: a link that is not core's (or was changed), and one past its

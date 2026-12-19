@@ -352,14 +352,27 @@ func (f *fakeBuilds) ReportStep(_ context.Context, id uuid.UUID, instance, step,
 	return true, nil
 }
 
-func (f *fakeBuilds) RecordResult(_ context.Context, id uuid.UUID, instance string, art models.BuildArtifact, warnings []string, log, searchText string, at time.Time) (bool, error) {
+func (f *fakeBuilds) AddUploadedSidecarKey(_ context.Context, id uuid.UUID, key string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.rows[id]
+	if !ok {
+		return qmgo.ErrNoSuchDocuments
+	}
+	if !slices.Contains(b.UploadedSidecarKeys, key) {
+		b.UploadedSidecarKeys = append(b.UploadedSidecarKeys, key)
+	}
+	return nil
+}
+
+func (f *fakeBuilds) RecordResult(_ context.Context, id uuid.UUID, instance string, art models.BuildArtifact, sidecars []models.BuildSidecar, warnings []string, log, searchText string, at time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	b, ok := f.rows[id]
 	if !ok || b.State != models.BuildStateBuilding || b.Instance != instance || b.ResultReceived {
 		return false, nil
 	}
-	b.ResultReceived, b.ResultAt, b.Artifact, b.Warnings, b.Log = true, &at, &art, warnings, log
+	b.ResultReceived, b.ResultAt, b.Artifact, b.Sidecars, b.Warnings, b.Log = true, &at, &art, slices.Clone(sidecars), warnings, log
 	if searchText != "" {
 		b.SearchText = searchText
 	}
