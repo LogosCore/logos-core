@@ -652,6 +652,20 @@ export function validateRecipeDraft(
       }
       seen.add(norm)
       seenStaticSlotNames.set(slotKey, seen)
+    } else if (!e.askFileName && e.fileName.trim() === "") {
+      const src = nodesById.get(e.sourceNodeId)
+      const dst = nodesById.get(e.targetNodeId)
+      if (src && src.kind !== "input" && dst) {
+        const dstSlot = allKinds
+          .get(dst.moduleName)
+          ?.targets.find((t) => t.id === dst.target)
+          ?.inputs.find((s) => s.key === e.targetSlot)
+        if (dstSlot?.requireBuildFilename) {
+          issues.push(
+            `Connection "${recipeNodeTitle(src, allKinds)} → ${recipeNodeTitle(dst, allKinds)}": filename override is required (or enable "Ask filename on run").`,
+          )
+        }
+      }
     }
   }
   const sinks = nodes.filter((n) => (outgoingCount.get(n.id) ?? 0) === 0)
@@ -1461,6 +1475,7 @@ export function effectiveInputSlotForRootNode(
 ): { slot: TargetInput; derivesPlatformForTarget: Target | null } {
   const outEdges = edges.filter((e) => e.sourceNodeId === inputNode.id)
   let allowFiles = inputNode.allowFiles
+  let requireBuildFilename = false
   let maxFileSize = 0
   const acceptFiles: string[] = []
   let formats: string[] | null = inputNode.accepts?.formats.length ? [...inputNode.accepts.formats] : null
@@ -1478,6 +1493,9 @@ export function effectiveInputSlotForRootNode(
     const sl = t?.inputs.find((s) => s.key === e.targetSlot)
     if (!t || !sl) continue
     if (!sl.allowFiles) allowFiles = false
+    if (sl.requireBuildFilename && (!e.fileName.trim() || e.askFileName)) {
+      requireBuildFilename = true
+    }
     if (sl.maxFileSize > 0) {
       maxFileSize = maxFileSize === 0 ? sl.maxFileSize : Math.min(maxFileSize, sl.maxFileSize)
     }
@@ -1520,6 +1538,7 @@ export function effectiveInputSlotForRootNode(
       multiple: false,
       maxItems: 1,
       allowFiles,
+      requireBuildFilename,
       acceptFiles,
       maxFileSize,
       fileMetadata: [...fileMetadataByKey.values()],

@@ -549,6 +549,10 @@ func (s *Service) checkInputs(
 				out.add(itemKey, "invalid build ID")
 				continue
 			}
+			if in.RequireBuildFilename && overrideName == "" {
+				out.add(itemKey+".filename", "a filename is required for build inputs")
+				continue
+			}
 			seenKey := "build:" + bid.String()
 			if seenInSlot[seenKey] {
 				out.add(itemKey, "%q is listed twice", bid.String())

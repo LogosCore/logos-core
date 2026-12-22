@@ -757,17 +757,18 @@ func toBuildTargetInputModels(inputs []protocol.BuildInput) []*model.BuildTarget
 			}
 		}
 		out[i] = &model.BuildTargetInput{
-			Key:          in.Key,
-			Label:        orKey(in.Label, in.Key),
-			Description:  strPtr(in.Description),
-			Required:     in.Required,
-			Multiple:     in.Multiple,
-			MaxItems:     in.EffectiveMaxItems(),
-			Accepts:      accepts,
-			AllowFiles:   in.AllowFiles,
-			AcceptFiles:  orEmpty(in.AcceptFiles),
-			MaxFileSize:  int(in.MaxFileSize),
-			FileMetadata: toBuildFieldModels(in.FileMetadata),
+			Key:                  in.Key,
+			Label:                orKey(in.Label, in.Key),
+			Description:          strPtr(in.Description),
+			Required:             in.Required,
+			Multiple:             in.Multiple,
+			MaxItems:             in.EffectiveMaxItems(),
+			Accepts:              accepts,
+			AllowFiles:           in.AllowFiles,
+			RequireBuildFilename: in.RequireBuildFilename,
+			AcceptFiles:          orEmpty(in.AcceptFiles),
+			MaxFileSize:          int(in.MaxFileSize),
+			FileMetadata:         toBuildFieldModels(in.FileMetadata),
 		}
 	}
 	return out

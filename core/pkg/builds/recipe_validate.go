@@ -537,6 +537,9 @@ func (s *Service) validateRecipeGraph(
 			for _, e := range slotEdges {
 				src := byID[e.SourceNodeID]
 				checkStaticEdgeCompatibility(src, platforms[src.ID], schemas[src.ModuleName], n, slot, probs)
+				if checkFixedValues && slot.RequireBuildFilename && src.Kind != models.RecipeNodeKindInput && e.FileName == "" && !e.AskFileName {
+					probs.add("edges."+e.ID+".fileName", "a filename override is required for build inputs into %s.%s (or mark Ask on run)", n.Target, slot.Key)
+				}
 			}
 		}
 

@@ -292,4 +292,69 @@ func TestBundleBuildLifecycleLineageAndTransfers(t *testing.T) {
 	if !ok || !fileArt.IsFile() || fileArt.Platform != "windows/amd64" || fileArt.Metadata[protocol.MetadataEntryOffset] != float64(64) || !strings.Contains(fileArt.URL, "/files/") {
 		t.Fatalf("unexpected offered file InputArtifact: %+v", fileReq.InputArtifacts)
 	}
+
+	// Slot with RequireBuildFilename: build inputs require Filename, while file inputs may keep their uploaded name.
+	reqNameSchema := protocol.BuildSchema{
+		SchemaVersion: protocol.BuildSchemaV3,
+		Version:       1,
+		Targets: []protocol.BuildTarget{{
+			ID:        "named-zip",
+			Kind:      protocol.BuildKindBundle,
+			Label:     "Named ZIP",
+			Format:    protocol.FormatZip,
+			Platforms: []string{"any/any"},
+			Inputs: []protocol.BuildInput{{
+				Key:                  "items",
+				Label:                "Items",
+				Required:             true,
+				Multiple:             true,
+				AllowFiles:           true,
+				RequireBuildFilename: true,
+			}},
+		}},
+	}
+	r.reg.setActive(models.Module{
+		Instance: "crate-1",
+		Type:     protocol.ServiceFactory,
+		Name:     "crate",
+		Version:  "v1.0.0",
+		Status:   models.ModuleStatusRegistered,
+		RPCQueue: "logos.factory.rpc.crate-1",
+		Build:    &models.ModuleBuildSchema{BuildSchema: reqNameSchema},
+	})
+	r.reg.schemas["crate"] = &models.ModuleBuildSchema{BuildSchema: reqNameSchema}
+
+	var verr *ValidationError
+	if _, err := r.svc.CreateBuild(ctx, op, BuildInput{
+		Description: "Missing build filename",
+		ModuleName:  "crate",
+		Target:      "named-zip",
+		Platform:    "any/any",
+		Inputs:      map[string][]InputItem{"items": {{BuildID: picID.String()}}},
+		Actor:       alice,
+	}); !errors.As(err, &verr) || !strings.Contains(verr.Problems["inputs.items[0].filename"], "filename") {
+		t.Fatalf("expected inputs.items[0].filename validation error for build input, got %v (problems: %+v)", err, verr)
+	}
+
+	decoyFile, err := r.svc.UploadFile(ctx, op, "Report.pdf", "application/pdf", strings.NewReader("%PDF-1.4"), 8, alice)
+	if err != nil {
+		t.Fatalf("UploadFile decoy: %v", err)
+	}
+	namedBundle, err := r.svc.CreateBuild(ctx, op, BuildInput{
+		Description: "Named build + uploaded decoy",
+		ModuleName:  "crate",
+		Target:      "named-zip",
+		Platform:    "any/any",
+		Inputs: map[string][]InputItem{"items": {
+			{BuildID: picID.String(), Filename: "updater.exe"},
+			{FileID: decoyFile.FileID.String()},
+		}},
+		Actor: alice,
+	})
+	if err != nil {
+		t.Fatalf("CreateBuild with named build + unrenamed file: %v", err)
+	}
+	if len(namedBundle.Inputs) != 2 || namedBundle.Inputs[0].Filename != "updater.exe" || namedBundle.Inputs[1].Filename != "Report.pdf" {
+		t.Fatalf("unexpected inputs on namedBundle: %+v", namedBundle.Inputs)
+	}
 }

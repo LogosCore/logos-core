@@ -636,7 +636,12 @@ function readInputItem(
   problems: JsonProblem[],
 ): DocumentInputItem | null {
   if (raw === null || raw === undefined || raw === "") return null
-  if (typeof raw === "string") return { source: "build", buildId: raw }
+  if (typeof raw === "string") {
+    if (slot?.requireBuildFilename) {
+      at(here, 'Use {"build_id": "...", "filename": "..."} — this slot requires a filename for build inputs')
+    }
+    return { source: "build", buildId: raw }
+  }
   if (!isRecord(raw)) {
     at(here, slot?.allowFiles ? "Must be a build ID or {file_id, ...} object" : "Must be a build ID")
     return null
@@ -653,7 +658,12 @@ function readInputItem(
     at(here, "Specify either build_id or file_id, not both")
     return null
   }
-  if (buildId) return { source: "build", buildId, ...(filename ? { filename } : {}) }
+  if (buildId) {
+    if (slot?.requireBuildFilename && !filename) {
+      at(childPointer(here, "filename"), "Required for build inputs")
+    }
+    return { source: "build", buildId, ...(filename ? { filename } : {}) }
+  }
   if (fileId) {
     const platform = textOf(raw.platform, childPointer(here, "platform"), at).trim()
     const metadata =

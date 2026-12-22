@@ -282,6 +282,25 @@ function RunRecipeDialogInner({
   const inputRootNodes = useMemo(() => orderedNodes.filter((n) => n.kind === "input"), [orderedNodes])
   const stepNodes = useMemo(() => orderedNodes.filter((n) => n.kind !== "input"), [orderedNodes])
 
+  function edgeSlotRequiresBuildFilename(edge: { sourceNodeId: string; targetNodeId: string; targetSlot: string }): boolean {
+    const dst = graph.nodes.find((n) => n.id === edge.targetNodeId)
+    if (!dst) return false
+    const sl = allKinds
+      .get(dst.moduleName)
+      ?.targets.find((t) => t.id === dst.target)
+      ?.inputs.find((s) => s.key === edge.targetSlot)
+    return Boolean(sl?.requireBuildFilename)
+  }
+
+  function askedEdgeRequiresFilename(edge: { id: string; sourceNodeId: string; targetNodeId: string; targetSlot: string }): boolean {
+    if (!edgeSlotRequiresBuildFilename(edge)) return false
+    const src = graph.nodes.find((n) => n.id === edge.sourceNodeId)
+    if (!src) return false
+    if (src.kind !== "input") return true
+    const first = (rootInputs[src.id] ?? [])[0]
+    return Boolean(first && first.source === "build" && !(first.filename ?? "").trim())
+  }
+
   function evaluateAll(): {
     errors: Record<string, string>
     nodeInputs: BuildRecipeNodeRunInput[]
@@ -294,8 +313,13 @@ function RunRecipeDialogInner({
     }
 
     for (const edge of askedEdges) {
-      const fnErr = plainFilenameError(edgeFileNames[edge.id] ?? "")
-      if (fnErr) errors[`edgeFileNames.${edge.id}`] = fnErr
+      const val = (edgeFileNames[edge.id] ?? "").trim()
+      const fnErr = plainFilenameError(val)
+      if (fnErr) {
+        errors[`edgeFileNames.${edge.id}`] = fnErr
+      } else if (!val && askedEdgeRequiresFilename(edge)) {
+        errors[`edgeFileNames.${edge.id}`] = "Required"
+      }
     }
 
     const nodeInputs: BuildRecipeNodeRunInput[] = []
@@ -321,6 +345,16 @@ function RunRecipeDialogInner({
           errors[`${prefix}.filename`] = fnErr
         }
         if (first.source === "build") {
+          if (!fn) {
+            const needsInputFn = graph.edges.some((e) => {
+              if (e.sourceNodeId !== node.id || !edgeSlotRequiresBuildFilename(e)) return false
+              const effEdgeFn = (e.askFileName ? (edgeFileNames[e.id] ?? "") : e.fileName).trim()
+              return effEdgeFn === ""
+            })
+            if (needsInputFn) {
+              errors[`${prefix}.filename`] = "Required"
+            }
+          }
           nodeInputs.push({
             nodeId: node.id,
             input: {
@@ -758,12 +792,18 @@ function RunRecipeDialogInner({
                     const src = graph.nodes.find((n) => n.id === edge.sourceNodeId)
                     const dst = graph.nodes.find((n) => n.id === edge.targetNodeId)
                     const label = `${src ? recipeNodeTitle(src, allKinds) : edge.sourceNodeId} → ${dst ? recipeNodeTitle(dst, allKinds) : edge.targetNodeId}`
+                    const reqFn = askedEdgeRequiresFilename(edge)
                     return (
                       <SettingRow
                         key={edge.id}
                         id={`run-edge-${edge.id}`}
                         label={label}
-                        help={`Filename passed into slot "${edge.targetSlot}". Leave empty to keep the upstream filename.`}
+                        required={reqFn}
+                        help={
+                          reqFn
+                            ? `Filename passed into slot "${edge.targetSlot}".`
+                            : `Filename passed into slot "${edge.targetSlot}". Leave empty to keep the upstream filename.`
+                        }
                         error={shownErrors[`edgeFileNames.${edge.id}`]}
                       >
                         <Input

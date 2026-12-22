@@ -55,6 +55,7 @@ export const BuildSchemaFields = graphql(`
         multiple
         maxItems
         allowFiles
+        requireBuildFilename
         acceptFiles
         maxFileSize
         fileMetadata {

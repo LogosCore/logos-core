@@ -535,17 +535,18 @@ type ComplexityRoot struct {
 	}
 
 	BuildTargetInput struct {
-		AcceptFiles  func(childComplexity int) int
-		Accepts      func(childComplexity int) int
-		AllowFiles   func(childComplexity int) int
-		Description  func(childComplexity int) int
-		FileMetadata func(childComplexity int) int
-		Key          func(childComplexity int) int
-		Label        func(childComplexity int) int
-		MaxFileSize  func(childComplexity int) int
-		MaxItems     func(childComplexity int) int
-		Multiple     func(childComplexity int) int
-		Required     func(childComplexity int) int
+		AcceptFiles          func(childComplexity int) int
+		Accepts              func(childComplexity int) int
+		AllowFiles           func(childComplexity int) int
+		Description          func(childComplexity int) int
+		FileMetadata         func(childComplexity int) int
+		Key                  func(childComplexity int) int
+		Label                func(childComplexity int) int
+		MaxFileSize          func(childComplexity int) int
+		MaxItems             func(childComplexity int) int
+		Multiple             func(childComplexity int) int
+		RequireBuildFilename func(childComplexity int) int
+		Required             func(childComplexity int) int
 	}
 
 	BulkDeleted struct {
@@ -6062,6 +6063,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildTargetInput.Multiple(childComplexity), true
+	case "BuildTargetInput.requireBuildFilename":
+		if e.ComplexityRoot.BuildTargetInput.RequireBuildFilename == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildTargetInput.RequireBuildFilename(childComplexity), true
 	case "BuildTargetInput.required":
 		if e.ComplexityRoot.BuildTargetInput.Required == nil {
 			break
@@ -20834,6 +20841,7 @@ type BuildTargetInput {
   maxItems: Int!
   accepts: BuildArtifactAccepts
   allowFiles: Boolean!
+  requireBuildFilename: Boolean!
   acceptFiles: [String!]!
   maxFileSize: Int!
   fileMetadata: [ModuleField!]!
@@ -45305,6 +45313,8 @@ func (ec *executionContext) fieldContext_BuildTarget_inputs(_ context.Context, f
 				return ec.fieldContext_BuildTargetInput_accepts(ctx, field)
 			case "allowFiles":
 				return ec.fieldContext_BuildTargetInput_allowFiles(ctx, field)
+			case "requireBuildFilename":
+				return ec.fieldContext_BuildTargetInput_requireBuildFilename(ctx, field)
 			case "acceptFiles":
 				return ec.fieldContext_BuildTargetInput_acceptFiles(ctx, field)
 			case "maxFileSize":
@@ -45908,6 +45918,35 @@ func (ec *executionContext) _BuildTargetInput_allowFiles(ctx context.Context, fi
 }
 
 func (ec *executionContext) fieldContext_BuildTargetInput_allowFiles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildTargetInput",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildTargetInput_requireBuildFilename(ctx context.Context, field graphql.CollectedField, obj *model.BuildTargetInput) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildTargetInput_requireBuildFilename,
+		func(ctx context.Context) (any, error) {
+			return obj.RequireBuildFilename, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildTargetInput_requireBuildFilename(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "BuildTargetInput",
 		Field:      field,
@@ -141691,6 +141730,11 @@ func (ec *executionContext) _BuildTargetInput(ctx context.Context, sel ast.Selec
 			out.Values[i] = ec._BuildTargetInput_accepts(ctx, field, obj)
 		case "allowFiles":
 			out.Values[i] = ec._BuildTargetInput_allowFiles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "requireBuildFilename":
+			out.Values[i] = ec._BuildTargetInput_requireBuildFilename(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

@@ -528,17 +528,18 @@ type BuildTarget struct {
 }
 
 type BuildTargetInput struct {
-	Key          string                `json:"key"`
-	Label        string                `json:"label"`
-	Description  *string               `json:"description,omitempty"`
-	Required     bool                  `json:"required"`
-	Multiple     bool                  `json:"multiple"`
-	MaxItems     int                   `json:"maxItems"`
-	Accepts      *BuildArtifactAccepts `json:"accepts,omitempty"`
-	AllowFiles   bool                  `json:"allowFiles"`
-	AcceptFiles  []string              `json:"acceptFiles"`
-	MaxFileSize  int                   `json:"maxFileSize"`
-	FileMetadata []*ModuleField        `json:"fileMetadata"`
+	Key                  string                `json:"key"`
+	Label                string                `json:"label"`
+	Description          *string               `json:"description,omitempty"`
+	Required             bool                  `json:"required"`
+	Multiple             bool                  `json:"multiple"`
+	MaxItems             int                   `json:"maxItems"`
+	Accepts              *BuildArtifactAccepts `json:"accepts,omitempty"`
+	AllowFiles           bool                  `json:"allowFiles"`
+	RequireBuildFilename bool                  `json:"requireBuildFilename"`
+	AcceptFiles          []string              `json:"acceptFiles"`
+	MaxFileSize          int                   `json:"maxFileSize"`
+	FileMetadata         []*ModuleField        `json:"fileMetadata"`
 }
 
 type BulkDeleted struct {

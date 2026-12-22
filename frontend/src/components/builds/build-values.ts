@@ -112,6 +112,7 @@ export interface TargetInput {
   maxItems: number
   accepts: ArtifactAccepts | null
   allowFiles: boolean
+  requireBuildFilename?: boolean
   acceptFiles: string[]
   maxFileSize: number
   fileMetadata: FieldDef[]
@@ -352,6 +353,7 @@ export function factoryKindsByName(
               }
             : null,
           allowFiles: Boolean(inSlot.allowFiles),
+          requireBuildFilename: Boolean(inSlot.requireBuildFilename),
           acceptFiles: [...(inSlot.acceptFiles ?? [])],
           maxFileSize: inSlot.maxFileSize ?? 0,
           fileMetadata: sorted(inSlot.fileMetadata ?? []),
@@ -1595,6 +1597,9 @@ export function checkBuild(
           return
         }
         const id = item.buildId.trim()
+        if (slot.requireBuildFilename && !(item.filename ?? "").trim()) {
+          errors[`${at}.filename`] = "Required"
+        }
         if (!BUILD_UUID.test(id)) {
           errors[at] = "Must be a build ID (UUID)"
           return

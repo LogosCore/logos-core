@@ -251,6 +251,7 @@ type BuildTargetInput {
   maxItems: Int!
   accepts: BuildArtifactAccepts
   allowFiles: Boolean!
+  requireBuildFilename: Boolean!
   acceptFiles: [String!]!
   maxFileSize: Int!
   fileMetadata: [ModuleField!]!

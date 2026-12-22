@@ -566,17 +566,18 @@ type buildArtifactAcceptsView struct {
 }
 
 type buildTargetInputView struct {
-	Key          string                    `json:"key"`
-	Label        string                    `json:"label"`
-	Description  string                    `json:"description,omitempty"`
-	Required     bool                      `json:"required,omitempty"`
-	Multiple     bool                      `json:"multiple,omitempty"`
-	MaxItems     int                       `json:"maxItems,omitempty"`
-	Accepts      *buildArtifactAcceptsView `json:"accepts,omitempty"`
-	AllowFiles   bool                      `json:"allowFiles,omitempty"`
-	AcceptFiles  []string                  `json:"acceptFiles,omitempty"`
-	MaxFileSize  int                       `json:"maxFileSize,omitempty"`
-	FileMetadata []fieldView               `json:"fileMetadata,omitempty"`
+	Key                  string                    `json:"key"`
+	Label                string                    `json:"label"`
+	Description          string                    `json:"description,omitempty"`
+	Required             bool                      `json:"required,omitempty"`
+	Multiple             bool                      `json:"multiple,omitempty"`
+	MaxItems             int                       `json:"maxItems,omitempty"`
+	Accepts              *buildArtifactAcceptsView `json:"accepts,omitempty"`
+	AllowFiles           bool                      `json:"allowFiles,omitempty"`
+	RequireBuildFilename bool                      `json:"requireBuildFilename,omitempty"`
+	AcceptFiles          []string                  `json:"acceptFiles,omitempty"`
+	MaxFileSize          int                       `json:"maxFileSize,omitempty"`
+	FileMetadata         []fieldView               `json:"fileMetadata,omitempty"`
 }
 
 type buildTargetView struct {
@@ -720,7 +721,8 @@ func toBuildSchemaView(factory, instance string, schema *model.BuildSchema, targ
 			iv := buildTargetInputView{
 				Key: in.Key, Label: in.Label, Description: deref(in.Description), Required: in.Required,
 				Multiple: in.Multiple, MaxItems: in.MaxItems,
-				AllowFiles: in.AllowFiles, AcceptFiles: in.AcceptFiles, MaxFileSize: in.MaxFileSize,
+				AllowFiles: in.AllowFiles, RequireBuildFilename: in.RequireBuildFilename,
+				AcceptFiles: in.AcceptFiles, MaxFileSize: in.MaxFileSize,
 				FileMetadata: fieldViews(in.FileMetadata),
 			}
 			if in.Accepts != nil {

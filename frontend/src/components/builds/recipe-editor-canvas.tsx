@@ -1310,7 +1310,15 @@ function EdgeInspector({
 }) {
   const src = nodes.find((n) => n.id === edge.sourceNodeId)
   const dst = nodes.find((n) => n.id === edge.targetNodeId)
-  const fnErr = plainFilenameError(edge.fileName)
+  const dstSlot = dst
+    ? allKinds
+        .get(dst.moduleName)
+        ?.targets.find((t) => t.id === dst.target)
+        ?.inputs.find((s) => s.key === edge.targetSlot)
+    : undefined
+  const requiresBuildFn = Boolean(src && src.kind !== "input" && dstSlot?.requireBuildFilename)
+  const missingRequiredFn = requiresBuildFn && !edge.askFileName && !edge.fileName.trim()
+  const fnErr = plainFilenameError(edge.fileName) ?? (missingRequiredFn ? "Required (or enable Ask filename on run)" : null)
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -1334,13 +1342,15 @@ function EdgeInspector({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`edge-fn-${edge.id}`} className="text-xs font-medium">
-          Filename Override (optional)
+          {requiresBuildFn && !edge.askFileName ? "Filename Override (required)" : "Filename Override (optional)"}
         </label>
         <Input
           id={`edge-fn-${edge.id}`}
           value={edge.fileName}
           onChange={(e) => onUpdate((ed) => ({ ...ed, fileName: e.target.value }))}
-          placeholder="e.g. updater.exe (leave empty to keep upstream name)"
+          placeholder={
+            requiresBuildFn ? "e.g. updater.exe" : "e.g. updater.exe (leave empty to keep upstream name)"
+          }
           maxLength={255}
           disabled={readOnly}
           aria-invalid={!!fnErr || undefined}

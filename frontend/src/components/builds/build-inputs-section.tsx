@@ -463,7 +463,12 @@ function BuildInputSlotControl({
               <FilenameOverrideRow
                 id={`${id}-build-${i}-filename`}
                 value={item.filename ?? ""}
-                placeholder={cand?.artifact?.filename ?? "Keep original filename"}
+                placeholder={
+                  slot.requireBuildFilename
+                    ? "e.g. updater.exe"
+                    : (cand?.artifact?.filename ?? "Keep original filename")
+                }
+                required={Boolean(slot.requireBuildFilename)}
                 error={filenameError}
                 disabled={disabled || busy}
                 onChange={(filename) => updateItem(i, { ...item, filename })}
@@ -582,6 +587,7 @@ function FilenameOverrideRow({
   id,
   value,
   placeholder,
+  required,
   error,
   disabled,
   onChange,
@@ -589,6 +595,7 @@ function FilenameOverrideRow({
   id: string
   value: string
   placeholder: string
+  required?: boolean
   error?: string
   disabled: boolean
   onChange: (next: string) => void
@@ -597,7 +604,12 @@ function FilenameOverrideRow({
     <SettingRow
       id={id}
       label="Name inside bundle"
-      help="Optional filename to store this item under inside the bundle (does not rename the source record)."
+      required={required}
+      help={
+        required
+          ? "Filename to store this build under inside the bundle (does not rename the source record)."
+          : "Optional filename to store this item under inside the bundle (does not rename the source record)."
+      }
       error={error}
     >
       <Input

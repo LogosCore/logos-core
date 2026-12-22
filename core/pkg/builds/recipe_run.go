@@ -406,6 +406,30 @@ func (s *Service) RunRecipe(ctx context.Context, op uuid.UUID, in RunRecipeInput
 				probs.add(place+".target", "factory %q instance has no target %q", n.ModuleName, n.Target)
 				continue
 			}
+			slotByKey := make(map[string]protocol.BuildInput, len(target.Inputs))
+			for _, sl := range target.Inputs {
+				slotByKey[sl.Key] = sl
+			}
+			for _, e := range vg.Incoming[id] {
+				sl, ok := slotByKey[e.TargetSlot]
+				if !ok || !sl.RequireBuildFilename {
+					continue
+				}
+				src := vg.Nodes[e.SourceNodeID]
+				if src.Kind != models.RecipeNodeKindInput {
+					if edgeFileNames[e.ID] == "" {
+						probs.add("edgeFileNames."+e.ID, "a filename is required for build inputs into %s.%s", n.Target, sl.Key)
+					}
+					continue
+				}
+				if art, ok := initialArtifacts[src.ID]; ok && art.source == protocol.BuildInputSourceBuild {
+					srcIn := in.NodeInputs[src.ID]
+					hasInputName := srcIn.Input != nil && strings.TrimSpace(srcIn.Input.Filename) != ""
+					if !hasInputName && edgeFileNames[e.ID] == "" {
+						probs.add("nodeInputs."+src.ID+".input.filename", "a filename is required for build inputs into %s.%s", n.Target, sl.Key)
+					}
+				}
+			}
 			explicitPlat := strings.TrimSpace(runIn.Platform)
 			plat := cmp.Or(explicitPlat, n.Platform, resolvedPlatforms[id])
 			if target.PlatformFrom != "" {

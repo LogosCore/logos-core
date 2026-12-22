@@ -1034,6 +1034,7 @@ describe("bundle targets and artifact inputs", () => {
             multiple: false,
             maxItems: 0,
             allowFiles: true,
+            requireBuildFilename: false,
             acceptFiles: [".bin"],
             maxFileSize: 1 << 20,
             fileMetadata: [field({ key: "entry_offset", type: "int", required: true, min: 0 })],
@@ -1071,6 +1072,7 @@ describe("bundle targets and artifact inputs", () => {
             multiple: true,
             maxItems: 4,
             allowFiles: true,
+            requireBuildFilename: true,
             acceptFiles: [],
             maxFileSize: 0,
             fileMetadata: [],
@@ -1260,6 +1262,45 @@ describe("bundle targets and artifact inputs", () => {
     expect(ok.errors).toEqual({})
     expect(ok.input.inputs).toEqual({
       payload: { file_id: FILE_ID, metadata: { entry_offset: 64 } },
+    })
+  })
+
+  it("requires explicit filename for build inputs when requireBuildFilename is true, while allowing unrenamed files", () => {
+    const FILE_ID = "99999999-9999-4999-8999-999999999999"
+    const filesById = new Map([[FILE_ID, { name: "Report.pdf", size: 512, mediaType: "application/pdf" }]])
+    let form = initialForm(packer, { target: "zip" }, new Map())
+    form.description = "Named bundle"
+    form = withInput(
+      packer,
+      form,
+      "files",
+      [
+        { source: "build", buildId: BUILD_B },
+        { source: "file", fileId: FILE_ID },
+      ],
+      candidatesById,
+      allKinds,
+    )
+    const missing = evaluateForm(packer, form, new Map(), candidatesById, allKinds, filesById)
+    expect(missing.errors).toEqual({
+      "inputs.files[0].filename": "Required",
+    })
+
+    form = withInput(
+      packer,
+      form,
+      "files",
+      [
+        { source: "build", buildId: BUILD_B, filename: "updater.exe" },
+        { source: "file", fileId: FILE_ID },
+      ],
+      candidatesById,
+      allKinds,
+    )
+    const ok = evaluateForm(packer, form, new Map(), candidatesById, allKinds, filesById)
+    expect(ok.errors).toEqual({})
+    expect(ok.input.inputs).toEqual({
+      files: [{ build_id: BUILD_B, filename: "updater.exe" }, { file_id: FILE_ID }],
     })
   })
 })

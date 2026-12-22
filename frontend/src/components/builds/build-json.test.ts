@@ -595,8 +595,8 @@ describe("bundle build JSON", () => {
         traits: [],
         optionalTraits: [],
         inputs: [
-          { key: "primary", label: "Primary", description: null, required: true, multiple: false, maxItems: 0, allowFiles: true, acceptFiles: [".bin"], maxFileSize: 0, fileMetadata: [field({ key: "entry_offset", type: "int", required: true })], accepts: null },
-          { key: "extras", label: "Extras", description: null, required: false, multiple: true, maxItems: 4, allowFiles: true, acceptFiles: [], maxFileSize: 0, fileMetadata: [], accepts: null },
+          { key: "primary", label: "Primary", description: null, required: true, multiple: false, maxItems: 0, allowFiles: true, requireBuildFilename: false, acceptFiles: [".bin"], maxFileSize: 0, fileMetadata: [field({ key: "entry_offset", type: "int", required: true })], accepts: null },
+          { key: "extras", label: "Extras", description: null, required: false, multiple: true, maxItems: 4, allowFiles: true, requireBuildFilename: false, acceptFiles: [], maxFileSize: 0, fileMetadata: [], accepts: null },
         ],
         fields: [field({ key: "password", type: "string", default: "" })],
         metadata: [],

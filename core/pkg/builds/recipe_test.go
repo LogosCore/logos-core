@@ -580,3 +580,130 @@ func TestRecipePublicOperationBlockedAndTeardownCleansStagingAndSiblingMinions(t
 		t.Fatalf("expected DeleteOperationData to delete staging blob %s", stagingKey)
 	}
 }
+
+func TestRecipeRequireBuildFilenameValidation(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t)
+	r.svc.repos.Recipes = newFakeRecipes()
+
+	bSchema := recipeBundlerSchema()
+	for ti := range bSchema.Targets {
+		if bSchema.Targets[ti].ID == "zip-pack" {
+			for ii := range bSchema.Targets[ti].Inputs {
+				if bSchema.Targets[ti].Inputs[ii].Key == "items" {
+					bSchema.Targets[ti].Inputs[ii].RequireBuildFilename = true
+				}
+			}
+		}
+	}
+	r.reg.setActive(bobInstance("bob-1", 1), models.Module{
+		Instance: "packer-1",
+		Type:     protocol.ServiceFactory,
+		Name:     "packer",
+		Version:  "v1.0.0",
+		Status:   models.ModuleStatusRegistered,
+		RPCQueue: "logos.factory.rpc.packer-1",
+		Build:    &models.ModuleBuildSchema{BuildSchema: bSchema},
+	})
+	r.reg.schemas["packer"] = &models.ModuleBuildSchema{BuildSchema: bSchema}
+
+	// 1. Saving a recipe with minion -> RequireBuildFilename slot without FileName or AskFileName fails.
+	if _, err := r.svc.CreateRecipe(ctx, RecipeInput{
+		Name:        "Unrenamed minion edge",
+		OwnerUserID: uuid.New(),
+		Nodes: []models.BuildRecipeNode{
+			{ID: "m1", Kind: models.RecipeNodeKindMinion, ModuleName: "bob", Target: "dummy", Platform: "any/any"},
+			{ID: "z1", Kind: models.RecipeNodeKindBundle, ModuleName: "packer", Target: "zip-pack"},
+		},
+		Edges: []models.BuildRecipeEdge{
+			{ID: "e1", SourceNodeID: "m1", TargetNodeID: "z1", TargetSlot: "items"},
+		},
+	}); err == nil || !strings.Contains(err.Error(), "filename") {
+		t.Fatalf("expected CreateRecipe to reject unrenamed build edge, got %v", err)
+	}
+
+	// 2. Saving with AskFileName: true succeeds; running without EdgeFileNames fails.
+	rec, err := r.svc.CreateRecipe(ctx, RecipeInput{
+		Name:        "Asked minion edge",
+		OwnerUserID: uuid.New(),
+		Nodes: []models.BuildRecipeNode{
+			{ID: "m1", Kind: models.RecipeNodeKindMinion, ModuleName: "bob", Target: "dummy", Platform: "any/any"},
+			{ID: "z1", Kind: models.RecipeNodeKindBundle, ModuleName: "packer", Target: "zip-pack"},
+		},
+		Edges: []models.BuildRecipeEdge{
+			{ID: "e1", SourceNodeID: "m1", TargetNodeID: "z1", TargetSlot: "items", AskFileName: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRecipe with AskFileName: %v", err)
+	}
+
+	op := uuid.New()
+	if _, err := r.svc.RunRecipe(ctx, op, RunRecipeInput{
+		RecipeID:    &rec.RecipeID,
+		Description: "Missing asked edge filename",
+		NodeInputs:  map[string]RecipeNodeRunInput{"m1": {Values: map[string]any{"greeting": "hi"}}},
+		Actor:       alice,
+	}); err == nil || !strings.Contains(err.Error(), "filename") {
+		t.Fatalf("expected RunRecipe to reject missing asked edge filename, got %v", err)
+	}
+
+	// 3. Input root node feeding RequireBuildFilename slot: build without filename fails, file without filename succeeds.
+	srcBuildID := uuid.New()
+	srcKey := artifactKey(op, srcBuildID)
+	if err := r.store.Put(ctx, srcKey, strings.NewReader("ELF"), 3, "application/octet-stream"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.builds.Insert(ctx, &models.Build{
+		BuildID:     srcBuildID,
+		OperationID: op,
+		ModuleName:  "bob",
+		Target:      "dummy",
+		Platform:    "any/any",
+		State:       models.BuildStateSucceeded,
+		Artifact: &models.BuildArtifact{
+			Filename:  "bob-12345678.bin",
+			Size:      3,
+			SHA256:    sha("ELF"),
+			MediaType: "application/octet-stream",
+			ObjectKey: srcKey,
+		},
+		CreatedBy: alice,
+		CreatedAt: r.clock,
+		Deadline:  r.clock,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	inputNodes := []models.BuildRecipeNode{
+		{ID: "in1", Kind: models.RecipeNodeKindInput, AllowFiles: true},
+		{ID: "z1", Kind: models.RecipeNodeKindBundle, ModuleName: "packer", Target: "zip-pack"},
+	}
+	inputEdges := []models.BuildRecipeEdge{
+		{ID: "e1", SourceNodeID: "in1", TargetNodeID: "z1", TargetSlot: "items"},
+	}
+	if _, err := r.svc.RunRecipe(ctx, op, RunRecipeInput{
+		Description: "Unrenamed external build",
+		Nodes:       inputNodes,
+		Edges:       inputEdges,
+		NodeInputs:  map[string]RecipeNodeRunInput{"in1": {Input: &InputItem{BuildID: srcBuildID.String()}}},
+		Actor:       alice,
+	}); err == nil || !strings.Contains(err.Error(), "filename") {
+		t.Fatalf("expected RunRecipe to reject unrenamed external build input, got %v", err)
+	}
+
+	uploaded, err := r.svc.UploadFile(ctx, op, "Decoy.pdf", "application/pdf", strings.NewReader("PDF"), 3, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.RunRecipe(ctx, op, RunRecipeInput{
+		Description: "Uploaded decoy file keeps name",
+		Nodes:       inputNodes,
+		Edges:       inputEdges,
+		NodeInputs:  map[string]RecipeNodeRunInput{"in1": {Input: &InputItem{FileID: uploaded.FileID.String()}}},
+		Actor:       alice,
+	}); err != nil {
+		t.Fatalf("expected uploaded file input without override to succeed, got %v", err)
+	}
+	r.svc.wg.Wait()
+}
