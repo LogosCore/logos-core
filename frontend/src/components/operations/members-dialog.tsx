@@ -95,6 +95,22 @@ export function MembersDialog() {
     [suggestionsData, memberUserIds],
   )
 
+  const isMember = !!currentUserId && memberUserIds.has(currentUserId)
+
+  async function handleJoinSelf() {
+    if (!selectedOperation || !currentUserId) return
+    setError(null)
+    try {
+      await addMember.mutateAsync({
+        operationId: selectedOperation.id,
+        userId: currentUserId,
+        role: "ADMIN",
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to join operation")
+    }
+  }
+
   async function handleAddMember() {
     if (!selectedOperation || !selectedUserId) return
     setError(null)
@@ -189,7 +205,21 @@ export function MembersDialog() {
             {/* Add member section */}
             {canManage && (
               <div className="space-y-2 border-b pb-4">
-                <div className="text-sm font-medium">Add member</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-medium">Add member</div>
+                  {isAppAdmin && currentUserId && !isMember && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={handleJoinSelf}
+                      disabled={addMember.isPending}
+                    >
+                      <UserPlusIcon />
+                      Join as Admin
+                    </Button>
+                  )}
+                </div>
                 <div className="flex gap-2">
                   <SuggestionInput
                     className="flex-1"

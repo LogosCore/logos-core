@@ -608,3 +608,40 @@ func TestDistributionChannelEvent(t *testing.T) {
 		t.Fatal("heartbeats in the feed")
 	}
 }
+
+func TestBuildOperationFilters_AppAdminReceivesNonMemberEvents(t *testing.T) {
+	adminID := uuid.New()
+	otherOpID := uuid.New()
+	repo := &fakeOperationRepo{
+		findByID: map[string]models.Operation{
+			otherOpID.String(): {OperationID: otherOpID, Name: "Secret Op"},
+		},
+		findByMemberID: func(uuid.UUID) []models.Operation {
+			return nil // admin is not a member of any operation
+		},
+	}
+	r := &subscriptionResolver{Resolver: &Resolver{OperationRepo: repo}}
+	auth := gqlctx.AuthInfo{UserID: adminID.String(), Roles: []string{"admin"}}
+	ctx := gqlctx.WithAuthInfo(context.Background(), auth)
+
+	ev := eventbus.Event{
+		Topic:   eventbus.TopicWikiDocumentUpdated,
+		Payload: eventbus.WikiDocumentEventPayload{OperationID: otherOpID.String()},
+	}
+
+	f1, err := r.buildOperationFilter(ctx, auth, nil)
+	if err != nil {
+		t.Fatalf("buildOperationFilter(nil): %v", err)
+	}
+	if !f1(ev) {
+		t.Fatal("expected app admin unscoped filter to deliver non-member operation event")
+	}
+
+	f2, err := r.buildOperationsFilter(ctx, auth, nil)
+	if err != nil {
+		t.Fatalf("buildOperationsFilter(nil): %v", err)
+	}
+	if !f2(ev) {
+		t.Fatal("expected app admin unscoped multi-op filter to deliver non-member operation event")
+	}
+}

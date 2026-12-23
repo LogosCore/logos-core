@@ -128,7 +128,7 @@ export function SuggestionListbox({
       style={floatingStyle}
       className={cn(
         floatingStyle
-          ? "z-50 max-h-60 overflow-y-auto rounded-md border bg-popover shadow-md"
+          ? "z-[60] max-h-60 overflow-y-auto rounded-md border bg-popover shadow-md"
           : "absolute z-50 mt-1 w-full max-h-60 overflow-y-auto rounded-md border bg-popover shadow-md",
         className,
       )}
@@ -346,6 +346,7 @@ export function SuggestionInput({
     top: number
     left: number
     width: number
+    portalTarget: Element
   } | null>(null)
   useLayoutEffect(() => {
     // No clearing branch — when `showDropdown` flips to false the portal
@@ -356,7 +357,10 @@ export function SuggestionInput({
       const el = wrapperRef.current
       if (!el) return
       const r = el.getBoundingClientRect()
-      setFloatRect({ top: r.bottom, left: r.left, width: r.width })
+      // Stay inside Base UI's modal portal when rendered inside a Dialog/Sheet
+      // so the modal's inert/focus layer never blocks clicking suggestions.
+      const portalTarget = el.closest("[data-base-ui-portal]") ?? document.body
+      setFloatRect({ top: r.bottom, left: r.left, width: r.width, portalTarget })
     }
     update()
     // capture-phase scroll listener catches scroll events from any
@@ -427,7 +431,7 @@ export function SuggestionInput({
               width: floatRect.width,
             }}
           />,
-          document.body,
+          floatRect.portalTarget,
         )}
     </div>
   )

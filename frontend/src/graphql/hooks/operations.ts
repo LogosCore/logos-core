@@ -149,6 +149,11 @@ export function useAddOperationMember() {
         operationKeys.detail(vars.operationId),
         { operation: data.addOperationMember },
       )
+      queryClient.invalidateQueries({ queryKey: operationKeys.myRole(vars.operationId) })
+      queryClient.invalidateQueries({ queryKey: operationKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: operationKeys.infiniteLists() })
+      // Literal key (mirrors agentKeyKeys.all) to avoid pulling agent-keys GraphQL documents into the app shell bundle.
+      queryClient.invalidateQueries({ queryKey: ["agent-keys"] })
     },
   })
 }
@@ -163,6 +168,11 @@ export function useRemoveOperationMember() {
         operationKeys.detail(vars.operationId),
         { operation: data.removeOperationMember },
       )
+      queryClient.invalidateQueries({ queryKey: operationKeys.myRole(vars.operationId) })
+      queryClient.invalidateQueries({ queryKey: operationKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: operationKeys.infiniteLists() })
+      // Literal key (mirrors agentKeyKeys.all) to avoid pulling agent-keys GraphQL documents into the app shell bundle.
+      queryClient.invalidateQueries({ queryKey: ["agent-keys"] })
     },
   })
 }
@@ -177,6 +187,8 @@ export function useUpdateOperationMemberRole() {
         operationKeys.detail(vars.operationId),
         { operation: data.updateOperationMemberRole },
       )
+      queryClient.invalidateQueries({ queryKey: operationKeys.myRole(vars.operationId) })
+      queryClient.invalidateQueries({ queryKey: ["agent-keys"] })
     },
   })
 }

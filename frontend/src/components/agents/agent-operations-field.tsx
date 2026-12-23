@@ -4,8 +4,10 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { SearchInput } from "@/components/ui/search-input"
+import { Permissions } from "@/constants/permissions"
 import { useMyOperations } from "@/hooks/use-my-operations"
 import { effectiveRole } from "@/lib/agent-scope"
+import { useAuthStore } from "@/stores/auth"
 import type { OperationRole } from "@/graphql/gql/graphql"
 import { Choice } from "./agent-form-parts"
 
@@ -36,6 +38,7 @@ export function AgentOperationsField({
 }) {
   const [search, setSearch] = useState("")
   const debounced = search.trim()
+  const isAppAdmin = useAuthStore((s) => s.hasPermission(Permissions.OPERATION_DELETE))
 
   const all = useMyOperations("")
   const listed = useMyOperations(debounced)
@@ -139,6 +142,11 @@ export function AgentOperationsField({
             </div>
           )}
         </div>
+      )}
+      {isAppAdmin && (
+        <p className="text-xs text-muted-foreground">
+          Only operations you are a member of are listed — agent keys do not inherit global admin access.
+        </p>
       )}
     </div>
   )

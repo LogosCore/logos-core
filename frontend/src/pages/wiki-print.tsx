@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Navigate, useParams } from "react-router"
 import { useIsFetching } from "@tanstack/react-query"
+import { Permissions } from "@/constants/permissions"
+import { useAuthStore } from "@/stores/auth"
 import { useMyOperationRole } from "@/graphql/hooks/operations"
 import { useWikiDocument } from "@/graphql/hooks/wiki"
 import { PrintModeProvider } from "@/hooks/use-print-mode"
@@ -69,13 +71,14 @@ function WikiPrintPageInner({
   const doc = docData?.wikiDocument ?? null
   const operationId = doc?.operationId ?? null
 
+  const isAppAdmin = useAuthStore((s) => s.hasPermission(Permissions.OPERATION_DELETE))
   const { data: roleData, isLoading: isRoleLoading } =
     useMyOperationRole(operationId ?? "")
   // We mount the editor as read-only regardless of role — even editors are
   // viewing a print snapshot here, not editing — but we still wait for the
   // role query to settle so we don't kick off the Hocuspocus connection
-  // before knowing the user is a member.
-  const canRead = !isRoleLoading && roleData?.myOperationRole != null
+  // before knowing the user is a member (or app admin).
+  const canRead = !isRoleLoading && (isAppAdmin || roleData?.myOperationRole != null)
 
   // True after WikiEditor calls onReady — Y.js has synced its initial
   // state and the editor view is mounted. ProseMirror's custom node views

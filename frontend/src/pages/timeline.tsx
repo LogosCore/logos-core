@@ -10,6 +10,8 @@ import { Navigate, useSearchParams } from "react-router"
 import { RouteIcon } from "lucide-react"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
+import { Permissions } from "@/constants/permissions"
+import { useAuthStore } from "@/stores/auth"
 import {
   useMyOperationRole,
   useOperation,
@@ -396,9 +398,10 @@ function TimelinePageInner({ operationId }: { operationId: string }) {
   // toolbar opens it in create mode; EventDetailsDialog opens it in edit
   // mode after the user clicks "Edit" on a custom event.
 
+  const isAppAdmin = useAuthStore((s) => s.hasPermission(Permissions.OPERATION_DELETE))
   const { data: roleData } = useMyOperationRole(operationId)
   const myRole = roleData?.myOperationRole ?? null
-  const canEditTimeline = myRole === "ADMIN" || myRole === "OPERATOR"
+  const canEditTimeline = isAppAdmin || myRole === "ADMIN" || myRole === "OPERATOR"
 
   const [customDialogOpen, setCustomDialogOpen] = useState(false)
   const [customEventBeingEdited, setCustomEventBeingEdited] =

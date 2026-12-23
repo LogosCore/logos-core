@@ -20,6 +20,12 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
 
+// isHumanAppAdmin reports whether the caller is a human app-level admin
+// (not an agent key or factory task token, which never inherit global admin).
+func isHumanAppAdmin(auth gqlctx.AuthInfo) bool {
+	return auth.Agent == nil && auth.FactoryTask == nil && slices.Contains(auth.Roles, "admin")
+}
+
 // buildOperationFilter creates an event bus filter for operation-scoped subscriptions.
 // If operationID is provided, filters to that single operation.
 // Otherwise, fetches the caller's operations and filters to that set.
@@ -54,15 +60,24 @@ func (r *subscriptionResolver) buildOperationFilter(ctx context.Context, auth gq
 				return false
 			}
 			// If this user was removed from the operation, deliver the removal
-			// event (so the client can react) then stop all future events.
-			if p, ok := event.Payload.(eventbus.OperationMemberPayload); ok &&
-				p.MemberID == auth.UserID &&
-				event.Topic == eventbus.TopicOperationMemberRemoved {
-				revoked = true
-				return true
+			// event (so the client can react) then stop all future events
+			// (unless the caller is an app admin who retains access).
+			if !isHumanAppAdmin(auth) {
+				if p, ok := event.Payload.(eventbus.OperationMemberPayload); ok &&
+					p.MemberID == auth.UserID &&
+					event.Topic == eventbus.TopicOperationMemberRemoved {
+					revoked = true
+					return true
+				}
 			}
 			return !revoked
 		}, nil
+	}
+
+	// Human app admins can read every operation, so an unscoped subscription
+	// delivers events across all operations without requiring membership.
+	if isHumanAppAdmin(auth) {
+		return func(eventbus.Event) bool { return true }, nil
 	}
 
 	// Fetch the caller's operations to build a membership set.
@@ -138,6 +153,9 @@ const myCredentialChangedOpCap = 100
 //     events only when the event's operation_id is in the set.
 func (r *subscriptionResolver) buildOperationsFilter(ctx context.Context, auth gqlctx.AuthInfo, opIDs []string) (eventbus.Filter, error) {
 	if opIDs == nil {
+		if isHumanAppAdmin(auth) {
+			return func(eventbus.Event) bool { return true }, nil
+		}
 		userID, err := uuid.Parse(auth.UserID)
 		if err != nil {
 			return nil, fmt.Errorf("invalid user ID")
