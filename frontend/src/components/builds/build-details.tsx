@@ -428,6 +428,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
               onEditDescription={() => setEditingDescription(true)}
               onAllowNewSessions={() => void toggleAllowNewSessions(true)}
               onDeleteArtifact={() => setDeleting(true)}
+              onOpenSidecar={() => open({ kind: "build", id: b.id, tab: "sidecars" })}
             />
           </RecordModalBody>
         </TabsContent>

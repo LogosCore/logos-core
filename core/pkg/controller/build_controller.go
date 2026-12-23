@@ -192,6 +192,17 @@ func (bc *BuildController) DownloadSidecar(c *gin.Context) {
 		return
 	}
 	key := c.Param("key")
+	if b.State == models.BuildStateSucceeded {
+		if sc, ok := models.SidecarByKey(b.Sidecars, key); ok {
+			etag := `"` + strings.ToLower(sc.SHA256) + `"`
+			if matchesIfNoneMatch(c.GetHeader("If-None-Match"), etag) {
+				c.Header("Cache-Control", "private, no-cache")
+				c.Header("ETag", etag)
+				c.Status(http.StatusNotModified)
+				return
+			}
+		}
+	}
 	r, _, sc, err := bc.builds.OpenSidecar(ctx, b.BuildID.String(), key)
 	var invalid *builds.ValidationError
 	switch {
@@ -205,17 +216,42 @@ func (bc *BuildController) DownloadSidecar(c *gin.Context) {
 	}
 	defer r.Close()
 
-	c.Header("Content-Type", "application/octet-stream")
-	c.Header("Content-Disposition", contentDispositionFor(sc.Filename, "application/octet-stream", false))
-	c.Header("Content-Length", strconv.FormatInt(sc.Size, 10))
-	c.Header("Cache-Control", "private, no-store")
+	etag := `"` + strings.ToLower(sc.SHA256) + `"`
+	preview := c.Query("preview") == "1" || c.Query("preview") == "true"
+	contentType := "application/octet-stream"
+	if preview {
+		ct := canonicalContentType(sc.MediaType)
+		if previewAllowedContentTypes[ct] && !dangerousContentTypes[ct] {
+			contentType = ct
+		}
+	}
+	c.Header("Content-Type", contentType)
+	c.Header("Content-Disposition", contentDispositionFor(sc.Filename, contentType, preview))
+	c.Header("Cache-Control", "private, no-cache")
 	c.Header("X-Content-Type-Options", "nosniff")
-	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
-	c.Header("ETag", `"`+strings.ToLower(sc.SHA256)+`"`)
-	c.Status(http.StatusOK)
-	if _, err := io.Copy(c.Writer, r); err != nil {
+	c.Header("Content-Security-Policy", fileCSPFor(contentType))
+	c.Header("ETag", etag)
+	if matchesIfNoneMatch(c.GetHeader("If-None-Match"), etag) {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	if err := writeFileBody(c.Writer, c.Request, r, sc.Size); err != nil {
 		bc.logger.Debug("Sidecar stream aborted", zap.Error(err))
 	}
+}
+
+func matchesIfNoneMatch(hdr, etag string) bool {
+	if hdr == "" {
+		return false
+	}
+	for part := range strings.SplitSeq(hdr, ",") {
+		cand := strings.TrimSpace(part)
+		cand = strings.TrimPrefix(cand, "W/")
+		if cand == "*" || cand == etag {
+			return true
+		}
+	}
+	return false
 }
 
 // FactoryFile handles GET /api/factory/builds/{build}/files/{file}: one of a

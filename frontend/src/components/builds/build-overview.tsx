@@ -42,12 +42,14 @@ export function BuildOverview({
   onEditDescription,
   onAllowNewSessions,
   onDeleteArtifact,
+  onOpenSidecar,
 }: {
   build: BuildRecord
   canWrite: boolean
   onEditDescription: () => void
   onAllowNewSessions?: () => void
   onDeleteArtifact: () => void
+  onOpenSidecar?: (key: string) => void
 }) {
   const modals = useRecordModals()
   const kinds = useFactoryKinds()
@@ -253,7 +255,42 @@ export function BuildOverview({
             <LabelRow label="SHA-256">
               <Copyable text={a.sha256} what="SHA-256" />
             </LabelRow>
-            {a.deleted && <NoteRow>The artifact&apos;s bytes were deleted; the build record stays.</NoteRow>}
+            {(b.sidecars?.length ?? 0) > 0 && (
+              <LabelRow label={b.sidecars.length === 1 ? "Sidecar" : "Sidecars"}>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {b.sidecars.map((sc) =>
+                    onOpenSidecar ? (
+                      <button
+                        key={sc.key}
+                        type="button"
+                        onClick={() => onOpenSidecar(sc.key)}
+                        title={`Inspect ${sc.filename} (${formatBytes(sc.size)})`}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-0.5 text-xs transition-colors hover:bg-muted"
+                      >
+                        <span className="font-mono font-medium">{sc.key}</span>
+                        {sc.filename && sc.filename !== sc.key && (
+                          <span className="font-mono text-muted-foreground">{sc.filename}</span>
+                        )}
+                        <span className="text-muted-foreground tabular-nums">· {formatBytes(sc.size)}</span>
+                        <ArrowUpRightIcon className="size-3 text-muted-foreground" />
+                      </button>
+                    ) : (
+                      <span key={sc.key} className="inline-flex items-center gap-1.5 text-xs">
+                        <span className="font-mono">{sc.key}</span>
+                        <span className="text-muted-foreground tabular-nums">({formatBytes(sc.size)})</span>
+                      </span>
+                    ),
+                  )}
+                </span>
+              </LabelRow>
+            )}
+            {a.deleted && (
+              <NoteRow>
+                {(b.sidecars?.length ?? 0) > 0
+                  ? "The artifact's bytes were deleted; the build record and its sidecars stay."
+                  : "The artifact's bytes were deleted; the build record stays."}
+              </NoteRow>
+            )}
           </InfoCard>
         )}
 
