@@ -649,3 +649,56 @@ func TestParse_SceneBesideStubUnderWrapper(t *testing.T) {
 		t.Errorf("scene ref %q not in %v", d.SceneRef, got.SceneBlobs)
 	}
 }
+
+func TestParse_RootLevelMarkdownWithoutFolder(t *testing.T) {
+	zr := buildZip(t, map[string]string{
+		"beta.md":             "# Beta\nsecond\n",
+		"alpha.md":            "# Alpha\nfirst ![img](uploads/u/1/pic.png)\n",
+		"uploads/u/1/pic.png": "png-bytes",
+	})
+	got, err := Parse(zr)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(got.Collections) != 0 {
+		t.Fatalf("expected no collections, got %+v", got.Collections)
+	}
+	if titles := docTitles(got.RootDocuments); !sliceEq(titles, []string{"Alpha", "Beta"}) {
+		t.Fatalf("RootDocuments = %v, want [Alpha Beta]", titles)
+	}
+	if _, ok := got.AttachmentBlobs["uploads/u/1/pic.png"]; !ok {
+		t.Errorf("root uploads attachment not indexed: %v", got.AttachmentBlobs)
+	}
+
+	plan, err := ReadPlan(zr)
+	if err != nil {
+		t.Fatalf("ReadPlan: %v", err)
+	}
+	if len(plan.Pages) != 2 || plan.Pages[0].Title != "Alpha" || plan.Pages[1].Title != "Beta" {
+		t.Fatalf("unexpected top-level pages: %+v", plan.Pages)
+	}
+	if len(plan.Attachments) != 1 {
+		t.Errorf("expected 1 attachment on plan, got %d", len(plan.Attachments))
+	}
+}
+
+func TestParse_RootMarkdownWithMatchingChildFolderAndCollection(t *testing.T) {
+	zr := buildZip(t, map[string]string{
+		"guide.md":         "# Guide\nintro\n",
+		"guide/step1.md":   "# Step 1\nbody\n",
+		"notes/meeting.md": "# Meeting\nnotes\n",
+	})
+	got, err := Parse(zr)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(got.RootDocuments) != 1 || got.RootDocuments[0].Title != "Guide" {
+		t.Fatalf("RootDocuments = %+v", got.RootDocuments)
+	}
+	if len(got.RootDocuments[0].Children) != 1 || got.RootDocuments[0].Children[0].Title != "Step 1" {
+		t.Fatalf("Guide children = %+v", got.RootDocuments[0].Children)
+	}
+	if len(got.Collections) != 1 || got.Collections[0].Name != "notes" || len(got.Collections[0].Documents) != 1 {
+		t.Fatalf("Collections = %+v", got.Collections)
+	}
+}

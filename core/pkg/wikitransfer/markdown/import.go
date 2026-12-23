@@ -34,6 +34,9 @@ func ReadPlan(zr *zip.Reader) (*wikitransfer.Plan, error) {
 	}
 	tombstones := map[uuid.UUID]struct{}{}
 
+	for i, d := range parsed.RootDocuments {
+		plan.Pages = append(plan.Pages, buildPage(parsed, plan, tombstones, d, i))
+	}
 	for _, coll := range parsed.Collections {
 		collPage := &wikitransfer.Page{
 			SourceID: uuid.New(),

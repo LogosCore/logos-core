@@ -48,6 +48,11 @@ type ParsedExport struct {
 	// imports of the same export produce identical trees.
 	Collections []*Collection
 
+	// RootDocuments holds Markdown documents sitting directly at the zip
+	// root (outside any collection folder), along with any children from a
+	// matching top-level folder of the same name.
+	RootDocuments []*Doc
+
 	// AttachmentBlobs maps every uploads/... entry the parser saw in the
 	// zip to the zip.File we can stream bytes out of later. Keyed by the
 	// full zip-internal path (e.g. "test/uploads/<userId>/<attId>/x.pdf").
@@ -146,11 +151,11 @@ func Parse(zr *zip.Reader) (*ParsedExport, error) {
 		return nil, err
 	}
 
-	if len(files.collections) == 0 {
+	if len(files.collections) == 0 && len(files.rootMDs) == 0 {
 		// The usual cause is not a broken zip but the wrong export: Outline's
 		// JSON export carries no .md files at all. Saying so beats creating
 		// one empty page per folder and reporting success.
-		return nil, fmt.Errorf("zip contains no Markdown (.md) documents inside a folder; " +
+		return nil, fmt.Errorf("zip contains no Markdown (.md) documents; " +
 			"export from Outline with the Markdown format, not JSON")
 	}
 
@@ -163,6 +168,32 @@ func Parse(zr *zip.Reader) (*ParsedExport, error) {
 			Path:   files.wrapper,
 			Reason: "wrapper folder around the export was skipped",
 		})
+	}
+
+	// If a root-level "<name>.md" has a matching top-level folder "<name>/",
+	// fold that folder's entries under the root document instead of creating a
+	// separate collection beside it.
+	if len(files.rootMDs) > 0 {
+		rootEntries := make([]mdEntry, 0, len(files.rootMDs))
+		rootNames := make(map[string]struct{}, len(files.rootMDs))
+		for _, e := range files.rootMDs {
+			rootEntries = append(rootEntries, e)
+			rootNames[strings.TrimSuffix(e.relPath, ".md")] = struct{}{}
+		}
+		for base := range rootNames {
+			sub, ok := files.collections[base]
+			if !ok {
+				continue
+			}
+			for _, e := range sub {
+				rootEntries = append(rootEntries, mdEntry{
+					relPath: base + "/" + e.relPath,
+					file:    e.file,
+				})
+			}
+			delete(files.collections, base)
+		}
+		out.RootDocuments = buildDocTree("", rootEntries, files.scenes, out)
 	}
 
 	collectionNames := make([]string, 0, len(files.collections))
@@ -190,6 +221,8 @@ type indexedZip struct {
 	// every .md file inside that collection. Path is relative to the
 	// collection root and includes the .md suffix.
 	collections map[string][]mdEntry
+	// rootMDs holds .md files sitting directly at the zip root (no folder).
+	rootMDs []mdEntry
 	// attachments maps zip-internal path → *zip.File for every file
 	// under any "<collection>/uploads/" subtree.
 	attachments map[string]*zip.File
@@ -306,7 +339,14 @@ func indexZip(zr *zip.Reader) (*indexedZip, error) {
 		segments = strings.Split(name, "/")
 
 		if len(segments) < 2 {
-			// File at zip root — not a collection member, skip silently.
+			// File at zip root: keep Markdown documents and sidecar drawing
+			// scenes so flat archives (without an Outline collection folder)
+			// import cleanly as top-level pages.
+			if strings.HasSuffix(name, drawingExtension) {
+				out.scenes[name] = f
+			} else if strings.HasSuffix(name, ".md") {
+				out.rootMDs = append(out.rootMDs, mdEntry{relPath: name, file: f})
+			}
 			continue
 		}
 
