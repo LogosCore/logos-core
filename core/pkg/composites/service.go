@@ -276,7 +276,9 @@ func (s *Service) Stop() {
 	if s.unsub != nil {
 		s.unsub()
 	}
+	s.mu.Lock()
 	close(s.stopped)
+	s.mu.Unlock()
 	s.wg.Wait()
 }
 
@@ -399,8 +401,18 @@ func (s *Service) unlock(task uuid.UUID, l *taskLock) {
 // decisions queued in its reply (docs: Mechanics by connection kind). Past
 // d the look goes on, and the reply goes without it.
 func (s *Service) Hold(ctx context.Context, tasks []uuid.UUID, d time.Duration) bool {
+	s.mu.Lock()
+	select {
+	case <-s.stopped:
+		s.mu.Unlock()
+		return false
+	default:
+		s.wg.Add(1)
+	}
+	s.mu.Unlock()
 	done := make(chan struct{})
 	go func() {
+		defer s.wg.Done()
 		defer close(done)
 		for _, id := range tasks {
 			s.step(context.WithoutCancel(ctx), id)

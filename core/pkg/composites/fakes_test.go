@@ -689,6 +689,7 @@ func newRig(t *testing.T, instances ...string) *rig {
 	r.svc = New(Config{}, r.st, sessions{r.session}, buildRepo{r.build}, r.reg, r.reg, users{}, r.fac, links, r.files,
 		nil, zaptest.NewLogger(t)).WithQueuer(r.q).WithNudger(r.nudges)
 	r.svc.now = func() time.Time { return r.now }
+	t.Cleanup(r.svc.wg.Wait)
 	return r
 }
 
