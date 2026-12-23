@@ -239,6 +239,7 @@ export type BuildCommand = {
   preprocess: Scalars['Boolean']['output'];
   required: Scalars['Boolean']['output'];
   result?: Maybe<Scalars['String']['output']>;
+  rowActions: Array<TableRowAction>;
   schedulable: Scalars['Boolean']['output'];
   serves: Array<BuildServe>;
   stoppable: Scalars['Boolean']['output'];
@@ -5628,6 +5629,19 @@ export type SubscriptionWikiDocumentPresenceChangedArgs = {
   operationId: Scalars['ID']['input'];
 };
 
+export type TableRowAction = {
+  command: Scalars['String']['output'];
+  id: Scalars['String']['output'];
+  label: Scalars['String']['output'];
+  mode: Scalars['String']['output'];
+  params: Array<TableRowParam>;
+};
+
+export type TableRowParam = {
+  columns: Array<Scalars['String']['output']>;
+  param: Scalars['String']['output'];
+};
+
 export type Task = {
   assignees: Array<User>;
   createdAt: Scalars['DateTime']['output'];
@@ -7330,7 +7344,7 @@ export type MinionSessionCommandsQueryVariables = Exact<{
 }>;
 
 
-export type MinionSessionCommandsQuery = { minionSessionCommands: Array<{ id: string, label: string, description?: string | null, required: boolean, legacy: boolean, result?: string | null, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, factory: boolean, schedulable: boolean, stoppable: boolean, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> };
+export type MinionSessionCommandsQuery = { minionSessionCommands: Array<{ id: string, label: string, description?: string | null, required: boolean, legacy: boolean, result?: string | null, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, factory: boolean, schedulable: boolean, stoppable: boolean, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, rowActions: Array<{ id: string, label: string, command: string, mode: string, params: Array<{ param: string, columns: Array<string> }> }> }> };
 
 export type MinionDesktopSettingsQueryVariables = Exact<{
   front: Scalars['String']['input'];
@@ -17879,6 +17893,16 @@ export const MinionSessionCommandsDocument = new TypedDocumentString(`
     stoppable
     params {
       ...ModuleFieldDefFields
+    }
+    rowActions {
+      id
+      label
+      command
+      mode
+      params {
+        param
+        columns
+      }
     }
   }
 }

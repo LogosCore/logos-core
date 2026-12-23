@@ -624,6 +624,9 @@ func sessionSchema(built, latest *models.ModuleBuildSchema) *models.ModuleBuildS
 		}
 		if idx := slices.IndexFunc(out.Commands, func(o protocol.BuildCommand) bool { return o.ID == c.ID && o.Op == c.Op }); idx >= 0 {
 			out.Commands[idx].DynamicCommands = c.DynamicCommands
+			if out.Commands[idx].Result == protocol.ResultTable && c.Result == protocol.ResultTable {
+				out.Commands[idx].RowActions = slices.Clone(c.RowActions)
+			}
 			continue
 		}
 		if c.HasOp() && !slices.ContainsFunc(out.Commands, func(o protocol.BuildCommand) bool { return o.ID == c.ID || o.Op == c.Op }) {

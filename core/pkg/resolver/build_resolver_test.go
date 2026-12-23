@@ -92,6 +92,42 @@ func TestToBuildSchemaModelCommands(t *testing.T) {
 	}
 }
 
+func TestToBuildCommandModelRowActions(t *testing.T) {
+	cmd := protocol.BuildCommand{
+		ID:     "audio_inputs",
+		Result: protocol.ResultTable,
+		RowActions: []protocol.TableRowAction{
+			{
+				ID:      "listen",
+				Label:   "Listen",
+				Command: "microphone",
+				Params: []protocol.TableRowParam{
+					{Param: "device", Columns: []string{"name", "input"}},
+					{Param: "rate", Column: "rate"},
+				},
+			},
+		},
+	}
+	schema := protocol.BuildSchema{Targets: []protocol.BuildTarget{{ID: "exe"}}}
+	got := toBuildCommandModel(schema, cmd)
+	if len(got.RowActions) != 1 {
+		t.Fatalf("rowActions = %+v", got.RowActions)
+	}
+	ra := got.RowActions[0]
+	if ra.ID != "listen" || ra.Label != "Listen" || ra.Command != "microphone" || ra.Mode != protocol.RowActionPrefill {
+		t.Errorf("rowAction = %+v", ra)
+	}
+	if len(ra.Params) != 2 || ra.Params[0].Param != "device" || len(ra.Params[0].Columns) != 2 ||
+		ra.Params[0].Columns[0] != "name" || ra.Params[0].Columns[1] != "input" ||
+		ra.Params[1].Param != "rate" || len(ra.Params[1].Columns) != 1 || ra.Params[1].Columns[0] != "rate" {
+		t.Errorf("rowAction.Params = %+v", ra.Params)
+	}
+	empty := toBuildCommandModel(schema, protocol.BuildCommand{ID: "sleep"})
+	if empty.RowActions == nil || len(empty.RowActions) != 0 {
+		t.Errorf("empty rowActions = %#v, want empty non-nil slice", empty.RowActions)
+	}
+}
+
 // A factory's error codes go out as declared, in its order; none is an
 // empty list.
 func TestToBuildSchemaModelErrorCodes(t *testing.T) {

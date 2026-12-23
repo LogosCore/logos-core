@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { SuggestionInput, type SuggestionOption } from "@/components/ui/suggestion-input"
 import { Textarea } from "@/components/ui/textarea"
 import { LazyJsonEditor } from "@/components/ui/lazy-json-editor"
 import { cn } from "@/lib/utils"
@@ -486,6 +487,44 @@ export function FieldControl({
             invalid={invalid}
             placeholder={placeholder}
             maxLength={field.maxLength ?? undefined}
+          />
+        )
+      }
+      if (field.type === "string" && field.options && field.options.length > 0) {
+        const q = text.trim().toLowerCase()
+        const exactMatch = q !== "" && field.options.some((o) => o.value.toLowerCase() === q)
+        const filtered =
+          q === "" || exactMatch
+            ? field.options
+            : field.options.filter(
+                (o) =>
+                  o.value.toLowerCase().includes(q) ||
+                  (o.label ?? "").toLowerCase().includes(q),
+              )
+        const options: SuggestionOption[] = filtered.map((o) => ({
+          value: o.value,
+          label: o.label || o.value,
+          hint: o.label && o.label !== o.value ? o.value : undefined,
+          subtitle: o.description ? (
+            <span className="text-xs text-muted-foreground">{o.description}</span>
+          ) : undefined,
+        }))
+        return (
+          <SuggestionInput
+            id={id}
+            freeText
+            openOnFocus
+            search={text}
+            onSearchChange={setText}
+            selected={null}
+            onSelect={() => {}}
+            options={options}
+            placeholder={placeholder}
+            emptyMessage="None suggested — custom value will be used"
+            disabled={disabled}
+            invalid={invalid}
+            maxLength={field.maxLength ?? undefined}
+            className="w-full max-w-72"
           />
         )
       }

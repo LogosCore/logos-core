@@ -35,6 +35,8 @@ export interface CommandParam {
   default?: unknown
   /** What the value is beyond its type: "connection" takes a session's connection. */
   format?: string | null
+  /** Optional regex constraint for string params (e.g. WxH sizes). */
+  pattern?: string | null
   /** When it applies: while the param key holds one of values (a tunnel's
    *  host, with front forward alone); always when absent. */
   when?: { key: string; values: readonly string[] } | null
@@ -88,7 +90,7 @@ function isRequired(p: CommandParam): boolean {
 export function restParam(command: CommandDef): CommandParam | undefined {
   const required = command.params.filter((p) => isRequired(p) && !p.when)
   const p = required.length > 0 ? required[required.length - 1] : command.params[0]
-  return p && !p.when && FREE_TEXT.has(p.type) ? p : undefined
+  return p && !p.when && !p.pattern && !p.options?.length && FREE_TEXT.has(p.type) ? p : undefined
 }
 
 /**
@@ -120,6 +122,15 @@ function fits(param: CommandParam, text: string, connections: readonly Connectio
       return !Number.isNaN(Date.parse(text))
     case "structured":
       return parseJson(text) !== undefined
+    case "string":
+      if (param.pattern) {
+        try {
+          return new RegExp(param.pattern).test(text)
+        } catch {
+          return true
+        }
+      }
+      return true
   }
   return true
 }
@@ -555,7 +566,7 @@ export function optionCompletion(
 
   const beforeRead = before.length > 0 ? readWords(command, line, before, connections) : null
   const offer = (param: CommandParam | undefined, rawStart: number, rawPartial: string): OptionCompletion | null => {
-    if (!param || (param.type !== "enum" && param.type !== "enum_list") || !param.options?.length) return null
+    if (!param || (param.type !== "enum" && param.type !== "enum_list" && param.type !== "string") || !param.options?.length) return null
     const taken = new Set<string>()
     let start = rawStart
     let partial = rawPartial

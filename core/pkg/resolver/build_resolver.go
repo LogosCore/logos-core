@@ -707,6 +707,7 @@ func toBuildCommandModel(s protocol.BuildSchema, c protocol.BuildCommand) *model
 		Stoppable:            !models.IsCoreCommand(c.ID) || c.ID == protocol.CommandLoad || c.ID == protocol.CommandUnload,
 		DynamicAddTargets:    []string{},
 		DynamicRemoveTargets: []string{},
+		RowActions:           toTableRowActionModels(c.RowActions),
 	}
 	for _, sv := range c.Serves {
 		mc.Serves = append(mc.Serves, &model.BuildServe{ModuleName: sv.ModuleName, Versions: append([]int{}, sv.Versions...),
@@ -741,6 +742,27 @@ func toBuildCommandModel(s protocol.BuildSchema, c protocol.BuildCommand) *model
 		}
 	}
 	return mc
+}
+
+func toTableRowActionModels(actions []protocol.TableRowAction) []*model.TableRowAction {
+	out := make([]*model.TableRowAction, len(actions))
+	for i, a := range actions {
+		params := make([]*model.TableRowParam, len(a.Params))
+		for j, p := range a.Params {
+			params[j] = &model.TableRowParam{
+				Param:   p.Param,
+				Columns: orEmpty(p.ColumnKeys()),
+			}
+		}
+		out[i] = &model.TableRowAction{
+			ID:      a.ID,
+			Label:   a.Label,
+			Command: a.Command,
+			Mode:    a.EffectiveMode(),
+			Params:  params,
+		}
+	}
+	return out
 }
 
 func toBuildTargetInputModels(inputs []protocol.BuildInput) []*model.BuildTargetInput {

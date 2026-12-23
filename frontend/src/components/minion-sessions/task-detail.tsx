@@ -656,7 +656,14 @@ export function TaskDetail({
           ) : volumes && !rawData ? (
             <VolumesView volumes={volumes} onOpenInFileBrowser={onOpenInFileBrowser} />
           ) : table && !rawData ? (
-            <TableResultView task={t} />
+            <TableResultView
+              task={t}
+              rowActions={command?.rowActions}
+              commands={commands}
+              canWrite={canWrite}
+              onQueued={onQueued}
+              onRunAction={onRunAction}
+            />
           ) : events && !rawData ? (
             <EventSequenceView task={t} />
           ) : media && !rawData ? (

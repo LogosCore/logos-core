@@ -166,31 +166,32 @@ type BuildChannelVersions struct {
 }
 
 type BuildCommand struct {
-	ID                   string         `json:"id"`
-	Op                   int            `json:"op"`
-	Label                string         `json:"label"`
-	Description          *string        `json:"description,omitempty"`
-	Targets              []string       `json:"targets"`
-	Platforms            []string       `json:"platforms"`
-	Schedulable          bool           `json:"schedulable"`
-	Stoppable            bool           `json:"stoppable"`
-	Default              bool           `json:"default"`
-	Required             bool           `json:"required"`
-	Legacy               bool           `json:"legacy"`
-	Result               *string        `json:"result,omitempty"`
-	Action               *string        `json:"action,omitempty"`
-	Kinds                []string       `json:"kinds"`
-	Serves               []*BuildServe  `json:"serves"`
-	Params               []*ModuleField `json:"params"`
-	Composite            bool           `json:"composite"`
-	Uses                 []string       `json:"uses"`
-	Factory              bool           `json:"factory"`
-	Preprocess           bool           `json:"preprocess"`
-	Postprocess          bool           `json:"postprocess"`
-	WireParams           []*ModuleField `json:"wireParams"`
-	APIScopes            []string       `json:"apiScopes"`
-	DynamicAddTargets    []string       `json:"dynamicAddTargets"`
-	DynamicRemoveTargets []string       `json:"dynamicRemoveTargets"`
+	ID                   string            `json:"id"`
+	Op                   int               `json:"op"`
+	Label                string            `json:"label"`
+	Description          *string           `json:"description,omitempty"`
+	Targets              []string          `json:"targets"`
+	Platforms            []string          `json:"platforms"`
+	Schedulable          bool              `json:"schedulable"`
+	Stoppable            bool              `json:"stoppable"`
+	Default              bool              `json:"default"`
+	Required             bool              `json:"required"`
+	Legacy               bool              `json:"legacy"`
+	Result               *string           `json:"result,omitempty"`
+	Action               *string           `json:"action,omitempty"`
+	Kinds                []string          `json:"kinds"`
+	Serves               []*BuildServe     `json:"serves"`
+	Params               []*ModuleField    `json:"params"`
+	Composite            bool              `json:"composite"`
+	Uses                 []string          `json:"uses"`
+	Factory              bool              `json:"factory"`
+	Preprocess           bool              `json:"preprocess"`
+	Postprocess          bool              `json:"postprocess"`
+	WireParams           []*ModuleField    `json:"wireParams"`
+	APIScopes            []string          `json:"apiScopes"`
+	DynamicAddTargets    []string          `json:"dynamicAddTargets"`
+	DynamicRemoveTargets []string          `json:"dynamicRemoveTargets"`
+	RowActions           []*TableRowAction `json:"rowActions"`
 }
 
 type BuildConnection struct {
@@ -2845,6 +2846,19 @@ type StorageWarning struct {
 }
 
 type Subscription struct {
+}
+
+type TableRowAction struct {
+	ID      string           `json:"id"`
+	Label   string           `json:"label"`
+	Command string           `json:"command"`
+	Mode    string           `json:"mode"`
+	Params  []*TableRowParam `json:"params"`
+}
+
+type TableRowParam struct {
+	Param   string   `json:"param"`
+	Columns []string `json:"columns"`
 }
 
 type TaskConnection struct {

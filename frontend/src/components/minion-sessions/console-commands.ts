@@ -22,6 +22,7 @@ export function useConsoleCommands(sessionId: string) {
         factory: c.factory,
         schedulable: c.schedulable,
         stoppable: c.stoppable,
+        rowActions: c.rowActions,
         fields: c.params,
         // In the form's order: the order words fill them in.
         params: [...c.params].sort(compareFormOrder).map((p) => ({
@@ -31,6 +32,7 @@ export function useConsoleCommands(sessionId: string) {
           required: p.required,
           default: p.default,
           format: p.format,
+          pattern: p.pattern,
           when: p.when,
           options: p.options?.map((o) => o.value) ?? null,
         })),

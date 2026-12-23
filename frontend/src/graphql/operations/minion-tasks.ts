@@ -431,6 +431,16 @@ export const MinionSessionCommandsQuery = graphql(`
       params {
         ...ModuleFieldDefFields
       }
+      rowActions {
+        id
+        label
+        command
+        mode
+        params {
+          param
+          columns
+        }
+      }
     }
   }
 `)

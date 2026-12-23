@@ -20,6 +20,7 @@ import { ConnectionChoicesProvider } from "./session-connection-choices"
 import { useSessionConnectionChoices } from "./use-connection-choices"
 import { resolveCredentialArgs } from "./console-credentials"
 import { commandKindsNote } from "./command-kinds"
+import type { ConsoleRowAction } from "./table-row-actions"
 import { builtinCompletion, builtinNotice, isBuiltinLine, parseBuiltin } from "./console-builtins"
 import { prefersReducedMotion, usePromptFx } from "./prompt-fx"
 import type { PromptFxName } from "./prompt-fx-model"
@@ -72,6 +73,8 @@ export interface ConsoleCommand extends CommandDef {
   schedulable?: boolean
   /** Its task can be given a scheduled stop (--stop-at=, Stop at / Run for): not core's own. */
   stoppable?: boolean
+  /** Declarative row actions when result === "table". */
+  rowActions?: readonly ConsoleRowAction[]
 }
 
 export function CommandBar({

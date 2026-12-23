@@ -344,6 +344,7 @@ func TestSessionSchema(t *testing.T) {
 	built := &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{
 		Commands: []protocol.BuildCommand{
 			{ID: "ls", Op: 4, Params: []protocol.FieldSpec{{Key: "path", Num: 1}}},
+			{ID: "audio_inputs", Op: 36, Result: protocol.ResultTable},
 			{ID: "old_plan", Composite: true, Uses: []string{"ls"}},
 			{ID: "grab", Op: 9, Composite: true, Uses: []string{"ls"}},
 		},
@@ -353,6 +354,7 @@ func TestSessionSchema(t *testing.T) {
 		DynamicCommands: &protocol.BuildDynamicCommands{Add: true, Remove: true},
 		Commands: []protocol.BuildCommand{
 			{ID: "ls", Op: 4, Params: []protocol.FieldSpec{{Key: "dir", Num: 1}}, DynamicCommands: &protocol.DynamicCommandsOverride{Remove: protocol.Bool(false)}},
+			{ID: "audio_inputs", Op: 36, Result: protocol.ResultTable, RowActions: []protocol.TableRowAction{{ID: "listen", Label: "Listen", Command: "microphone"}}},
 			{ID: "screen", Op: 39},
 			{ID: "sweep", Composite: true, Uses: []string{"ls"}},
 		},
@@ -363,8 +365,11 @@ func TestSessionSchema(t *testing.T) {
 	for _, c := range got.Commands {
 		ids = append(ids, c.ID)
 	}
-	if strings.Join(ids, " ") != "ls grab screen sweep" {
+	if strings.Join(ids, " ") != "ls audio_inputs grab screen sweep" {
 		t.Errorf("commands %v", ids)
+	}
+	if len(got.Commands[1].RowActions) != 1 || got.Commands[1].RowActions[0].ID != "listen" {
+		t.Errorf("audio_inputs row actions not refreshed: %+v", got.Commands[1].RowActions)
 	}
 	if got.Commands[0].Params[0].Key != "path" {
 		t.Errorf("ls is not the minion's: %+v", got.Commands[0])
@@ -378,7 +383,7 @@ func TestSessionSchema(t *testing.T) {
 	if len(got.FactoryCommands) != 2 || got.FactoryCommands[1].ID != "session_info" {
 		t.Errorf("factory commands %+v", got.FactoryCommands)
 	}
-	if len(built.Commands) != 3 {
+	if len(built.Commands) != 4 || len(built.Commands[1].RowActions) != 0 {
 		t.Errorf("built changed: %+v", built.Commands)
 	}
 	if sessionSchema(built, nil) != built {

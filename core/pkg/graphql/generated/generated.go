@@ -295,6 +295,7 @@ type ComplexityRoot struct {
 		Preprocess           func(childComplexity int) int
 		Required             func(childComplexity int) int
 		Result               func(childComplexity int) int
+		RowActions           func(childComplexity int) int
 		Schedulable          func(childComplexity int) int
 		Serves               func(childComplexity int) int
 		Stoppable            func(childComplexity int) int
@@ -3026,6 +3027,19 @@ type ComplexityRoot struct {
 		WikiDocumentPresenceChanged func(childComplexity int, operationID string) int
 	}
 
+	TableRowAction struct {
+		Command func(childComplexity int) int
+		ID      func(childComplexity int) int
+		Label   func(childComplexity int) int
+		Mode    func(childComplexity int) int
+		Params  func(childComplexity int) int
+	}
+
+	TableRowParam struct {
+		Columns func(childComplexity int) int
+		Param   func(childComplexity int) int
+	}
+
 	Task struct {
 		Assignees            func(childComplexity int) int
 		CreatedAt            func(childComplexity int) int
@@ -4971,6 +4985,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BuildCommand.Result(childComplexity), true
+	case "BuildCommand.rowActions":
+		if e.ComplexityRoot.BuildCommand.RowActions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildCommand.RowActions(childComplexity), true
 	case "BuildCommand.schedulable":
 		if e.ComplexityRoot.BuildCommand.Schedulable == nil {
 			break
@@ -18716,6 +18736,50 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Subscription.WikiDocumentPresenceChanged(childComplexity, args["operationId"].(string)), true
 
+	case "TableRowAction.command":
+		if e.ComplexityRoot.TableRowAction.Command == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TableRowAction.Command(childComplexity), true
+	case "TableRowAction.id":
+		if e.ComplexityRoot.TableRowAction.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TableRowAction.ID(childComplexity), true
+	case "TableRowAction.label":
+		if e.ComplexityRoot.TableRowAction.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TableRowAction.Label(childComplexity), true
+	case "TableRowAction.mode":
+		if e.ComplexityRoot.TableRowAction.Mode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TableRowAction.Mode(childComplexity), true
+	case "TableRowAction.params":
+		if e.ComplexityRoot.TableRowAction.Params == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TableRowAction.Params(childComplexity), true
+
+	case "TableRowParam.columns":
+		if e.ComplexityRoot.TableRowParam.Columns == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TableRowParam.Columns(childComplexity), true
+	case "TableRowParam.param":
+		if e.ComplexityRoot.TableRowParam.Param == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TableRowParam.Param(childComplexity), true
+
 	case "Task.assignees":
 		if e.ComplexityRoot.Task.Assignees == nil {
 			break
@@ -20787,6 +20851,26 @@ type BuildCommand {
   # Targets on which this command can be dynamically loaded / unloaded at runtime.
   dynamicAddTargets: [String!]!
   dynamicRemoveTargets: [String!]!
+  # Follow-up actions offered on each row when result is "table".
+  rowActions: [TableRowAction!]!
+}
+
+# A follow-up command a "table" result view offers on each row.
+type TableRowAction {
+  id: String!
+  # Empty when the factory left it to default to the target command's label.
+  label: String!
+  command: String!
+  # "prefill" or "run".
+  mode: String!
+  params: [TableRowParam!]!
+}
+
+# Binds one parameter of a TableRowAction's target command to the first
+# non-empty column in columns.
+type TableRowParam {
+  param: String!
+  columns: [String!]!
 }
 
 # A channel kind a delegate command's minions serve: its connection schema
@@ -39894,6 +39978,47 @@ func (ec *executionContext) fieldContext_BuildCommand_dynamicRemoveTargets(_ con
 	return fc, nil
 }
 
+func (ec *executionContext) _BuildCommand_rowActions(ctx context.Context, field graphql.CollectedField, obj *model.BuildCommand) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_BuildCommand_rowActions,
+		func(ctx context.Context) (any, error) {
+			return obj.RowActions, nil
+		},
+		nil,
+		ec.marshalNTableRowAction2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐTableRowActionᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_BuildCommand_rowActions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildCommand",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_TableRowAction_id(ctx, field)
+			case "label":
+				return ec.fieldContext_TableRowAction_label(ctx, field)
+			case "command":
+				return ec.fieldContext_TableRowAction_command(ctx, field)
+			case "mode":
+				return ec.fieldContext_TableRowAction_mode(ctx, field)
+			case "params":
+				return ec.fieldContext_TableRowAction_params(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type TableRowAction", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _BuildConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.BuildConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -43939,6 +44064,8 @@ func (ec *executionContext) fieldContext_BuildSchema_commands(_ context.Context,
 				return ec.fieldContext_BuildCommand_dynamicAddTargets(ctx, field)
 			case "dynamicRemoveTargets":
 				return ec.fieldContext_BuildCommand_dynamicRemoveTargets(ctx, field)
+			case "rowActions":
+				return ec.fieldContext_BuildCommand_rowActions(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -44020,6 +44147,8 @@ func (ec *executionContext) fieldContext_BuildSchema_factoryCommands(_ context.C
 				return ec.fieldContext_BuildCommand_dynamicAddTargets(ctx, field)
 			case "dynamicRemoveTargets":
 				return ec.fieldContext_BuildCommand_dynamicRemoveTargets(ctx, field)
+			case "rowActions":
+				return ec.fieldContext_BuildCommand_rowActions(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -108944,6 +109073,8 @@ func (ec *executionContext) fieldContext_Query_minionSessionCommands(ctx context
 				return ec.fieldContext_BuildCommand_dynamicAddTargets(ctx, field)
 			case "dynamicRemoveTargets":
 				return ec.fieldContext_BuildCommand_dynamicRemoveTargets(ctx, field)
+			case "rowActions":
+				return ec.fieldContext_BuildCommand_rowActions(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type BuildCommand", field.Name)
 		},
@@ -124778,6 +124909,215 @@ func (ec *executionContext) fieldContext_Subscription_wikiDocumentPresenceChange
 	return fc, nil
 }
 
+func (ec *executionContext) _TableRowAction_id(ctx context.Context, field graphql.CollectedField, obj *model.TableRowAction) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_TableRowAction_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_TableRowAction_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TableRowAction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TableRowAction_label(ctx context.Context, field graphql.CollectedField, obj *model.TableRowAction) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_TableRowAction_label,
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_TableRowAction_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TableRowAction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TableRowAction_command(ctx context.Context, field graphql.CollectedField, obj *model.TableRowAction) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_TableRowAction_command,
+		func(ctx context.Context) (any, error) {
+			return obj.Command, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_TableRowAction_command(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TableRowAction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TableRowAction_mode(ctx context.Context, field graphql.CollectedField, obj *model.TableRowAction) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_TableRowAction_mode,
+		func(ctx context.Context) (any, error) {
+			return obj.Mode, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_TableRowAction_mode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TableRowAction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TableRowAction_params(ctx context.Context, field graphql.CollectedField, obj *model.TableRowAction) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_TableRowAction_params,
+		func(ctx context.Context) (any, error) {
+			return obj.Params, nil
+		},
+		nil,
+		ec.marshalNTableRowParam2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐTableRowParamᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_TableRowAction_params(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TableRowAction",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "param":
+				return ec.fieldContext_TableRowParam_param(ctx, field)
+			case "columns":
+				return ec.fieldContext_TableRowParam_columns(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type TableRowParam", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TableRowParam_param(ctx context.Context, field graphql.CollectedField, obj *model.TableRowParam) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_TableRowParam_param,
+		func(ctx context.Context) (any, error) {
+			return obj.Param, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_TableRowParam_param(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TableRowParam",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TableRowParam_columns(ctx context.Context, field graphql.CollectedField, obj *model.TableRowParam) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_TableRowParam_columns,
+		func(ctx context.Context) (any, error) {
+			return obj.Columns, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_TableRowParam_columns(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TableRowParam",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Task_id(ctx context.Context, field graphql.CollectedField, obj *models.Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -140132,6 +140472,11 @@ func (ec *executionContext) _BuildCommand(ctx context.Context, sel ast.Selection
 			}
 		case "dynamicRemoveTargets":
 			out.Values[i] = ec._BuildCommand_dynamicRemoveTargets(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rowActions":
+			out.Values[i] = ec._BuildCommand_rowActions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -162262,6 +162607,109 @@ func (ec *executionContext) _Subscription(ctx context.Context, sel ast.Selection
 	}
 }
 
+var tableRowActionImplementors = []string{"TableRowAction"}
+
+func (ec *executionContext) _TableRowAction(ctx context.Context, sel ast.SelectionSet, obj *model.TableRowAction) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, tableRowActionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TableRowAction")
+		case "id":
+			out.Values[i] = ec._TableRowAction_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "label":
+			out.Values[i] = ec._TableRowAction_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "command":
+			out.Values[i] = ec._TableRowAction_command(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mode":
+			out.Values[i] = ec._TableRowAction_mode(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "params":
+			out.Values[i] = ec._TableRowAction_params(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var tableRowParamImplementors = []string{"TableRowParam"}
+
+func (ec *executionContext) _TableRowParam(ctx context.Context, sel ast.SelectionSet, obj *model.TableRowParam) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, tableRowParamImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TableRowParam")
+		case "param":
+			out.Values[i] = ec._TableRowParam_param(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "columns":
+			out.Values[i] = ec._TableRowParam_columns(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var taskImplementors = []string{"Task"}
 
 func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj *models.Task) graphql.Marshaler {
@@ -173234,6 +173682,58 @@ func (ec *executionContext) marshalNString2ᚕstringᚄ(ctx context.Context, sel
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalNTableRowAction2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐTableRowActionᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TableRowAction) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTableRowAction2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐTableRowAction(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTableRowAction2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐTableRowAction(ctx context.Context, sel ast.SelectionSet, v *model.TableRowAction) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._TableRowAction(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNTableRowParam2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐTableRowParamᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TableRowParam) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTableRowParam2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐTableRowParam(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTableRowParam2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐTableRowParam(ctx context.Context, sel ast.SelectionSet, v *model.TableRowParam) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._TableRowParam(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNTask2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐTask(ctx context.Context, sel ast.SelectionSet, v models.Task) graphql.Marshaler {

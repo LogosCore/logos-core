@@ -197,6 +197,26 @@ type BuildCommand {
   # Targets on which this command can be dynamically loaded / unloaded at runtime.
   dynamicAddTargets: [String!]!
   dynamicRemoveTargets: [String!]!
+  # Follow-up actions offered on each row when result is "table".
+  rowActions: [TableRowAction!]!
+}
+
+# A follow-up command a "table" result view offers on each row.
+type TableRowAction {
+  id: String!
+  # Empty when the factory left it to default to the target command's label.
+  label: String!
+  command: String!
+  # "prefill" or "run".
+  mode: String!
+  params: [TableRowParam!]!
+}
+
+# Binds one parameter of a TableRowAction's target command to the first
+# non-empty column in columns.
+type TableRowParam {
+  param: String!
+  columns: [String!]!
 }
 
 # A channel kind a delegate command's minions serve: its connection schema
