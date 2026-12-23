@@ -2,6 +2,7 @@ import { useCallback, useState, type ReactNode } from "react"
 import { CopyIcon, DownloadIcon, EyeIcon } from "lucide-react"
 import { FilePreviewPane } from "@/components/file-preview/file-preview-pane"
 import { canonicalContentType, filePreviewKind, panelPreviews } from "@/components/file-preview/kind"
+import { isPreviewOversized } from "@/components/file-preview/source"
 import { fileTypeName } from "@/components/file-preview/type-name"
 import { FileHexView } from "@/components/minion-sessions/file-hex-view"
 import type { HexPlace } from "@/components/minion-sessions/hex"
@@ -82,12 +83,7 @@ export function StoredFileView({
   )
 
   if (view === "preview") {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        {toolbar(null)}
-        <FilePreviewPane url={url} kind={kind} filename={name} size={size} />
-      </div>
-    )
+    return <FilePreviewPane url={url} kind={kind} filename={name} size={size} toolbar={toolbar} />
   }
   if (view === "hex") {
     return <FileHexView url={url} size={size} bytes={bytes} place={hexPlace} onPlace={onHexPlace} toolbar={toolbar} />
@@ -115,6 +111,11 @@ export function StoredFileView({
               Copy SHA-256
             </Button>
           </div>
+          {!previews && isPreviewOversized(contentType, name, size) && (
+            <p className="text-xs text-muted-foreground">
+              Too large for inline preview ({formatBytes(size)}) — inspect bytes in Hex or download.
+            </p>
+          )}
           <div className="grid items-start gap-4 @3xl:grid-cols-2">
             <InfoCard labelWidth="w-24">
               <LabelRow label="Name">

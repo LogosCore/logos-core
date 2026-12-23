@@ -130,18 +130,25 @@ export function FileView({
   )
 
   if (view === "preview") {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        {toolbar(download)}
-        {kept ? (
-          <FilePreviewPane url={url} kind={kind} filename={name} size={f.size} />
-        ) : live === "text" ? (
+    const previewToolbar = (tools: ReactNode) =>
+      toolbar(
+        <>
+          {tools}
+          {download}
+        </>,
+      )
+    if (kept) {
+      return <FilePreviewPane url={url} kind={kind} filename={name} size={f.size} toolbar={previewToolbar} />
+    }
+    if (live === "text") {
+      return (
+        <div className="flex min-h-0 flex-1 flex-col">
+          {toolbar(download)}
           <LiveTextPane key={followUrl} url={followUrl} />
-        ) : (
-          <FilePreviewPane url={followUrl} kind={kind} filename={name} size={f.size} />
-        )}
-      </div>
-    )
+        </div>
+      )
+    }
+    return <FilePreviewPane url={followUrl} kind={kind} filename={name} size={f.size} toolbar={previewToolbar} />
   }
   if (view === "hex") {
     return <FileHexView url={url} size={f.size} available={available} bytes={bytes} place={hexPlace} onPlace={onHexPlace} toolbar={toolbar} />

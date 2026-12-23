@@ -144,6 +144,22 @@ function limitFor(kind: InlinePreviewKind): number {
 }
 
 /**
+ * Reports whether a file's type has an inline renderer that was skipped only
+ * because its byte size exceeds the renderer's in-memory ceiling.
+ */
+export function isPreviewOversized(
+  contentType: string,
+  filename: string,
+  size: number,
+): boolean {
+  const kind =
+    kindFromContentType(contentType) ??
+    EXTENSION_KINDS[extensionOf(filename)] ??
+    (contentType === "text/plain" ? "text" : undefined)
+  return kind !== undefined && size > limitFor(kind)
+}
+
+/**
  * Returns the renderer for this attachment, or null when it has no inline
  * preview (unknown format, or too large to hold in memory).
  *
@@ -211,6 +227,7 @@ export function useRenderedPreview(
   active: boolean,
   theme: PreviewTheme,
   filename: string,
+  wrap = false,
 ): RenderedPreviewState {
   const [body, setBody] = useState<PreviewBody | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -257,8 +274,8 @@ export function useRenderedPreview(
     if (body === null) return null
     // A raw HTML attachment styles itself, so theme has no bearing on it.
     if (body.verbatim === true) return body.bodyHtml
-    return buildPreviewDocument({ ...body, theme, title: filename })
-  }, [body, theme, filename])
+    return buildPreviewDocument({ ...body, theme, title: filename, wrap })
+  }, [body, theme, filename, wrap])
 
   const textLayout = useMemo(
     () => (body === null || body.verbatim === true ? null : textLayoutOf(body.bodyHtml, body.notice !== undefined)),
