@@ -1,11 +1,9 @@
-// The sound's pictures' colours (the Live tab's, a recording's player):
-// monochrome, as the app is, from the surface to the text's colour, read
-// from an element of the page, so either theme draws right.
+// The sound's pictures' colours: monochrome, as the app is, from the
+// surface to the text's colour, read from an element of the page, so either
+// theme draws right.
 
 export interface Theme {
   dark: boolean
-  /** 256 RGB entries: a spectrogram cell's colour by its shade, the surface's to the text's. */
-  ramp: Uint8ClampedArray
   peak: string
   rms: string
   axis: string
@@ -29,10 +27,8 @@ export function readTheme(el: HTMLElement): Theme {
   const bg = rgbOf(style.backgroundColor)
   const fg = rgbOf(style.color)
   const mix = (t: number) => bg.map((b, k) => Math.round(b + (fg[k] - b) * t))
-  const ramp = new Uint8ClampedArray(256 * 3)
-  for (let v = 0; v < 256; v++) ramp.set(mix(v / 255), v * 3)
   const css = (t: number) => `rgb(${mix(t).join(" ")})`
-  return { dark, ramp, peak: css(0.3), rms: css(0.75), axis: style.borderColor || css(0.15) }
+  return { dark, peak: css(0.16), rms: css(0.52), axis: style.borderColor || css(0.12) }
 }
 
 

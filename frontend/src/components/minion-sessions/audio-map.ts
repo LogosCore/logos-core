@@ -1,10 +1,9 @@
 // A media stream's recording's audio map (docs: media_stream, The
 // recording), as core serves it (GET /recordings/:id/audio-map, made by
 // its encoder): the whole of its sound at once, for its player to go
-// through it. Peaks (a lowest, highest pair each 20 ms), a coarse
-// spectrogram (cells as the Live tab's picture keeps them: audio-scope.ts),
-// and the parts louder than its noise, which the player marks and goes
-// from one to the next of.
+// through it. Peaks (a lowest, highest pair each 20 ms) and the parts
+// louder than its noise, which the player marks and goes from one to the
+// next of.
 
 /** A part louder than the recording's noise there: its start and end (s), its peak and level (dBFS), and how much
  * louder than the noise around it it is (dB). */
@@ -21,12 +20,6 @@ export interface AudioMap {
   /** Peaks as wavesurfer takes them: lowest, highest, each -1..1, perS pairs a second. */
   peaks: Float32Array
   peaksPerS: number
-  /** The spectrogram's cells, a column after another, each its bands lowest first. */
-  spec: Uint8Array
-  colsPerS: number
-  bands: number
-  minHz: number
-  maxHz: number
   noiseDb: number
   parts: LoudPart[]
   /** More parts were found than the map lists (the loudest kept). */
@@ -37,7 +30,6 @@ interface Wire {
   version: number
   duration_ms: number
   peaks: { per_s: number; data: string }
-  spectrogram: { cols_per_s: number; bands: number; min_hz: number; max_hz: number; data: string }
   noise_db: number
   /** start, end (ms), peak, level (dBFS), over its noise (dB; a map without it: over the recording's). */
   segments: [number, number, number, number, number?][]
@@ -54,7 +46,7 @@ function bytesOf(b64: string): Uint8Array {
 /** The map from core's JSON; an error when it is not one this version reads. */
 export function readAudioMap(json: unknown): AudioMap {
   const w = json as Wire
-  if (!w || w.version !== 1 || !w.peaks || !w.spectrogram || !Array.isArray(w.segments)) throw new Error("not an audio map this version reads")
+  if (!w || w.version !== 1 || !w.peaks || !Array.isArray(w.segments)) throw new Error("not an audio map this version reads")
   const raw = bytesOf(w.peaks.data)
   const peaks = new Float32Array(raw.length)
   for (let i = 0; i < raw.length; i++) peaks[i] = ((raw[i] << 24) >> 24) / 127
@@ -62,11 +54,6 @@ export function readAudioMap(json: unknown): AudioMap {
     duration: w.duration_ms / 1000,
     peaks,
     peaksPerS: w.peaks.per_s,
-    spec: bytesOf(w.spectrogram.data),
-    colsPerS: w.spectrogram.cols_per_s,
-    bands: w.spectrogram.bands,
-    minHz: w.spectrogram.min_hz,
-    maxHz: w.spectrogram.max_hz,
     noiseDb: w.noise_db,
     parts: w.segments.map(([s, e, p, l, o]) => ({ start: s / 1000, end: e / 1000, peakDb: p, levelDb: l, overDb: o ?? l - w.noise_db })),
     cut: w.cut === true,

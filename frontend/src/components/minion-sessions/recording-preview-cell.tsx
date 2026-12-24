@@ -329,7 +329,7 @@ export function AudioRowBackground({
 
   return (
     <div ref={boxRef} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      <canvas ref={canvasRef} className="block h-full w-full opacity-60 blur-[0.6px]" />
     </div>
   )
 }

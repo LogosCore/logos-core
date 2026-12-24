@@ -41,7 +41,7 @@ import {
 // VP8 through WebCodecs); each audio track plays through Web Audio (PCM as
 // it is, Opus through WebCodecs), queued just ahead of now, so a burst from
 // a link that polls plays at once rather than lagging, and shows as a
-// level, a waveform and a spectrogram (audio-scope), muted or not. Sound
+// level and a waveform (audio-scope), muted or not. Sound
 // starts muted: the browser plays none before a click. Once the stream ended its
 // recording is in the Recordings tab.
 
@@ -147,6 +147,7 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
   const tracks = head?.tracks ?? []
   const single = tracks.length === 1 ? tracks[0] : null
   const singleHeading = single ? singleTrackHeading(head?.title, single) : null
+  const singleAudio = single?.kind === "audio"
   const audios = tracks.filter((t) => t.kind === "audio")
   /** Turns a track off (its card folds to its details; nothing of it plays) or on again. */
   const toggle = (id: number) =>
@@ -160,6 +161,57 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
     if (muted) void audioOf(audio).resume()
     setMuted(!muted)
   }
+  const phaseBadge = (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5",
+        phase === "live" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground",
+      )}
+    >
+      <RadioIcon className="size-3" />
+      {PHASE_TEXT[phase]}
+    </span>
+  )
+  const streamStats = stats && phase === "live" && (
+    <span
+      className="shrink-0 text-muted-foreground tabular-nums"
+      title="How late the newest frame came; what core takes a second; frames dropped by the minion and by core"
+    >
+      {stats.lagMs > 0 ? `${(stats.lagMs / 1000).toFixed(1)} s behind · ` : ""}
+      {formatBytes(stats.bytesPerSecond)}/s
+      {stats.droppedByMinion + stats.droppedByCore > 0 && ` · dropped ${stats.droppedByMinion} by the minion, ${stats.droppedByCore} by core`}
+    </span>
+  )
+  const recordingControl = stats?.recording && phase === "live" ? (
+    <span className="inline-flex items-center gap-2 text-muted-foreground tabular-nums">
+      <span className="inline-flex items-center gap-1.5" title="The recording core keeps of it now, and how long it has run">
+        <CircleIcon className="size-2 fill-current" />
+        recording #{stats.recording} · {formatClock(stats.recordingMs ?? 0)}
+      </span>
+      {canCut && (
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={cut.isPending}
+          title={`End recording #${stats.recording} here, a recording of its own, and record on in #${stats.recording + 1}`}
+          onClick={() =>
+            cut.mutate(task.id, {
+              onError: (err) => toast.error(`The recording was not cut: ${err instanceof Error ? err.message : String(err)}`),
+            })
+          }
+        >
+          <ScissorsIcon />
+          Cut
+        </Button>
+      )}
+    </span>
+  ) : null
+  const soundControl = audios.length > 0 && (
+    <Button variant={muted ? "outline" : "secondary"} size="xs" onClick={toggleSound} title={muted ? "Play the sound" : "Mute"}>
+      {muted ? <VolumeXIcon /> : <Volume2Icon />}
+      {muted ? "Sound off" : "Sound on"}
+    </Button>
+  )
 
   if (!running && phase !== "ended") {
     return (
@@ -175,70 +227,48 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1 text-xs">
-        {singleHeading ? (
-          <>
-            <span className="max-w-80 truncate font-medium">{singleHeading.title}</span>
-            {singleHeading.detail && <span className="max-w-80 truncate text-muted-foreground">{singleHeading.detail}</span>}
-          </>
-        ) : (
-          head?.title && <span className="max-w-80 truncate font-medium">{head.title}</span>
-        )}
-        <span className={cn("inline-flex items-center gap-1", phase === "live" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
-          <RadioIcon className="size-3.5" />
-          {PHASE_TEXT[phase]}
-        </span>
-        {stats && phase === "live" && (
-          <span className="text-muted-foreground tabular-nums" title="How late the newest frame came; what core takes a second; frames dropped by the minion and by core">
-            {stats.lagMs > 0 ? `${(stats.lagMs / 1000).toFixed(1)} s behind · ` : ""}
-            {formatBytes(stats.bytesPerSecond)}/s
-            {stats.droppedByMinion + stats.droppedByCore > 0 && ` · dropped ${stats.droppedByMinion} by the minion, ${stats.droppedByCore} by core`}
-          </span>
-        )}
-        {stats?.recording && phase === "live" ? (
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground tabular-nums">
-            <span className="inline-flex items-center gap-1" title="The recording core keeps of it now, and how long it has run">
-              <CircleIcon className="size-2 fill-current" />
-              recording #{stats.recording} · {formatClock(stats.recordingMs ?? 0)}
-            </span>
-            {canCut && (
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={cut.isPending}
-                title={`End recording #${stats.recording} here, a recording of its own, and record on in #${stats.recording + 1}`}
-                onClick={() =>
-                  cut.mutate(task.id, {
-                    onError: (err) => toast.error(`The recording was not cut: ${err instanceof Error ? err.message : String(err)}`),
-                  })
-                }
-              >
-                <ScissorsIcon />
-                Cut
-              </Button>
-            )}
-          </span>
-        ) : null}
-        <span className="flex-1" />
-        {audios.length > 0 && (
-          <Button variant={muted ? "outline" : "secondary"} size="xs" onClick={toggleSound} title={muted ? "Play the sound" : "Mute"}>
-            {muted ? <VolumeXIcon /> : <Volume2Icon />}
-            {muted ? "Sound off" : "Sound on"}
-          </Button>
-        )}
-        {single?.kind === "video" && canPlay(single) && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title={singleFullscreen.full ? "Leave full screen" : "Full screen (a double-click on the picture too; Esc leaves it)"}
-            aria-label={singleFullscreen.full ? "Leave full screen" : "Full screen"}
-            aria-pressed={singleFullscreen.full}
-            onClick={singleFullscreen.toggle}
-          >
-            {singleFullscreen.full ? <ShrinkIcon /> : <ExpandIcon />}
-          </Button>
-        )}
-      </div>
+      {singleAudio ? (
+        <div className="shrink-0 border-b px-4 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="max-w-80 truncate text-sm font-medium">{singleHeading?.title}</span>
+            {phaseBadge}
+            <span className="flex-1" />
+            {soundControl}
+          </div>
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-muted-foreground">
+            {singleHeading?.detail && <span className="max-w-[36rem] truncate">{singleHeading.detail}</span>}
+            {streamStats}
+          </div>
+        </div>
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1 text-xs">
+          {singleHeading ? (
+            <>
+              <span className="max-w-80 truncate font-medium">{singleHeading.title}</span>
+              {singleHeading.detail && <span className="max-w-80 truncate text-muted-foreground">{singleHeading.detail}</span>}
+            </>
+          ) : (
+            head?.title && <span className="max-w-80 truncate font-medium">{head.title}</span>
+          )}
+          {phaseBadge}
+          {streamStats}
+          {recordingControl}
+          <span className="flex-1" />
+          {soundControl}
+          {single?.kind === "video" && canPlay(single) && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title={singleFullscreen.full ? "Leave full screen" : "Full screen (a double-click on the picture too; Esc leaves it)"}
+              aria-label={singleFullscreen.full ? "Leave full screen" : "Full screen"}
+              aria-pressed={singleFullscreen.full}
+              onClick={singleFullscreen.toggle}
+            >
+              {singleFullscreen.full ? <ShrinkIcon /> : <ExpandIcon />}
+            </Button>
+          )}
+        </div>
+      )}
       {single ? (
         single.kind === "video" ? (
           <VideoTrack
@@ -251,7 +281,10 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
             externalFullscreen={singleFullscreen}
           />
         ) : (
-          <AudioTrack key={single.id} track={single} hidden={false} muted={muted} players={players} audio={audio} fill />
+          <div className="flex min-h-0 flex-1 flex-col">
+            <AudioTrack key={single.id} track={single} hidden={false} muted={muted} players={players} audio={audio} fill />
+            {recordingControl && <div className="flex min-h-8 shrink-0 items-center justify-end px-4 pb-2 text-xs">{recordingControl}</div>}
+          </div>
         )
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-muted/20 p-3">

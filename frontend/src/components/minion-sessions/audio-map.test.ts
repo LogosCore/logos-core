@@ -4,18 +4,16 @@ import { nextPart, partAt, previousPart, readAudioMap, skipQuiet, type LoudPart 
 const b64 = (bytes: number[]) => btoa(String.fromCharCode(...bytes.map((b) => b & 0xff)))
 
 describe("an audio map", () => {
-  it("reads core's JSON: peaks as -1..1 pairs, the spectrogram's cells, the parts in seconds", () => {
+  it("reads core's JSON: peaks as -1..1 pairs and the parts in seconds", () => {
     const m = readAudioMap({
       version: 1,
       duration_ms: 2500,
       peaks: { per_s: 50, data: b64([-127, 127, -64, 32]) },
-      spectrogram: { cols_per_s: 4, bands: 2, min_hz: 80, max_hz: 8000, data: b64([0, 255, 128, 1]) },
       noise_db: -45.5,
       segments: [[740, 3440, -11.5, -37.9, 12.4], [5000, 6000, -3, -30]],
     })
     expect(m.duration).toBe(2.5)
     expect([...m.peaks].map((v) => Math.round(v * 127))).toEqual([-127, 127, -64, 32])
-    expect([...m.spec]).toEqual([0, 255, 128, 1])
     // Over its own noise, as the map says; else over the recording's.
     expect(m.parts).toEqual([
       { start: 0.74, end: 3.44, peakDb: -11.5, levelDb: -37.9, overDb: 12.4 },
