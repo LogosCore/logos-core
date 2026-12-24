@@ -51,8 +51,9 @@ import { RecordingPreviewCell, AudioRowBackground } from "./recording-preview-ce
 // the web app, or each terminal session (the Terminal tab's, or a raw port
 // client's), recorded by core as it went, the latest first, read a page at
 // a time from core, and again as one starts, ends or is deleted (the task's
-// live updates). One plays above the list; its file downloads (Guacamole's
-// format, or an asciicast), and a terminal's output as text; an operator
+// live updates). One plays in place of the list, with a back control; its
+// file downloads (Guacamole's format, or an asciicast), and a terminal's
+// output as text; an operator
 // deletes one that ended. They stay after the task ends, until the
 // operation is deleted, or a retention cleanup takes their files (docs:
 // Storage, Retention cleanups): listed still, marked cleaned up.
@@ -90,44 +91,46 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
   const [deleting, setDeleting] = useState<Recording | null>(null)
   useEffect(() => (terminal ? preloadTerminalRecordingPlayer() : preloadRecordingPlayer()), [terminal])
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
-      {playing && (
-        // A picture takes a fixed height to fit into; sound alone, what it needs.
-        <div className={cn("flex shrink-0 flex-col", !isSoundOnly(playing) && "h-[36rem] max-h-[80vh]")}>
-          {isTerminalRecording(playing) ? (
-            <LazyTerminalRecordingPlayer key={playing.id} recording={playing} onClose={() => setPlaying(null)} />
-          ) : isMediaRecording(playing) ? (
-            <Suspense
-              fallback={
-                <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
-              }
-            >
-              <MediaRecordingPlayer key={playing.id} recording={playing} startedBy={startedBy} onClose={() => setPlaying(null)} />
-            </Suspense>
-          ) : isVideo(playing) ? (
-            <Suspense
-              fallback={
-                <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
-              }
-            >
-              <VideoRecordingPlayer
-                key={playing.id}
-                recording={playing}
-                settings={settingsSummary(fields, playing.settings)}
-                onClose={() => setPlaying(null)}
-              />
-            </Suspense>
-          ) : (
-            <LazyRecordingPlayer
+  if (playing) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col p-3">
+        {isTerminalRecording(playing) ? (
+          <LazyTerminalRecordingPlayer key={playing.id} recording={playing} onClose={() => setPlaying(null)} />
+        ) : isMediaRecording(playing) ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
+            }
+          >
+            <MediaRecordingPlayer key={playing.id} recording={playing} startedBy={startedBy} onClose={() => setPlaying(null)} />
+          </Suspense>
+        ) : isVideo(playing) ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
+            }
+          >
+            <VideoRecordingPlayer
               key={playing.id}
               recording={playing}
               settings={settingsSummary(fields, playing.settings)}
               onClose={() => setPlaying(null)}
             />
-          )}
-        </div>
-      )}
+          </Suspense>
+        ) : (
+          <LazyRecordingPlayer
+            key={playing.id}
+            recording={playing}
+            settings={settingsSummary(fields, playing.settings)}
+            onClose={() => setPlaying(null)}
+          />
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
       {!media && (
         <p className="shrink-0 text-xs text-muted-foreground">
           {terminal ? (
@@ -188,7 +191,6 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
                 showPreview={showPreview}
                 gridCols={gridCols}
                 startedBy={startedBy}
-                active={playing?.id === r.id}
                 canDelete={canDelete}
                 onPlay={() => setPlaying(r)}
                 onDelete={() => setDeleting(r)}
@@ -197,14 +199,7 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
           />
         )}
       </div>
-      <DeleteRecordingDialog
-        taskId={t.id}
-        recording={deleting}
-        onOpenChange={(open) => !open && setDeleting(null)}
-        onDeleted={(r) => {
-          if (playing?.id === r.id) setPlaying(null)
-        }}
-      />
+      <DeleteRecordingDialog taskId={t.id} recording={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
     </div>
   )
 }
@@ -214,7 +209,6 @@ function RecordingRow({
   showPreview,
   gridCols,
   startedBy,
-  active,
   canDelete,
   onPlay,
   onDelete,
@@ -224,7 +218,6 @@ function RecordingRow({
   gridCols: string
   /** Who started its task: a media stream's recording's opener. */
   startedBy: string
-  active: boolean
   canDelete: boolean
   onPlay: () => void
   onDelete: () => void
@@ -242,7 +235,7 @@ function RecordingRow({
   const audioBg = sound && isVideo(r) && !cleaned
   const [saving, setSaving] = useState(false)
   return (
-    <div className={dataTableRowClass(gridCols, cn(audioBg && "relative overflow-hidden", active && "bg-muted/60"))}>
+    <div className={dataTableRowClass(gridCols, cn(audioBg && "relative overflow-hidden"))}>
       {audioBg && (
         <AudioRowBackground
           key={`${r.id}:${r.videoSize ?? r.size}`}
@@ -252,7 +245,7 @@ function RecordingRow({
       )}
       {showPreview && (
         <div className="relative z-[1]">
-          <RecordingPreviewCell r={r} active={active} onPlay={playable(r) ? onPlay : undefined} />
+          <RecordingPreviewCell r={r} onPlay={playable(r) ? onPlay : undefined} />
         </div>
       )}
       <span className="relative z-[1] font-mono text-xs text-muted-foreground tabular-nums">{r.number}</span>
@@ -300,7 +293,7 @@ function RecordingRow({
       </span>
       <span className="relative z-[1] flex items-center justify-end gap-0.5">
         <Button
-          variant={active ? "secondary" : "ghost"}
+          variant="ghost"
           size="icon-xs"
           title={
             playable(r)
@@ -374,12 +367,10 @@ function DeleteRecordingDialog({
   taskId,
   recording,
   onOpenChange,
-  onDeleted,
 }: {
   taskId: string
   recording: Recording | null
   onOpenChange: (open: boolean) => void
-  onDeleted: (r: Recording) => void
 }) {
   const del = useDeleteRecording(taskId)
   const [failure, setFailure] = useState<string | null>(null)
@@ -402,7 +393,6 @@ function DeleteRecordingDialog({
               del.mutate(r.id, {
                 onSuccess: () => {
                   toast.success(`Recording #${r.number} deleted`)
-                  onDeleted(r)
                   onOpenChange(false)
                 },
                 onError: (err) => setFailure(errorMessage(err, "Could not delete it")),

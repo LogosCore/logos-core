@@ -24,11 +24,9 @@ const audioPreviewCache = new Map<string, AudioPreviewData>()
 
 export function RecordingPreviewCell({
   r,
-  active,
   onPlay,
 }: {
   r: Recording
-  active: boolean
   onPlay?: () => void
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
@@ -55,7 +53,6 @@ export function RecordingPreviewCell({
   const interactive = Boolean(onPlay)
   const shellClass = cn(
     "group relative flex w-32 shrink-0 items-center justify-center overflow-hidden rounded border bg-muted/40 text-xs select-none",
-    active && "ring-2 ring-primary",
     interactive && "cursor-pointer",
   )
 

@@ -1,5 +1,5 @@
 import { useRef } from "react"
-import { DownloadIcon, ExpandIcon, ShrinkIcon, XIcon } from "lucide-react"
+import { ArrowLeftIcon, DownloadIcon, ExpandIcon, ShrinkIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useFullscreen } from "@/hooks/use-fullscreen"
 import { formatDateTime } from "@/lib/date-format"
@@ -30,6 +30,10 @@ export default function MediaRecordingPlayer({ recording: rec, startedBy, onClos
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-background">
       <div className="flex min-h-8 flex-wrap items-center gap-1 border-b px-2 py-1 text-xs">
+        <Button variant="ghost" size="xs" title="Back to recordings" aria-label="Back to recordings" onClick={onClose}>
+          <ArrowLeftIcon />
+          Back
+        </Button>
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <span className="font-medium">
             Recording #{rec.number} · {sound ? "sound" : "video"}
@@ -60,9 +64,6 @@ export default function MediaRecordingPlayer({ recording: rec, startedBy, onClos
             {fullscreen.full ? <ShrinkIcon /> : <ExpandIcon />}
           </Button>
         )}
-        <Button variant="ghost" size="icon-xs" title="Close the recording" aria-label="Close the recording" onClick={onClose}>
-          <XIcon />
-        </Button>
       </div>
       {sound ? (
         <SoundRecordingPlayer rec={rec} url={url} />
