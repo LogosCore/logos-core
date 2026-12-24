@@ -90,7 +90,10 @@ import zlib from "node:zlib"
 // Raised to 940 at 938.2 / 258.0 with compact sessions header, file-preview
 // modal controls, and single-track media stream layout: CSS utility classes
 // only (first-paint JS chunks unchanged at 459.3 KB entry / 167.1 KB base-ui).
-const BUDGET_RAW_KB = 940
+// Raised to 941 at 940.5 / 258.2 with session Media: its generated GraphQL
+// operations and the shell's menu/workspace wiring. The recording players and
+// screenshot gallery stay lazy.
+const BUDGET_RAW_KB = 941
 const BUDGET_SERVED_KB = 260
 
 const dist = path.resolve(import.meta.dirname, "..", "dist")

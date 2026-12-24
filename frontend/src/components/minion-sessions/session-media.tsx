@@ -6,7 +6,7 @@ import { errorMessage } from "@/components/modules/management/api-errors"
 import { Button } from "@/components/ui/button"
 import type { MinionFileFieldsFragment } from "@/graphql/gql/graphql"
 import { useMinionSession } from "@/graphql/hooks/minion-sessions"
-import { useSessionRecordings, useSessionScreenshots } from "@/graphql/hooks/minion-tasks"
+import { useMinionTaskSubscription, useSessionRecordings, useSessionScreenshots } from "@/graphql/hooks/minion-tasks"
 import { formatDateTime } from "@/lib/date-format"
 import { formatBytes } from "@/lib/format-bytes"
 import { FileView, type FileViewTab } from "./file-view"
@@ -16,6 +16,11 @@ import { TabButton } from "./tab-button"
 const API_URL = import.meta.env.VITE_API_URL as string
 
 type Section = "recordings" | "screenshots"
+
+export function SessionTaskSubscription({ sessionId }: { sessionId: string }) {
+  useMinionTaskSubscription(sessionId)
+  return null
+}
 
 export function SessionMedia({ sessionId }: { sessionId: string }) {
   const session = useMinionSession(sessionId).data?.minionSession

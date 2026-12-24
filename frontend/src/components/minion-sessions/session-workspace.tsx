@@ -11,7 +11,6 @@ import { ModuleIcon } from "@/components/modules/module-icon"
 import { MarkIcon } from "./mark-icon"
 import { useFactoryIcons } from "@/graphql/hooks/builds"
 import { useMinionSession, useMinionSessions, useMinionSessionsLayout } from "@/graphql/hooks/minion-sessions"
-import { useMinionTaskSubscription } from "@/graphql/hooks/minion-tasks"
 import { DEFAULT_PANE_TEXT, PANE_TEXT_SIZES, PaneTextContext, paneTextStyle } from "./pane-text"
 import { markColorVars, markRowClass } from "./session-mark-colors"
 import { SessionFire } from "./session-fire"
@@ -267,8 +266,8 @@ function MediaPanel({ sessionId }: { sessionId: string }) {
 }
 
 function SessionTaskSubscription({ sessionId }: { sessionId: string }) {
-  useMinionTaskSubscription(sessionId)
-  return null
+  const code = useLoaded(mediaCode)
+  return code ? <code.SessionTaskSubscription sessionId={sessionId} /> : null
 }
 
 function PanelLoading() {
