@@ -28,6 +28,7 @@ import {
   SoundQueue,
   pcmChannels,
   readFrame,
+  singleTrackHeading,
   trackText,
   type MediaFrame,
   type MediaStats,
@@ -83,6 +84,8 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
   const [muted, setMuted] = useState(true)
   const [players] = useState<Players>(() => new Map())
   const audio = useRef<AudioContext | null>(null)
+  const singleStage = useRef<HTMLDivElement>(null)
+  const singleFullscreen = useFullscreen(singleStage)
   const mutedRef = useRef(muted)
   useEffect(() => {
     mutedRef.current = muted
@@ -142,6 +145,8 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
   }, [players])
 
   const tracks = head?.tracks ?? []
+  const single = tracks.length === 1 ? tracks[0] : null
+  const singleHeading = single ? singleTrackHeading(head?.title, single) : null
   const audios = tracks.filter((t) => t.kind === "audio")
   /** Turns a track off (its card folds to its details; nothing of it plays) or on again. */
   const toggle = (id: number) =>
@@ -170,8 +175,15 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1 text-xs">
-        {head?.title && <span className="max-w-80 truncate font-medium">{head.title}</span>}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1 text-xs">
+        {singleHeading ? (
+          <>
+            <span className="max-w-80 truncate font-medium">{singleHeading.title}</span>
+            {singleHeading.detail && <span className="max-w-80 truncate text-muted-foreground">{singleHeading.detail}</span>}
+          </>
+        ) : (
+          head?.title && <span className="max-w-80 truncate font-medium">{head.title}</span>
+        )}
         <span className={cn("inline-flex items-center gap-1", phase === "live" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")}>
           <RadioIcon className="size-3.5" />
           {PHASE_TEXT[phase]}
@@ -214,17 +226,45 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
             {muted ? "Sound off" : "Sound on"}
           </Button>
         )}
+        {single?.kind === "video" && canPlay(single) && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title={singleFullscreen.full ? "Leave full screen" : "Full screen (a double-click on the picture too; Esc leaves it)"}
+            aria-label={singleFullscreen.full ? "Leave full screen" : "Full screen"}
+            aria-pressed={singleFullscreen.full}
+            onClick={singleFullscreen.toggle}
+          >
+            {singleFullscreen.full ? <ShrinkIcon /> : <ExpandIcon />}
+          </Button>
+        )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-muted/20 p-3">
-        {tracks.map((t) => {
-          const header = <TrackHeader track={t} on={!hidden.has(t.id)} onToggle={() => toggle(t.id)} />
-          return t.kind === "video" ? (
-            <VideoTrack key={t.id} track={t} hidden={hidden.has(t.id)} players={players} header={header} />
-          ) : (
-            <AudioTrack key={t.id} track={t} hidden={hidden.has(t.id)} muted={muted} players={players} audio={audio} header={header} />
-          )
-        })}
-      </div>
+      {single ? (
+        single.kind === "video" ? (
+          <VideoTrack
+            key={single.id}
+            track={single}
+            hidden={false}
+            players={players}
+            fill
+            externalStage={singleStage}
+            externalFullscreen={singleFullscreen}
+          />
+        ) : (
+          <AudioTrack key={single.id} track={single} hidden={false} muted={muted} players={players} audio={audio} fill />
+        )
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-muted/20 p-3">
+          {tracks.map((t) => {
+            const header = <TrackHeader track={t} on={!hidden.has(t.id)} onToggle={() => toggle(t.id)} />
+            return t.kind === "video" ? (
+              <VideoTrack key={t.id} track={t} hidden={hidden.has(t.id)} players={players} header={header} />
+            ) : (
+              <AudioTrack key={t.id} track={t} hidden={hidden.has(t.id)} muted={muted} players={players} audio={audio} header={header} />
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -267,11 +307,30 @@ function webCodec(track: MediaTrack, key: MediaFrame): string | null {
   return track.codec === "vp8" ? "vp8" : h264Codec(key.payload)
 }
 
-function VideoTrack({ track, hidden, players, header }: { track: MediaTrack; hidden: boolean; players: Players; header: ReactNode }) {
+function VideoTrack({
+  track,
+  hidden,
+  players,
+  header,
+  fill = false,
+  externalStage,
+  externalFullscreen,
+}: {
+  track: MediaTrack
+  hidden: boolean
+  players: Players
+  header?: ReactNode
+  /** Fills the available pane directly without a card border (single-track stream). */
+  fill?: boolean
+  externalStage?: RefObject<HTMLDivElement | null>
+  externalFullscreen?: { full: boolean; toggle: () => void }
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   // The picture's stage: what goes full screen (the picture fit to it, on black).
-  const stage = useRef<HTMLDivElement>(null)
-  const fullscreen = useFullscreen(stage)
+  const ownStage = useRef<HTMLDivElement>(null)
+  const ownFullscreen = useFullscreen(ownStage)
+  const stage = externalStage ?? ownStage
+  const fullscreen = externalFullscreen ?? ownFullscreen
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     const c = canvas.current
@@ -357,7 +416,50 @@ function VideoTrack({ track, hidden, players, header }: { track: MediaTrack; hid
     }
   }, [track, hidden, players])
 
-  if (hidden || !canPlay(track)) return <FoldedTrack header={header} />
+  if (hidden || !canPlay(track)) {
+    if (fill) {
+      return (
+        <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-xs text-muted-foreground">
+          This browser cannot play {track.codec}.
+        </div>
+      )
+    }
+    return <FoldedTrack header={header} />
+  }
+  if (fill) {
+    return (
+      <div
+        ref={stage}
+        className="group relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-black"
+        onDoubleClick={fullscreen.toggle}
+      >
+        <canvas
+          ref={canvas}
+          width={track.width || 640}
+          height={track.height || 360}
+          className="absolute inset-0 block h-full w-full bg-black object-contain"
+          aria-label={track.label || "video"}
+        />
+        {error && (
+          <div className="pointer-events-none absolute top-2 right-10 left-2 truncate rounded bg-black/70 px-2 py-1 text-xs text-red-400">
+            {error}
+          </div>
+        )}
+        {fullscreen.full && (
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            className="absolute top-3 right-3 opacity-0 transition-opacity group-hover:opacity-80"
+            title="Leave full screen (Esc)"
+            aria-label="Leave full screen"
+            onClick={fullscreen.toggle}
+          >
+            <ShrinkIcon />
+          </Button>
+        )}
+      </div>
+    )
+  }
   return (
     <figure className="flex w-full flex-col gap-1.5 rounded-md border bg-background p-1 pb-2 text-xs">
       <figcaption className="flex min-w-0 items-center gap-2 pr-1">
@@ -414,6 +516,7 @@ function AudioTrack({
   players,
   audio,
   header,
+  fill = false,
 }: {
   track: MediaTrack
   hidden: boolean
@@ -421,7 +524,9 @@ function AudioTrack({
   muted: boolean
   players: Players
   audio: RefObject<AudioContext | null>
-  header: ReactNode
+  header?: ReactNode
+  /** Fills the available pane directly without a card border (single-track stream). */
+  fill?: boolean
 }) {
   // Opus decodes at 48 kHz whatever it says.
   const rate = track.codec === "pcm_s16le" ? (track.rate ?? 48000) : 48000
@@ -514,6 +619,15 @@ function AudioTrack({
       sound.plays(false)
     }
   }, [track, hidden, players, audio, scope, rate, sound])
-  if (hidden || !canPlay(track)) return <FoldedTrack header={header} />
-  return <AudioScopeView scope={scope} label={track.label || "Audio"} header={header} edgeAt={sound.heard} />
+  if (hidden || !canPlay(track)) {
+    if (fill) {
+      return (
+        <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-xs text-muted-foreground">
+          This browser cannot play {track.codec}.
+        </div>
+      )
+    }
+    return <FoldedTrack header={header} />
+  }
+  return <AudioScopeView scope={scope} label={track.label || "Audio"} header={header} edgeAt={sound.heard} fill={fill} />
 }

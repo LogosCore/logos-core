@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react"
+import { cn } from "@/lib/utils"
 import {
   AudioScope,
   SCOPE_SECONDS,
@@ -198,11 +199,14 @@ export function AudioScopeView({
   label,
   header,
   edgeAt,
+  fill = false,
 }: {
   scope: AudioScope
   label: string
-  header: ReactNode
+  header?: ReactNode
   edgeAt?: () => number | null
+  /** Fills the available pane directly without a card border (single-track stream). */
+  fill?: boolean
 }) {
   const box = useRef<HTMLElement>(null)
   const wave = useRef<HTMLCanvasElement>(null)
@@ -355,9 +359,15 @@ export function AudioScopeView({
     return f > 0.08 && f < 0.92
   })
   return (
-    <figure ref={box} className="flex w-full flex-col gap-1.5 rounded-md border bg-background p-1 pb-2 text-xs">
-      <figcaption className="flex min-w-0 items-center gap-2 pr-1">
-        {header}
+    <figure
+      ref={box}
+      className={cn(
+        "flex w-full flex-col gap-1.5 bg-background text-xs",
+        fill ? "min-h-0 flex-1 overflow-y-auto px-3 py-2" : "rounded-md border p-1 pb-2",
+      )}
+    >
+      <figcaption className={cn("flex min-w-0 shrink-0 items-center gap-2", !fill && "pr-1")}>
+        {header ?? <span className="text-muted-foreground">Level</span>}
         <span className="flex-1" />
         <span
           ref={status}
@@ -380,15 +390,28 @@ export function AudioScopeView({
           −∞ dB
         </span>
       </figcaption>
-      <div className="relative mx-1 flex flex-col gap-1" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
-        <canvas
-          ref={wave}
-          className="h-16 w-full"
-          aria-label={`${label}: waveform of the last ${SCOPE_SECONDS} seconds`}
-          title="Waveform in dB: the centre line the track's noise, the edges 0 dB"
-        />
-        <div className="relative">
-          <canvas ref={spec} className="block h-28 w-full rounded-sm" aria-label={`${label}: spectrogram of the last ${SCOPE_SECONDS} seconds`} />
+      <div
+        className={cn("relative flex flex-col gap-1", fill ? "min-h-40 flex-1" : "mx-1")}
+        onPointerMove={onMove}
+        onPointerLeave={() => setHover(null)}
+      >
+        <div className={cn("relative w-full", fill ? "min-h-12 flex-1" : "h-16")}>
+          <canvas
+            ref={wave}
+            className="absolute inset-0 block h-full w-full"
+            aria-label={`${label}: waveform of the last ${SCOPE_SECONDS} seconds`}
+            title="Waveform in dB: the centre line the track's noise, the edges 0 dB"
+          />
+        </div>
+        <div
+          className={cn("relative w-full", fill ? "min-h-24 flex-1" : "h-28")}
+          style={fill ? { flexGrow: 2 } : undefined}
+        >
+          <canvas
+            ref={spec}
+            className="absolute inset-0 block h-full w-full rounded-sm"
+            aria-label={`${label}: spectrogram of the last ${SCOPE_SECONDS} seconds`}
+          />
           {axisHz.map((hz) => (
             <span
               key={hz}
@@ -411,7 +434,7 @@ export function AudioScopeView({
           </>
         )}
       </div>
-      <div className="mx-1 flex justify-between text-[10px] text-muted-foreground tabular-nums">
+      <div className={cn("flex shrink-0 justify-between text-[10px] text-muted-foreground tabular-nums", !fill && "mx-1")}>
         <span>{SCOPE_SECONDS} s ago</span>
         <span>{SCOPE_SECONDS / 2} s</span>
         <span>now</span>

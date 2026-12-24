@@ -87,7 +87,10 @@ import zlib from "node:zlib"
 // Raised to 938 at 935.4 / 257.5 with Build Bundles & Build Recipes: CSS
 // utility classes and icons for the lazy-loaded recipe canvas, table, and run
 // views (no recipe JS on first paint).
-const BUDGET_RAW_KB = 938
+// Raised to 940 at 938.2 / 258.0 with compact sessions header, file-preview
+// modal controls, and single-track media stream layout: CSS utility classes
+// only (first-paint JS chunks unchanged at 459.3 KB entry / 167.1 KB base-ui).
+const BUDGET_RAW_KB = 940
 const BUDGET_SERVED_KB = 260
 
 const dist = path.resolve(import.meta.dirname, "..", "dist")

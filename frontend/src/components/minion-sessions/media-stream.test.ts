@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest"
-import { MAX_AUDIO_AHEAD, SoundQueue, h264Codec, mediaURL, nalUnits, nextAudioStart, pcmChannels, readFrame, trackText } from "./media-stream"
+import {
+  MAX_AUDIO_AHEAD,
+  SoundQueue,
+  h264Codec,
+  mediaURL,
+  nalUnits,
+  nextAudioStart,
+  pcmChannels,
+  readFrame,
+  singleTrackHeading,
+  trackSpecText,
+  trackText,
+} from "./media-stream"
 
 describe("media stream", () => {
   it("reads a frame: track, time, key, payload", () => {
@@ -51,6 +63,32 @@ describe("media stream", () => {
       "Screen · h264 · 1920×1080 5 fps",
     )
     expect(trackText({ id: 2, kind: "audio", codec: "pcm_s16le", rate: 48000, channels: 2 })).toBe("audio · pcm_s16le · 48 kHz stereo")
+    expect(trackSpecText({ id: 1, kind: "video", codec: "mjpeg", label: "Desktop", width: 1280, height: 800, fps: 5 })).toBe(
+      "mjpeg · 1280×800 5 fps",
+    )
+  })
+
+  it("formats single-track heading without repeating matching title and label", () => {
+    expect(
+      singleTrackHeading("Screen", { id: 1, kind: "video", codec: "mjpeg", label: "Desktop", width: 1280, height: 800, fps: 5 }),
+    ).toEqual({
+      title: "Screen",
+      detail: "Desktop · mjpeg · 1280×800 5 fps",
+    })
+    expect(
+      singleTrackHeading("Webcam", { id: 1, kind: "video", codec: "mjpeg", label: "webcam", width: 640, height: 480, fps: 15 }),
+    ).toEqual({
+      title: "Webcam",
+      detail: "mjpeg · 640×480 15 fps",
+    })
+    expect(singleTrackHeading(undefined, { id: 1, kind: "audio", codec: "opus", label: "USB Mic", rate: 48000, channels: 1 })).toEqual({
+      title: "USB Mic",
+      detail: "opus · 48 kHz",
+    })
+    expect(singleTrackHeading(undefined, { id: 1, kind: "audio", codec: "pcm_s16le", rate: 16000, channels: 2 })).toEqual({
+      title: "audio",
+      detail: "pcm_s16le · 16 kHz stereo",
+    })
   })
 
   it("says which of the stream's time is heard, as its sound was queued", () => {

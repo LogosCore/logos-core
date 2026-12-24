@@ -146,11 +146,30 @@ export class SoundQueue {
   }
 }
 
-/** A track as the player's header says it: its label or kind, codec, size or rate. */
-export function trackText(t: MediaTrack): string {
+/** A track's technical details without its label: codec, and video size/fps or audio rate/channels. */
+export function trackSpecText(t: MediaTrack): string {
   const video = t.width && t.height ? `${t.width}×${t.height}${t.fps ? ` ${t.fps} fps` : ""}` : ""
   const audio = t.rate ? `${t.rate / 1000} kHz${t.channels === 2 ? " stereo" : ""}` : ""
-  return [t.label || t.kind, t.codec, t.kind === "video" ? video : audio].filter(Boolean).join(" · ")
+  return [t.codec, t.kind === "video" ? video : audio].filter(Boolean).join(" · ")
+}
+
+/** A track as the player's header says it: its label or kind, codec, size or rate. */
+export function trackText(t: MediaTrack): string {
+  return [t.label || t.kind, trackSpecText(t)].filter(Boolean).join(" · ")
+}
+
+/**
+ * Heading for a stream with a single track: the stream's title (or the track's
+ * label/kind when untitled), and the track's details without repeating the title.
+ */
+export function singleTrackHeading(title: string | undefined, t: MediaTrack): { title: string; detail: string } {
+  const main = title?.trim() || t.label?.trim() || t.kind
+  const label = t.label?.trim()
+  const showLabel = Boolean(label && label.toLowerCase() !== main.toLowerCase())
+  return {
+    title: main,
+    detail: [showLabel ? label : "", trackSpecText(t)].filter(Boolean).join(" · "),
+  }
 }
 
 /** Whether this browser plays a track's codec: MJPEG and PCM anywhere, the rest through WebCodecs. */
