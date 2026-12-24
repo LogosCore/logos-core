@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso"
 import {
   DndContext,
@@ -297,6 +297,36 @@ export function SessionsDatatable({
   // The work pane's tab in front: its row comes into view when the tab
   // changes (only then: scrolling away from it is the operator's to do).
   const list = useRef<VirtuosoHandle>(null)
+  const headerBar = useRef<HTMLDivElement>(null)
+  const headerScroller = useRef<HTMLDivElement>(null)
+  const listScroller = useRef<HTMLElement | null>(null)
+  const scrollerObserver = useRef<ResizeObserver | null>(null)
+  const attachScroller = useCallback((el: HTMLElement | Window | null) => {
+    scrollerObserver.current?.disconnect()
+    scrollerObserver.current = null
+    const node = el instanceof HTMLElement ? el : null
+    listScroller.current = node
+    if (!node) {
+      if (headerBar.current) headerBar.current.style.paddingRight = ""
+      return
+    }
+    if (headerScroller.current) {
+      node.scrollLeft = headerScroller.current.scrollLeft
+    }
+    const syncGutter = () => {
+      if (!headerBar.current) return
+      const w = Math.max(0, node.offsetWidth - node.clientWidth)
+      headerBar.current.style.paddingRight = w > 0 ? `${w}px` : ""
+    }
+    syncGutter()
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(syncGutter)
+      ro.observe(node)
+      if (node.firstElementChild) ro.observe(node.firstElementChild)
+      scrollerObserver.current = ro
+    }
+  }, [])
+  useEffect(() => () => scrollerObserver.current?.disconnect(), [])
   const loaded = useRef(sessions)
   useEffect(() => {
     loaded.current = sessions
@@ -347,7 +377,6 @@ export function SessionsDatatable({
 
   const components = useMemo(
     () => ({
-      Header: ListHeader,
       Footer: () => {
         if (isFetchingNextPage) {
           return (
@@ -371,8 +400,8 @@ export function SessionsDatatable({
 
   const filterColumn = filterTarget ? SESSION_COLUMN_BY_ID.get(filterTarget.column)! : null
 
-  // The header: in the list, at its top (it scrolls sideways with the rows,
-  // the browser's own scroll); above the list's place when there is none.
+  // The header: fixed above the list so rows scroll vertically under it, while
+  // its own scroller stays in step sideways with Virtuoso's scroller.
   const headerBlock = (
     <ContextMenu>
       <ContextMenuTrigger
@@ -380,14 +409,14 @@ export function SessionsDatatable({
         onContextMenu={(e) => {
           if (e.target === e.currentTarget) setMenuColumn(null)
         }}
-        // Opaque: the rows scroll under it. As wide as they are, to the end.
-        className="w-fit min-w-full shrink-0 border-b bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-card))]"
+        // Opaque: as wide as the rows are, to the end.
+        className="w-fit min-w-full bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-card))]"
         render={<div />}
       >
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={layout.columns} strategy={horizontalListSortingStrategy}>
             <div
-              className="grid gap-3 px-4 py-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+              className="grid items-center gap-3 px-4 py-0.5 text-xs leading-4 font-medium tracking-wide text-muted-foreground uppercase"
               style={grid}
               onContextMenu={(e) => {
                 if (e.target === e.currentTarget) setMenuColumn(null)
@@ -395,7 +424,7 @@ export function SessionsDatatable({
             >
               {selecting && (
                 // Pinned, as the rows' checkboxes: the # pinned after it would cover it.
-                <div className={cn(PINNED_HEADER, "left-0 -ml-4 pl-4 -my-1.5 py-1.5 grid items-center self-stretch")}>
+                <div className={cn(PINNED_HEADER, PIN_LEFT)}>
                   <Checkbox
                     aria-label="Select every loaded session"
                     checked={selection.all || (order.length > 0 && picked.length === order.length)}
@@ -428,7 +457,7 @@ export function SessionsDatatable({
                   onContextMenu={() => setMenuColumn(col.id)}
                 />
               ))}
-              <div className={cn(PINNED_HEADER, PIN_RIGHT, "-my-1.5 py-1.5 justify-self-end")}>
+              <div className={cn(PINNED_HEADER, PIN_RIGHT, "justify-self-end")}>
                 <ColumnsButton
                   layout={layout}
                   onLayoutChange={onLayoutChange}
@@ -451,7 +480,6 @@ export function SessionsDatatable({
       />
     </ContextMenu>
   )
-  const listContext = { header: headerBlock }
 
 
   return (
@@ -498,7 +526,23 @@ export function SessionsDatatable({
       />
       {/* Edge to edge: no card around it, a line where the divider below starts. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-b bg-card">
-        {!showList && headerBlock}
+        <div
+          ref={headerBar}
+          className="shrink-0 border-b bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-card))]"
+        >
+          <div
+            ref={headerScroller}
+            onScroll={(e) => {
+              const s = listScroller.current
+              if (s && s.scrollLeft !== e.currentTarget.scrollLeft) {
+                s.scrollLeft = e.currentTarget.scrollLeft
+              }
+            }}
+            className="no-scrollbar overflow-x-auto overflow-y-hidden"
+          >
+            {headerBlock}
+          </div>
+        </div>
 
         {slowLoad && (
           <div className="space-y-3 p-4 animate-in duration-200 fade-in-0">
@@ -516,6 +560,13 @@ export function SessionsDatatable({
           <div className="flex min-h-0 flex-1 flex-col">
             <Virtuoso
               ref={list}
+              scrollerRef={attachScroller}
+              onScroll={(e) => {
+                const h = headerScroller.current
+                if (h && h.scrollLeft !== e.currentTarget.scrollLeft) {
+                  h.scrollLeft = e.currentTarget.scrollLeft
+                }
+              }}
               data={sessions}
               endReached={() => {
                 if (hasNextPage && !isFetchingNextPage) fetchNextPage()
@@ -524,7 +575,6 @@ export function SessionsDatatable({
               style={{ height: "100%" }}
               className="min-h-0 flex-1"
               components={components}
-              context={listContext}
               itemContent={(_, s) => (
                 <ContextMenuRow
                   gridCols=""
@@ -710,10 +760,10 @@ function HeaderCell({
       }}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "group/header relative -mx-1 flex min-w-0 cursor-grab items-center gap-0.5 rounded px-1 py-0.5 select-none hover:bg-muted active:cursor-grabbing",
+        "group/header relative -mx-1 flex min-w-0 cursor-grab items-center gap-0.5 rounded px-1 py-0 select-none hover:bg-muted active:cursor-grabbing",
         // Its -mx-1 and the row's padding, as the cells' PIN_LEFT; after the
         // pinned checkbox while selecting, its -mx-1 and the gap (PIN_AFTER_CHECK).
-        pinned && cn(PINNED_HEADER, afterCheck ? "left-[36px] -ml-4 pl-4" : "left-0 -ml-5 pl-5"),
+        pinned && cn(PINNED_HEADER, "-my-0.5 self-stretch rounded-none py-0.5", afterCheck ? "left-[36px] -ml-4 pl-4" : "left-0 -ml-5 pl-5"),
         isDragging && "z-10 bg-muted shadow-sm",
         (sorted || filtered) && "text-foreground",
       )}
@@ -1049,7 +1099,7 @@ function ColumnsButton({
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="icon-xs" aria-label="Columns" title="Columns" className="justify-self-end">
+          <Button variant="ghost" size="icon-xs" aria-label="Columns" title="Columns" className="size-4.5 justify-self-end">
             <Columns3Icon />
           </Button>
         }
@@ -1101,7 +1151,7 @@ function FilterChips({
   if (layout.filters.length === 0 && !selectionBar) return null
   return (
     // A strip across the top of the table, as wide as it.
-    <div className="flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5">
+    <div className="flex flex-wrap items-center gap-1.5 border-b px-2 py-1">
       {selectionBar}
       {layout.filters.map((f) => {
         const col = SESSION_COLUMN_BY_ID.get(f.column)!
@@ -1114,7 +1164,7 @@ function FilterChips({
           >
             <button
               type="button"
-              className="flex min-w-0 cursor-pointer items-center gap-1 py-1 pr-1 pl-2 hover:text-foreground"
+              className="flex min-w-0 cursor-pointer items-center gap-1 py-0.5 pr-1 pl-2 hover:text-foreground"
               onClick={(e) => onEdit(f.column, e.currentTarget.parentElement as HTMLElement)}
             >
               <FilterIcon className="size-3 shrink-0" />
@@ -1124,7 +1174,7 @@ function FilterChips({
             <button
               type="button"
               aria-label={`Remove the ${col.label} filter`}
-              className="cursor-pointer rounded p-1 text-muted-foreground hover:text-foreground"
+              className="mr-0.5 cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
               onClick={() => onRemove(f.column)}
             >
               <XIcon className="size-3" />
@@ -1482,9 +1532,4 @@ const markDialogCode = preloadable(() => import("./session-mark-dialog"))
 function MarkDialog({ target, onClose }: { target: SessionMarkTarget | null; onClose: () => void }) {
   const code = useLoaded(markDialogCode)
   return code && <code.SessionMarkDialog target={target} onClose={onClose} />
-}
-
-/** The list's header, pinned to its top as the rows scroll under it (Virtuoso's Header, its context's). */
-function ListHeader({ context }: { context?: { header: ReactNode } }) {
-  return <div className="sticky top-0 z-[5]">{context?.header}</div>
 }
