@@ -1,16 +1,18 @@
 import { createContext, useContext } from "react"
 
 // The session work pane's tabs (session-workspace.tsx): a session's console,
-// its id; or the file browser of a session's machine, "files:" and the id
-// of the session it was opened from (docs: contracts/file-browser.md).
+// its id; its machine's file or registry browser, "files:" or "reg:"; or its
+// recordings and screenshots, "media:", each followed by the session id.
 
 const FILES = "files:"
 const REG = "reg:"
+const MEDIA = "media:"
 
 export type WorkspaceTab =
   | { kind: "console"; sessionId: string }
   | { kind: "files"; sessionId: string }
   | { kind: "registry"; sessionId: string }
+  | { kind: "media"; sessionId: string }
 
 /** The tab id of the file browser opened from a session. */
 export function fileBrowserTabId(sessionId: string): string {
@@ -22,10 +24,16 @@ export function regBrowserTabId(sessionId: string): string {
   return REG + sessionId
 }
 
+/** The tab id of a session's recordings and screenshots. */
+export function mediaTabId(sessionId: string): string {
+  return MEDIA + sessionId
+}
+
 /** What a tab id is. */
 export function workspaceTab(id: string): WorkspaceTab {
   if (id.startsWith(FILES)) return { kind: "files", sessionId: id.slice(FILES.length) }
   if (id.startsWith(REG)) return { kind: "registry", sessionId: id.slice(REG.length) }
+  if (id.startsWith(MEDIA)) return { kind: "media", sessionId: id.slice(MEDIA.length) }
   return { kind: "console", sessionId: id }
 }
 

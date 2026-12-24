@@ -21,6 +21,8 @@ import {
   CreateMinionVpnKeyDocument,
   DeleteRecordingDocument,
   RecordingsDocument,
+  SessionRecordingsDocument,
+  SessionScreenshotsDocument,
   DisconnectMinionVpnClientDocument,
   LoadMinionSessionCommandsDocument,
   SetMinionTunnelRoutesDocument,
@@ -48,6 +50,7 @@ import {
   SetMinionTunnelCapDocument,
   UnloadMinionSessionCommandsDocument,
   type RecordingsQuery,
+  type SessionRecordingsQuery,
   type MinionProcessFold,
   type MinionSessionMarkInput,
   type MinionTaskProcessesQuery,
@@ -96,6 +99,8 @@ export const minionTaskKeys = {
     [...minionTaskKeys.all, "fileStrings", fileId, filter] as const,
   tunnelStreams: (taskId: string, filter: TunnelStreamsFilter) => [...minionTaskKeys.all, "tunnelStreams", taskId, filter] as const,
   recordings: (taskId: string) => [...minionTaskKeys.all, "recordings", taskId] as const,
+  sessionRecordings: (sessionId: string) => [...minionTaskKeys.all, "sessionRecordings", sessionId] as const,
+  sessionScreenshots: (sessionId: string) => [...minionTaskKeys.all, "sessionScreenshots", sessionId] as const,
   processes: (taskId: string, view: ProcessesView) => [...minionTaskKeys.all, "processes", taskId, view] as const,
   table: (taskId: string, view: TableView) => [...minionTaskKeys.all, "table", taskId, view] as const,
   eventSequence: (taskId: string) => [...minionTaskKeys.all, "eventSequence", taskId] as const,
@@ -448,14 +453,37 @@ export function useRecordings(taskId: string, version: string, enabled = true) {
   return query
 }
 
+/** Every recording of a session, newest first a page at a time. */
+export function useSessionRecordings(operationId: string, sessionId: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: minionTaskKeys.sessionRecordings(sessionId),
+    queryFn: ({ pageParam }) => graphqlClient(SessionRecordingsDocument, { operationId, sessionId, last: 50, before: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.operationRecordings.pageInfo.startCursor ?? undefined,
+    enabled: enabled && operationId !== "" && sessionId !== "",
+  })
+}
+
+/** Every screenshot of a session, newest first a page at a time. */
+export function useSessionScreenshots(operationId: string, sessionId: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: minionTaskKeys.sessionScreenshots(sessionId),
+    queryFn: ({ pageParam }) => graphqlClient(SessionScreenshotsDocument, { operationId, sessionId, last: 50, before: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.minionFiles.pageInfo.startCursor ?? undefined,
+    enabled: enabled && operationId !== "" && sessionId !== "",
+  })
+}
+
 type RecordingPages = InfiniteData<RecordingsQuery, string | null>
+type SessionRecordingPages = InfiniteData<SessionRecordingsQuery, string | null>
 
 /** Deletes a recording that ended: gone from its task's list at once. */
 export function useDeleteRecording(taskId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => graphqlClient(DeleteRecordingDocument, { id }),
-    onSuccess: (_data, id) =>
+    onSuccess: (_data, id) => {
       queryClient.setQueryData<RecordingPages>(minionTaskKeys.recordings(taskId), (data) =>
         data
           ? {
@@ -469,7 +497,22 @@ export function useDeleteRecording(taskId: string) {
               })),
             }
           : data,
-      ),
+      )
+      queryClient.setQueriesData<SessionRecordingPages>({ queryKey: [...minionTaskKeys.all, "sessionRecordings"] }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((p) => ({
+                ...p,
+                operationRecordings: {
+                  ...p.operationRecordings,
+                  recordings: p.operationRecordings.recordings.filter((r) => r.id !== id),
+                },
+              })),
+            }
+          : data,
+      )
+    },
   })
 }
 
@@ -715,7 +758,16 @@ export function useMinionTaskSubscription(sessionId: string) {
     { sessionId },
     {
       enabled: sessionId !== "",
-      onData: (data) => upsertMinionTask(queryClient, data.minionTaskChanged),
+      onData: (data) => {
+        const task = data.minionTaskChanged
+        upsertMinionTask(queryClient, task)
+        if (task.result === "media_stream" || task.tunnel) {
+          void queryClient.invalidateQueries({ queryKey: minionTaskKeys.sessionRecordings(sessionId) })
+        }
+        if (task.result === "screenshot" || task.file?.kind === "screenshot") {
+          void queryClient.invalidateQueries({ queryKey: minionTaskKeys.sessionScreenshots(sessionId) })
+        }
+      },
     },
   )
 }

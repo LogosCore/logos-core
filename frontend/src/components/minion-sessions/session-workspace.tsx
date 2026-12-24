@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react"
 import { FeedbackCounts } from "./feedback-parts"
-import { AArrowDownIcon, AArrowUpIcon, DatabaseIcon, FolderTreeIcon, LoaderIcon, SquareTerminalIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
+import { AArrowDownIcon, AArrowUpIcon, DatabaseIcon, FolderTreeIcon, ImagesIcon, LoaderIcon, SquareTerminalIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { preloadable, useLoaded, whenIdle } from "@/lib/preloadable"
 import { Button } from "@/components/ui/button"
 import { WorkPane } from "@/components/work-pane/work-pane"
@@ -11,6 +11,7 @@ import { ModuleIcon } from "@/components/modules/module-icon"
 import { MarkIcon } from "./mark-icon"
 import { useFactoryIcons } from "@/graphql/hooks/builds"
 import { useMinionSession, useMinionSessions, useMinionSessionsLayout } from "@/graphql/hooks/minion-sessions"
+import { useMinionTaskSubscription } from "@/graphql/hooks/minion-tasks"
 import { DEFAULT_PANE_TEXT, PANE_TEXT_SIZES, PaneTextContext, paneTextStyle } from "./pane-text"
 import { markColorVars, markRowClass } from "./session-mark-colors"
 import { SessionFire } from "./session-fire"
@@ -19,8 +20,8 @@ import { viaNote, viaShort } from "./via-values"
 
 // The lower half of the Sessions page: the sessions an operator works with,
 // a tab each ("Interact" in a session's menu opens one), each a console of
-// the tasks given its minion (session-console.tsx); and the file browsers
-// of their machines ("File Browser" in the menu, file-browser.tsx).
+// the tasks given its minion (session-console.tsx); machine browsers; and
+// the session's recordings and screenshots ("Media", session-media.tsx).
 
 export function SessionWorkspace({
   tabs,
@@ -53,6 +54,7 @@ export function SessionWorkspace({
     return whenIdle(() => {
       void consoleCode.load().catch(() => {})
       void filesCode.load().catch(() => {})
+      void mediaCode.load().catch(() => {})
     })
   }, [hasTabs])
   // A session's console and its file browser are one session: read once.
@@ -108,6 +110,7 @@ export function SessionWorkspace({
   )
   return (
     <WorkspaceActionsContext value={actions}>
+    {sessionIds.map((sessionId) => <SessionTaskSubscription key={sessionId} sessionId={sessionId} />)}
     <PaneTextContext value={textSize}>
     <WorkPane
       label="Sessions being worked with"
@@ -194,12 +197,13 @@ function SessionTabLabel({ id }: { id: string }) {
   if (!s) return <span className="text-muted-foreground italic">gone</span>
   const files = tab.kind === "files"
   const reg = tab.kind === "registry"
+  const media = tab.kind === "media"
   const browser = files || reg
   return (
     <span
       className="flex min-w-0 items-center gap-1.5"
       title={[
-        [files ? `Files of session ${s.number}'s machine` : reg ? `Registry of session ${s.number}'s machine` : `Session ${s.number}`, s.host, s.user].filter(Boolean).join(" · "),
+        [files ? `Files of session ${s.number}'s machine` : reg ? `Registry of session ${s.number}'s machine` : media ? `Media of session ${s.number}` : `Session ${s.number}`, s.host, s.user].filter(Boolean).join(" · "),
         !browser && viaNote(s.via, s.viaSince),
       ]
         .filter(Boolean)
@@ -209,6 +213,8 @@ function SessionTabLabel({ id }: { id: string }) {
         <FolderTreeIcon className="size-4 shrink-0" />
       ) : reg ? (
         <DatabaseIcon className="size-4 shrink-0" />
+      ) : media ? (
+        <ImagesIcon className="size-4 shrink-0" />
       ) : (
         <ModuleIcon type="factory" icon={icons.get(s.moduleName)} className="size-4" />
       )}
@@ -230,11 +236,13 @@ function SessionTabLabel({ id }: { id: string }) {
 const consoleCode = preloadable(() => import("./session-console"))
 const filesCode = preloadable(() => import("@/components/file-browser/file-browser"))
 const registryCode = preloadable(() => import("@/components/registry-browser/registry-browser"))
+const mediaCode = preloadable(() => import("./session-media"))
 
 function SessionPanel({ id }: { id: string }) {
   const tab = workspaceTab(id)
   if (tab.kind === "files") return <FilesPanel tabId={id} sessionId={tab.sessionId} />
   if (tab.kind === "registry") return <RegistryPanel tabId={id} sessionId={tab.sessionId} />
+  if (tab.kind === "media") return <MediaPanel sessionId={tab.sessionId} />
   return <ConsolePanel sessionId={tab.sessionId} />
 }
 
@@ -251,6 +259,16 @@ function FilesPanel({ tabId, sessionId }: { tabId: string; sessionId: string }) 
 function RegistryPanel({ tabId, sessionId }: { tabId: string; sessionId: string }) {
   const code = useLoaded(registryCode)
   return code ? <code.RegistryBrowser tabId={tabId} sessionId={sessionId} /> : <PanelLoading />
+}
+
+function MediaPanel({ sessionId }: { sessionId: string }) {
+  const code = useLoaded(mediaCode)
+  return code ? <code.SessionMedia sessionId={sessionId} /> : <PanelLoading />
+}
+
+function SessionTaskSubscription({ sessionId }: { sessionId: string }) {
+  useMinionTaskSubscription(sessionId)
+  return null
 }
 
 function PanelLoading() {

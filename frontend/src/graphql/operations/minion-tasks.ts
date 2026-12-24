@@ -18,6 +18,7 @@ export const MinionFileFields = graphql(`
     height
     display
     thumb
+    createdAt
   }
 `)
 
@@ -262,48 +263,80 @@ export const MinionTunnelStreamsQuery = graphql(`
   }
 `)
 
-// A desktop or terminal task's recordings, the latest first a page at a time: each
-// desktop opened in the web app, or terminal session, recorded (core: minion_tasks.graphql).
+export const RecordingFields = graphql(`
+  fragment RecordingFields on Recording {
+    id
+    taskId
+    number
+    front
+    format
+    userId
+    username
+    client
+    stream
+    settings
+    width
+    height
+    keys
+    state
+    startedAt
+    endedAt
+    durationMs
+    size
+    lost
+    video
+    videoSize
+    videoError
+    tracks {
+      id
+      kind
+      codec
+      label
+      width
+      height
+      rate
+      channels
+    }
+    end
+    msg
+    cleanedAt
+    path
+  }
+`)
+
+// A task's recordings, or a whole session's, the latest first a page at a
+// time (core: minion_tasks.graphql).
 export const RecordingsQuery = graphql(`
   query Recordings($taskId: ID!, $last: Int, $before: String) {
     recordings(taskId: $taskId, last: $last, before: $before) {
       recordings: nodes {
-        id
-        taskId
-        number
-        front
-        format
-        userId
-        username
-        client
-        stream
-        settings
-        width
-        height
-        keys
-        state
-        startedAt
-        endedAt
-        durationMs
-        size
-        lost
-        video
-        videoSize
-        videoError
-        tracks {
-          id
-          kind
-          codec
-          label
-          width
-          height
-          rate
-          channels
-        }
-        end
-        msg
-        cleanedAt
-        path
+        ...RecordingFields
+      }
+      pageInfo {
+        startCursor
+      }
+    }
+  }
+`)
+
+export const SessionRecordingsQuery = graphql(`
+  query SessionRecordings($operationId: ID!, $sessionId: ID!, $last: Int, $before: String) {
+    operationRecordings(operationId: $operationId, sessionId: $sessionId, last: $last, before: $before) {
+      recordings: nodes {
+        ...RecordingFields
+      }
+      pageInfo {
+        startCursor
+      }
+    }
+  }
+`)
+
+export const SessionScreenshotsQuery = graphql(`
+  query SessionScreenshots($operationId: ID!, $sessionId: ID!, $last: Int, $before: String) {
+    minionFiles(operationId: $operationId, kind: "screenshot", sessionId: $sessionId, last: $last, before: $before) {
+      screenshots: nodes {
+        ...MinionFileFields
       }
       pageInfo {
         startCursor

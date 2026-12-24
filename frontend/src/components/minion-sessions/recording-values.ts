@@ -1,18 +1,18 @@
-import type { RecordingsQuery } from "@/graphql/gql/graphql"
+import type { RecordingFieldsFragment } from "@/graphql/gql/graphql"
 import { formatDateTime } from "@/lib/date-format"
 import { formatBytes } from "@/lib/format-bytes"
 import { trackText, type MediaTrack } from "./media-stream"
 import type { Tone } from "./tunnel-values"
 
-// A desktop or terminal task's recordings, as the Recordings tab shows them
-// (docs: contracts/tunnel-fronts.md, Recordings): each desktop
+// A task's or a whole session's recordings, as their Recordings views show
+// them (docs: contracts/tunnel-fronts.md, Recordings): each desktop
 // opened in the web app, or each terminal session, recorded by core as it
 // went. A desktop's plays in Guacamole's own player, what was typed read
 // from its key events; a terminal's (an asciicast) in xterm.js, as the
 // Terminal tab shows one (cast-values.ts). One a retention cleanup took
 // (docs: Storage, Retention cleanups) is listed, and no longer plays.
 
-export type Recording = RecordingsQuery["recordings"]["recordings"][number]
+export type Recording = RecordingFieldsFragment
 
 /** A recording's file formats. */
 export const GUAC = "guac"

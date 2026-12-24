@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { CheckIcon, CopyIcon, DownloadIcon, EyeIcon, LoaderIcon, XIcon } from "lucide-react"
 import { FilePreviewPane } from "@/components/file-preview/file-preview-pane"
 import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
@@ -36,7 +36,8 @@ import { useByteBlocks } from "./use-byte-blocks"
 const API_URL = import.meta.env.VITE_API_URL as string
 
 type File = NonNullable<MinionTaskFieldsFragment["file"]>
-type View = "overview" | "preview" | "hex" | "strings"
+export type FileViewTab = "overview" | "preview" | "hex" | "strings"
+type View = FileViewTab
 
 const STATE: Record<string, { label: string; className: string }> = {
   RECEIVING: { label: "Coming", className: "text-sky-600 dark:text-sky-400" },
@@ -53,11 +54,17 @@ function baseName(path: string): string {
 
 export function FileView({
   file: f,
+  start,
   end,
+  onViewChange,
 }: {
   file: File
+  /** Before the view tabs: a full-pane viewer's back control. */
+  start?: ReactNode
   /** At the tab row's end, after every view's tools: a dialog's close. */
   end?: ReactNode
+  /** The selected view, including the default when none was picked. */
+  onViewChange?: (view: FileViewTab) => void
 }) {
   const url = `${API_URL}/minion-files/${encodeURIComponent(f.id)}`
   const name = baseName(f.name)
@@ -80,6 +87,7 @@ export function FileView({
   ]
   const [picked, setPicked] = useState<View | null>(null)
   const view = picked !== null && views.includes(picked) ? picked : views[0]
+  useEffect(() => onViewChange?.(view), [onViewChange, view])
 
   const bytes = useByteBlocks(url, f.size, available)
   const [hexPlace, setHexPlace] = useState<HexPlace>({ top: 0, sel: null })
@@ -91,6 +99,7 @@ export function FileView({
   // in sight.
   const toolbar = (tools: ReactNode) => (
     <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1">
+      {start}
       <div className="flex shrink-0 items-center gap-1">
         {views.map((v) => (
           <TabButton key={v} active={view === v} onClick={() => setPicked(v)}>

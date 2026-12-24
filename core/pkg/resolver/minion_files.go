@@ -14,8 +14,9 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/repository"
 )
 
-// An operation's minion files of a kind, every session's, as GraphQL lists
-// them (docs: contracts/task-results-and-actions.md, screenshot): its
+// An operation's minion files of a kind, every session's or one session's,
+// as GraphQL lists them (docs: contracts/task-results-and-actions.md,
+// screenshot): its
 // screenshots' pictures, or the files its operators uploaded for tasks, a
 // page at a time, newest first. Their bytes: GET /api/v1/minion-files/{id}
 // (controller), a screenshot's thumbnail with ?thumb=1.
@@ -28,15 +29,23 @@ const (
 // minionFileKinds are the kinds an operation's files are listed by.
 var minionFileKinds = map[string]bool{models.MinionFileKindScreenshot: true, models.MinionFileKindTask: true}
 
-// MinionFiles is a page of an operation's files of a kind, newest first, for
-// a viewer of the operation.
-func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind string, last *int, before *string) (*model.MinionFilePage, error) {
+// MinionFiles is a page of an operation's files of a kind, optionally one
+// session's, newest first, for a viewer of the operation.
+func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error) {
 	opID, err := uuid.Parse(operationID)
 	if err != nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid operation ID")
 	}
 	if !minionFileKinds[kind] {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "kind is screenshot or task")
+	}
+	var sid *uuid.UUID
+	if sessionID != nil && *sessionID != "" {
+		id, err := uuid.Parse(*sessionID)
+		if err != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid session ID")
+		}
+		sid = &id
 	}
 	operation, err := gqlctx.LoadOperation(ctx, r.operationRepo, opID)
 	if err != nil {
@@ -61,7 +70,12 @@ func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind 
 		}
 		cursor = &repository.MinionFileCursor{CreateAt: at, FileID: id}
 	}
-	files, err := r.files.Files(ctx, opID, kind, cursor, int64(limit)+1)
+	var files []models.MinionFile
+	if sid != nil {
+		files, err = r.files.SessionFiles(ctx, opID, *sid, kind, cursor, int64(limit)+1)
+	} else {
+		files, err = r.files.Files(ctx, opID, kind, cursor, int64(limit)+1)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("the operation's files: %w", err)
 	}

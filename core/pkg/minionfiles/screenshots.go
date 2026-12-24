@@ -249,3 +249,9 @@ func (s *Service) OpenThumb(ctx context.Context, fileID uuid.UUID) (io.ReadClose
 func (s *Service) Files(ctx context.Context, operationID uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
 	return s.files.ListByKind(ctx, operationID, kind, before, limit)
 }
+
+// SessionFiles is one session's files of a kind within an operation, newest
+// first, before a page's cursor, at most limit.
+func (s *Service) SessionFiles(ctx context.Context, operationID, sessionID uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
+	return s.files.ListBySessionKind(ctx, operationID, sessionID, kind, before, limit)
+}

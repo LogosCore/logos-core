@@ -2508,7 +2508,7 @@ type ComplexityRoot struct {
 		MinionDesktopSettings              func(childComplexity int, front string) int
 		MinionFeedback                     func(childComplexity int, sessionID string, level *string, search *string, after *string, first *int) int
 		MinionFileStrings                  func(childComplexity int, fileID string, after *string, first *int, minLength *int, encoding *string, search *string) int
-		MinionFiles                        func(childComplexity int, operationID string, kind string, last *int, before *string) int
+		MinionFiles                        func(childComplexity int, operationID string, kind string, sessionID *string, last *int, before *string) int
 		MinionIdentities                   func(childComplexity int, sessionID string, after *string, first *int) int
 		MinionListeners                    func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
 		MinionSession                      func(childComplexity int, id string) int
@@ -3798,7 +3798,7 @@ type QueryResolver interface {
 	MinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	MinionTask(ctx context.Context, id string) (*model.MinionTask, error)
 	MinionTasks(ctx context.Context, sessionID string, last *int, before *string, search *string, important *bool, composite *string) (*model.MinionTaskPage, error)
-	MinionFiles(ctx context.Context, operationID string, kind string, last *int, before *string) (*model.MinionFilePage, error)
+	MinionFiles(ctx context.Context, operationID string, kind string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error)
 	MinionTaskImportantCount(ctx context.Context, sessionID string) (int, error)
 	MinionTunnelStreams(ctx context.Context, taskID string, last *int, before *string, search *string, state *string) (*model.MinionTunnelStreamPage, error)
 	MinionSessionCommands(ctx context.Context, sessionID string) ([]*model.BuildCommand, error)
@@ -15802,7 +15802,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.MinionFiles(childComplexity, args["operationId"].(string), args["kind"].(string), args["last"].(*int), args["before"].(*string)), true
+		return e.ComplexityRoot.Query.MinionFiles(childComplexity, args["operationId"].(string), args["kind"].(string), args["sessionId"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.minionIdentities":
 		if e.ComplexityRoot.Query.MinionIdentities == nil {
 			break
@@ -25443,10 +25443,10 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 
   # An operation's files of a kind (screenshot: its screenshots' pictures;
-  # task: the files operators uploaded for tasks), every session's, newest
-  # first, at most last (50 by default, 200 at most), before a page's
-  # cursor. Needs at least viewer.
-  minionFiles(operationId: ID!, kind: String!, last: Int, before: String): MinionFilePage!
+  # task: the files operators uploaded for tasks), every session's or one
+  # session's when sessionId is given, newest first, at most last (50 by
+  # default, 200 at most), before a page's cursor. Needs at least viewer.
+  minionFiles(operationId: ID!, kind: String!, sessionId: ID, last: Int, before: String): MinionFilePage!
     @hasPermission(permission: "operation:member")
 
   # How many of a session's tasks are marked important. Needs at least
@@ -32347,16 +32347,21 @@ func (ec *executionContext) field_Query_minionFiles_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["kind"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalOID2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["last"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	args["sessionId"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
 	}
-	args["before"] = arg3
+	args["last"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg4
 	return args, nil
 }
 
@@ -108799,7 +108804,7 @@ func (ec *executionContext) _Query_minionFiles(ctx context.Context, field graphq
 		ec.fieldContext_Query_minionFiles,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().MinionFiles(ctx, fc.Args["operationId"].(string), fc.Args["kind"].(string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+			return ec.Resolvers.Query().MinionFiles(ctx, fc.Args["operationId"].(string), fc.Args["kind"].(string), fc.Args["sessionId"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next

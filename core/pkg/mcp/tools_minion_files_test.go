@@ -75,7 +75,7 @@ func (st *stringsTasks) MinionFileStrings(_ context.Context, _ string, _, _, _ *
 		PageInfo: &pagination.PageInfo{HasNextPage: true, EndCursor: &next}}, nil
 }
 
-func (st *stringsTasks) MinionFiles(_ context.Context, _, kind string, _ *int, _ *string) (*model.MinionFilePage, error) {
+func (st *stringsTasks) MinionFiles(_ context.Context, _, kind string, _ *string, _ *int, _ *string) (*model.MinionFilePage, error) {
 	st.kind = kind
 	w, h := 1920, 1080
 	return &model.MinionFilePage{Nodes: []*model.MinionFile{{ID: "f1", Name: "screen-1.png", Kind: strPtr("screenshot"), Size: 9,

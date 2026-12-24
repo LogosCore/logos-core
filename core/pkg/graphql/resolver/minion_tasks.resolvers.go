@@ -214,8 +214,8 @@ func (r *queryResolver) MinionTasks(ctx context.Context, sessionID string, last 
 }
 
 // MinionFiles is the resolver for the minionFiles field.
-func (r *queryResolver) MinionFiles(ctx context.Context, operationID string, kind string, last *int, before *string) (*model.MinionFilePage, error) {
-	return r.MinionTaskResolver.MinionFiles(ctx, operationID, kind, last, before)
+func (r *queryResolver) MinionFiles(ctx context.Context, operationID string, kind string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error) {
+	return r.MinionTaskResolver.MinionFiles(ctx, operationID, kind, sessionID, last, before)
 }
 
 // MinionTaskImportantCount is the resolver for the minionTaskImportantCount field.

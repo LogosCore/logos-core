@@ -20,11 +20,19 @@ type fakeKindFiles struct {
 }
 
 func (f *fakeKindFiles) Files(_ context.Context, op uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
+	return f.list(op, nil, kind, before, limit)
+}
+
+func (f *fakeKindFiles) SessionFiles(_ context.Context, op, session uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
+	return f.list(op, &session, kind, before, limit)
+}
+
+func (f *fakeKindFiles) list(op uuid.UUID, session *uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
 	var out []models.MinionFile
 	for _, x := range f.files {
 		after := before == nil || x.CreateAt.Before(before.CreateAt) ||
 			(x.CreateAt.Equal(before.CreateAt) && x.FileID.String() < before.FileID.String())
-		if x.OperationID == op && x.Kind == kind && after {
+		if x.OperationID == op && (session == nil || x.SessionID == *session) && x.Kind == kind && after {
 			out = append(out, x)
 		}
 	}
@@ -71,7 +79,7 @@ func TestMinionFiles(t *testing.T) {
 	}
 
 	two := 2
-	page, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &two, nil)
+	page, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, &two, nil)
 	if err != nil || len(page.Nodes) != 2 || page.Nodes[0].ID != files.files[2].FileID.String() ||
 		page.Nodes[1].ID != files.files[1].FileID.String() || page.PageInfo.StartCursor == nil {
 		t.Fatalf("first page %+v %v", page, err)
@@ -82,19 +90,28 @@ func TestMinionFiles(t *testing.T) {
 		got.SessionID == nil || got.Display != nil {
 		t.Errorf("a screenshot %+v", got)
 	}
-	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &two, page.PageInfo.StartCursor)
+	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, &two, page.PageInfo.StartCursor)
 	if err != nil || len(page.Nodes) != 1 || page.Nodes[0].ID != files.files[0].FileID.String() || page.PageInfo.StartCursor != nil {
 		t.Fatalf("last page %+v %v", page, err)
 	}
 
 	bad := "x"
-	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, &bad); err == nil {
+	session := files.files[2].SessionID.String()
+	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &session, &two, nil)
+	if err != nil || len(page.Nodes) != 1 || page.Nodes[0].ID != files.files[2].FileID.String() {
+		t.Fatalf("one session's files %+v %v", page, err)
+	}
+	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &bad, nil, nil); err == nil {
+		t.Error("a bad session ID")
+	}
+
+	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, &bad); err == nil {
 		t.Error("a bad cursor")
 	}
-	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), "download", nil, nil); err == nil {
+	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), "download", nil, nil, nil); err == nil {
 		t.Error("a kind core does not mark")
 	}
-	if _, err := r.MinionFiles(as(uuid.New()), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil); err == nil {
+	if _, err := r.MinionFiles(as(uuid.New()), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, nil); err == nil {
 		t.Error("listed for one not in the operation")
 	}
 }

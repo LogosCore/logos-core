@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react"
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react"
 import { DownloadIcon, FileTextIcon, FilmIcon, Loader2Icon, PlayIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { errorMessage } from "@/components/modules/management/api-errors"
@@ -46,12 +46,11 @@ import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
 import { issuerOf } from "./task-issuer"
 import { RecordingPreviewCell, AudioRowBackground } from "./recording-preview-cell"
 
-// A desktop or terminal task's recordings (docs:
-// contracts/tunnel-fronts.md, Recordings): each desktop opened in
-// the web app, or each terminal session (the Terminal tab's, or a raw port
-// client's), recorded by core as it went, the latest first, read a page at
-// a time from core, and again as one starts, ends or is deleted (the task's
-// live updates). One plays in place of the list, with a back control; its
+// A task's or a whole session's recordings (docs:
+// contracts/tunnel-fronts.md, Recordings): desktops, terminal sessions and
+// media streams, the latest first, read a page at a time from core, and
+// again as one starts, ends or is deleted (the task's live updates). One
+// plays in place of the list, with a back control; its
 // file downloads (Guacamole's format, or an asciicast), and a terminal's
 // output as text; an operator
 // deletes one that ended. They stay after the task ends, until the
@@ -71,6 +70,8 @@ const GRID_COLS =
   "grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_5rem_minmax(0,1.5fr)_7rem]"
 const GRID_COLS_PREVIEW =
   "grid-cols-[8rem_2.5rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_5rem_minmax(0,1.5fr)_6.5rem]"
+const GRID_COLS_MIXED =
+  "grid-cols-[8rem_6rem_2.5rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_5rem_minmax(0,1.5fr)_6.5rem]"
 
 type Task = MinionTaskFieldsFragment
 
@@ -83,12 +84,95 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
   // Audio-only streams draw their track visualization across each row's background
   // instead of taking a 16:9 thumbnail column.
   const showPreview = !terminal && (!media || recordings.some((r) => !isSoundOnly(r)))
-  const gridCols = showPreview ? GRID_COLS_PREVIEW : GRID_COLS
-  // A media stream's recordings are its task's: who started it.
   const startedBy = issuerOf(t)
-  const fields = useMinionDesktopSettings(front).data?.minionDesktopSettings ?? []
+  return (
+    <RecordingBrowser
+      recordings={recordings}
+      isLoading={q.isLoading}
+      error={q.error?.message ?? null}
+      isFetchingNextPage={q.isFetchingNextPage}
+      hasNextPage={q.hasNextPage}
+      fetchNextPage={() => void q.fetchNextPage()}
+      canDelete={canDelete}
+      startedBy={() => startedBy}
+      showPreview={showPreview}
+      whoLabel={media ? "Started by" : "Opened by"}
+      settingsFront={front}
+      preloadTerminal={terminal}
+      header={
+        !media ? (
+          <p className="shrink-0 text-xs text-muted-foreground">
+            {terminal ? (
+              <>
+                Each terminal session is recorded, here or on the raw port: what the process wrote, what was typed (a password typed at a
+                prompt too), and the terminal&apos;s sizes. They stay until the operation is deleted, or an admin&apos;s retention cleanup
+                takes those that ended long ago: marking the task important keeps them.
+              </>
+            ) : (
+              <>
+                Each {desktopName(front)} desktop opened here is recorded: what it showed, the mouse, and the keys typed in it (none for a
+                view-only one). A client of your own on the port is not. They stay until the operation is deleted, or an admin&apos;s
+                retention cleanup takes those that ended long ago: marking the task important keeps them.
+              </>
+            )}
+          </p>
+        ) : undefined
+      }
+      emptyState={
+        <>
+          <FilmIcon className="size-8 opacity-50" />
+          <p className="text-sm">No recording yet.</p>
+          {!media && (
+            <p className="max-w-md text-center text-xs">
+              {terminal
+                ? "Open a terminal (on the Terminal tab, or with a client of the raw port): each session is recorded as it goes, and plays here once it ended."
+                : `Open the desktop (Open desktop, on the ${desktopName(front)} tab): each one opened is recorded as it goes, and plays here once it ended.`}
+            </p>
+          )}
+        </>
+      }
+    />
+  )
+}
+
+export function RecordingBrowser({
+  recordings,
+  isLoading,
+  error,
+  isFetchingNextPage,
+  hasNextPage,
+  fetchNextPage,
+  canDelete,
+  startedBy,
+  showPreview,
+  showType = false,
+  whoLabel = "Opened by",
+  settingsFront,
+  preloadTerminal = false,
+  header,
+  emptyState,
+}: {
+  recordings: Recording[]
+  isLoading: boolean
+  error: string | null
+  isFetchingNextPage: boolean
+  hasNextPage: boolean
+  fetchNextPage: () => void
+  canDelete: boolean
+  startedBy: (recording: Recording) => string
+  showPreview: boolean
+  showType?: boolean
+  whoLabel?: string
+  settingsFront?: string
+  preloadTerminal?: boolean
+  header?: ReactNode
+  emptyState: ReactNode
+}) {
+  const gridCols = showType ? GRID_COLS_MIXED : showPreview ? GRID_COLS_PREVIEW : GRID_COLS
   const [playing, setPlaying] = useState<Recording | null>(null)
   const [deleting, setDeleting] = useState<Recording | null>(null)
+  const fields = useMinionDesktopSettings(playing?.front ?? settingsFront ?? "").data?.minionDesktopSettings ?? []
+  const terminal = playing ? isTerminalRecording(playing) : preloadTerminal
   useEffect(() => (terminal ? preloadTerminalRecordingPlayer() : preloadRecordingPlayer()), [terminal])
 
   if (playing) {
@@ -102,7 +186,7 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
               <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
             }
           >
-            <MediaRecordingPlayer key={playing.id} recording={playing} startedBy={startedBy} onClose={() => setPlaying(null)} />
+            <MediaRecordingPlayer key={playing.id} recording={playing} startedBy={startedBy(playing)} onClose={() => setPlaying(null)} />
           </Suspense>
         ) : isVideo(playing) ? (
           <Suspense
@@ -131,40 +215,25 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
-      {!media && (
-        <p className="shrink-0 text-xs text-muted-foreground">
-          {terminal ? (
-            <>
-              Each terminal session is recorded, here or on the raw port: what the process wrote, what was typed (a password typed at a
-              prompt too), and the terminal&apos;s sizes. They stay until the operation is deleted, or an admin&apos;s retention cleanup
-              takes those that ended long ago: marking the task important keeps them.
-            </>
-          ) : (
-            <>
-              Each {desktopName(front)} desktop opened here is recorded: what it showed, the mouse, and the keys typed in it (none for a
-              view-only one). A client of your own on the port is not. They stay until the operation is deleted, or an admin&apos;s
-              retention cleanup takes those that ended long ago: marking the task important keeps them.
-            </>
-          )}
-        </p>
-      )}
+      {header}
       <div className="flex min-h-72 flex-1 flex-col">
-        {q.error ? (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{q.error.message}</div>
+        {error ? (
+          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>
         ) : (
           <VirtualizedDataTable
             items={recordings}
-            isLoading={q.isLoading}
-            isFetchingNextPage={q.isFetchingNextPage}
-            hasNextPage={q.hasNextPage}
-            fetchNextPage={() => void q.fetchNextPage()}
+            isLoading={isLoading}
+            isFetchingNextPage={isFetchingNextPage}
+            hasNextPage={hasNextPage}
+            fetchNextPage={fetchNextPage}
             gridCols={gridCols}
             entityNoun="recordings"
             header={
               <>
                 {showPreview && <div>Preview</div>}
+                {showType && <div>Type</div>}
                 <div>#</div>
-                <div>{media ? "Started by" : "Opened by"}</div>
+                <div>{whoLabel}</div>
                 <div>When</div>
                 <div className="text-right">Length</div>
                 <div className="text-right">Size</div>
@@ -172,23 +241,12 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
                 <div />
               </>
             }
-            emptyState={
-              <>
-                <FilmIcon className="size-8 opacity-50" />
-                <p className="text-sm">No recording yet.</p>
-                {!media && (
-                  <p className="max-w-md text-center text-xs">
-                    {terminal
-                      ? "Open a terminal (on the Terminal tab, or with a client of the raw port): each session is recorded as it goes, and plays here once it ended."
-                      : `Open the desktop (Open desktop, on the ${desktopName(front)} tab): each one opened is recorded as it goes, and plays here once it ended.`}
-                  </p>
-                )}
-              </>
-            }
+            emptyState={emptyState}
             renderRow={(r) => (
               <RecordingRow
                 r={r}
                 showPreview={showPreview}
+                showType={showType}
                 gridCols={gridCols}
                 startedBy={startedBy}
                 canDelete={canDelete}
@@ -199,7 +257,7 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
           />
         )}
       </div>
-      <DeleteRecordingDialog taskId={t.id} recording={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
+      {deleting && <DeleteRecordingDialog taskId={deleting.taskId} recording={deleting} onOpenChange={(open) => !open && setDeleting(null)} />}
     </div>
   )
 }
@@ -207,6 +265,7 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
 function RecordingRow({
   r,
   showPreview,
+  showType,
   gridCols,
   startedBy,
   canDelete,
@@ -215,9 +274,10 @@ function RecordingRow({
 }: {
   r: Recording
   showPreview: boolean
+  showType: boolean
   gridCols: string
   /** Who started its task: a media stream's recording's opener. */
-  startedBy: string
+  startedBy: (recording: Recording) => string
   canDelete: boolean
   onPlay: () => void
   onDelete: () => void
@@ -230,7 +290,7 @@ function RecordingRow({
   // media stream's: who started its task, and its tracks.
   const media = isMediaRecording(r)
   const sound = isSoundOnly(r)
-  const who = media ? startedBy : openedBy(r)
+  const who = media ? startedBy(r) || "Media stream" : openedBy(r)
   const detail = terminal ? `stream ${r.stream}${r.username ? "" : " · raw port"}` : media ? tracksText(r) || null : r.keys ? null : "view only"
   const audioBg = sound && isVideo(r) && !cleaned
   const [saving, setSaving] = useState(false)
@@ -247,6 +307,11 @@ function RecordingRow({
         <div className="relative z-[1]">
           <RecordingPreviewCell r={r} onPlay={playable(r) ? onPlay : undefined} />
         </div>
+      )}
+      {showType && (
+        <span className="relative z-[1] truncate text-xs">
+          {terminal ? "Terminal" : media ? (sound ? "Audio" : "Video") : desktopName(r.front)}
+        </span>
       )}
       <span className="relative z-[1] font-mono text-xs text-muted-foreground tabular-nums">{r.number}</span>
       <span className="relative z-[1] flex min-w-0 flex-col text-xs">

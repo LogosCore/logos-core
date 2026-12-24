@@ -479,7 +479,7 @@ func handleFindMinionFiles(ctx context.Context, s *Server, args findMinionFilesA
 		return toolResult{}, refuse("kind is screenshot or task, not %q: a download's file is its task's (get_minion_task)", args.Kind)
 	}
 	limit := clampPageSize(args.Limit)
-	page, err := s.deps.MinionTasks.MinionFiles(ctx, opID.String(), kind, &limit, optionalString(args.Cursor))
+	page, err := s.deps.MinionTasks.MinionFiles(ctx, opID.String(), kind, nil, &limit, optionalString(args.Cursor))
 	if err != nil {
 		return toolResult{}, toolError("failed to list the files", err)
 	}

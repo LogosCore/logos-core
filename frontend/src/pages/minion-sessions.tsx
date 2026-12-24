@@ -30,7 +30,7 @@ import { useCanBuild } from "@/components/builds/build-access"
 import { SessionWorkspace } from "@/components/minion-sessions/session-workspace"
 import { useSessionTabs } from "@/components/minion-sessions/use-session-tabs"
 import { openTab } from "@/components/work-pane/work-pane-tabs"
-import { fileBrowserTabId, regBrowserTabId, workspaceTab } from "@/components/minion-sessions/workspace-tabs"
+import { fileBrowserTabId, mediaTabId, regBrowserTabId, workspaceTab } from "@/components/minion-sessions/workspace-tabs"
 import { setPaneSession } from "@/lib/open-session"
 
 /**
@@ -179,6 +179,7 @@ function MinionSessionsPageInner({ operationId, operationName }: { operationId: 
                 layout={layout}
                 onLayoutChange={setLayout}
                 onInteract={(s) => openShown(openTab(tabs, s.id))}
+                onMedia={(s) => openShown(openTab(tabs, mediaTabId(s.id)))}
                 onFileBrowser={(s) => openShown(openTab(tabs, fileBrowserTabId(s.id)))}
                 onRegistryBrowser={(s) => openShown(openTab(tabs, regBrowserTabId(s.id)))}
                 activeSessionId={tabs.active ? workspaceTab(tabs.active).sessionId : null}

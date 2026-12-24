@@ -77,6 +77,8 @@ func NewRecordingRepository(db database.Database) IRecordingRepository {
 		{Key: []string{"operation_id"}},
 		// An operation's recordings, the latest first (ListInOperation).
 		{Key: []string{"operation_id", "-started_at", "-recording_id"}},
+		// A session's recordings within an operation, the latest first.
+		{Key: []string{"operation_id", "session_id", "-started_at", "-recording_id"}},
 		// The next to convert: saved, by age.
 		{Key: []string{"state", "started_at"}},
 		// A retention cleanup's: saved, by when they ended.

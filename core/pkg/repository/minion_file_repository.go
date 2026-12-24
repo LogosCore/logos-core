@@ -62,6 +62,9 @@ type IMinionFileRepository interface {
 	// ListByKind is an operation's files of a kind (a screenshot's),
 	// newest first, before a page's cursor, at most limit.
 	ListByKind(ctx context.Context, operationID uuid.UUID, kind string, before *MinionFileCursor, limit int64) ([]models.MinionFile, error)
+	// ListBySessionKind is one session's files of a kind within an
+	// operation, newest first, before a page's cursor, at most limit.
+	ListBySessionKind(ctx context.Context, operationID, sessionID uuid.UUID, kind string, before *MinionFileCursor, limit int64) ([]models.MinionFile, error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 	// TaskFiles are the task files uploaded before before.
 	TaskFiles(ctx context.Context, before time.Time) ([]models.MinionFile, error)
@@ -83,6 +86,8 @@ func NewMinionFileRepository(db database.Database) IMinionFileRepository {
 		{Key: []string{"kind", "createAt"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 		// An operation's files of a kind, a page at a time (ListByKind).
 		{Key: []string{"operation_id", "kind", "-createAt", "-file_id"}},
+		// A session's files of a kind within an operation, a page at a time.
+		{Key: []string{"operation_id", "session_id", "kind", "-createAt", "-file_id"}},
 	})
 	return &minionFileRepository{coll: db.Collection(minionFileCollection)}
 }
@@ -241,6 +246,14 @@ func minionFilesByKind(operationID uuid.UUID, kind string, before *MinionFileCur
 func (r *minionFileRepository) ListByKind(ctx context.Context, operationID uuid.UUID, kind string, before *MinionFileCursor, limit int64) ([]models.MinionFile, error) {
 	var out []models.MinionFile
 	err := r.coll.Find(ctx, minionFilesByKind(operationID, kind, before)).Sort("-createAt", "-file_id").Limit(limit).All(&out)
+	return out, err
+}
+
+func (r *minionFileRepository) ListBySessionKind(ctx context.Context, operationID, sessionID uuid.UUID, kind string, before *MinionFileCursor, limit int64) ([]models.MinionFile, error) {
+	filter := minionFilesByKind(operationID, kind, before)
+	filter["session_id"] = sessionID
+	var out []models.MinionFile
+	err := r.coll.Find(ctx, filter).Sort("-createAt", "-file_id").Limit(limit).All(&out)
 	return out, err
 }
 

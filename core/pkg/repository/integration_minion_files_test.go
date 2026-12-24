@@ -166,3 +166,46 @@ func TestIntegrationMinionFilesByKind(t *testing.T) {
 		t.Fatalf("update of no file: %v", err)
 	}
 }
+
+// A session's files of a kind within its operation, newest first, with the
+// same cursor ordering as the operation-wide list.
+func TestIntegrationMinionFilesBySessionKind(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewMinionFileRepository(db)
+	if err := db.IndexSetupErr(); err != nil {
+		t.Fatalf("file indexes: %v", err)
+	}
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	op, session := uuid.New(), uuid.New()
+	insert := func(op, session uuid.UUID, kind string, at time.Time) *models.MinionFile {
+		t.Helper()
+		f := &models.MinionFile{FileID: uuid.New(), Kind: kind, OperationID: op, SessionID: session, TaskID: uuid.New(),
+			Xfer: []byte(uuid.NewString()[:16]), Name: "screen.png", Total: 10, State: models.MinionFileComplete, LastChunkAt: at}
+		f.CreateAt = at
+		if err := repo.Insert(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	oldest := insert(op, session, models.MinionFileKindScreenshot, t0)
+	a := insert(op, session, models.MinionFileKindScreenshot, t0.Add(time.Second))
+	b := insert(op, session, models.MinionFileKindScreenshot, t0.Add(time.Second))
+	insert(op, uuid.New(), models.MinionFileKindScreenshot, t0.Add(time.Hour))
+	insert(op, session, models.MinionFileKindTask, t0.Add(time.Hour))
+	insert(uuid.New(), session, models.MinionFileKindScreenshot, t0.Add(time.Hour))
+	newer, older := a, b
+	if a.FileID.String() < b.FileID.String() {
+		newer, older = b, a
+	}
+
+	page, err := repo.ListBySessionKind(ctx, op, session, models.MinionFileKindScreenshot, nil, 2)
+	if err != nil || len(page) != 2 || page[0].FileID != newer.FileID || page[1].FileID != older.FileID {
+		t.Fatalf("first session page: %v %v", page, err)
+	}
+	cursor := &MinionFileCursor{CreateAt: page[1].CreateAt, FileID: page[1].FileID}
+	rest, err := repo.ListBySessionKind(ctx, op, session, models.MinionFileKindScreenshot, cursor, 2)
+	if err != nil || len(rest) != 1 || rest[0].FileID != oldest.FileID {
+		t.Fatalf("after the session cursor: %v %v", rest, err)
+	}
+}

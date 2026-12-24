@@ -33,6 +33,7 @@ import {
   FilterXIcon,
   HammerIcon,
   InfoIcon,
+  ImagesIcon,
   MonitorDotIcon,
   CopyIcon,
   ListRestartIcon,
@@ -200,6 +201,7 @@ export function SessionsDatatable({
   layout,
   onLayoutChange,
   onInteract,
+  onMedia,
   onFileBrowser,
   onRegistryBrowser,
   activeSessionId = null,
@@ -227,6 +229,8 @@ export function SessionsDatatable({
   onLayoutChange: (layout: SessionsLayout | null) => void
   /** Opens the session in the work pane below. */
   onInteract: (session: MinionSessionFieldsFragment) => void
+  /** Opens the session's recordings and screenshots. */
+  onMedia: (session: MinionSessionFieldsFragment) => void
   /** Opens the session's machine's file browser in the work pane below. */
   onFileBrowser: (session: MinionSessionFieldsFragment) => void
   onRegistryBrowser: (session: MinionSessionFieldsFragment) => void
@@ -610,6 +614,7 @@ export function SessionsDatatable({
                       onSelect={() => setSelection(toggleSelected(selection, order, s.id, false))}
                       onEditDescription={() => setDescribing(s)}
                       onInteract={() => onInteract(s)}
+                      onMedia={() => onMedia(s)}
                       onFileBrowser={() => onFileBrowser(s)}
                       onRegistryBrowser={() => onRegistryBrowser(s)}
                       onMark={() =>
@@ -1205,6 +1210,7 @@ function SessionMenu({
   onEditDescription,
   onMark,
   onInteract,
+  onMedia,
   onFileBrowser,
   onRegistryBrowser,
   copyCell,
@@ -1232,6 +1238,8 @@ function SessionMenu({
   onMark: () => void
   /** Opens the session in the work pane. */
   onInteract: () => void
+  /** Opens the session's recordings and screenshots. */
+  onMedia: () => void
   /** Opens its machine's file browser in the work pane. */
   onFileBrowser: () => void
   onRegistryBrowser: () => void
@@ -1262,6 +1270,10 @@ function SessionMenu({
       <ContextMenuItem onClick={onInteract}>
         <SquareTerminalIcon />
         Interact
+      </ContextMenuItem>
+      <ContextMenuItem onClick={onMedia}>
+        <ImagesIcon />
+        Media
       </ContextMenuItem>
       <ContextMenuSub>
         <ContextMenuSubTrigger>

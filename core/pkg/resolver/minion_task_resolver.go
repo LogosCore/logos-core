@@ -85,8 +85,8 @@ type IMinionTaskResolver interface {
 	// MinionFileStrings is a page of a kept file's printable strings.
 	MinionFileStrings(ctx context.Context, fileID string, after, first, minLength *int, encoding, search *string) (*model.MinionFileStringPage, error)
 	// MinionFiles is a page of an operation's files of a kind (its
-	// screenshots), newest first (minion_files.go).
-	MinionFiles(ctx context.Context, operationID, kind string, last *int, before *string) (*model.MinionFilePage, error)
+	// screenshots), optionally one session's, newest first (minion_files.go).
+	MinionFiles(ctx context.Context, operationID, kind string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error)
 	// The file browser (file_browser_resolver.go).
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
 	FileBrowserEntries(ctx context.Context, sessionID string, path, after *string, first *int, search, sort *string,
@@ -294,6 +294,8 @@ type TaskFiles interface {
 	// Files is an operation's files of a kind, newest first, before a
 	// page's cursor, at most limit.
 	Files(ctx context.Context, operationID uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error)
+	// SessionFiles is one session's files of a kind within an operation.
+	SessionFiles(ctx context.Context, operationID, sessionID uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error)
 }
 
 func NewMinionTaskResolver(tasks repository.IMinionTaskRepository, sessions repository.IMinionSessionRepository, builds TaskBuilds,

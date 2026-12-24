@@ -9,7 +9,6 @@ import { errorMessage } from "@/components/modules/management/api-errors"
 import {
   narrows,
   useMinionTaskImportantCount,
-  useMinionTaskSubscription,
   useMinionTasks,
   useQueueMinionTask,
 } from "@/graphql/hooks/minion-tasks"
@@ -53,7 +52,6 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
   const session = sessionQ.data?.minionSession ?? null
   const access = useCanBuild(session?.operationId ?? "")
   const canWrite = access.canWrite
-  useMinionTaskSubscription(sessionId)
   // What the list is narrowed to: the search as typed goes to core a
   // moment after the typing stops (a cleared one at once).
   const [searchText, setSearchText] = useState("")

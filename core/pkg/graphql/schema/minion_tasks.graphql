@@ -739,10 +739,10 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 
   # An operation's files of a kind (screenshot: its screenshots' pictures;
-  # task: the files operators uploaded for tasks), every session's, newest
-  # first, at most last (50 by default, 200 at most), before a page's
-  # cursor. Needs at least viewer.
-  minionFiles(operationId: ID!, kind: String!, last: Int, before: String): MinionFilePage!
+  # task: the files operators uploaded for tasks), every session's or one
+  # session's when sessionId is given, newest first, at most last (50 by
+  # default, 200 at most), before a page's cursor. Needs at least viewer.
+  minionFiles(operationId: ID!, kind: String!, sessionId: ID, last: Int, before: String): MinionFilePage!
     @hasPermission(permission: "operation:member")
 
   # How many of a session's tasks are marked important. Needs at least
