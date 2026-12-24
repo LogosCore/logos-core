@@ -353,6 +353,12 @@ func (s *Service) convert(ctx context.Context, rec *models.Recording) error {
 	}
 	_ = s.dropParts(ctx, *rec)
 	rec.Video, rec.VideoSize, rec.Parts = models.RecordingVideoConverted, int64(len(video)), 0
+	s.previewing.Lock()
+	if _, err := s.makeVideoPreview(ctx, rec.RecordingID, rec.DurationMs, bytes.NewReader(video)); err != nil && !errors.Is(err, ErrNoPreviewer) {
+		s.logger.Warn("A recording's video preview is not made: it is when it is asked for", zap.String("recording_id", rec.RecordingID.String()),
+			zap.Error(err))
+	}
+	s.previewing.Unlock()
 	s.changed(ctx, rec.TaskID)
 	return nil
 }
@@ -430,6 +436,14 @@ func (s *Service) convertMedia(ctx context.Context, rec *models.Recording) error
 	rec.Video, rec.VideoSize, rec.Parts = models.RecordingVideoConverted, int64(len(video)), 0
 	// Its audio map now, while its video is at hand: else it is made the
 	// first time it is asked for.
+	if videos > 0 {
+		s.previewing.Lock()
+		if _, err := s.makeVideoPreview(ctx, rec.RecordingID, rec.DurationMs, bytes.NewReader(video)); err != nil && !errors.Is(err, ErrNoPreviewer) {
+			s.logger.Warn("A recording's video preview is not made: it is when it is asked for", zap.String("recording_id", rec.RecordingID.String()),
+				zap.Error(err))
+		}
+		s.previewing.Unlock()
+	}
 	if hasSound(rec) {
 		s.mapping.Lock()
 		if _, err := s.makeAudioMap(ctx, rec.RecordingID, bytes.NewReader(video)); err != nil && !errors.Is(err, ErrNoMapper) {

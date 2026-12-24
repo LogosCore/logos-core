@@ -105,7 +105,7 @@ official 1.6.0 image's libssh2, libtelnet, libvncclient and libwebsockets
 builds). `LOGOS_REVISION` is our build of them, one up for each change of
 the patches or the Dockerfile. The image is tagged
 `<guacamole-server>-freerdp<FreeRDP>-logos<revision>`:
-`ghcr.io/logoscore/logos-guacd:1.6.0-freerdp3.30.0-logos7`.
+`ghcr.io/logoscore/logos-guacd:1.6.0-freerdp3.30.0-logos8`.
 
 - **CI**: `.github/workflows/publish-guacd.yml` builds it (linux/amd64:
   FreeRDP takes too long under emulation for arm64), checks guacd starts and

@@ -106,6 +106,8 @@ type Service struct {
 	convertNow chan struct{}
 	// mapping: one audio map made at a time (audiomap.go).
 	mapping sync.Mutex
+	// previewing: one video preview strip made at a time (preview.go).
+	previewing sync.Mutex
 }
 
 // WithEncoder has the service make a video of each desktop's recording
@@ -313,11 +315,18 @@ func (s *Service) DeleteByOperation(ctx context.Context, operationID uuid.UUID) 
 	return s.repo.DeleteByOperationID(ctx, operationID)
 }
 
-// dropAll deletes what a recording keeps: its parts, and its video, keys
-// and audio map. It tries each, and says the store's first failure.
+// dropAll deletes what a recording keeps: its parts, and its video, keys,
+// audio map and previews. It tries each, and says the store's first failure.
 func (s *Service) dropAll(ctx context.Context, rec models.Recording) error {
 	err := s.dropParts(ctx, rec)
-	for _, key := range []string{videoKey(rec.RecordingID), keysKey(rec.RecordingID), mapKey(rec.RecordingID)} {
+	for _, key := range []string{
+		videoKey(rec.RecordingID),
+		keysKey(rec.RecordingID),
+		mapKey(rec.RecordingID),
+		previewKey(rec.RecordingID),
+		audioPreviewKey(rec.RecordingID),
+		audioPreviewV1Key(rec.RecordingID),
+	} {
 		if derr := s.store.Delete(ctx, key); derr != nil && err == nil {
 			err = derr
 		}

@@ -44,6 +44,7 @@ const MediaRecordingPlayer = lazy(() => import("./media-recording-player"))
 import { preloadTerminalRecordingPlayer } from "./terminal-recording-code"
 import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
 import { issuerOf } from "./task-issuer"
+import { RecordingPreviewCell, AudioRowBackground } from "./recording-preview-cell"
 
 // A desktop or terminal task's recordings (docs:
 // contracts/tunnel-fronts.md, Recordings): each desktop opened in
@@ -67,6 +68,8 @@ const TONE: Record<Tone, string> = {
 
 const GRID_COLS =
   "grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_5rem_minmax(0,1.5fr)_7rem]"
+const GRID_COLS_PREVIEW =
+  "grid-cols-[8rem_2.5rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_5rem_minmax(0,1.5fr)_6.5rem]"
 
 type Task = MinionTaskFieldsFragment
 
@@ -76,6 +79,10 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
   const front = t.tunnel?.front ?? ""
   const terminal = front === FRONT_TERMINAL
   const media = t.result === "media_stream"
+  // Audio-only streams draw their track visualization across each row's background
+  // instead of taking a 16:9 thumbnail column.
+  const showPreview = !terminal && (!media || recordings.some((r) => !isSoundOnly(r)))
+  const gridCols = showPreview ? GRID_COLS_PREVIEW : GRID_COLS
   // A media stream's recordings are its task's: who started it.
   const startedBy = issuerOf(t)
   const fields = useMinionDesktopSettings(front).data?.minionDesktopSettings ?? []
@@ -148,10 +155,11 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
             isFetchingNextPage={q.isFetchingNextPage}
             hasNextPage={q.hasNextPage}
             fetchNextPage={() => void q.fetchNextPage()}
-            gridCols={GRID_COLS}
+            gridCols={gridCols}
             entityNoun="recordings"
             header={
               <>
+                {showPreview && <div>Preview</div>}
                 <div>#</div>
                 <div>{media ? "Started by" : "Opened by"}</div>
                 <div>When</div>
@@ -177,6 +185,8 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
             renderRow={(r) => (
               <RecordingRow
                 r={r}
+                showPreview={showPreview}
+                gridCols={gridCols}
                 startedBy={startedBy}
                 active={playing?.id === r.id}
                 canDelete={canDelete}
@@ -201,6 +211,8 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
 
 function RecordingRow({
   r,
+  showPreview,
+  gridCols,
   startedBy,
   active,
   canDelete,
@@ -208,6 +220,8 @@ function RecordingRow({
   onDelete,
 }: {
   r: Recording
+  showPreview: boolean
+  gridCols: string
   /** Who started its task: a media stream's recording's opener. */
   startedBy: string
   active: boolean
@@ -225,11 +239,24 @@ function RecordingRow({
   const sound = isSoundOnly(r)
   const who = media ? startedBy : openedBy(r)
   const detail = terminal ? `stream ${r.stream}${r.username ? "" : " · raw port"}` : media ? tracksText(r) || null : r.keys ? null : "view only"
+  const audioBg = sound && isVideo(r) && !cleaned
   const [saving, setSaving] = useState(false)
   return (
-    <div className={dataTableRowClass(GRID_COLS, cn(active && "bg-muted/60"))}>
-      <span className="font-mono text-xs text-muted-foreground tabular-nums">{r.number}</span>
-      <span className="flex min-w-0 flex-col text-xs">
+    <div className={dataTableRowClass(gridCols, cn(audioBg && "relative overflow-hidden", active && "bg-muted/60"))}>
+      {audioBg && (
+        <AudioRowBackground
+          key={`${r.id}:${r.videoSize ?? r.size}`}
+          cacheKey={`${r.id}:${r.videoSize ?? r.size}`}
+          url={`${API_URL}${r.path}/audio-preview`}
+        />
+      )}
+      {showPreview && (
+        <div className="relative z-[1]">
+          <RecordingPreviewCell r={r} active={active} onPlay={playable(r) ? onPlay : undefined} />
+        </div>
+      )}
+      <span className="relative z-[1] font-mono text-xs text-muted-foreground tabular-nums">{r.number}</span>
+      <span className="relative z-[1] flex min-w-0 flex-col text-xs">
         <span className="truncate" title={media ? "Who started the task" : r.client || who}>
           {who}
         </span>
@@ -239,15 +266,15 @@ function RecordingRow({
           </span>
         )}
       </span>
-      <span className="flex min-w-0 flex-col text-xs tabular-nums">
+      <span className="relative z-[1] flex min-w-0 flex-col text-xs tabular-nums">
         <span className="truncate">{formatDateTime(r.startedAt)}</span>
         {r.endedAt && <span className="truncate text-muted-foreground">to {formatDateTime(r.endedAt)}</span>}
       </span>
-      <span className="text-right text-xs tabular-nums">
+      <span className="relative z-[1] text-right text-xs tabular-nums">
         {r.state === RECORDING ? <LiveLength since={r.startedAt} /> : r.state === "FAILED" ? "" : formatClock(r.durationMs)}
       </span>
       <span
-        className={cn("text-right text-xs tabular-nums", cleaned && "text-muted-foreground line-through")}
+        className={cn("relative z-[1] text-right text-xs tabular-nums", cleaned && "text-muted-foreground line-through")}
         title={
           cleaned
             ? "What it held: a retention cleanup deleted its files"
@@ -258,7 +285,7 @@ function RecordingRow({
       >
         {r.state === "FAILED" ? "" : formatBytes(fileSize(r))}
       </span>
-      <span className="flex min-w-0 flex-col">
+      <span className="relative z-[1] flex min-w-0 flex-col">
         <span className={cn("text-xs", TONE[state.tone])}>{state.label}</span>
         {video && (
           <span className="truncate text-xs text-muted-foreground" title={video.title}>
@@ -271,7 +298,7 @@ function RecordingRow({
           </span>
         )}
       </span>
-      <span className="flex items-center justify-end gap-0.5">
+      <span className="relative z-[1] flex items-center justify-end gap-0.5">
         <Button
           variant={active ? "secondary" : "ghost"}
           size="icon-xs"

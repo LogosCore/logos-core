@@ -130,5 +130,10 @@ func (s *Service) makeAudioMap(ctx context.Context, id uuid.UUID, video io.Reade
 	if err := s.store.Put(ctx, mapKey(id), bytes.NewReader(b), int64(len(b)), "application/json"); err != nil {
 		s.logger.Warn("A recording's audio map is not kept", zap.String("recording_id", id.String()), zap.Error(err))
 	}
+	if summary, err := summarizeAudioMap(b); err == nil {
+		if err := s.store.Put(ctx, audioPreviewKey(id), bytes.NewReader(summary), int64(len(summary)), "application/json"); err != nil {
+			s.logger.Warn("A recording's audio preview is not kept", zap.String("recording_id", id.String()), zap.Error(err))
+		}
+	}
 	return b, nil
 }

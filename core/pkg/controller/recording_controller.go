@@ -26,6 +26,10 @@ type RecordingFiles interface {
 	Keys(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 	// AudioMap is a media stream's encoded recording's audio map (JSON).
 	AudioMap(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
+	// VideoPreview is an encoded video recording's JPEG contact-sheet strip.
+	VideoPreview(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
+	// AudioPreview is a media stream's encoded recording's compact audio summary (JSON).
+	AudioPreview(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 }
 
 // RecordingController serves the recordings' files (docs:
@@ -195,6 +199,101 @@ func (rc *RecordingController) Keys(c *gin.Context) {
 	defer func() { _ = body.Close() }()
 	c.Header("Content-Type", "application/json")
 	c.Header("Cache-Control", "private, max-age=3600")
+	c.Status(http.StatusOK)
+	_, _ = io.Copy(c.Writer, body)
+}
+
+// Preview serves GET /recordings/:id/preview: an encoded video recording's
+// horizontal JPEG preview strip, made on first request if not created at
+// encode time. 404 for one without picture, 409 before it is encoded, 410 once
+// a cleanup took it, 503 while core's encoder makes none or is busy.
+func (rc *RecordingController) Preview(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("recording not found"))
+		return
+	}
+	body, rec, err := rc.recs.VideoPreview(c.Request.Context(), id)
+	if rec == nil || !callerHasOperationRole(c, rc.opRepo, rec.OperationID, models.OperationRoleViewer) {
+		if body != nil {
+			_ = body.Close()
+		}
+		if err != nil && rec == nil && !repository.IsNotFound(err) {
+			rc.logger.Error("Failed to load a recording", zap.String("recording_id", id.String()), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+			return
+		}
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("recording not found"))
+		return
+	}
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, recordings.ErrNoPicture):
+			status = http.StatusNotFound
+		case errors.Is(err, recordings.ErrNotVideo):
+			status = http.StatusConflict
+		case errors.Is(err, recordings.ErrCleaned):
+			status = http.StatusGone
+		case errors.Is(err, recordings.ErrNoPreviewer), errors.Is(err, recordings.ErrEncoderAway):
+			status = http.StatusServiceUnavailable
+			c.Header("Retry-After", "10")
+		default:
+			rc.logger.Warn("A recording's video preview", zap.String("recording_id", id.String()), zap.Error(err))
+		}
+		c.JSON(status, responses.NewErrorResponse("%s", err.Error()))
+		return
+	}
+	defer func() { _ = body.Close() }()
+	c.Header("Content-Type", "image/jpeg")
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Cache-Control", "private, max-age=86400")
+	c.Status(http.StatusOK)
+	_, _ = io.Copy(c.Writer, body)
+}
+
+// AudioPreview serves GET /recordings/:id/audio-preview: a media stream's
+// encoded recording's compact audio visualization summary (< 2.5 KB JSON).
+func (rc *RecordingController) AudioPreview(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("recording not found"))
+		return
+	}
+	body, rec, err := rc.recs.AudioPreview(c.Request.Context(), id)
+	if rec == nil || !callerHasOperationRole(c, rc.opRepo, rec.OperationID, models.OperationRoleViewer) {
+		if body != nil {
+			_ = body.Close()
+		}
+		if err != nil && rec == nil && !repository.IsNotFound(err) {
+			rc.logger.Error("Failed to load a recording", zap.String("recording_id", id.String()), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+			return
+		}
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("recording not found"))
+		return
+	}
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, recordings.ErrNoSound):
+			status = http.StatusNotFound
+		case errors.Is(err, recordings.ErrNotVideo):
+			status = http.StatusConflict
+		case errors.Is(err, recordings.ErrCleaned):
+			status = http.StatusGone
+		case errors.Is(err, recordings.ErrNoMapper), errors.Is(err, recordings.ErrEncoderAway):
+			status = http.StatusServiceUnavailable
+			c.Header("Retry-After", "10")
+		default:
+			rc.logger.Warn("A recording's audio preview", zap.String("recording_id", id.String()), zap.Error(err))
+		}
+		c.JSON(status, responses.NewErrorResponse("%s", err.Error()))
+		return
+	}
+	defer func() { _ = body.Close() }()
+	c.Header("Content-Type", "application/json")
+	c.Header("Cache-Control", "private, max-age=86400")
 	c.Status(http.StatusOK)
 	_, _ = io.Copy(c.Writer, body)
 }

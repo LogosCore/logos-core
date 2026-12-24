@@ -102,15 +102,18 @@ func readPCM(ctx context.Context, ffmpeg, path string) (io.ReadCloser, func() er
 	}, nil
 }
 
-// handler serves /encode, /media, /audio-map and /healthz.
+// handler serves /encode, /media, /audio-map, /video-preview and /healthz.
 type handler struct {
-	cfg  config
-	run  runner
-	pcm  pcmReader
-	busy sync.Mutex
+	cfg    config
+	run    runner
+	pcm    pcmReader
+	frames frameReader
+	busy   sync.Mutex
 	// mapping: one audio map at a time, beside an encoding (a map takes a
 	// few seconds an hour).
 	mapping sync.Mutex
+	// previewing: one video preview strip at a time.
+	previewing sync.Mutex
 }
 
 func newHandler(cfg config, r runner) http.Handler {
@@ -118,12 +121,17 @@ func newHandler(cfg config, r runner) http.Handler {
 }
 
 func newHandlerWith(cfg config, r runner, pcm pcmReader) http.Handler {
-	h := &handler{cfg: cfg, run: r, pcm: pcm}
+	return newHandlerFull(cfg, r, pcm, readPreviewFrames)
+}
+
+func newHandlerFull(cfg config, r runner, pcm pcmReader, frames frameReader) http.Handler {
+	h := &handler{cfg: cfg, run: r, pcm: pcm, frames: frames}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("POST /encode", h.encode)
 	mux.HandleFunc("POST /media", h.media)
 	mux.HandleFunc("POST /audio-map", h.audioMap)
+	mux.HandleFunc("POST /video-preview", h.videoPreview)
 	return mux
 }
 
