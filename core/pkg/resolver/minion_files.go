@@ -72,8 +72,14 @@ func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind 
 		}
 		cursor = &repository.MinionFileCursor{CreateAt: at, FileID: id}
 	}
+	machineKey := optional(deref(machine))
+	total, err := r.files.CountFiles(ctx, opID, kind, machineKey, sid)
+	if err != nil {
+		return nil, fmt.Errorf("count the operation's files: %w", err)
+	}
+	page.TotalCount = int(total)
 	var files []models.MinionFile
-	if machineKey := optional(deref(machine)); machineKey != nil {
+	if machineKey != nil {
 		files, err = r.files.MachineFiles(ctx, opID, *machineKey, kind, sid, cursor, int64(limit)+1)
 	} else if sid != nil {
 		files, err = r.files.SessionFiles(ctx, opID, *sid, kind, cursor, int64(limit)+1)

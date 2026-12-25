@@ -327,6 +327,7 @@ export const MachineRecordingsQuery = graphql(`
       recordings: nodes {
         ...RecordingFields
       }
+      totalCount
       pageInfo {
         startCursor
       }
@@ -343,6 +344,7 @@ export const MachineScreenshotsQuery = graphql(`
         sessionId
         machine
       }
+      totalCount
       pageInfo {
         startCursor
       }

@@ -32,6 +32,16 @@ func (f *fakeKindFiles) MachineFiles(_ context.Context, op uuid.UUID, machine, k
 	return f.list(op, &machine, session, kind, before, limit)
 }
 
+func (f *fakeKindFiles) CountFiles(_ context.Context, op uuid.UUID, kind string, machine *string, session *uuid.UUID) (int64, error) {
+	var n int64
+	for _, x := range f.files {
+		if x.OperationID == op && (machine == nil || x.Machine == *machine) && (session == nil || x.SessionID == *session) && x.Kind == kind {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeKindFiles) FileByID(_ context.Context, id uuid.UUID) (*models.MinionFile, error) {
 	for _, file := range f.files {
 		if file.FileID == id {

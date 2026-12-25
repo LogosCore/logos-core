@@ -31,7 +31,9 @@ const (
 // (recordings.Service).
 type TaskRecordings interface {
 	List(ctx context.Context, taskID uuid.UUID, before, limit int64) ([]models.Recording, error)
+	Count(ctx context.Context, taskID uuid.UUID) (int64, error)
 	ListInOperation(ctx context.Context, q repository.RecordingQuery, limit int64) ([]models.Recording, error)
+	CountInOperation(ctx context.Context, q repository.RecordingQuery) (int64, error)
 	Recording(ctx context.Context, id uuid.UUID) (*models.Recording, error)
 	Delete(ctx context.Context, id uuid.UUID) (*models.Recording, error)
 }
@@ -67,6 +69,11 @@ func (r *minionTaskResolver) Recordings(ctx context.Context, taskID string, last
 			return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid cursor")
 		}
 	}
+	total, err := r.recordings.Count(ctx, tid)
+	if err != nil {
+		return nil, fmt.Errorf("count the task's recordings: %w", err)
+	}
+	page.TotalCount = int(total)
 	recs, err := r.recordings.List(ctx, tid, from, int64(limit)+1)
 	if err != nil {
 		return nil, fmt.Errorf("the task's recordings: %w", err)
@@ -195,6 +202,11 @@ func (r *minionTaskResolver) OperationRecordings(ctx context.Context, operationI
 	if last != nil {
 		limit = min(max(*last, 1), maxRecordingPage)
 	}
+	total, err := r.recordings.CountInOperation(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("count the operation's recordings: %w", err)
+	}
+	page.TotalCount = int(total)
 	recs, err := r.recordings.ListInOperation(ctx, q, int64(limit)+1)
 	if err != nil {
 		return nil, fmt.Errorf("the operation's recordings: %w", err)

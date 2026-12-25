@@ -253,9 +253,19 @@ func (s *Service) List(ctx context.Context, taskID uuid.UUID, before, limit int6
 	return s.repo.ListByTask(ctx, taskID, before, limit)
 }
 
+// Count is the number of recordings a task has.
+func (s *Service) Count(ctx context.Context, taskID uuid.UUID) (int64, error) {
+	return s.repo.CountByTask(ctx, taskID)
+}
+
 // ListInOperation is a page of an operation's recordings, the latest first.
 func (s *Service) ListInOperation(ctx context.Context, q repository.RecordingQuery, limit int64) ([]models.Recording, error) {
 	return s.repo.ListInOperation(ctx, q, limit)
+}
+
+// CountInOperation is the number of recordings matching q.
+func (s *Service) CountInOperation(ctx context.Context, q repository.RecordingQuery) (int64, error) {
+	return s.repo.CountInOperation(ctx, q)
 }
 
 // ErrNothing: the recording has nothing to read (its desktop or terminal

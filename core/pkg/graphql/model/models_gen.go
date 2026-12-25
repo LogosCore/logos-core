@@ -1283,8 +1283,9 @@ type MinionFile struct {
 }
 
 type MinionFilePage struct {
-	Nodes    []*MinionFile        `json:"nodes"`
-	PageInfo *pagination.PageInfo `json:"pageInfo"`
+	Nodes      []*MinionFile        `json:"nodes"`
+	TotalCount int                  `json:"totalCount"`
+	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 }
 
 type MinionFileString struct {
@@ -2488,8 +2489,9 @@ type Recording struct {
 }
 
 type RecordingPage struct {
-	Nodes    []*Recording         `json:"nodes"`
-	PageInfo *pagination.PageInfo `json:"pageInfo"`
+	Nodes      []*Recording         `json:"nodes"`
+	TotalCount int                  `json:"totalCount"`
+	PageInfo   *pagination.PageInfo `json:"pageInfo"`
 }
 
 type RecordingTrack struct {

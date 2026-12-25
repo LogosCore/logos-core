@@ -1191,8 +1191,9 @@ type ComplexityRoot struct {
 	}
 
 	MinionFilePage struct {
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
+		Nodes      func(childComplexity int) int
+		PageInfo   func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	MinionFileString struct {
@@ -2642,8 +2643,9 @@ type ComplexityRoot struct {
 	}
 
 	RecordingPage struct {
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
+		Nodes      func(childComplexity int) int
+		PageInfo   func(childComplexity int) int
+		TotalCount func(childComplexity int) int
 	}
 
 	RecordingTrack struct {
@@ -8728,6 +8730,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionFilePage.PageInfo(childComplexity), true
+	case "MinionFilePage.totalCount":
+		if e.ComplexityRoot.MinionFilePage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionFilePage.TotalCount(childComplexity), true
 
 	case "MinionFileString.encoding":
 		if e.ComplexityRoot.MinionFileString.Encoding == nil {
@@ -17018,6 +17026,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RecordingPage.PageInfo(childComplexity), true
+	case "RecordingPage.totalCount":
+		if e.ComplexityRoot.RecordingPage.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RecordingPage.TotalCount(childComplexity), true
 
 	case "RecordingTrack.channels":
 		if e.ComplexityRoot.RecordingTrack.Channels == nil {
@@ -25440,6 +25454,7 @@ type RecordingTrack {
 # A page of a task's recordings, the latest first.
 type RecordingPage {
   nodes: [Recording!]!
+  totalCount: Int!
   # hasPreviousPage and startCursor: where the next (older) page starts
   # (last/before).
   pageInfo: PageInfo!
@@ -25456,6 +25471,7 @@ type MinionTaskPage {
 # A page of an operation's files of a kind, newest first.
 type MinionFilePage {
   nodes: [MinionFile!]!
+  totalCount: Int!
   # hasPreviousPage and startCursor: where the next (older) page starts
   # (last/before).
   pageInfo: PageInfo!
@@ -60748,6 +60764,35 @@ func (ec *executionContext) fieldContext_MinionFilePage_nodes(_ context.Context,
 				return ec.fieldContext_MinionFile_doneAt(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type MinionFile", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionFilePage_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.MinionFilePage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionFilePage_totalCount,
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionFilePage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionFilePage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
 		},
 	}
 	return fc, nil
@@ -108995,6 +109040,8 @@ func (ec *executionContext) fieldContext_Query_minionFiles(ctx context.Context, 
 			switch field.Name {
 			case "nodes":
 				return ec.fieldContext_MinionFilePage_nodes(ctx, field)
+			case "totalCount":
+				return ec.fieldContext_MinionFilePage_totalCount(ctx, field)
 			case "pageInfo":
 				return ec.fieldContext_MinionFilePage_pageInfo(ctx, field)
 			}
@@ -109477,6 +109524,8 @@ func (ec *executionContext) fieldContext_Query_recordings(ctx context.Context, f
 			switch field.Name {
 			case "nodes":
 				return ec.fieldContext_RecordingPage_nodes(ctx, field)
+			case "totalCount":
+				return ec.fieldContext_RecordingPage_totalCount(ctx, field)
 			case "pageInfo":
 				return ec.fieldContext_RecordingPage_pageInfo(ctx, field)
 			}
@@ -109542,6 +109591,8 @@ func (ec *executionContext) fieldContext_Query_operationRecordings(ctx context.C
 			switch field.Name {
 			case "nodes":
 				return ec.fieldContext_RecordingPage_nodes(ctx, field)
+			case "totalCount":
+				return ec.fieldContext_RecordingPage_totalCount(ctx, field)
 			case "pageInfo":
 				return ec.fieldContext_RecordingPage_pageInfo(ctx, field)
 			}
@@ -115279,6 +115330,35 @@ func (ec *executionContext) fieldContext_RecordingPage_nodes(_ context.Context, 
 				return ec.fieldContext_Recording_tracks(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type Recording", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RecordingPage_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.RecordingPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_RecordingPage_totalCount,
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_RecordingPage_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RecordingPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
 		},
 	}
 	return fc, nil
@@ -147865,6 +147945,11 @@ func (ec *executionContext) _MinionFilePage(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "totalCount":
+			out.Values[i] = ec._MinionFilePage_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "pageInfo":
 			out.Values[i] = ec._MinionFilePage_pageInfo(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -160038,6 +160123,11 @@ func (ec *executionContext) _RecordingPage(ctx context.Context, sel ast.Selectio
 			out.Values[i] = graphql.MarshalString("RecordingPage")
 		case "nodes":
 			out.Values[i] = ec._RecordingPage_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._RecordingPage_totalCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

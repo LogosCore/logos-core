@@ -1586,6 +1586,7 @@ export type MinionFile = {
 export type MinionFilePage = {
   nodes: Array<MinionFile>;
   pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
 };
 
 export type MinionFileState =
@@ -5094,6 +5095,7 @@ export type Recording = {
 export type RecordingPage = {
   nodes: Array<Recording>;
   pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
 };
 
 export type RecordingState =
@@ -7295,7 +7297,7 @@ export type MachineRecordingsQueryVariables = Exact<{
 }>;
 
 
-export type MachineRecordingsQuery = { operationRecordings: { recordings: Array<{ id: string, taskId: string, sessionId: string, machine?: string | null, number: number, front: string, format: string, userId?: string | null, username: string, client: string, stream: number, settings?: unknown | null, width: number, height: number, keys: boolean, state: RecordingState, startedAt: string, endedAt?: string | null, durationMs: number, size: number, lost: number, video?: string | null, videoSize?: number | null, videoError?: string | null, end?: string | null, msg?: string | null, cleanedAt?: string | null, path: string, tracks: Array<{ id: number, kind: string, codec: string, label: string, width: number, height: number, rate: number, channels: number }> }>, pageInfo: { startCursor?: string | null } } };
+export type MachineRecordingsQuery = { operationRecordings: { totalCount: number, recordings: Array<{ id: string, taskId: string, sessionId: string, machine?: string | null, number: number, front: string, format: string, userId?: string | null, username: string, client: string, stream: number, settings?: unknown | null, width: number, height: number, keys: boolean, state: RecordingState, startedAt: string, endedAt?: string | null, durationMs: number, size: number, lost: number, video?: string | null, videoSize?: number | null, videoError?: string | null, end?: string | null, msg?: string | null, cleanedAt?: string | null, path: string, tracks: Array<{ id: number, kind: string, codec: string, label: string, width: number, height: number, rate: number, channels: number }> }>, pageInfo: { startCursor?: string | null } } };
 
 export type MachineScreenshotsQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
@@ -7306,7 +7308,7 @@ export type MachineScreenshotsQueryVariables = Exact<{
 }>;
 
 
-export type MachineScreenshotsQuery = { minionFiles: { screenshots: Array<{ taskId?: string | null, sessionId?: string | null, machine?: string | null, id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean, createdAt: string }>, pageInfo: { startCursor?: string | null } } };
+export type MachineScreenshotsQuery = { minionFiles: { totalCount: number, screenshots: Array<{ taskId?: string | null, sessionId?: string | null, machine?: string | null, id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean, createdAt: string }>, pageInfo: { startCursor?: string | null } } };
 
 export type DeleteRecordingMutationVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -17645,6 +17647,7 @@ export const MachineRecordingsDocument = new TypedDocumentString(`
     recordings: nodes {
       ...RecordingFields
     }
+    totalCount
     pageInfo {
       startCursor
     }
@@ -17706,6 +17709,7 @@ export const MachineScreenshotsDocument = new TypedDocumentString(`
       sessionId
       machine
     }
+    totalCount
     pageInfo {
       startCursor
     }

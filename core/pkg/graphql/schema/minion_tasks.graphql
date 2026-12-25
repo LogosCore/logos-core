@@ -709,6 +709,7 @@ type RecordingTrack {
 # A page of a task's recordings, the latest first.
 type RecordingPage {
   nodes: [Recording!]!
+  totalCount: Int!
   # hasPreviousPage and startCursor: where the next (older) page starts
   # (last/before).
   pageInfo: PageInfo!
@@ -725,6 +726,7 @@ type MinionTaskPage {
 # A page of an operation's files of a kind, newest first.
 type MinionFilePage {
   nodes: [MinionFile!]!
+  totalCount: Int!
   # hasPreviousPage and startCursor: where the next (older) page starts
   # (last/before).
   pageInfo: PageInfo!

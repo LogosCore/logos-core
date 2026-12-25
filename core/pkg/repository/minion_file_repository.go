@@ -69,6 +69,9 @@ type IMinionFileRepository interface {
 	// ListByMachineKind is one machine's files of a kind, optionally narrowed
 	// to a session, newest first, before a page's cursor, at most limit.
 	ListByMachineKind(ctx context.Context, operationID uuid.UUID, machine, kind string, sessionID *uuid.UUID, before *MinionFileCursor, limit int64) ([]models.MinionFile, error)
+	// CountByKind is the number of an operation's files of a kind, optionally
+	// narrowed to a machine and/or a session.
+	CountByKind(ctx context.Context, operationID uuid.UUID, kind string, machine *string, sessionID *uuid.UUID) (int64, error)
 	// BackfillScreenshotMachines stamps legacy screenshots with their
 	// session's machine key, or session:<id> when that session is gone.
 	BackfillScreenshotMachines(ctx context.Context, sessions IMinionSessionRepository) (int64, error)
@@ -275,6 +278,17 @@ func (r *minionFileRepository) ListByMachineKind(ctx context.Context, operationI
 	var out []models.MinionFile
 	err := r.coll.Find(ctx, filter).Sort("-createAt", "-file_id").Limit(limit).All(&out)
 	return out, err
+}
+
+func (r *minionFileRepository) CountByKind(ctx context.Context, operationID uuid.UUID, kind string, machine *string, sessionID *uuid.UUID) (int64, error) {
+	filter := bson.M{"operation_id": operationID, "kind": kind}
+	if machine != nil {
+		filter["machine"] = *machine
+	}
+	if sessionID != nil {
+		filter["session_id"] = *sessionID
+	}
+	return r.coll.Count(ctx, filter)
 }
 
 func (r *minionFileRepository) BackfillScreenshotMachines(ctx context.Context, sessions IMinionSessionRepository) (int64, error) {

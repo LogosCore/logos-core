@@ -26,9 +26,13 @@ type IRecordingRepository interface {
 	// ListByTask is a page of a task's recordings, the latest first: those
 	// numbered below before (0: from the latest), at most limit.
 	ListByTask(ctx context.Context, taskID uuid.UUID, before, limit int64) ([]models.Recording, error)
+	// CountByTask is the number of recordings a task has.
+	CountByTask(ctx context.Context, taskID uuid.UUID) (int64, error)
 	// ListInOperation is a page of an operation's recordings, the latest
 	// first, as q narrows them, at most limit.
 	ListInOperation(ctx context.Context, q RecordingQuery, limit int64) ([]models.Recording, error)
+	// CountInOperation is the number of recordings matching q (ignoring cursor).
+	CountInOperation(ctx context.Context, q RecordingQuery) (int64, error)
 	// Save sets a recording's fields: IsNotFound when it is gone.
 	Save(ctx context.Context, recordingID uuid.UUID, set bson.M) error
 	// SaveKept is Save on a recording that keeps its files: IsNotFound
@@ -116,6 +120,10 @@ func (r *recordingRepository) ListByTask(ctx context.Context, taskID uuid.UUID, 
 	return out, err
 }
 
+func (r *recordingRepository) CountByTask(ctx context.Context, taskID uuid.UUID) (int64, error) {
+	return r.coll.Count(ctx, bson.M{"task_id": taskID})
+}
+
 // RecordingQuery narrows an operation's recordings: a session's, a front's,
 // those started at or after Since; After is the last of the page before
 // (its start and id), the next page starting past it.
@@ -129,7 +137,7 @@ type RecordingQuery struct {
 	AfterID     uuid.UUID
 }
 
-func (r *recordingRepository) ListInOperation(ctx context.Context, q RecordingQuery, limit int64) ([]models.Recording, error) {
+func recordingQueryFilter(q RecordingQuery, withCursor bool) bson.M {
 	filter := bson.M{"operation_id": q.OperationID}
 	if q.Machine != nil {
 		filter["machine"] = *q.Machine
@@ -144,7 +152,7 @@ func (r *recordingRepository) ListInOperation(ctx context.Context, q RecordingQu
 	if q.Since != nil {
 		started["$gte"] = *q.Since
 	}
-	if q.AfterAt != nil {
+	if withCursor && q.AfterAt != nil {
 		filter["$or"] = bson.A{
 			bson.M{"started_at": bson.M{"$lt": *q.AfterAt}},
 			bson.M{"started_at": *q.AfterAt, "recording_id": bson.M{"$lt": q.AfterID}},
@@ -153,9 +161,17 @@ func (r *recordingRepository) ListInOperation(ctx context.Context, q RecordingQu
 	if len(started) > 0 {
 		filter["started_at"] = started
 	}
+	return filter
+}
+
+func (r *recordingRepository) ListInOperation(ctx context.Context, q RecordingQuery, limit int64) ([]models.Recording, error) {
 	out := []models.Recording{}
-	err := r.coll.Find(ctx, filter).Sort("-started_at", "-recording_id").Limit(limit).All(&out)
+	err := r.coll.Find(ctx, recordingQueryFilter(q, true)).Sort("-started_at", "-recording_id").Limit(limit).All(&out)
 	return out, err
+}
+
+func (r *recordingRepository) CountInOperation(ctx context.Context, q RecordingQuery) (int64, error) {
+	return r.coll.Count(ctx, recordingQueryFilter(q, false))
 }
 
 func (r *recordingRepository) Save(ctx context.Context, recordingID uuid.UUID, set bson.M) error {

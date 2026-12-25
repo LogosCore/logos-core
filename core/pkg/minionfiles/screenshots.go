@@ -261,3 +261,9 @@ func (s *Service) SessionFiles(ctx context.Context, operationID, sessionID uuid.
 func (s *Service) MachineFiles(ctx context.Context, operationID uuid.UUID, machine, kind string, sessionID *uuid.UUID, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
 	return s.files.ListByMachineKind(ctx, operationID, machine, kind, sessionID, before, limit)
 }
+
+// CountFiles is the number of an operation's files of a kind, optionally
+// narrowed to a machine and/or a session.
+func (s *Service) CountFiles(ctx context.Context, operationID uuid.UUID, kind string, machine *string, sessionID *uuid.UUID) (int64, error) {
+	return s.files.CountByKind(ctx, operationID, kind, machine, sessionID)
+}

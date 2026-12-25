@@ -506,52 +506,113 @@ export function useDeleteRecording(taskId: string) {
             }
           : data,
       )
-      queryClient.setQueriesData<MachineRecordingPages>({ queryKey: [...minionTaskKeys.all, "machineRecordings"] }, (data) =>
-        data
-          ? {
-              ...data,
-              pages: data.pages.map((p) => ({
-                ...p,
-                operationRecordings: {
-                  ...p.operationRecordings,
-                  recordings: p.operationRecordings.recordings.filter((r) => r.id !== id),
-                },
-              })),
-            }
-          : data,
-      )
+      queryClient.setQueriesData<MachineRecordingPages>({ queryKey: [...minionTaskKeys.all, "machineRecordings"] }, (data) => {
+        if (!data) return data
+        const removed = data.pages.reduce(
+          (n, p) => n + p.operationRecordings.recordings.filter((r) => r.id === id).length,
+          0,
+        )
+        return {
+          ...data,
+          pages: data.pages.map((p) => ({
+            ...p,
+            operationRecordings: {
+              ...p.operationRecordings,
+              totalCount: Math.max(0, p.operationRecordings.totalCount - removed),
+              recordings: p.operationRecordings.recordings.filter((r) => r.id !== id),
+            },
+          })),
+        }
+      })
     },
   })
+}
+
+type DeleteScreenshotRef = { id: string; taskId?: string | null; sessionId?: string | null }
+
+function evictDeletedScreenshots(queryClient: ReturnType<typeof useQueryClient>, files: readonly DeleteScreenshotRef[]) {
+  if (files.length === 0) return
+  const ids = new Set(files.map((f) => f.id))
+  queryClient.setQueriesData<MachineScreenshotPages>({ queryKey: [...minionTaskKeys.all, "machineScreenshots"] }, (data) => {
+    if (!data) return data
+    const removed = data.pages.reduce(
+      (n, p) => n + p.minionFiles.screenshots.filter((f) => ids.has(f.id)).length,
+      0,
+    )
+    return {
+      ...data,
+      pages: data.pages.map((p) => ({
+        ...p,
+        minionFiles: {
+          ...p.minionFiles,
+          totalCount: Math.max(0, p.minionFiles.totalCount - removed),
+          screenshots: p.minionFiles.screenshots.filter((f) => !ids.has(f.id)),
+        },
+      })),
+    }
+  })
+  void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "machineScreenshots"] })
+  const taskIds = new Set(files.map((f) => f.taskId).filter((id): id is string => Boolean(id)))
+  for (const taskId of taskIds) {
+    void queryClient.invalidateQueries({ queryKey: minionTaskKeys.document(taskId) })
+    void queryClient.invalidateQueries({ queryKey: minionTaskKeys.output(taskId) })
+  }
+  const sessionIds = new Set(files.map((f) => f.sessionId).filter((id): id is string => Boolean(id)))
+  for (const sessionId of sessionIds) {
+    void queryClient.invalidateQueries({ queryKey: minionTaskKeys.session(sessionId) })
+  }
 }
 
 /** Deletes a complete screenshot: gone from task and machine views at once. */
 export function useDeleteScreenshot() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (file: { id: string; taskId?: string | null; sessionId?: string | null }) =>
-      graphqlClient(DeleteScreenshotDocument, { id: file.id }),
-    onSuccess: (_data, file) => {
-      queryClient.setQueriesData<MachineScreenshotPages>({ queryKey: [...minionTaskKeys.all, "machineScreenshots"] }, (data) =>
-        data
-          ? {
-              ...data,
-              pages: data.pages.map((p) => ({
-                ...p,
-                minionFiles: {
-                  ...p.minionFiles,
-                  screenshots: p.minionFiles.screenshots.filter((f) => f.id !== file.id),
-                },
-              })),
-            }
-          : data,
-      )
-      void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "machineScreenshots"] })
-      if (file.taskId) {
-        void queryClient.invalidateQueries({ queryKey: minionTaskKeys.document(file.taskId) })
-        void queryClient.invalidateQueries({ queryKey: minionTaskKeys.output(file.taskId) })
-      }
-      if (file.sessionId) void queryClient.invalidateQueries({ queryKey: minionTaskKeys.session(file.sessionId) })
+    mutationFn: (file: DeleteScreenshotRef) => graphqlClient(DeleteScreenshotDocument, { id: file.id }),
+    onSuccess: (_data, file) => evictDeletedScreenshots(queryClient, [file]),
+  })
+}
+
+const DELETE_SCREENSHOTS_CONCURRENCY = 6
+
+export interface DeleteScreenshotsResult {
+  deleted: DeleteScreenshotRef[]
+  failed: { file: DeleteScreenshotRef; error: unknown }[]
+}
+
+/** Deletes one or more complete screenshots with bounded concurrency and a single cache update. */
+export function useDeleteScreenshots() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      files,
+      onProgress,
+    }: {
+      files: readonly DeleteScreenshotRef[]
+      onProgress?: (done: number, total: number) => void
+    }): Promise<DeleteScreenshotsResult> => {
+      const deleted: DeleteScreenshotRef[] = []
+      const failed: { file: DeleteScreenshotRef; error: unknown }[] = []
+      let next = 0
+      let done = 0
+      const total = files.length
+      const workers = Array.from({ length: Math.min(DELETE_SCREENSHOTS_CONCURRENCY, total) }, async () => {
+        while (next < total) {
+          const file = files[next++]
+          try {
+            await graphqlClient(DeleteScreenshotDocument, { id: file.id })
+            deleted.push(file)
+          } catch (error) {
+            failed.push({ file, error })
+          } finally {
+            done++
+            onProgress?.(done, total)
+          }
+        }
+      })
+      await Promise.all(workers)
+      return { deleted, failed }
     },
+    onSuccess: ({ deleted }) => evictDeletedScreenshots(queryClient, deleted),
   })
 }
 

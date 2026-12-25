@@ -301,6 +301,9 @@ type TaskFiles interface {
 	// MachineFiles is one machine's files of a kind within an operation,
 	// optionally narrowed to one session.
 	MachineFiles(ctx context.Context, operationID uuid.UUID, machine, kind string, sessionID *uuid.UUID, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error)
+	// CountFiles is the number of an operation's files of a kind, optionally
+	// narrowed to a machine and/or a session.
+	CountFiles(ctx context.Context, operationID uuid.UUID, kind string, machine *string, sessionID *uuid.UUID) (int64, error)
 	// DeleteScreenshot drops a complete screenshot's bytes and record.
 	DeleteScreenshot(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error)
 }

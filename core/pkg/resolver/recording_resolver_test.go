@@ -52,6 +52,20 @@ func (f *fakeRecordings) ListInOperation(context.Context, repository.RecordingQu
 	return nil, nil
 }
 
+func (f *fakeRecordings) CountInOperation(context.Context, repository.RecordingQuery) (int64, error) {
+	return 0, nil
+}
+
+func (f *fakeRecordings) Count(_ context.Context, taskID uuid.UUID) (int64, error) {
+	var n int64
+	for _, r := range f.recs {
+		if r.TaskID == taskID {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeRecordings) List(_ context.Context, taskID uuid.UUID, before, limit int64) ([]models.Recording, error) {
 	var out []models.Recording
 	for _, r := range f.recs {

@@ -182,6 +182,18 @@ func (f *Repo) ListByTask(_ context.Context, taskID uuid.UUID, before, limit int
 	return out, nil
 }
 
+func (f *Repo) CountByTask(_ context.Context, taskID uuid.UUID) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var n int64
+	for _, r := range f.recs {
+		if r.TaskID == taskID {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // ListInOperation mirrors the repository's: the latest first, by start
 // then id, past the page before.
 func (f *Repo) ListInOperation(_ context.Context, q repository.RecordingQuery, limit int64) ([]models.Recording, error) {
@@ -211,6 +223,24 @@ func (f *Repo) ListInOperation(_ context.Context, q repository.RecordingQuery, l
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+func (f *Repo) CountInOperation(_ context.Context, q repository.RecordingQuery) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var n int64
+	for _, r := range f.recs {
+		switch {
+		case r.OperationID != q.OperationID,
+			q.Machine != nil && r.Machine != *q.Machine,
+			q.SessionID != nil && r.SessionID != *q.SessionID,
+			q.Front != "" && r.Front != q.Front,
+			q.Since != nil && r.StartedAt.Before(*q.Since):
+			continue
+		}
+		n++
+	}
+	return n, nil
 }
 
 func apply(r *models.Recording, set bson.M) {
