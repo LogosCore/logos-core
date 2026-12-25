@@ -91,7 +91,7 @@ func TestDAVBasicAuthBothAPIKeyAndPassword(t *testing.T) {
 	}
 
 	// 3. Read-only API keys allow PROPFIND.
-	if !readOnlyAllows(httptest.NewRequest("PROPFIND", "/api/v1/sessions/x/dav/", nil)) {
+	if !readOnlyAllows(httptest.NewRequest("PROPFIND", "/api/v1/operations/x/machines/linux-machine-id:y/dav/", nil)) {
 		t.Errorf("readOnlyAllows should permit PROPFIND")
 	}
 

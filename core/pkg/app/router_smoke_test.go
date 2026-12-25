@@ -42,6 +42,21 @@ func routeTable(t *testing.T) []string {
 	return out
 }
 
+func machineDAVRoutes() []string {
+	methods := []string{
+		"OPTIONS", "PROPFIND", "GET", "HEAD",
+		"PUT", "POST", "DELETE", "MKCOL", "COPY", "MOVE", "LOCK", "UNLOCK", "PROPPATCH",
+	}
+	var out []string
+	for _, method := range methods {
+		out = append(out,
+			method+" /api/v1/operations/:id/machines/:machine/dav",
+			method+" /api/v1/operations/:id/machines/:machine/dav/*path",
+		)
+	}
+	return out
+}
+
 // TestRouteTable pins every mounted route. A route that appears or disappears
 // during a refactor shows up here rather than in production.
 func TestRouteTable(t *testing.T) {
@@ -188,6 +203,8 @@ func TestRouteTable(t *testing.T) {
 		"UNLOCK /api/v1/sessions/:id/dav",
 		"UNLOCK /api/v1/sessions/:id/dav/*path",
 	}
+	want = append(want, machineDAVRoutes()...)
+	sort.Strings(want)
 	got := routeTable(t)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("route table changed:\n got:\n%s\n\nwant:\n%s",
@@ -372,6 +389,9 @@ func TestRouteAuthTiers(t *testing.T) {
 		"GET /api/factory/sessions/:session/artifact":          401,
 		"GET /api/factory/sessions/:session/build":             401,
 		"GET /api/factory/sessions/:session/build-files/:file": 401,
+	}
+	for _, route := range machineDAVRoutes() {
+		want[route] = http.StatusUnauthorized
 	}
 
 	r := testRouter(t).NewRouter()

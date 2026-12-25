@@ -21,6 +21,8 @@ import (
 	"go.uber.org/zap"
 )
 
+const testFBMachine = "win-machine-guid:1234-5678"
+
 type stubFBSessions struct {
 	byID map[uuid.UUID]*models.MinionSession
 }
@@ -112,6 +114,7 @@ func newTestFBFixture(t *testing.T) (
 	uuid.UUID, // viewerUserID
 	uuid.UUID, // outsiderUserID
 	*stubFBFiles,
+	*stubFBOps,
 ) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -120,7 +123,7 @@ func newTestFBFixture(t *testing.T) (
 	sessionID := uuid.New()
 	viewerID := uuid.New()
 	outsiderID := uuid.New()
-	machine := "win-machine-guid:1234-5678"
+	machine := testFBMachine
 
 	f1ID := uuid.New()
 	f2ID := uuid.New()
@@ -216,14 +219,16 @@ func newTestFBFixture(t *testing.T) (
 	for _, m := range []string{"OPTIONS", "PROPFIND", "GET", "HEAD", "PUT", "DELETE", "MKCOL"} {
 		r.Handle(m, "/api/v1/sessions/:id/dav", ctrl.SessionDAV)
 		r.Handle(m, "/api/v1/sessions/:id/dav/*path", ctrl.SessionDAV)
+		r.Handle(m, "/api/v1/operations/:id/machines/:machine/dav", ctrl.MachineDAV)
+		r.Handle(m, "/api/v1/operations/:id/machines/:machine/dav/*path", ctrl.MachineDAV)
 		r.Handle(m, "/api/v1/operations/:id/dav", ctrl.OperationDAV)
 		r.Handle(m, "/api/v1/operations/:id/dav/*path", ctrl.OperationDAV)
 	}
-	return r, opID, sessionID, viewerID, outsiderID, files
+	return r, opID, sessionID, viewerID, outsiderID, files, ops
 }
 
 func TestFileBrowserExportZip(t *testing.T) {
-	r, _, sessionID, viewerID, outsiderID, _ := newTestFBFixture(t)
+	r, _, sessionID, viewerID, outsiderID, _, _ := newTestFBFixture(t)
 
 	// Outsider gets 404.
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.zip", nil)
@@ -277,8 +282,74 @@ func TestFileBrowserExportZip(t *testing.T) {
 	}
 }
 
+func TestFileBrowserMachineWebDAV(t *testing.T) {
+	r, opID, sessionID, viewerID, outsiderID, _, ops := newTestFBFixture(t)
+	requestRoot := "/api/v1/operations/" + opID.String() + "/machines/win-machine-guid%3A1234-5678/dav/"
+	canonicalRoot := "/api/v1/operations/" + opID.String() + "/machines/" + testFBMachine + "/dav/"
+
+	req := httptest.NewRequest("PROPFIND", requestRoot, nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	req.Header.Set("Depth", "infinity")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusMultiStatus {
+		t.Fatalf("machine PROPFIND status = %d: %s", w.Code, w.Body.String())
+	}
+	wantFileHref := canonicalRoot + "C/Users/Alice/vault.kdbx"
+	if !strings.Contains(w.Body.String(), wantFileHref) {
+		t.Fatalf("machine PROPFIND body missing %q: %s", wantFileHref, w.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, requestRoot+"C/Users/Alice/vault.kdbx", nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || w.Body.String() != "keepass-database-bytes" {
+		t.Fatalf("machine GET got (%d, %q)", w.Code, w.Body.String())
+	}
+
+	// The old session URL remains an alias for the same collected file.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+sessionID.String()+"/dav/C/Users/Alice/vault.kdbx", nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || w.Body.String() != "keepass-database-bytes" {
+		t.Fatalf("legacy session GET got (%d, %q)", w.Code, w.Body.String())
+	}
+
+	for _, uid := range []uuid.UUID{viewerID, outsiderID} {
+		req = httptest.NewRequest(http.MethodPut, requestRoot+"C/new", nil)
+		req.Header.Set("X-Test-User", uid.String())
+		w = httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		want := http.StatusMethodNotAllowed
+		if uid == outsiderID {
+			want = http.StatusNotFound
+		}
+		if w.Code != want {
+			t.Errorf("machine PUT by %s got %d, want %d", uid, w.Code, want)
+		}
+	}
+
+	// The same minion-provided machine id in another operation is a distinct
+	// snapshot, even for a user who can view both operations.
+	otherOpID := uuid.New()
+	ops.byID[otherOpID] = models.Operation{
+		OperationID: otherOpID,
+		Members:     []models.OperationMember{{UserID: viewerID, Role: models.OperationRoleViewer}},
+	}
+	req = httptest.NewRequest("PROPFIND", "/api/v1/operations/"+otherOpID.String()+"/machines/"+testFBMachine+"/dav/", nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	req.Header.Set("Depth", "infinity")
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusMultiStatus || strings.Contains(w.Body.String(), "vault.kdbx") {
+		t.Fatalf("other operation PROPFIND leaked the first operation's files (%d): %s", w.Code, w.Body.String())
+	}
+}
+
 func TestFileBrowserWebDAVReadOnlyAndDelta(t *testing.T) {
-	r, opID, sessionID, viewerID, outsiderID, files := newTestFBFixture(t)
+	r, opID, sessionID, viewerID, outsiderID, files, _ := newTestFBFixture(t)
 
 	// 1. OPTIONS reports WebDAV class 1 and read-only methods (with or without trailing slash).
 	for _, suffix := range []string{"/dav", "/dav/"} {

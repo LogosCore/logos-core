@@ -31,7 +31,7 @@ type CollectedFile struct {
 }
 
 // CollectedNode is a directory or file in a virtual read-only tree of
-// collected downloads (used by the session and operation WebDAV views).
+// collected downloads (used by the machine, legacy session, and operation WebDAV views).
 type CollectedNode struct {
 	Name     string
 	Path     string // slash-separated relative path from tree root; "" at root

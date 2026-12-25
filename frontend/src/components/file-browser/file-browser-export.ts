@@ -22,7 +22,12 @@ export function collectedZipUrl(sessionId: string, path?: string | null): string
   return `${url}?path=${encodeURIComponent(trimmed)}`
 }
 
-/** Absolute read-only WebDAV root URL for a session's machine. */
+/** Absolute read-only WebDAV root URL for a machine of an operation. */
+export function machineDavUrl(operationId: string, machineKey: string, origin?: string): string {
+  return `${resolveAbsoluteApiBase(origin)}/operations/${encodeURIComponent(operationId)}/machines/${encodeURIComponent(machineKey)}/dav/`
+}
+
+/** Legacy session-addressed WebDAV root, used until the machine key has loaded. */
 export function sessionDavUrl(sessionId: string, origin?: string): string {
   return `${resolveAbsoluteApiBase(origin)}/sessions/${encodeURIComponent(sessionId)}/dav/`
 }

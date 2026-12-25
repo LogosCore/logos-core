@@ -124,10 +124,14 @@ func (a *App) mountDAVRoutes(v1 *gin.RouterGroup, c *controllers, factoryTokenAu
 	for _, m := range davMethods {
 		sRoot := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.SessionDAV)
 		sChain := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.SessionDAV)
+		mRoot := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.MachineDAV)
+		mChain := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.MachineDAV)
 		oRoot := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.OperationDAV)
 		oChain := append(append([]gin.HandlerFunc(nil), davAuth...), c.fileBrowser.OperationDAV)
 		v1.Handle(m, "/sessions/:id/dav", sRoot...)
 		v1.Handle(m, "/sessions/:id/dav/*path", sChain...)
+		v1.Handle(m, "/operations/:id/machines/:machine/dav", mRoot...)
+		v1.Handle(m, "/operations/:id/machines/:machine/dav/*path", mChain...)
 		v1.Handle(m, "/operations/:id/dav", oRoot...)
 		v1.Handle(m, "/operations/:id/dav/*path", oChain...)
 	}

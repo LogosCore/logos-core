@@ -26,7 +26,7 @@ import (
 
 const davAllowHeader = "OPTIONS, PROPFIND, GET, HEAD"
 
-// FileBrowserSessionFinder loads a session by id for export and WebDAV routes.
+// FileBrowserSessionFinder loads a session by id for export and legacy WebDAV routes.
 type FileBrowserSessionFinder interface {
 	FindBySessionID(ctx context.Context, sessionID uuid.UUID) (*models.MinionSession, error)
 }
@@ -215,8 +215,7 @@ func exportZipFilename(session *models.MinionSession, folderPath string) string 
 	return base + "-" + suffix + ".zip"
 }
 
-// SessionDAV serves read-only WebDAV for one machine (identified by any of its
-// sessions) at /api/v1/sessions/:id/dav/*path.
+// SessionDAV is the legacy session-addressed alias for MachineDAV.
 func (fc *FileBrowserController) SessionDAV(c *gin.Context) {
 	session, ok := fc.viewableSession(c)
 	if !ok {
@@ -225,6 +224,23 @@ func (fc *FileBrowserController) SessionDAV(c *gin.Context) {
 	baseHref := "/api/v1/sessions/" + session.SessionID.String() + "/dav"
 	fc.serveDAV(c, baseHref, func(ctx context.Context) (*filebrowser.CollectedNode, error) {
 		return fc.fb.CollectedTreeForMachine(ctx, session.OperationID, models.FsMachineKey(*session))
+	})
+}
+
+// MachineDAV serves read-only WebDAV for one machine of an operation at
+// /api/v1/operations/:id/machines/:machine/dav/*path. The machine parameter is
+// the snapshot key: its minion-provided machine id, or session:<uuid> when no
+// lasting machine id exists.
+func (fc *FileBrowserController) MachineDAV(c *gin.Context) {
+	opID, err := uuid.Parse(c.Param("id"))
+	if err != nil || !callerHasOperationRole(c, fc.opRepo, opID, models.OperationRoleViewer) {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("operation not found"))
+		return
+	}
+	machine := c.Param("machine")
+	baseHref := "/api/v1/operations/" + opID.String() + "/machines/" + url.PathEscape(machine) + "/dav"
+	fc.serveDAV(c, baseHref, func(ctx context.Context) (*filebrowser.CollectedNode, error) {
+		return fc.fb.CollectedTreeForMachine(ctx, opID, machine)
 	})
 }
 

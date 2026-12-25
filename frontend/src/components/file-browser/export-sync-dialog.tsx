@@ -4,26 +4,29 @@ import { TabButton } from "@/components/minion-sessions/tab-button"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
-import { desktopDavUrl, downloadCollectedZip, operationDavUrl, rcloneCopyCommand, sessionDavUrl } from "./file-browser-export"
+import { desktopDavUrl, downloadCollectedZip, machineDavUrl, operationDavUrl, rcloneCopyCommand, sessionDavUrl } from "./file-browser-export"
 
 export function ExportSyncDialog({
   open,
   onOpenChange,
   sessionId,
   operationId,
+  machineKey,
   currentPath,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   sessionId: string
   operationId: string | null
+  machineKey: string
   currentPath: string | null
 }) {
   const [busy, setBusy] = useState(false)
   const [scope, setScope] = useState<"machine" | "operation">("machine")
   const opUrl = operationId ? operationDavUrl(operationId) : null
+  const machineUrl = operationId && machineKey ? machineDavUrl(operationId, machineKey) : sessionDavUrl(sessionId)
   const activeScope = scope === "operation" && opUrl ? "operation" : "machine"
-  const davUrl = activeScope === "operation" && opUrl ? opUrl : sessionDavUrl(sessionId)
+  const davUrl = activeScope === "operation" && opUrl ? opUrl : machineUrl
   const kioDavUrl = desktopDavUrl(davUrl)
   const targetDir = activeScope === "operation" ? "./collected-operation" : "./collected-machine"
 

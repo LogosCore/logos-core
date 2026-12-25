@@ -358,6 +358,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
         onOpenChange={setExportOpen}
         sessionId={sessionId}
         operationId={own?.operationId ?? null}
+        machineKey={machineKey}
         currentPath={searching ? null : state.path}
       />
     </div>
