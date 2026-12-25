@@ -74,7 +74,7 @@ export default function VideoRecordingPlayer({ recording: rec, settings, onClose
   }
 
   return (
-    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-background">
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <div className="flex min-h-8 flex-wrap items-center gap-1 border-b px-2 py-1 text-xs">
         <Button variant="ghost" size="xs" title="Back to recordings" aria-label="Back to recordings" onClick={onClose}>
           <ArrowLeftIcon />

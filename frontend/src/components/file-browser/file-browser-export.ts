@@ -22,6 +22,11 @@ export function collectedZipUrl(sessionId: string, path?: string | null): string
   return `${url}?path=${encodeURIComponent(trimmed)}`
 }
 
+/** Computes a session's snapshot machine key (mirrors backend models.FsMachineKey). */
+export function fsMachineKey(sessionId: string, machineId?: string | null): string {
+  return machineId && !machineId.startsWith("ephemeral:") ? machineId : `session:${sessionId}`
+}
+
 /** Absolute read-only WebDAV root URL for a machine of an operation. */
 export function machineDavUrl(operationId: string, machineKey: string, origin?: string): string {
   return `${resolveAbsoluteApiBase(origin)}/operations/${encodeURIComponent(operationId)}/machines/${encodeURIComponent(machineKey)}/dav/`

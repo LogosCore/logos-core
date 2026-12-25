@@ -41,6 +41,7 @@ import {
   FolderInputIcon,
   FolderMinusIcon,
   FolderPlusIcon,
+  FolderSyncIcon,
   MoveHorizontalIcon,
   ListChecksIcon,
   LoaderIcon,
@@ -110,6 +111,7 @@ import { FeedbackCounts } from "./feedback-parts"
 import { SessionFire } from "./session-fire"
 import { SessionFilterEditor } from "./session-filter-editor"
 import { SessionDescriptionDialog } from "./session-description-dialog"
+import { SessionWebDavDialog } from "./session-webdav-dialog"
 import type { SessionMarkTarget } from "./session-mark-dialog"
 import { preloadable, useLoaded } from "@/lib/preloadable"
 import { markColorVars, markRowClass } from "./session-mark-colors"
@@ -250,6 +252,8 @@ export function SessionsDatatable({
   const [filterTarget, setFilterTarget] = useState<FilterTarget | null>(null)
   // The session whose description is being edited.
   const [describing, setDescribing] = useState<MinionSessionFieldsFragment | null>(null)
+  // The session whose WebDAV connection info is shown.
+  const [webdavSession, setWebdavSession] = useState<MinionSessionFieldsFragment | null>(null)
   // What the mark dialog marks: a session, or the selection.
   const [marking, setMarking] = useState<SessionMarkTarget | null>(null)
   const { mutateAsync: markOne } = useSetMinionSessionMark()
@@ -617,6 +621,7 @@ export function SessionsDatatable({
                       onMedia={() => onMedia(s)}
                       onFileBrowser={() => onFileBrowser(s)}
                       onRegistryBrowser={() => onRegistryBrowser(s)}
+                      onWebDav={() => setWebdavSession(s)}
                       onMark={() =>
                         setMarking({
                           title: `session #${s.number}`,
@@ -697,6 +702,7 @@ export function SessionsDatatable({
       </div>
 
       <SessionDescriptionDialog session={describing} onClose={() => setDescribing(null)} />
+      <SessionWebDavDialog session={webdavSession} onClose={() => setWebdavSession(null)} />
       {/* Its code (the icon picker and the icon catalogs) the first time a
           mark is set, then kept mounted so it closes as it opened. */}
       {(marking !== null || markDialogCode.current()) && <MarkDialog target={marking} onClose={() => setMarking(null)} />}
@@ -1213,6 +1219,7 @@ function SessionMenu({
   onMedia,
   onFileBrowser,
   onRegistryBrowser,
+  onWebDav,
   copyCell,
   table,
   folders,
@@ -1243,6 +1250,8 @@ function SessionMenu({
   /** Opens its machine's file browser in the work pane. */
   onFileBrowser: () => void
   onRegistryBrowser: () => void
+  /** Opens the WebDAV connection info modal for this session. */
+  onWebDav: () => void
   /** Picks the row for bulk actions (or unpicks it). */
   onSelect: () => void
   selected: boolean
@@ -1271,10 +1280,6 @@ function SessionMenu({
         <SquareTerminalIcon />
         Interact
       </ContextMenuItem>
-      <ContextMenuItem onClick={onMedia}>
-        <ImagesIcon />
-        Media
-      </ContextMenuItem>
       <ContextMenuSub>
         <ContextMenuSubTrigger>
           <FolderTreeIcon />
@@ -1291,6 +1296,14 @@ function SessionMenu({
               Registry Browser
             </ContextMenuItem>
           )}
+          <ContextMenuItem onClick={onMedia}>
+            <ImagesIcon />
+            Media
+          </ContextMenuItem>
+          <ContextMenuItem onClick={onWebDav}>
+            <FolderSyncIcon />
+            WebDAV
+          </ContextMenuItem>
         </ContextMenuSubContent>
       </ContextMenuSub>
       <ConnectTargetMenu s={s} canWrite={canWrite} onInteract={onInteract} />

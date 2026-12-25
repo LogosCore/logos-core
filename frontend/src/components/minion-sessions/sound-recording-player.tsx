@@ -271,18 +271,18 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
     <div
       tabIndex={0}
       onKeyDown={onKey}
-      className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-muted/20 p-3 text-xs outline-none"
+      className="flex min-h-0 flex-1 flex-col overflow-auto bg-background text-xs outline-none"
       aria-label={`Recording #${rec.number}: Space plays or pauses, the arrows go 5 s, N and P the next and previous loud part`}
     >
-      <audio ref={audioRef} controls={!map} preload="metadata" className={map ? "hidden" : "w-full"} />
-      {note && <p className={cn("px-1", note.startsWith("No map") ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>{note}</p>}
+      <audio ref={audioRef} controls={!map} preload="metadata" className={map ? "hidden" : "m-3 w-auto"} />
+      {note && <p className={cn("px-4 py-2", note.startsWith("No map") ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>{note}</p>}
       {map && (
         <>
-          <div className="rounded-md border bg-background px-1 pt-1">
+          <div className="shrink-0 border-b bg-background px-3 pt-2">
             {/* Its own background: the colours are read from it (shade). */}
             <div ref={waveRef} className="bg-background" />
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/15 px-4 py-2">
             <span className="flex items-center gap-1">
               <Button variant="outline" size="icon-sm" onClick={toggle} title={playing ? "Pause (Space)" : "Play (Space)"} aria-label={playing ? "Pause" : "Play"}>
                 {playing ? <PauseIcon /> : <PlayIcon />}
@@ -392,7 +392,7 @@ function RecordingTranscriptCard({
   timeMs: number
   onSeek: (ms: number) => void
 }) {
-  const segments = transcript?.segments ?? []
+  const segments = useMemo(() => transcript?.segments ?? [], [transcript?.segments])
   const visible = useMemo(() => {
     const q = filter.trim().toLowerCase()
     return q ? segments.filter((s) => s.text.toLowerCase().includes(q)) : segments
@@ -407,8 +407,8 @@ function RecordingTranscriptCard({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-md border bg-background">
-      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
+    <div className="flex min-h-0 flex-1 flex-col bg-background">
+      <div className="flex flex-wrap items-center gap-2 border-b bg-muted/10 px-4 py-1.5">
         <CaptionsIcon className="size-3.5 text-muted-foreground" />
         <span className="font-medium">Transcript</span>
         {transcript?.language && (
@@ -436,7 +436,7 @@ function RecordingTranscriptCard({
           </>
         )}
       </div>
-      <div className="min-h-24 flex-1 space-y-0.5 overflow-y-auto p-2">
+      <div className="min-h-24 flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
         {note ? (
           <p className={cn("px-1 py-1", note.startsWith("No transcript") ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>{note}</p>
         ) : visible.length === 0 ? (

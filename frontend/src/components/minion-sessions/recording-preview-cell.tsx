@@ -277,12 +277,11 @@ export function AudioRowBackground({
       const dark = document.documentElement.classList.contains("dark")
       const quietColor = shade(surface, 1, dark ? 0.065 : 0.05)
       const loudColor = shade(surface, 1, dark ? 0.17 : 0.12)
-      const accentColor = shade(surface, 1, dark ? 0.28 : 0.2)
 
       const barW = Math.max(1, Math.round(2 * dpr))
       const gap = Math.max(1, Math.round(1 * dpr))
       const step = barW + gap
-      const maxBarH = h * 0.78
+      const maxBarH = h * 0.22
       const n = data.peaks.length
       const dur = data.durationMs
 
@@ -300,16 +299,6 @@ export function AudioRowBackground({
         const midMs = dur > 0 ? ((f0 + f1) * 0.5) * dur : -1
         ctx.fillStyle = dur > 0 && isLoudAt(data.segments, midMs) ? loudColor : quietColor
         ctx.fillRect(x, h - barH, barW, barH)
-      }
-
-      if (dur > 0 && data.segments.length > 0) {
-        const lineH = Math.max(1, Math.round(2 * dpr))
-        ctx.fillStyle = accentColor
-        for (const [start, end] of data.segments) {
-          const x0 = Math.round((start / dur) * w)
-          const x1 = Math.max(x0 + barW, Math.round((end / dur) * w))
-          ctx.fillRect(x0, h - lineH, x1 - x0, lineH)
-        }
       }
     }
 

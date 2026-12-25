@@ -6,7 +6,7 @@ import { recordingPlayerCode } from "./recording-code"
 export function LazyRecordingPlayer(props: RecordingPlayerProps) {
   const code = useLoaded(recordingPlayerCode)
   if (!code) {
-    return <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
+    return <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading the player…</div>
   }
   return <code.RecordingPlayer {...props} />
 }

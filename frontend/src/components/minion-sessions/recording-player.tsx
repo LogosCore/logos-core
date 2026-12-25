@@ -145,7 +145,7 @@ export function RecordingPlayer({ recording: rec, settings, onClose }: Recording
 
   const percent = rec.size > 0 ? Math.min(99, Math.floor((read / rec.size) * 100)) : 0
   return (
-    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-background">
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <div className="flex min-h-8 flex-wrap items-center gap-1 border-b px-2 py-1 text-xs">
         <Button variant="ghost" size="xs" title="Back to recordings" aria-label="Back to recordings" onClick={onClose}>
           <ArrowLeftIcon />

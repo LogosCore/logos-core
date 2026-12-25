@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/xml"
-	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -208,11 +207,8 @@ func zipMethodFor(contentType string) uint16 {
 }
 
 func exportZipFilename(session *models.MinionSession, folderPath string) string {
-	host := strings.TrimSpace(session.Hello.Host)
-	if host == "" {
-		host = fmt.Sprintf("session-%d", session.Number)
-	}
-	base := strings.Trim(unsafeFilename.ReplaceAllString(host, "_"), "_.")
+	machine := models.FsMachineKey(*session)
+	base := strings.Trim(unsafeFilename.ReplaceAllString(machine, "_"), "_.")
 	if base == "" {
 		base = "machine"
 	}
@@ -249,6 +245,17 @@ func (fc *FileBrowserController) MachineDAV(c *gin.Context) {
 	}
 	machine := c.Param("machine")
 	baseHref := "/api/v1/operations/" + opID.String() + "/machines/" + url.PathEscape(machine) + "/dav"
+	// Echo the client's raw percent-encoding for the :machine segment (e.g.
+	// %3A vs literal ':') so strict WebDAV clients like cadaver/libneon match
+	// <D:href> byte-for-byte against the request URI they sent.
+	if escaped := c.Request.URL.EscapedPath(); escaped != "" {
+		prefix := "/api/v1/operations/" + opID.String() + "/machines/"
+		if after, ok := strings.CutPrefix(escaped, prefix); ok {
+			if rawMachine, _, ok := strings.Cut(after, "/dav"); ok && rawMachine != "" && !strings.Contains(rawMachine, "/") {
+				baseHref = prefix + rawMachine + "/dav"
+			}
+		}
+	}
 	fc.serveDAV(c, baseHref, func(ctx context.Context) (*filebrowser.CollectedNode, error) {
 		return fc.fb.CollectedTreeForMachine(ctx, opID, machine)
 	})

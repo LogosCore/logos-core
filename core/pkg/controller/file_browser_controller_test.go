@@ -334,6 +334,9 @@ func TestFileBrowserExportZip(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("whole zip status = %d: %s", w.Code, w.Body.String())
 	}
+	if cd := w.Header().Get("Content-Disposition"); !strings.Contains(cd, "win-machine-guid_1234-5678-collected.zip") {
+		t.Fatalf("expected machine-id zip filename in Content-Disposition, got %q", cd)
+	}
 	zr, err := zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
 	if err != nil {
 		t.Fatalf("zip.NewReader: %v", err)
@@ -360,6 +363,9 @@ func TestFileBrowserExportZip(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("subtree zip status = %d", w.Code)
 	}
+	if cd := w.Header().Get("Content-Disposition"); !strings.Contains(cd, "win-machine-guid_1234-5678-Users.zip") {
+		t.Fatalf("expected machine-id subtree zip filename in Content-Disposition, got %q", cd)
+	}
 	zr, err = zip.NewReader(bytes.NewReader(w.Body.Bytes()), int64(w.Body.Len()))
 	if err != nil {
 		t.Fatalf("subtree zip.NewReader: %v", err)
@@ -382,9 +388,21 @@ func TestFileBrowserMachineWebDAV(t *testing.T) {
 	if w.Code != http.StatusMultiStatus {
 		t.Fatalf("machine PROPFIND status = %d: %s", w.Code, w.Body.String())
 	}
-	wantFileHref := canonicalRoot + "C/Users/Alice/vault.kdbx"
-	if !strings.Contains(w.Body.String(), wantFileHref) {
-		t.Fatalf("machine PROPFIND body missing %q: %s", wantFileHref, w.Body.String())
+	// <D:href> preserves the client's %3A encoding so strict WebDAV clients
+	// (cadaver/libneon) match the returned collection href against their request URI.
+	wantEncodedHref := requestRoot + "C/Users/Alice/vault.kdbx"
+	if !strings.Contains(w.Body.String(), wantEncodedHref) {
+		t.Fatalf("machine PROPFIND body missing %q: %s", wantEncodedHref, w.Body.String())
+	}
+
+	// Unescaped ':' requests also echo unescaped ':' in <D:href> (e.g. KIO/Dolphin).
+	reqColon := httptest.NewRequest("PROPFIND", canonicalRoot, nil)
+	reqColon.Header.Set("X-Test-User", viewerID.String())
+	reqColon.Header.Set("Depth", "infinity")
+	wColon := httptest.NewRecorder()
+	r.ServeHTTP(wColon, reqColon)
+	if wColon.Code != http.StatusMultiStatus || !strings.Contains(wColon.Body.String(), canonicalRoot+"C/Users/Alice/vault.kdbx") {
+		t.Fatalf("unescaped machine PROPFIND status=%d body=%s", wColon.Code, wColon.Body.String())
 	}
 
 	req = httptest.NewRequest(http.MethodGet, requestRoot+"C/Users/Alice/vault.kdbx", nil)

@@ -67,11 +67,11 @@ const TONE: Record<Tone, string> = {
 }
 
 const GRID_COLS =
-  "grid-cols-[3rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_5rem_minmax(0,1.5fr)_7rem]"
+  "grid-cols-[3rem_minmax(10rem,2.2fr)_11.5rem_4.5rem_5rem_minmax(6.5rem,0.9fr)_6.25rem]"
 const GRID_COLS_PREVIEW =
-  "grid-cols-[8rem_2.5rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_5rem_minmax(0,1.5fr)_6.5rem]"
+  "grid-cols-[8rem_3rem_minmax(10rem,2.2fr)_11.5rem_4.5rem_5rem_minmax(6.5rem,0.9fr)_6.25rem]"
 const GRID_COLS_MIXED =
-  "grid-cols-[8rem_6rem_2.5rem_minmax(0,1fr)_minmax(0,1.3fr)_4.5rem_5rem_minmax(0,1.5fr)_6.5rem]"
+  "grid-cols-[8rem_4.75rem_minmax(8.5rem,1.1fr)_minmax(11rem,2fr)_11.5rem_4.5rem_5rem_minmax(6.5rem,0.85fr)_6.25rem]"
 
 type Task = MinionTaskFieldsFragment
 
@@ -179,13 +179,13 @@ export function RecordingBrowser({
 
   if (playing) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col p-3">
+      <div className="flex min-h-0 flex-1 flex-col">
         {isTerminalRecording(playing) ? (
           <LazyTerminalRecordingPlayer key={playing.id} recording={playing} onClose={() => setPlaying(null)} />
         ) : isMediaRecording(playing) ? (
           <Suspense
             fallback={
-              <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
+              <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading the player…</div>
             }
           >
             <MediaRecordingPlayer key={playing.id} recording={playing} startedBy={startedBy(playing)} onClose={() => setPlaying(null)} />
@@ -193,7 +193,7 @@ export function RecordingBrowser({
         ) : isVideo(playing) ? (
           <Suspense
             fallback={
-              <div className="flex flex-1 items-center justify-center rounded-md border text-sm text-muted-foreground">Loading the player…</div>
+              <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Loading the player…</div>
             }
           >
             <VideoRecordingPlayer
@@ -216,13 +216,14 @@ export function RecordingBrowser({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3">
-      {header}
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+      {header && <div className="shrink-0 border-b px-4 py-2">{header}</div>}
       <div className="flex min-h-72 flex-1 flex-col">
         {error ? (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>
+          <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>
         ) : (
           <VirtualizedDataTable
+            bare
             items={recordings}
             isLoading={isLoading}
             isFetchingNextPage={isFetchingNextPage}
@@ -232,14 +233,14 @@ export function RecordingBrowser({
             entityNoun="recordings"
             header={
               <>
-                {showPreview && <div>Preview</div>}
-                {showType && <div>Type</div>}
-                <div>{origin ? "# / Session" : "#"}</div>
-                <div>{whoLabel}</div>
-                <div>When</div>
-                <div className="text-right">Length</div>
-                <div className="text-right">Size</div>
-                <div>State</div>
+                {showPreview && <div className="truncate">Preview</div>}
+                {showType && <div className="truncate">Type</div>}
+                <div className="truncate">{origin ? "# / Session" : "#"}</div>
+                <div className="truncate">{whoLabel}</div>
+                <div className="truncate">When</div>
+                <div className="truncate text-right">Length</div>
+                <div className="truncate text-right">Size</div>
+                <div className="truncate">State</div>
                 <div />
               </>
             }
