@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
@@ -195,5 +196,40 @@ func TestMakeThumb(t *testing.T) {
 	}
 	if cfg, _, err := image.DecodeConfig(bytes.NewReader(thumb)); err != nil || cfg.Width != 120 || cfg.Height != 90 {
 		t.Fatalf("a small one keeps its size: %+v %v", cfg, err)
+	}
+}
+
+func TestDeleteScreenshot(t *testing.T) {
+	s, store, files, _, session, ids := setupShots(t)
+	ctx := context.Background()
+	f := sendWhole(t, s, session, ids[0], bytes.Repeat([]byte{9}, 16), "screen.png", pngOf(t, 120, 60))
+	waitFor(t, "its thumbnail", func() bool {
+		g, _ := files.FindByID(ctx, f.FileID)
+		return g.Thumb
+	})
+	store.objects[stagingPrefix(f.FileID)+"00000000000000000000"] = []byte("staged")
+	deleted, err := s.DeleteScreenshot(ctx, f.FileID)
+	if err != nil || deleted.FileID != f.FileID {
+		t.Fatalf("delete: %+v, %v", deleted, err)
+	}
+	if got, _ := s.FileByID(ctx, f.FileID); got != nil {
+		t.Fatalf("record remains: %+v", got)
+	}
+	if left := store.keys(""); left != 0 {
+		t.Fatalf("%d objects left after delete", left)
+	}
+
+	incompleteID := uuid.New()
+	files.files[incompleteID] = &models.MinionFile{FileID: incompleteID, Kind: models.MinionFileKindScreenshot, State: models.MinionFileReceiving}
+	if _, err := s.DeleteScreenshot(ctx, incompleteID); !errors.Is(err, ErrScreenshotDelete) {
+		t.Fatalf("incomplete delete: %v", err)
+	}
+	downloadID := uuid.New()
+	files.files[downloadID] = &models.MinionFile{FileID: downloadID, State: models.MinionFileComplete}
+	if _, err := s.DeleteScreenshot(ctx, downloadID); !errors.Is(err, ErrScreenshotDelete) {
+		t.Fatalf("download delete: %v", err)
+	}
+	if _, err := s.DeleteScreenshot(ctx, f.FileID); !repository.IsNotFound(err) {
+		t.Fatalf("second delete: %v", err)
 	}
 }

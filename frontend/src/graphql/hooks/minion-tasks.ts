@@ -21,6 +21,7 @@ import {
   RejectMinionTaskDocument,
   CreateMinionVpnKeyDocument,
   DeleteRecordingDocument,
+  DeleteScreenshotDocument,
   RecordingsDocument,
   MachineRecordingsDocument,
   MachineScreenshotsDocument,
@@ -52,6 +53,7 @@ import {
   UnloadMinionSessionCommandsDocument,
   type RecordingsQuery,
   type MachineRecordingsQuery,
+  type MachineScreenshotsQuery,
   type MinionProcessFold,
   type MinionSessionMarkInput,
   type MinionTaskProcessesQuery,
@@ -482,6 +484,7 @@ export function useMachineScreenshots(operationId: string, machine: string, sess
 
 type RecordingPages = InfiniteData<RecordingsQuery, string | null>
 type MachineRecordingPages = InfiniteData<MachineRecordingsQuery, string | null>
+type MachineScreenshotPages = InfiniteData<MachineScreenshotsQuery, string | null>
 
 /** Deletes a recording that ended: gone from its task's list at once. */
 export function useDeleteRecording(taskId: string) {
@@ -517,6 +520,37 @@ export function useDeleteRecording(taskId: string) {
             }
           : data,
       )
+    },
+  })
+}
+
+/** Deletes a complete screenshot: gone from task and machine views at once. */
+export function useDeleteScreenshot() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (file: { id: string; taskId?: string | null; sessionId?: string | null }) =>
+      graphqlClient(DeleteScreenshotDocument, { id: file.id }),
+    onSuccess: (_data, file) => {
+      queryClient.setQueriesData<MachineScreenshotPages>({ queryKey: [...minionTaskKeys.all, "machineScreenshots"] }, (data) =>
+        data
+          ? {
+              ...data,
+              pages: data.pages.map((p) => ({
+                ...p,
+                minionFiles: {
+                  ...p.minionFiles,
+                  screenshots: p.minionFiles.screenshots.filter((f) => f.id !== file.id),
+                },
+              })),
+            }
+          : data,
+      )
+      void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "machineScreenshots"] })
+      if (file.taskId) {
+        void queryClient.invalidateQueries({ queryKey: minionTaskKeys.document(file.taskId) })
+        void queryClient.invalidateQueries({ queryKey: minionTaskKeys.output(file.taskId) })
+      }
+      if (file.sessionId) void queryClient.invalidateQueries({ queryKey: minionTaskKeys.session(file.sessionId) })
     },
   })
 }

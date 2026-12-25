@@ -12,6 +12,7 @@ import { useMachineRecordings, useMachineScreenshots, useMinionTaskSubscription 
 import { formatDateTime } from "@/lib/date-format"
 import { formatBytes } from "@/lib/format-bytes"
 import { FileView, type FileViewTab } from "./file-view"
+import { DeleteScreenshotButton } from "./delete-screenshot"
 import { RecordingBrowser } from "./recordings-view"
 import { mediaSessionLabel, type MediaSession } from "./session-media-label"
 import { TabButton } from "./tab-button"
@@ -86,7 +87,7 @@ export function SessionMedia({ sessionId }: { sessionId: string }) {
           canDelete={access.canWrite}
         />
       ) : (
-        <MachineScreenshots operationId={operationId} machine={machine?.key ?? ""} sessionId={selectedSession} sessions={sessions} />
+        <MachineScreenshots operationId={operationId} machine={machine?.key ?? ""} sessionId={selectedSession} sessions={sessions} canDelete={access.canWrite} />
       )}
     </div>
   )
@@ -139,11 +140,13 @@ function MachineScreenshots({
   machine,
   sessionId,
   sessions,
+  canDelete,
 }: {
   operationId: string
   machine: string
   sessionId: string | null
   sessions: MediaSession[]
+  canDelete: boolean
 }) {
   const q = useMachineScreenshots(operationId, machine, sessionId)
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = q
@@ -211,6 +214,7 @@ function MachineScreenshots({
             key={open.id}
             file={open}
             onViewChange={setFileView}
+            end={canDelete ? <DeleteScreenshotButton file={open} onDeleted={() => setPicked(null)} /> : undefined}
             start={
               <div className="flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="xs" title="Back to screenshots" aria-label="Back to screenshots" onClick={() => setPicked(null)}>

@@ -49,6 +49,7 @@ import { MediaStreamView } from "./media-stream-view"
 import type { KillTarget } from "./kill-dialog"
 import { DirListingView } from "./dir-listing-view"
 import { FileView } from "./file-view"
+import { DeleteScreenshotButton } from "./delete-screenshot"
 import { UploadView } from "./upload-view"
 import { StreamView } from "./stream-view"
 import { TunnelView } from "./tunnel-view"
@@ -632,7 +633,7 @@ export function TaskDetail({
           ) : isTunnel && t.tunnel ? (
             <TunnelView key={t.id} task={t} tunnel={t.tunnel} />
           ) : (isFile || keptStream) && t.file && !rawData ? (
-            <FileView key={t.file.id} file={t.file} />
+            <FileView key={t.file.id} file={t.file} end={canMark ? <DeleteScreenshotButton file={t.file} /> : undefined} />
           ) : isUpload && !(rawData && data) ? (
             <UploadView task={t} data={data} />
           ) : isStream && t.stream && !(rawData && data) ? (

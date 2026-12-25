@@ -183,6 +183,7 @@ type Documents = {
     "\n  query MachineRecordings($operationId: ID!, $machine: String!, $sessionId: ID, $last: Int, $before: String) {\n    operationRecordings(operationId: $operationId, machine: $machine, sessionId: $sessionId, last: $last, before: $before) {\n      recordings: nodes {\n        ...RecordingFields\n      }\n      pageInfo {\n        startCursor\n      }\n    }\n  }\n": typeof types.MachineRecordingsDocument,
     "\n  query MachineScreenshots($operationId: ID!, $machine: String!, $sessionId: ID, $last: Int, $before: String) {\n    minionFiles(operationId: $operationId, kind: \"screenshot\", machine: $machine, sessionId: $sessionId, last: $last, before: $before) {\n      screenshots: nodes {\n        ...MinionFileFields\n        taskId\n        sessionId\n        machine\n      }\n      pageInfo {\n        startCursor\n      }\n    }\n  }\n": typeof types.MachineScreenshotsDocument,
     "\n  mutation DeleteRecording($id: ID!) {\n    deleteRecording(id: $id)\n  }\n": typeof types.DeleteRecordingDocument,
+    "\n  mutation DeleteScreenshot($id: ID!) {\n    deleteScreenshot(id: $id)\n  }\n": typeof types.DeleteScreenshotDocument,
     "\n  query MinionTaskOutput($id: ID!) {\n    minionTask(id: $id) {\n      id\n      output\n      outputUtf8\n      data\n      files {\n        ...MinionFileFields\n      }\n    }\n  }\n": typeof types.MinionTaskOutputDocument,
     "\n  query MinionTaskOutputDecodings($id: ID!) {\n    minionTask(id: $id) {\n      id\n      outputDecodings {\n        encoding\n        name\n        text\n        unreadable\n      }\n    }\n  }\n": typeof types.MinionTaskOutputDecodingsDocument,
     "\n  query MinionTaskFeedback($id: ID!) {\n    minionTask(id: $id) {\n      id\n      feedback {\n        ...MinionFeedbackFields\n      }\n    }\n  }\n": typeof types.MinionTaskFeedbackDocument,
@@ -564,6 +565,7 @@ const documents: Documents = {
     "\n  query MachineRecordings($operationId: ID!, $machine: String!, $sessionId: ID, $last: Int, $before: String) {\n    operationRecordings(operationId: $operationId, machine: $machine, sessionId: $sessionId, last: $last, before: $before) {\n      recordings: nodes {\n        ...RecordingFields\n      }\n      pageInfo {\n        startCursor\n      }\n    }\n  }\n": types.MachineRecordingsDocument,
     "\n  query MachineScreenshots($operationId: ID!, $machine: String!, $sessionId: ID, $last: Int, $before: String) {\n    minionFiles(operationId: $operationId, kind: \"screenshot\", machine: $machine, sessionId: $sessionId, last: $last, before: $before) {\n      screenshots: nodes {\n        ...MinionFileFields\n        taskId\n        sessionId\n        machine\n      }\n      pageInfo {\n        startCursor\n      }\n    }\n  }\n": types.MachineScreenshotsDocument,
     "\n  mutation DeleteRecording($id: ID!) {\n    deleteRecording(id: $id)\n  }\n": types.DeleteRecordingDocument,
+    "\n  mutation DeleteScreenshot($id: ID!) {\n    deleteScreenshot(id: $id)\n  }\n": types.DeleteScreenshotDocument,
     "\n  query MinionTaskOutput($id: ID!) {\n    minionTask(id: $id) {\n      id\n      output\n      outputUtf8\n      data\n      files {\n        ...MinionFileFields\n      }\n    }\n  }\n": types.MinionTaskOutputDocument,
     "\n  query MinionTaskOutputDecodings($id: ID!) {\n    minionTask(id: $id) {\n      id\n      outputDecodings {\n        encoding\n        name\n        text\n        unreadable\n      }\n    }\n  }\n": types.MinionTaskOutputDecodingsDocument,
     "\n  query MinionTaskFeedback($id: ID!) {\n    minionTask(id: $id) {\n      id\n      feedback {\n        ...MinionFeedbackFields\n      }\n    }\n  }\n": types.MinionTaskFeedbackDocument,
@@ -1449,6 +1451,10 @@ export function graphql(source: "\n  query MachineScreenshots($operationId: ID!,
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DeleteRecording($id: ID!) {\n    deleteRecording(id: $id)\n  }\n"): typeof import('./graphql').DeleteRecordingDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteScreenshot($id: ID!) {\n    deleteScreenshot(id: $id)\n  }\n"): typeof import('./graphql').DeleteScreenshotDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

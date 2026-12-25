@@ -2754,6 +2754,7 @@ export type Mutation = {
   deleteOperationFile: Scalars['Boolean']['output'];
   deleteOperationFileGroup: Scalars['Boolean']['output'];
   deleteRecording: Scalars['Boolean']['output'];
+  deleteScreenshot: Scalars['Boolean']['output'];
   deleteTask: Scalars['Boolean']['output'];
   deleteTasks: BulkDeleted;
   deleteUser: Scalars['Boolean']['output'];
@@ -3198,6 +3199,11 @@ export type MutationDeleteOperationFileGroupArgs = {
 
 
 export type MutationDeleteRecordingArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteScreenshotArgs = {
   id: Scalars['ID']['input'];
 };
 
@@ -7308,6 +7314,13 @@ export type DeleteRecordingMutationVariables = Exact<{
 
 
 export type DeleteRecordingMutation = { deleteRecording: boolean };
+
+export type DeleteScreenshotMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+
+export type DeleteScreenshotMutation = { deleteScreenshot: boolean };
 
 export type MinionTaskOutputQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -17720,6 +17733,11 @@ export const DeleteRecordingDocument = new TypedDocumentString(`
   deleteRecording(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteRecordingMutation, DeleteRecordingMutationVariables>;
+export const DeleteScreenshotDocument = new TypedDocumentString(`
+    mutation DeleteScreenshot($id: ID!) {
+  deleteScreenshot(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteScreenshotMutation, DeleteScreenshotMutationVariables>;
 export const MinionTaskOutputDocument = new TypedDocumentString(`
     query MinionTaskOutput($id: ID!) {
   minionTask(id: $id) {

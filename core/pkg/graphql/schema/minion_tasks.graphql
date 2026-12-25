@@ -945,6 +945,11 @@ extend type Mutation {
   deleteRecording(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 
+  # Deletes a complete screenshot's picture, thumbnail and record; its task
+  # stays. Needs operator; agent API keys are rejected.
+  deleteScreenshot(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+
   # A signed link to download a stream_file task's stream (for curl).
   # Needs at least viewer.
   minionStreamLink(taskId: ID!): MinionStreamLink!

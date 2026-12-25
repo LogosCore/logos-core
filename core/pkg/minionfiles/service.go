@@ -639,6 +639,36 @@ func (s *Service) FilesByIDs(ctx context.Context, fileIDs []uuid.UUID) (map[uuid
 	return out, nil
 }
 
+// ErrScreenshotDelete is a delete of a download, task file, or incomplete
+// screenshot rather than a complete screenshot.
+var ErrScreenshotDelete = errors.New("only a complete screenshot can be deleted")
+
+// DeleteScreenshot drops a complete screenshot's picture, thumbnail, staging
+// chunks and record. Its task stays.
+func (s *Service) DeleteScreenshot(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error) {
+	f, err := s.files.FindByID(ctx, fileID)
+	if err != nil {
+		return nil, err
+	}
+	if f.Kind != models.MinionFileKindScreenshot || f.State != models.MinionFileComplete {
+		return f, ErrScreenshotDelete
+	}
+	if err := s.store.Delete(ctx, objectKey(f.FileID)); err != nil {
+		return f, err
+	}
+	if f.Thumb {
+		if err := s.store.Delete(ctx, thumbKey(f.FileID)); err != nil {
+			return f, err
+		}
+	}
+	s.dropStaging(ctx, *f)
+	if err := s.files.Delete(ctx, f.FileID); err != nil {
+		return f, err
+	}
+	s.publish(f)
+	return f, nil
+}
+
 // DeleteByOperation drops an operation's files, bytes and all.
 func (s *Service) DeleteByOperation(ctx context.Context, operationID uuid.UUID) error {
 	files, err := s.files.ListByOperation(ctx, operationID)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
+	"github.com/logoscore/logos-core/core/pkg/minionfiles"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 )
@@ -29,6 +30,30 @@ func (f *fakeKindFiles) SessionFiles(_ context.Context, op, session uuid.UUID, k
 
 func (f *fakeKindFiles) MachineFiles(_ context.Context, op uuid.UUID, machine, kind string, session *uuid.UUID, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
 	return f.list(op, &machine, session, kind, before, limit)
+}
+
+func (f *fakeKindFiles) FileByID(_ context.Context, id uuid.UUID) (*models.MinionFile, error) {
+	for _, file := range f.files {
+		if file.FileID == id {
+			out := file
+			return &out, nil
+		}
+	}
+	return nil, nil
+}
+
+func (f *fakeKindFiles) DeleteScreenshot(_ context.Context, id uuid.UUID) (*models.MinionFile, error) {
+	for i, file := range f.files {
+		if file.FileID != id {
+			continue
+		}
+		if file.Kind != models.MinionFileKindScreenshot || file.State != models.MinionFileComplete {
+			return nil, minionfiles.ErrScreenshotDelete
+		}
+		f.files = append(f.files[:i], f.files[i+1:]...)
+		return &file, nil
+	}
+	return nil, repository.ErrNotFound
 }
 
 func (f *fakeKindFiles) list(op uuid.UUID, machine *string, session *uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
@@ -130,5 +155,45 @@ func TestMinionFiles(t *testing.T) {
 	}
 	if _, err := r.MinionFiles(as(uuid.New()), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, nil, nil); err == nil {
 		t.Error("listed for one not in the operation")
+	}
+}
+
+func TestDeleteScreenshot(t *testing.T) {
+	operator, viewer := uuid.New(), uuid.New()
+	op := models.Operation{OperationID: uuid.New(), Members: []models.OperationMember{
+		{UserID: operator, Role: models.OperationRoleOperator},
+		{UserID: viewer, Role: models.OperationRoleViewer},
+	}}
+	completeID, incompleteID, downloadID := uuid.New(), uuid.New(), uuid.New()
+	files := &fakeKindFiles{files: []models.MinionFile{
+		{FileID: completeID, OperationID: op.OperationID, Kind: models.MinionFileKindScreenshot, State: models.MinionFileComplete},
+		{FileID: incompleteID, OperationID: op.OperationID, Kind: models.MinionFileKindScreenshot, State: models.MinionFileReceiving},
+		{FileID: downloadID, OperationID: op.OperationID, State: models.MinionFileComplete},
+	}}
+	r := &minionTaskResolver{files: files,
+		operationRepo: &mockOpRepo{findByIDFn: func(context.Context, uuid.UUID) (models.Operation, error) { return op, nil }}}
+	as := func(user uuid.UUID) context.Context {
+		return gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: user.String(), Roles: []string{"user"}})
+	}
+	agent := gqlctx.WithAuthInfo(context.Background(), gqlctx.AuthInfo{UserID: operator.String(),
+		Agent: &gqlctx.AgentInfo{AgentKeyID: "a-1", MaxRole: models.OperationRoleAdmin, OperationScopes: []uuid.UUID{op.OperationID}}})
+
+	if _, err := r.DeleteScreenshot(as(viewer), completeID.String()); err == nil {
+		t.Fatal("a viewer deleted a screenshot")
+	}
+	if _, err := r.DeleteScreenshot(agent, completeID.String()); err == nil {
+		t.Fatal("an agent key deleted a screenshot")
+	}
+	if _, err := r.DeleteScreenshot(as(operator), incompleteID.String()); err == nil {
+		t.Fatal("deleted an incomplete screenshot")
+	}
+	if _, err := r.DeleteScreenshot(as(operator), downloadID.String()); err == nil {
+		t.Fatal("deleted a host download through the screenshot mutation")
+	}
+	if ok, err := r.DeleteScreenshot(as(operator), completeID.String()); !ok || err != nil {
+		t.Fatalf("operator delete: %v, %v", ok, err)
+	}
+	if _, err := r.DeleteScreenshot(as(operator), completeID.String()); err == nil {
+		t.Fatal("deleted the same screenshot twice")
 	}
 }

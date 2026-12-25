@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/authorization"
 	"github.com/logoscore/logos-core/core/pkg/graphql/gqlctx"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
+	"github.com/logoscore/logos-core/core/pkg/minionfiles"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 )
@@ -90,6 +92,45 @@ func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind 
 		page.Nodes = append(page.Nodes, minionFileModel(&files[i]))
 	}
 	return page, nil
+}
+
+// DeleteScreenshot drops a complete screenshot for an operator of its operation.
+func (r *minionTaskResolver) DeleteScreenshot(ctx context.Context, id string) (bool, error) {
+	if _, err := refuseAgent(ctx); err != nil {
+		return false, err
+	}
+	fileID, err := uuid.Parse(id)
+	if err != nil {
+		return false, moduleGQLError(ctx, errCodeBadUserInput, "invalid file ID")
+	}
+	if r.files == nil {
+		return false, moduleGQLError(ctx, errCodeNotFound, "screenshot not found")
+	}
+	f, err := r.files.FileByID(ctx, fileID)
+	if err != nil {
+		return false, err
+	}
+	if f == nil {
+		return false, moduleGQLError(ctx, errCodeNotFound, "screenshot not found")
+	}
+	operation, err := gqlctx.LoadOperation(ctx, r.operationRepo, f.OperationID)
+	if err != nil {
+		return false, moduleGQLError(ctx, errCodeNotFound, "operation not found")
+	}
+	if err := authorization.AuthorizeOperationRole(ctx, &operation, models.OperationRoleOperator); err != nil {
+		return false, err
+	}
+	if _, err := r.files.DeleteScreenshot(ctx, fileID); err != nil {
+		switch {
+		case errors.Is(err, minionfiles.ErrScreenshotDelete):
+			return false, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+		case repository.IsNotFound(err):
+			return false, moduleGQLError(ctx, errCodeNotFound, "screenshot not found")
+		default:
+			return false, fmt.Errorf("delete the screenshot: %w", err)
+		}
+	}
+	return true, nil
 }
 
 // minionFileModel is a minion file as GraphQL gives it.

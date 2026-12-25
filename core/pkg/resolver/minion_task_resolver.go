@@ -87,6 +87,8 @@ type IMinionTaskResolver interface {
 	// MinionFiles is a page of an operation's files of a kind (its
 	// screenshots), optionally one machine's or session's, newest first (minion_files.go).
 	MinionFiles(ctx context.Context, operationID, kind string, machine, sessionID *string, last *int, before *string) (*model.MinionFilePage, error)
+	// DeleteScreenshot drops a complete screenshot, for an operator.
+	DeleteScreenshot(ctx context.Context, id string) (bool, error)
 	// The file browser (file_browser_resolver.go).
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
 	FileBrowserEntries(ctx context.Context, sessionID string, path, after *string, first *int, search, sort *string,
@@ -299,6 +301,8 @@ type TaskFiles interface {
 	// MachineFiles is one machine's files of a kind within an operation,
 	// optionally narrowed to one session.
 	MachineFiles(ctx context.Context, operationID uuid.UUID, machine, kind string, sessionID *uuid.UUID, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error)
+	// DeleteScreenshot drops a complete screenshot's bytes and record.
+	DeleteScreenshot(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error)
 }
 
 func NewMinionTaskResolver(tasks repository.IMinionTaskRepository, sessions repository.IMinionSessionRepository, builds TaskBuilds,

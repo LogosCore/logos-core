@@ -357,6 +357,12 @@ export const DeleteRecordingMutation = graphql(`
   }
 `)
 
+export const DeleteScreenshotMutation = graphql(`
+  mutation DeleteScreenshot($id: ID!) {
+    deleteScreenshot(id: $id)
+  }
+`)
+
 // The task the console shows: its output and data, and a factory command's
 // task's files (none for another task, and none is read for it).
 export const MinionTaskOutputQuery = graphql(`

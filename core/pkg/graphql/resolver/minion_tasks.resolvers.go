@@ -198,6 +198,11 @@ func (r *mutationResolver) DeleteRecording(ctx context.Context, id string) (bool
 	return r.MinionTaskResolver.DeleteRecording(ctx, id)
 }
 
+// DeleteScreenshot is the resolver for the deleteScreenshot field.
+func (r *mutationResolver) DeleteScreenshot(ctx context.Context, id string) (bool, error) {
+	return r.MinionTaskResolver.DeleteScreenshot(ctx, id)
+}
+
 // MinionStreamLink is the resolver for the minionStreamLink field.
 func (r *mutationResolver) MinionStreamLink(ctx context.Context, taskID string) (*model.MinionStreamLink, error) {
 	return r.MinionTaskResolver.MinionStreamLink(ctx, taskID)

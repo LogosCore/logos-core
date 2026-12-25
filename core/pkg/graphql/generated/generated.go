@@ -2165,6 +2165,7 @@ type ComplexityRoot struct {
 		DeleteOperationFile              func(childComplexity int, id string) int
 		DeleteOperationFileGroup         func(childComplexity int, id string) int
 		DeleteRecording                  func(childComplexity int, id string) int
+		DeleteScreenshot                 func(childComplexity int, id string) int
 		DeleteTask                       func(childComplexity int, id string) int
 		DeleteTasks                      func(childComplexity int, ids []string) int
 		DeleteUser                       func(childComplexity int, id string) int
@@ -3658,6 +3659,7 @@ type MutationResolver interface {
 	CreateMinionVPNKey(ctx context.Context, taskID string) (*model.MinionVPNKey, error)
 	DisconnectMinionVPNClient(ctx context.Context, taskID string, client string) (*model.MinionTask, error)
 	DeleteRecording(ctx context.Context, id string) (bool, error)
+	DeleteScreenshot(ctx context.Context, id string) (bool, error)
 	MinionStreamLink(ctx context.Context, taskID string) (*model.MinionStreamLink, error)
 	UpdateModuleConfig(ctx context.Context, instance string, values []*model.ModuleConfigValueInput, expectedRevision int) (*models.Module, error)
 	InvokeModuleAction(ctx context.Context, instance string, action string, params interface{}) (*model.ModuleActionInvocation, error)
@@ -13547,6 +13549,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteRecording(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteScreenshot":
+		if e.ComplexityRoot.Mutation.DeleteScreenshot == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteScreenshot_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteScreenshot(childComplexity, args["id"].(string)), true
 	case "Mutation.deleteTask":
 		if e.ComplexityRoot.Mutation.DeleteTask == nil {
 			break
@@ -25663,6 +25676,11 @@ extend type Mutation {
   deleteRecording(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 
+  # Deletes a complete screenshot's picture, thumbnail and record; its task
+  # stays. Needs operator; agent API keys are rejected.
+  deleteScreenshot(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+
   # A signed link to download a stream_file task's stream (for curl).
   # Needs at least viewer.
   minionStreamLink(taskId: ID!): MinionStreamLink!
@@ -30083,6 +30101,17 @@ func (ec *executionContext) field_Mutation_deleteOperation_args(ctx context.Cont
 }
 
 func (ec *executionContext) field_Mutation_deleteRecording_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteScreenshot_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
@@ -94825,6 +94854,65 @@ func (ec *executionContext) fieldContext_Mutation_deleteRecording(ctx context.Co
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_deleteScreenshot(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_deleteScreenshot,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteScreenshot(ctx, fc.Args["id"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal bool
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_deleteScreenshot(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteScreenshot_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_minionStreamLink(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -154814,6 +154902,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "deleteRecording":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteRecording(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteScreenshot":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteScreenshot(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
