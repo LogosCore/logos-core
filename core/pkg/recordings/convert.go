@@ -451,16 +451,29 @@ func (s *Service) convertMedia(ctx context.Context, rec *models.Recording) error
 				zap.Error(err))
 		}
 		s.mapping.Unlock()
-		if s.transcriber != nil {
-			s.transcribing.Lock()
-			if _, err := s.makeTranscript(ctx, rec.RecordingID, bytes.NewReader(video)); err != nil && !errors.Is(err, ErrNoTranscriber) {
-				s.logger.Warn("A recording's transcript is not made: it is when it is asked for", zap.String("recording_id", rec.RecordingID.String()),
-					zap.Error(err))
-			}
-			s.transcribing.Unlock()
-		}
 	}
 	s.changed(ctx, rec.TaskID)
+	// Transcribe in the background so slow remote STT never blocks encoding of
+	// other recordings; if it fails, GET /transcript will retry on first open.
+	if hasSound(rec) && s.transcriber != nil {
+		recID := rec.RecordingID
+		videoCopy := video
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			tctx, cancel := context.WithTimeout(context.Background(), transcriberTimeout)
+			defer cancel()
+			s.transcribing.Lock()
+			defer s.transcribing.Unlock()
+			if _, _, err := s.store.Get(tctx, transcriptKey(recID)); err == nil {
+				return
+			}
+			if _, err := s.makeTranscript(tctx, recID, bytes.NewReader(videoCopy)); err != nil && !errors.Is(err, ErrNoTranscriber) {
+				s.logger.Warn("A recording's transcript is not made: it is when it is asked for", zap.String("recording_id", recID.String()),
+					zap.Error(err))
+			}
+		}()
+	}
 	return nil
 }
 

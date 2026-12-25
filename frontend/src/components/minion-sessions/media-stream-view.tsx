@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import {
+  ArrowDownIcon,
   CaptionsIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -10,7 +11,9 @@ import {
   EyeOffIcon,
   RadioIcon,
   ScissorsIcon,
+  SearchIcon,
   ShrinkIcon,
+  Trash2Icon,
   Volume2Icon,
   VolumeXIcon,
 } from "lucide-react"
@@ -118,6 +121,8 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
           }
           if (msg.tracks) {
             setHead({ title: msg.title, tracks: msg.tracks, transcribing: msg.transcribing })
+            setTranscripts([])
+            setSpeaking(false)
             setPhase("live")
           } else if (msg.stats) {
             setStats(msg.stats)
@@ -262,17 +267,53 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {singleAudio ? (
-        <div className="shrink-0 border-b px-4 py-2 text-xs">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="max-w-80 truncate text-sm font-medium">{singleHeading?.title}</span>
-            {phaseBadge}
-            <span className="flex-1" />
-            {transcriptControl}
-            {soundControl}
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2.5 text-xs">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="max-w-72 truncate text-sm font-semibold tracking-tight">{singleHeading?.title}</span>
+              {phaseBadge}
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+              {singleHeading?.detail && <span className="max-w-[28rem] truncate">{singleHeading.detail}</span>}
+              {stats && phase === "live" && (
+                <span className="tabular-nums">
+                  · {formatBytes(stats.bytesPerSecond)}/s
+                  {stats.lagMs > 100 ? ` · ${(stats.lagMs / 1000).toFixed(1)}s lag` : ""}
+                  {stats.droppedByMinion + stats.droppedByCore > 0
+                    ? ` · ${stats.droppedByMinion + stats.droppedByCore} dropped`
+                    : ""}
+                </span>
+              )}
+            </div>
           </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-muted-foreground">
-            {singleHeading?.detail && <span className="max-w-[36rem] truncate">{singleHeading.detail}</span>}
-            {streamStats}
+          <span className="flex-1" />
+          <div className="flex items-center gap-3">
+            {stats?.recording && phase === "live" ? (
+              <span className="inline-flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                <span className="inline-flex items-center gap-1.5">
+                  <CircleIcon className="size-2 fill-red-500 text-red-500" />
+                  REC #{stats.recording} · {formatClock(stats.recordingMs ?? 0)}
+                </span>
+                {canCut && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={cut.isPending}
+                    title={`End recording #${stats.recording} here and start #${stats.recording + 1}`}
+                    onClick={() =>
+                      cut.mutate(task.id, {
+                        onError: (err) => toast.error(`The recording was not cut: ${err instanceof Error ? err.message : String(err)}`),
+                      })
+                    }
+                  >
+                    <ScissorsIcon className="size-3" />
+                    Cut
+                  </Button>
+                )}
+              </span>
+            ) : null}
+            {soundControl}
+            {transcriptControl}
           </div>
         </div>
       ) : (
@@ -318,11 +359,25 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
           />
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
-            <AudioTrack key={single.id} track={single} hidden={false} muted={muted} players={players} audio={audio} fill />
+            <AudioTrack
+              key={single.id}
+              track={single}
+              hidden={false}
+              muted={muted}
+              players={players}
+              audio={audio}
+              compact
+              speaking={speaking}
+            />
             {transcribing && showTranscript && (
-              <LiveTranscriptPanel lines={transcripts} speaking={speaking} ended={phase === "ended"} />
+              <LiveTranscriptPanel
+                lines={transcripts}
+                speaking={speaking}
+                ended={phase === "ended"}
+                onClear={() => setTranscripts([])}
+                fill
+              />
             )}
-            {recordingControl && <div className="flex min-h-8 shrink-0 items-center justify-end px-4 pb-2 text-xs">{recordingControl}</div>}
           </div>
         )
       ) : (
@@ -594,6 +649,8 @@ function AudioTrack({
   audio,
   header,
   fill = false,
+  compact = false,
+  speaking = false,
 }: {
   track: MediaTrack
   hidden: boolean
@@ -604,6 +661,8 @@ function AudioTrack({
   header?: ReactNode
   /** Fills the available pane directly without a card border (single-track stream). */
   fill?: boolean
+  compact?: boolean
+  speaking?: boolean
 }) {
   // Opus decodes at 48 kHz whatever it says.
   const rate = track.codec === "pcm_s16le" ? (track.rate ?? 48000) : 48000
@@ -706,7 +765,7 @@ function AudioTrack({
     }
     return <FoldedTrack header={header} />
   }
-  return <AudioScopeView scope={scope} label={track.label || "Audio"} header={header} edgeAt={sound.heard} fill={fill} />
+  return <AudioScopeView scope={scope} label={track.label || "Audio"} header={header} edgeAt={sound.heard} fill={fill} compact={compact} speaking={speaking} />
 }
 
 interface TranscriptLine {
@@ -716,9 +775,44 @@ interface TranscriptLine {
   text: string
 }
 
-/** Live speech-to-text panel pushed from core's realtime transcriber. */
-function LiveTranscriptPanel({ lines, speaking, ended }: { lines: TranscriptLine[]; speaking: boolean; ended: boolean }) {
+function highlightMatch(text: string, query: string): ReactNode {
+  const q = query.trim()
+  if (!q) return text
+  const lower = text.toLowerCase()
+  const needle = q.toLowerCase()
+  const parts: ReactNode[] = []
+  let from = 0
+  let idx = lower.indexOf(needle, from)
+  while (idx !== -1) {
+    if (idx > from) parts.push(text.slice(from, idx))
+    parts.push(
+      <mark key={idx} className="rounded-xs bg-amber-300/60 px-0.5 text-foreground dark:bg-amber-500/35">
+        {text.slice(idx, idx + q.length)}
+      </mark>,
+    )
+    from = idx + q.length
+    idx = lower.indexOf(needle, from)
+  }
+  if (from < text.length) parts.push(text.slice(from))
+  return parts
+}
+
+/** Live speech-to-text workspace pushed from core's realtime transcriber. */
+function LiveTranscriptPanel({
+  lines,
+  speaking,
+  ended,
+  onClear,
+  fill = false,
+}: {
+  lines: TranscriptLine[]
+  speaking: boolean
+  ended: boolean
+  onClear?: () => void
+  fill?: boolean
+}) {
   const [filter, setFilter] = useState("")
+  const [pinned, setPinned] = useState(true)
   const listRef = useRef<HTMLDivElement>(null)
   const visible = useMemo(() => {
     const q = filter.trim().toLowerCase()
@@ -727,9 +821,23 @@ function LiveTranscriptPanel({ lines, speaking, ended }: { lines: TranscriptLine
 
   useEffect(() => {
     const el = listRef.current
-    if (!el || filter.trim()) return
+    if (!el || !pinned || filter.trim()) return
     el.scrollTop = el.scrollHeight
-  }, [visible.length, filter])
+  }, [visible.length, speaking, pinned, filter])
+
+  const onScroll = () => {
+    const el = listRef.current
+    if (!el) return
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 36
+    setPinned(atBottom)
+  }
+
+  const jumpToLatest = () => {
+    const el = listRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    setPinned(true)
+  }
 
   const copyAll = () => {
     const text = visible.map((l) => `[${formatClock(l.ts)}] ${l.text}`).join("\n")
@@ -740,43 +848,97 @@ function LiveTranscriptPanel({ lines, speaking, ended }: { lines: TranscriptLine
   }
 
   return (
-    <div className="flex max-h-56 min-h-32 shrink-0 flex-col border-t bg-background text-xs">
-      <div className="flex items-center gap-2 border-b px-3 py-1.5">
+    <div className={cn("relative flex min-h-0 flex-col bg-background text-xs", fill ? "flex-1" : "max-h-60 min-h-36 shrink-0 border-t")}>
+      <div className="flex flex-wrap items-center gap-2 border-b bg-muted/10 px-4 py-2">
         <CaptionsIcon className="size-3.5 text-muted-foreground" />
         <span className="font-medium">Live transcript</span>
-        {speaking && !ended && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-400">
-            <span className="size-1.5 animate-pulse rounded-full bg-current" />
-            speaking
+        {lines.length > 0 && (
+          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground tabular-nums">
+            {visible.length === lines.length ? `${lines.length}` : `${visible.length} / ${lines.length}`}
+          </span>
+        )}
+        {!ended && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px]",
+              speaking
+                ? "bg-emerald-500/10 font-medium text-emerald-700 dark:text-emerald-400"
+                : "text-muted-foreground",
+            )}
+          >
+            <span className={cn("size-1.5 rounded-full", speaking ? "animate-pulse bg-emerald-500" : "bg-muted-foreground/40")} />
+            {speaking ? "Speaking…" : "Listening"}
           </span>
         )}
         <span className="flex-1" />
-        <input
-          type="search"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Filter transcript..."
-          className="h-6 w-40 rounded border bg-muted/30 px-2 text-xs outline-none focus:border-ring"
-        />
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter transcript…"
+            className="h-7 w-48 rounded-md border bg-background pr-2 pl-7 text-xs outline-none focus:border-ring"
+          />
+        </div>
         <Button variant="ghost" size="xs" disabled={visible.length === 0} onClick={copyAll} title="Copy transcript">
           <CopyIcon className="size-3" />
           Copy
         </Button>
-      </div>
-      <div ref={listRef} className="flex-1 space-y-1 overflow-y-auto px-3 py-2 font-mono">
-        {visible.length === 0 ? (
-          <p className="font-sans text-muted-foreground">
-            {lines.length === 0 ? (ended ? "No speech detected." : "Listening for speech…") : "No matching lines."}
-          </p>
-        ) : (
-          visible.map((l) => (
-            <div key={l.id} className="flex items-baseline gap-2 leading-relaxed">
-              <span className="shrink-0 text-muted-foreground tabular-nums">{formatClock(l.ts)}</span>
-              <span className="min-w-0 break-words font-sans text-foreground">{l.text}</span>
-            </div>
-          ))
+        {onClear && (
+          <Button variant="ghost" size="xs" disabled={lines.length === 0} onClick={onClear} title="Clear transcript view">
+            <Trash2Icon className="size-3" />
+            Clear
+          </Button>
         )}
       </div>
+
+      <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        {visible.length === 0 ? (
+          <div className="flex h-full min-h-24 flex-col items-center justify-center gap-1.5 text-center text-muted-foreground">
+            <CaptionsIcon className="size-5 opacity-40" />
+            <p className="text-sm">
+              {lines.length === 0
+                ? ended
+                  ? "No speech was detected in this stream."
+                  : speaking
+                    ? "Speech detected — transcribing…"
+                    : "Listening for speech…"
+                : "No lines match your filter."}
+            </p>
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-4xl flex-col gap-1">
+            {visible.map((l) => (
+              <div key={l.id} className="group flex items-baseline gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-muted/40">
+                <span className="w-12 shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">{formatClock(l.ts)}</span>
+                <p className="min-w-0 flex-1 break-words text-sm leading-relaxed text-foreground">{highlightMatch(l.text, filter)}</p>
+              </div>
+            ))}
+            {!ended && speaking && (
+              <div className="flex items-center gap-3 px-2 py-1.5 text-muted-foreground">
+                <span className="w-12 shrink-0 font-mono text-[11px] tabular-nums">now</span>
+                <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+                  <span className="size-1.5 animate-pulse rounded-full bg-current" />
+                  Transcribing speech…
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {!pinned && visible.length > 0 && !filter.trim() && (
+        <Button
+          variant="secondary"
+          size="xs"
+          onClick={jumpToLatest}
+          className="absolute right-4 bottom-3 shadow-md"
+        >
+          <ArrowDownIcon className="size-3" />
+          Jump to latest
+        </Button>
+      )}
     </div>
   )
 }

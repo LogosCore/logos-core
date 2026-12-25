@@ -228,6 +228,9 @@ func (s *Service) Transcript(ctx context.Context, id uuid.UUID) (io.ReadCloser, 
 	if body, _, err := s.store.Get(ctx, transcriptKey(id)); err == nil {
 		return body, rec, nil
 	}
+	if s.transcriber == nil {
+		return nil, rec, ErrNoTranscriber
+	}
 	s.transcribing.Lock()
 	defer s.transcribing.Unlock()
 	if body, _, err := s.store.Get(ctx, transcriptKey(id)); err == nil {

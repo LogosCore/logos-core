@@ -120,6 +120,8 @@ export function AudioScopeView({
   header,
   edgeAt,
   fill = false,
+  compact = false,
+  speaking = false,
 }: {
   scope: AudioScope
   label: string
@@ -127,6 +129,10 @@ export function AudioScopeView({
   edgeAt?: () => number | null
   /** Fills the available pane directly without a card border (single-track stream). */
   fill?: boolean
+  /** Sleek compact strip for transcript-first live audio monitoring. */
+  compact?: boolean
+  /** Subtle visual accent when live VAD detects speech. */
+  speaking?: boolean
 }) {
   const box = useRef<HTMLElement>(null)
   const wave = useRef<HTMLCanvasElement>(null)
@@ -233,7 +239,7 @@ export function AudioScopeView({
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [scope, edgeAt])
+  }, [scope, edgeAt, compact])
 
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -242,6 +248,81 @@ export function AudioScopeView({
     const at = (viewEndRef.current ?? 0) - ago * 1000
     const peak = scope.waveEndMs === null ? null : scope.waveAt((scope.waveEndMs - at) / 1000)
     setHover({ x, text: `${ago < 0.05 ? "now" : `${ago.toFixed(1)} s ago`} · ${peak === null ? "no sound came" : `peak ${dbText(peak)}`}` })
+  }
+
+  if (compact) {
+    return (
+      <figure
+        ref={box}
+        className="flex w-full shrink-0 flex-col gap-2 border-b bg-muted/15 px-4 py-2.5 text-xs"
+      >
+        <div
+          className={cn(
+            "relative overflow-hidden rounded-md border bg-background transition-colors",
+            speaking ? "border-emerald-500/45 ring-1 ring-emerald-500/20" : "border-border/70",
+          )}
+          onPointerMove={onMove}
+          onPointerLeave={() => setHover(null)}
+        >
+          <div className="relative h-14 w-full">
+            <canvas
+              ref={wave}
+              className="absolute inset-0 block h-full w-full"
+              aria-label={`${label}: waveform of the last ${SCOPE_SECONDS} seconds`}
+              title="Waveform in dB: the centre line the track's noise, the edges 0 dB"
+            />
+            <div className={cn("pointer-events-none absolute inset-y-2 right-0 w-px", speaking ? "bg-emerald-500" : "bg-emerald-500/50")} />
+          </div>
+          {hover && (
+            <>
+              <div className="pointer-events-none absolute inset-y-0 w-px bg-foreground/40" style={{ left: `${hover.x * 100}%` }} />
+              <div
+                className="pointer-events-none absolute top-1 rounded-sm border bg-popover px-1.5 py-0.5 whitespace-nowrap text-[11px] text-popover-foreground tabular-nums shadow-sm"
+                style={hover.x > 0.6 ? { right: `calc(${(1 - hover.x) * 100}% + 6px)` } : { left: `calc(${hover.x * 100}% + 6px)` }}
+              >
+                {hover.text}
+              </div>
+            </>
+          )}
+        </div>
+        <figcaption className="flex min-w-0 items-center gap-3 text-[11px] text-muted-foreground">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div
+              className="relative h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-muted"
+              title={`Level: RMS of the last 0.1 s, the mark its peak (${dbText(WAVE_FLOOR_DB)} to 0 dB)`}
+            >
+              <div
+                ref={meterRms}
+                className={cn(
+                  "h-full rounded-full transition-colors data-[state=clip]:bg-red-500 data-[state=hot]:bg-amber-500",
+                  speaking ? "bg-emerald-500" : "bg-foreground/55",
+                )}
+                style={{ width: 0 }}
+              />
+              <div ref={meterPeak} className="absolute top-0 h-full w-0.5 rounded-full bg-foreground/75" style={{ opacity: 0 }} />
+            </div>
+            <span ref={meterText} className="w-12 flex-none font-mono font-medium text-foreground tabular-nums">
+              −∞ dB
+            </span>
+            <span
+              ref={noise}
+              className="hidden font-mono text-muted-foreground/75 tabular-nums sm:inline"
+              title="The track's noise floor"
+            />
+            <span
+              ref={status}
+              className="data-[state=clip]:font-medium data-[state=clip]:text-red-600 dark:data-[state=clip]:text-red-400"
+            />
+          </div>
+          {speaking && (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="size-1.5 animate-pulse rounded-full bg-current" />
+              Speech detected
+            </span>
+          )}
+        </figcaption>
+      </figure>
+    )
   }
 
   return (

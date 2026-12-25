@@ -67,6 +67,7 @@ type liveTranscriber struct {
 	lastTS     uint64
 	speechTS   uint64
 	hasSpeechT bool
+	speaking   bool
 }
 
 func startLiveTranscriber(cfg TranscriberConfig, track protocol.MediaTrack, emit func(TranscriptEvent), logger *zap.Logger) *liveTranscriber {
@@ -115,7 +116,16 @@ func (lt *liveTranscriber) markSpeechStart() uint64 {
 	defer lt.tsMu.Unlock()
 	lt.speechTS = lt.lastTS
 	lt.hasSpeechT = true
+	lt.speaking = true
 	return lt.speechTS
+}
+
+func (lt *liveTranscriber) clearSpeaking() bool {
+	lt.tsMu.Lock()
+	defer lt.tsMu.Unlock()
+	was := lt.speaking
+	lt.speaking = false
+	return was
 }
 
 func (lt *liveTranscriber) consumeSpeechTS() uint64 {
@@ -137,6 +147,10 @@ func (lt *liveTranscriber) run(ctx context.Context) {
 		}
 		connectedAt := time.Now()
 		err := lt.session(ctx)
+		if lt.clearSpeaking() {
+			speaking := false
+			lt.emit(TranscriptEvent{Track: lt.track.ID, TS: lt.lastTSValue(), Speech: &speaking})
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -154,6 +168,7 @@ func (lt *liveTranscriber) run(ctx context.Context) {
 			return
 		case <-time.After(backoff):
 		}
+		lt.drainStaleFrames()
 		backoff = min(backoff*2, transcribeReconnectMax)
 	}
 }
@@ -315,6 +330,7 @@ func (lt *liveTranscriber) readLoop(conn *gws.Conn) error {
 			ts := lt.markSpeechStart()
 			lt.emit(TranscriptEvent{Track: lt.track.ID, TS: ts, Speech: &speaking})
 		case "input_audio_buffer.speech_stopped":
+			lt.clearSpeaking()
 			speaking := false
 			lt.emit(TranscriptEvent{Track: lt.track.ID, TS: lt.lastTSValue(), Speech: &speaking})
 		case "conversation.item.input_audio_transcription.completed":
@@ -327,6 +343,16 @@ func (lt *liveTranscriber) readLoop(conn *gws.Conn) error {
 			if ev.Error != nil && ev.Error.Message != "" {
 				lt.logger.Warn("Realtime transcriber error event", zap.Uint64("track", lt.track.ID), zap.String("message", ev.Error.Message))
 			}
+		}
+	}
+}
+
+func (lt *liveTranscriber) drainStaleFrames() {
+	for {
+		select {
+		case <-lt.frames:
+		default:
+			return
 		}
 	}
 }
