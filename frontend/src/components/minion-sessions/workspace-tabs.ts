@@ -2,7 +2,7 @@ import { createContext, useContext } from "react"
 
 // The session work pane's tabs (session-workspace.tsx): a session's console,
 // its id; its machine's file or registry browser, "files:" or "reg:"; or its
-// recordings and screenshots, "media:", each followed by the session id.
+// machine's recordings and screenshots, "media:", each followed by the session id.
 
 const FILES = "files:"
 const REG = "reg:"
@@ -24,7 +24,7 @@ export function regBrowserTabId(sessionId: string): string {
   return REG + sessionId
 }
 
-/** The tab id of a session's recordings and screenshots. */
+/** The tab id of a session's machine's recordings and screenshots. */
 export function mediaTabId(sessionId: string): string {
   return MEDIA + sessionId
 }

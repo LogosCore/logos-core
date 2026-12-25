@@ -209,3 +209,53 @@ func TestIntegrationMinionFilesBySessionKind(t *testing.T) {
 		t.Fatalf("after the session cursor: %v %v", rest, err)
 	}
 }
+
+func TestIntegrationMinionFilesByMachineAndBackfill(t *testing.T) {
+	db := integrationDB(t)
+	ctx := testCtx(t)
+	repo := NewMinionFileRepository(db)
+	sessions := NewMinionSessionRepository(db)
+	op, firstID, secondID, missingID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	for i, sessionID := range []uuid.UUID{firstID, secondID} {
+		if err := sessions.Insert(ctx, &models.MinionSession{SessionID: sessionID, OperationID: op, Number: int64(i + 1),
+			Hello: models.MinionHello{MachineID: "linux-machine-id:machine-a"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert := func(operationID, sessionID uuid.UUID, machine string) {
+		t.Helper()
+		file := &models.MinionFile{FileID: uuid.New(), OperationID: operationID, SessionID: sessionID, TaskID: uuid.New(),
+			Kind: models.MinionFileKindScreenshot, Machine: machine, Xfer: []byte(uuid.NewString()[:16]), Name: "screen.png",
+			Total: 10, State: models.MinionFileComplete, LastChunkAt: time.Now().UTC()}
+		file.CreateAt = time.Now().UTC()
+		if err := repo.Insert(ctx, file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(op, firstID, "")
+	insert(op, secondID, "")
+	insert(op, missingID, "")
+	insert(uuid.New(), missingID, "linux-machine-id:machine-a")
+
+	n, err := repo.BackfillScreenshotMachines(ctx, sessions)
+	if err != nil || n != 3 {
+		t.Fatalf("backfilled %d screenshots, %v", n, err)
+	}
+	if n, err = repo.BackfillScreenshotMachines(ctx, sessions); err != nil || n != 0 {
+		t.Fatalf("second backfill = %d, %v", n, err)
+	}
+	machine := "linux-machine-id:machine-a"
+	files, err := repo.ListByMachineKind(ctx, op, machine, models.MinionFileKindScreenshot, nil, nil, 10)
+	if err != nil || len(files) != 2 {
+		t.Fatalf("machine screenshots: %d, %v", len(files), err)
+	}
+	files, err = repo.ListByMachineKind(ctx, op, machine, models.MinionFileKindScreenshot, &secondID, nil, 10)
+	if err != nil || len(files) != 1 || files[0].SessionID != secondID {
+		t.Fatalf("session of machine screenshots: %+v, %v", files, err)
+	}
+	fallback := "session:" + missingID.String()
+	files, err = repo.ListByMachineKind(ctx, op, fallback, models.MinionFileKindScreenshot, nil, nil, 10)
+	if err != nil || len(files) != 1 || files[0].Machine != fallback {
+		t.Fatalf("legacy private-machine screenshots: %+v, %v", files, err)
+	}
+}

@@ -1178,6 +1178,7 @@ type ComplexityRoot struct {
 		Height      func(childComplexity int) int
 		ID          func(childComplexity int) int
 		Kind        func(childComplexity int) int
+		Machine     func(childComplexity int) int
 		Name        func(childComplexity int) int
 		Received    func(childComplexity int) int
 		SessionID   func(childComplexity int) int
@@ -2508,7 +2509,7 @@ type ComplexityRoot struct {
 		MinionDesktopSettings              func(childComplexity int, front string) int
 		MinionFeedback                     func(childComplexity int, sessionID string, level *string, search *string, after *string, first *int) int
 		MinionFileStrings                  func(childComplexity int, fileID string, after *string, first *int, minLength *int, encoding *string, search *string) int
-		MinionFiles                        func(childComplexity int, operationID string, kind string, sessionID *string, last *int, before *string) int
+		MinionFiles                        func(childComplexity int, operationID string, kind string, machine *string, sessionID *string, last *int, before *string) int
 		MinionIdentities                   func(childComplexity int, sessionID string, after *string, first *int) int
 		MinionListeners                    func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
 		MinionSession                      func(childComplexity int, id string) int
@@ -2552,7 +2553,7 @@ type ComplexityRoot struct {
 		OperationFiles                     func(childComplexity int, groupID string, search *string, first *int, after *string, last *int, before *string) int
 		OperationFilesCleanupPreview       func(childComplexity int, olderThanDays int, first *int, after *string) int
 		OperationFilesRetention            func(childComplexity int) int
-		OperationRecordings                func(childComplexity int, operationID string, sessionID *string, front *string, since *string, last *int, before *string) int
+		OperationRecordings                func(childComplexity int, operationID string, machine *string, sessionID *string, front *string, since *string, last *int, before *string) int
 		OperationalPorts                   func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
 		Operations                         func(childComplexity int, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) int
 		ParseHostImport                    func(childComplexity int, text string) int
@@ -2619,6 +2620,7 @@ type ComplexityRoot struct {
 		ID         func(childComplexity int) int
 		Keys       func(childComplexity int) int
 		Lost       func(childComplexity int) int
+		Machine    func(childComplexity int) int
 		Msg        func(childComplexity int) int
 		Number     func(childComplexity int) int
 		Path       func(childComplexity int) int
@@ -3798,14 +3800,14 @@ type QueryResolver interface {
 	MinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	MinionTask(ctx context.Context, id string) (*model.MinionTask, error)
 	MinionTasks(ctx context.Context, sessionID string, last *int, before *string, search *string, important *bool, composite *string) (*model.MinionTaskPage, error)
-	MinionFiles(ctx context.Context, operationID string, kind string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error)
+	MinionFiles(ctx context.Context, operationID string, kind string, machine *string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error)
 	MinionTaskImportantCount(ctx context.Context, sessionID string) (int, error)
 	MinionTunnelStreams(ctx context.Context, taskID string, last *int, before *string, search *string, state *string) (*model.MinionTunnelStreamPage, error)
 	MinionSessionCommands(ctx context.Context, sessionID string) ([]*model.BuildCommand, error)
 	MinionSessionCommandCatalog(ctx context.Context, sessionID string) (*model.MinionSessionCommandCatalog, error)
 	MinionDesktopSettings(ctx context.Context, front string) ([]*model.ModuleField, error)
 	Recordings(ctx context.Context, taskID string, last *int, before *string) (*model.RecordingPage, error)
-	OperationRecordings(ctx context.Context, operationID string, sessionID *string, front *string, since *string, last *int, before *string) (*model.RecordingPage, error)
+	OperationRecordings(ctx context.Context, operationID string, machine *string, sessionID *string, front *string, since *string, last *int, before *string) (*model.RecordingPage, error)
 	MinionTaskProcesses(ctx context.Context, taskID string, search *string, sortBy *model.MinionProcessOrder, sortDirection *model.SortDirection, first *int, after *string, fold *model.MinionProcessFold, flip []int) (*model.MinionProcessConnection, error)
 	MinionTaskTable(ctx context.Context, taskID string, search *string, sortBy *string, sortDirection *model.SortDirection, first *int, after *string) (*model.MinionTaskTable, error)
 	MinionTaskEventSequence(ctx context.Context, taskID string) (*model.MinionTaskEventSequence, error)
@@ -8651,6 +8653,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionFile.Kind(childComplexity), true
+	case "MinionFile.machine":
+		if e.ComplexityRoot.MinionFile.Machine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionFile.Machine(childComplexity), true
 	case "MinionFile.name":
 		if e.ComplexityRoot.MinionFile.Name == nil {
 			break
@@ -15802,7 +15810,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.MinionFiles(childComplexity, args["operationId"].(string), args["kind"].(string), args["sessionId"].(*string), args["last"].(*int), args["before"].(*string)), true
+		return e.ComplexityRoot.Query.MinionFiles(childComplexity, args["operationId"].(string), args["kind"].(string), args["machine"].(*string), args["sessionId"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.minionIdentities":
 		if e.ComplexityRoot.Query.MinionIdentities == nil {
 			break
@@ -16256,7 +16264,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.OperationRecordings(childComplexity, args["operationId"].(string), args["sessionId"].(*string), args["front"].(*string), args["since"].(*string), args["last"].(*int), args["before"].(*string)), true
+		return e.ComplexityRoot.Query.OperationRecordings(childComplexity, args["operationId"].(string), args["machine"].(*string), args["sessionId"].(*string), args["front"].(*string), args["since"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.operationalPorts":
 		if e.ComplexityRoot.Query.OperationalPorts == nil {
 			break
@@ -16876,6 +16884,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Recording.Lost(childComplexity), true
+	case "Recording.machine":
+		if e.ComplexityRoot.Recording.Machine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Recording.Machine(childComplexity), true
 	case "Recording.msg":
 		if e.ComplexityRoot.Recording.Msg == nil {
 			break
@@ -24982,6 +24996,9 @@ type MinionFile {
   # The task it came for, and the task's session; null for a task file.
   taskId: ID
   sessionId: ID
+  # A screenshot's machine key when its transfer began; null for other kinds
+  # and rows made before media carried its machine.
+  machine: String
   # A screenshot's: the picture's size in pixels and its screen, as its
   # task's data said them (null until the task's last part came; display
   # null for every screen in one picture).
@@ -25316,6 +25333,9 @@ type Recording {
   taskId: ID!
   # The task's session.
   sessionId: ID!
+  # The task's machine key when this recording began; null on rows made
+  # before media carried its machine.
+  machine: String
   # Its number in the task, from 1.
   number: Int!
   # The task's front: rdp, vnc, ssh or telnet (a desktop), or terminal;
@@ -25443,10 +25463,11 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 
   # An operation's files of a kind (screenshot: its screenshots' pictures;
-  # task: the files operators uploaded for tasks), every session's or one
-  # session's when sessionId is given, newest first, at most last (50 by
-  # default, 200 at most), before a page's cursor. Needs at least viewer.
-  minionFiles(operationId: ID!, kind: String!, sessionId: ID, last: Int, before: String): MinionFilePage!
+  # task: the files operators uploaded for tasks), every session's, one
+  # machine's when machine is given, or one session's when sessionId is
+  # given, newest first, at most last (50 by default, 200 at most), before a
+  # page's cursor. Needs at least viewer.
+  minionFiles(operationId: ID!, kind: String!, machine: String, sessionId: ID, last: Int, before: String): MinionFilePage!
     @hasPermission(permission: "operation:member")
 
   # How many of a session's tasks are marked important. Needs at least
@@ -25483,11 +25504,11 @@ extend type Query {
   recordings(taskId: ID!, last: Int, before: String): RecordingPage!
     @hasPermission(permission: "operation:member")
 
-  # An operation's recordings, every task's, the latest first: a session's
-  # alone, a front's (rdp, vnc, ssh, telnet, terminal or media), those
-  # started at or after since; at most last (50 by default, 200 at most),
-  # before a page's cursor. Needs at least viewer.
-  operationRecordings(operationId: ID!, sessionId: ID, front: String, since: DateTime, last: Int, before: String): RecordingPage!
+  # An operation's recordings, every task's, the latest first: a machine's
+  # when machine is given, a session's alone, a front's (rdp, vnc, ssh,
+  # telnet, terminal or media), those started at or after since; at most last
+  # (50 by default, 200 at most), before a page's cursor. Needs at least viewer.
+  operationRecordings(operationId: ID!, machine: String, sessionId: ID, front: String, since: DateTime, last: Int, before: String): RecordingPage!
     @hasPermission(permission: "operation:member")
 
   # A page of a process_list task's processes (docs: Task Results and
@@ -32347,21 +32368,26 @@ func (ec *executionContext) field_Query_minionFiles_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["kind"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalOID2ᚖstring)
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "machine", ec.unmarshalOString2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["sessionId"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	args["machine"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalOID2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["last"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	args["sessionId"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
 	}
-	args["before"] = arg4
+	args["last"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg5
 	return args, nil
 }
 
@@ -33304,31 +33330,36 @@ func (ec *executionContext) field_Query_operationRecordings_args(ctx context.Con
 		return nil, err
 	}
 	args["operationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalOID2ᚖstring)
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "machine", ec.unmarshalOString2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["sessionId"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "front", ec.unmarshalOString2ᚖstring)
+	args["machine"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalOID2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["front"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "since", ec.unmarshalODateTime2ᚖstring)
+	args["sessionId"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "front", ec.unmarshalOString2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["since"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	args["front"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "since", ec.unmarshalODateTime2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["last"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	args["since"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
 	}
-	args["before"] = arg5
+	args["last"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg6
 	return args, nil
 }
 
@@ -60249,6 +60280,35 @@ func (ec *executionContext) fieldContext_MinionFile_sessionId(_ context.Context,
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionFile_machine(ctx context.Context, field graphql.CollectedField, obj *model.MinionFile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionFile_machine,
+		func(ctx context.Context) (any, error) {
+			return obj.Machine, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionFile_machine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionFile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionFile_width(ctx context.Context, field graphql.CollectedField, obj *model.MinionFile) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -60631,6 +60691,8 @@ func (ec *executionContext) fieldContext_MinionFilePage_nodes(_ context.Context,
 				return ec.fieldContext_MinionFile_taskId(ctx, field)
 			case "sessionId":
 				return ec.fieldContext_MinionFile_sessionId(ctx, field)
+			case "machine":
+				return ec.fieldContext_MinionFile_machine(ctx, field)
 			case "width":
 				return ec.fieldContext_MinionFile_width(ctx, field)
 			case "height":
@@ -73838,6 +73900,8 @@ func (ec *executionContext) fieldContext_MinionTask_file(_ context.Context, fiel
 				return ec.fieldContext_MinionFile_taskId(ctx, field)
 			case "sessionId":
 				return ec.fieldContext_MinionFile_sessionId(ctx, field)
+			case "machine":
+				return ec.fieldContext_MinionFile_machine(ctx, field)
 			case "width":
 				return ec.fieldContext_MinionFile_width(ctx, field)
 			case "height":
@@ -73903,6 +73967,8 @@ func (ec *executionContext) fieldContext_MinionTask_files(_ context.Context, fie
 				return ec.fieldContext_MinionFile_taskId(ctx, field)
 			case "sessionId":
 				return ec.fieldContext_MinionFile_sessionId(ctx, field)
+			case "machine":
+				return ec.fieldContext_MinionFile_machine(ctx, field)
 			case "width":
 				return ec.fieldContext_MinionFile_width(ctx, field)
 			case "height":
@@ -108804,7 +108870,7 @@ func (ec *executionContext) _Query_minionFiles(ctx context.Context, field graphq
 		ec.fieldContext_Query_minionFiles,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().MinionFiles(ctx, fc.Args["operationId"].(string), fc.Args["kind"].(string), fc.Args["sessionId"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+			return ec.Resolvers.Query().MinionFiles(ctx, fc.Args["operationId"].(string), fc.Args["kind"].(string), fc.Args["machine"].(*string), fc.Args["sessionId"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -109351,7 +109417,7 @@ func (ec *executionContext) _Query_operationRecordings(ctx context.Context, fiel
 		ec.fieldContext_Query_operationRecordings,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().OperationRecordings(ctx, fc.Args["operationId"].(string), fc.Args["sessionId"].(*string), fc.Args["front"].(*string), fc.Args["since"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+			return ec.Resolvers.Query().OperationRecordings(ctx, fc.Args["operationId"].(string), fc.Args["machine"].(*string), fc.Args["sessionId"].(*string), fc.Args["front"].(*string), fc.Args["since"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -114269,6 +114335,35 @@ func (ec *executionContext) fieldContext_Recording_sessionId(_ context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _Recording_machine(ctx context.Context, field graphql.CollectedField, obj *model.Recording) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Recording_machine,
+		func(ctx context.Context) (any, error) {
+			return obj.Machine, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Recording_machine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Recording",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Recording_number(ctx context.Context, field graphql.CollectedField, obj *model.Recording) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -115042,6 +115137,8 @@ func (ec *executionContext) fieldContext_RecordingPage_nodes(_ context.Context, 
 				return ec.fieldContext_Recording_taskId(ctx, field)
 			case "sessionId":
 				return ec.fieldContext_Recording_sessionId(ctx, field)
+			case "machine":
+				return ec.fieldContext_Recording_machine(ctx, field)
 			case "number":
 				return ec.fieldContext_Recording_number(ctx, field)
 			case "front":
@@ -147600,6 +147697,8 @@ func (ec *executionContext) _MinionFile(ctx context.Context, sel ast.SelectionSe
 			out.Values[i] = ec._MinionFile_taskId(ctx, field, obj)
 		case "sessionId":
 			out.Values[i] = ec._MinionFile_sessionId(ctx, field, obj)
+		case "machine":
+			out.Values[i] = ec._MinionFile_machine(ctx, field, obj)
 		case "width":
 			out.Values[i] = ec._MinionFile_width(ctx, field, obj)
 		case "height":
@@ -159708,6 +159807,8 @@ func (ec *executionContext) _Recording(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "machine":
+			out.Values[i] = ec._Recording_machine(ctx, field, obj)
 		case "number":
 			out.Values[i] = ec._Recording_number(ctx, field, obj)
 			if out.Values[i] == graphql.Null {

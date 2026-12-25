@@ -72,7 +72,7 @@ type recTasks struct {
 	gotFront, gotSince *string
 }
 
-func (rt *recTasks) OperationRecordings(_ context.Context, _ string, _, front, since *string, _ *int, _ *string) (*model.RecordingPage, error) {
+func (rt *recTasks) OperationRecordings(_ context.Context, _ string, _, _, front, since *string, _ *int, _ *string) (*model.RecordingPage, error) {
 	rt.gotFront, rt.gotSince = front, since
 	older := "c1"
 	return &model.RecordingPage{Nodes: []*model.Recording{{ID: "r1", Front: "terminal", Client: "web: alice", State: "SAVED",

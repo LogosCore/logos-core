@@ -19,6 +19,18 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
+// Sessions is a session repository in memory.
+type Sessions map[uuid.UUID]models.MinionSession
+
+func (s Sessions) FindBySessionID(_ context.Context, id uuid.UUID) (*models.MinionSession, error) {
+	session, ok := s[id]
+	if !ok {
+		return nil, qmgo.ErrNoSuchDocuments
+	}
+	out := session
+	return &out, nil
+}
+
 // Store keeps objects in memory; Fail makes the next Fail puts fail, and
 // FailDeletes the next deletes.
 type Store struct {
@@ -179,6 +191,7 @@ func (f *Repo) ListInOperation(_ context.Context, q repository.RecordingQuery, l
 	for _, r := range f.recs {
 		switch {
 		case r.OperationID != q.OperationID,
+			q.Machine != nil && r.Machine != *q.Machine,
 			q.SessionID != nil && r.SessionID != *q.SessionID,
 			q.Front != "" && r.Front != q.Front,
 			q.Since != nil && r.StartedAt.Before(*q.Since),
@@ -395,6 +408,27 @@ func (f *Repo) ListByOperation(_ context.Context, op uuid.UUID) ([]models.Record
 		}
 	}
 	return out, nil
+}
+
+func (f *Repo) BackfillMachines(ctx context.Context, sessions repository.IMinionSessionRepository) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var n int64
+	for _, rec := range f.recs {
+		if rec.Machine != "" {
+			continue
+		}
+		machine := "session:" + rec.SessionID.String()
+		session, err := sessions.FindBySessionID(ctx, rec.SessionID)
+		if err == nil {
+			machine = models.FsMachineKey(*session)
+		} else if !repository.IsNotFound(err) {
+			return n, err
+		}
+		rec.Machine = machine
+		n++
+	}
+	return n, nil
 }
 
 func (f *Repo) DeleteByOperationID(_ context.Context, op uuid.UUID) error {

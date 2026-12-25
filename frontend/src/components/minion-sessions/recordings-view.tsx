@@ -46,7 +46,7 @@ import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
 import { issuerOf } from "./task-issuer"
 import { RecordingPreviewCell, AudioRowBackground } from "./recording-preview-cell"
 
-// A task's or a whole session's recordings (docs:
+// A task's or a whole machine's recordings (docs:
 // contracts/tunnel-fronts.md, Recordings): desktops, terminal sessions and
 // media streams, the latest first, read a page at a time from core, and
 // again as one starts, ends or is deleted (the task's live updates). One
@@ -144,6 +144,7 @@ export function RecordingBrowser({
   fetchNextPage,
   canDelete,
   startedBy,
+  origin,
   showPreview,
   showType = false,
   whoLabel = "Opened by",
@@ -160,6 +161,7 @@ export function RecordingBrowser({
   fetchNextPage: () => void
   canDelete: boolean
   startedBy: (recording: Recording) => string
+  origin?: (recording: Recording) => string
   showPreview: boolean
   showType?: boolean
   whoLabel?: string
@@ -232,7 +234,7 @@ export function RecordingBrowser({
               <>
                 {showPreview && <div>Preview</div>}
                 {showType && <div>Type</div>}
-                <div>#</div>
+                <div>{origin ? "# / Session" : "#"}</div>
                 <div>{whoLabel}</div>
                 <div>When</div>
                 <div className="text-right">Length</div>
@@ -249,6 +251,7 @@ export function RecordingBrowser({
                 showType={showType}
                 gridCols={gridCols}
                 startedBy={startedBy}
+                origin={origin}
                 canDelete={canDelete}
                 onPlay={() => setPlaying(r)}
                 onDelete={() => setDeleting(r)}
@@ -268,6 +271,7 @@ function RecordingRow({
   showType,
   gridCols,
   startedBy,
+  origin,
   canDelete,
   onPlay,
   onDelete,
@@ -278,6 +282,7 @@ function RecordingRow({
   gridCols: string
   /** Who started its task: a media stream's recording's opener. */
   startedBy: (recording: Recording) => string
+  origin?: (recording: Recording) => string
   canDelete: boolean
   onPlay: () => void
   onDelete: () => void
@@ -313,7 +318,10 @@ function RecordingRow({
           {terminal ? "Terminal" : media ? (sound ? "Audio" : "Video") : desktopName(r.front)}
         </span>
       )}
-      <span className="relative z-[1] font-mono text-xs text-muted-foreground tabular-nums">{r.number}</span>
+      <span className="relative z-[1] flex min-w-0 flex-col font-mono text-xs text-muted-foreground tabular-nums">
+        <span>{r.number}</span>
+        {origin && <span className="truncate" title={origin(r)}>{origin(r)}</span>}
+      </span>
       <span className="relative z-[1] flex min-w-0 flex-col text-xs">
         <span className="truncate" title={media ? "Who started the task" : r.client || who}>
           {who}

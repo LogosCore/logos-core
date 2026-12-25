@@ -95,7 +95,7 @@ func TestRecordings(t *testing.T) {
 	for n := 1; n <= 3; n++ {
 		id := uuid.New()
 		ids[n] = id
-		rec := models.Recording{RecordingID: id, TaskID: task.TaskID, SessionID: session.SessionID, OperationID: op.OperationID,
+		rec := models.Recording{RecordingID: id, TaskID: task.TaskID, SessionID: session.SessionID, OperationID: op.OperationID, Machine: "linux-machine-id:machine-a",
 			Number: int64(n), Front: "rdp", Username: "ann", State: models.RecordingStateSaved, StartedAt: started, Size: 100,
 			End: models.RecordingEndClosed, Settings: models.JSONMap{"quality": "best"}}
 		if n == 3 {
@@ -117,7 +117,7 @@ func TestRecordings(t *testing.T) {
 		t.Fatalf("first page %+v %v", page, err)
 	}
 	if got := page.Nodes[1]; got.Path != "/recordings/"+ids[2].String() || got.End == nil || *got.End != "closed" ||
-		got.StartedAt != "2026-11-15T09:00:00Z" || got.Settings.(map[string]any)["quality"] != "best" || page.Nodes[0].End != nil {
+		got.StartedAt != "2026-11-15T09:00:00Z" || got.Machine == nil || *got.Machine != "linux-machine-id:machine-a" || got.Settings.(map[string]any)["quality"] != "best" || page.Nodes[0].End != nil {
 		t.Errorf("recording %+v", got)
 	}
 	page, err = r.Recordings(as(viewer), task.TaskID.String(), &two, page.PageInfo.StartCursor)

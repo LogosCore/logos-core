@@ -157,7 +157,7 @@ func handleFindRecordings(ctx context.Context, s *Server, args findRecordingsArg
 				return toolResult{}, refuse("since is not an RFC 3339 time, e.g. 2026-12-09T14:30:00Z")
 			}
 		}
-		page, err = s.deps.MinionTasks.OperationRecordings(ctx, op.String(), optionalString(args.SessionID),
+		page, err = s.deps.MinionTasks.OperationRecordings(ctx, op.String(), nil, optionalString(args.SessionID),
 			optionalString(strings.ToLower(strings.TrimSpace(args.Front))), optionalString(args.Since), &limit, optionalString(args.Cursor))
 		if err != nil {
 			return toolResult{}, toolError("failed to list the recordings", err)

@@ -48,6 +48,11 @@ type Tasks interface {
 	AddRecording(ctx context.Context, taskID uuid.UUID, kept, made int) (*models.MinionTask, error)
 }
 
+// Sessions finds the session a recording's task ran under.
+type Sessions interface {
+	FindBySessionID(ctx context.Context, sessionID uuid.UUID) (*models.MinionSession, error)
+}
+
 type Config struct {
 	// PartEvery is how often what came is kept as a part; PartMax the size
 	// a part is kept at sooner.
@@ -78,12 +83,13 @@ func DefaultConfig() Config {
 }
 
 type Service struct {
-	repo   repository.IRecordingRepository
-	tasks  Tasks
-	store  Store
-	bus    eventbus.IEventBus
-	cfg    Config
-	logger *zap.Logger
+	repo     repository.IRecordingRepository
+	tasks    Tasks
+	sessions Sessions
+	store    Store
+	bus      eventbus.IEventBus
+	cfg      Config
+	logger   *zap.Logger
 	// now is the wall clock (UTC); clock the one durations are read on
 	// (with its monotonic reading).
 	now   func() time.Time
@@ -122,8 +128,8 @@ func (s *Service) WithEncoder(e Encoder) *Service {
 // counted its task as the operation went is not left behind it.
 const goneFor = 10 * time.Minute
 
-func NewService(repo repository.IRecordingRepository, tasks Tasks, store Store, bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
-	return &Service{repo: repo, tasks: tasks, store: store, bus: bus, cfg: cfg, logger: logger.Named("recordings"),
+func NewService(repo repository.IRecordingRepository, tasks Tasks, sessions Sessions, store Store, bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
+	return &Service{repo: repo, tasks: tasks, sessions: sessions, store: store, bus: bus, cfg: cfg, logger: logger.Named("recordings"),
 		now: func() time.Time { return time.Now().UTC() }, clock: time.Now,
 		active: map[uuid.UUID]*Recorder{}, gone: map[uuid.UUID]time.Time{}, stop: make(chan struct{}),
 		convertNow: make(chan struct{}, 1)}
@@ -177,8 +183,19 @@ func (s *Service) Begin(ctx context.Context, b Beginning) *Recorder {
 		s.logger.Error(what+" opens unrecorded: count its recording", zap.String("task_id", b.TaskID.String()), zap.Error(err))
 		return nil
 	}
+	machine := "session:" + t.SessionID.String()
+	session, err := s.sessions.FindBySessionID(ctx, t.SessionID)
+	if err == nil {
+		machine = models.FsMachineKey(*session)
+	} else if !repository.IsNotFound(err) {
+		s.logger.Error(what+" opens unrecorded: find its session", zap.String("task_id", b.TaskID.String()), zap.Error(err))
+		if t, err := s.tasks.AddRecording(context.WithoutCancel(ctx), b.TaskID, -1, 0); err == nil {
+			s.publish(t)
+		}
+		return nil
+	}
 	now := s.now()
-	rec := &models.Recording{RecordingID: uuid.New(), OperationID: t.OperationID, SessionID: t.SessionID, TaskID: t.TaskID,
+	rec := &models.Recording{RecordingID: uuid.New(), OperationID: t.OperationID, Machine: machine, SessionID: t.SessionID, TaskID: t.TaskID,
 		Number: t.RecordingsMade, Front: b.Front, Format: format, UserID: b.UserID, Username: b.Username, Client: b.Client,
 		Stream: b.Stream, Settings: b.Settings, Width: b.Width, Height: b.Height, Keys: b.Keys, Tracks: b.Tracks, State: models.RecordingStateRecording,
 		StartedAt: now, SeenAt: now}

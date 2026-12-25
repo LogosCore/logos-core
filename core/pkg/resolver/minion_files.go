@@ -30,8 +30,8 @@ const (
 var minionFileKinds = map[string]bool{models.MinionFileKindScreenshot: true, models.MinionFileKindTask: true}
 
 // MinionFiles is a page of an operation's files of a kind, optionally one
-// session's, newest first, for a viewer of the operation.
-func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error) {
+// machine's or one session's, newest first, for a viewer of the operation.
+func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind string, machine, sessionID *string, last *int, before *string) (*model.MinionFilePage, error) {
 	opID, err := uuid.Parse(operationID)
 	if err != nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid operation ID")
@@ -71,7 +71,9 @@ func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind 
 		cursor = &repository.MinionFileCursor{CreateAt: at, FileID: id}
 	}
 	var files []models.MinionFile
-	if sid != nil {
+	if machineKey := optional(deref(machine)); machineKey != nil {
+		files, err = r.files.MachineFiles(ctx, opID, *machineKey, kind, sid, cursor, int64(limit)+1)
+	} else if sid != nil {
 		files, err = r.files.SessionFiles(ctx, opID, *sid, kind, cursor, int64(limit)+1)
 	} else {
 		files, err = r.files.Files(ctx, opID, kind, cursor, int64(limit)+1)
@@ -92,7 +94,7 @@ func (r *minionTaskResolver) MinionFiles(ctx context.Context, operationID, kind 
 
 // minionFileModel is a minion file as GraphQL gives it.
 func minionFileModel(f *models.MinionFile) *model.MinionFile {
-	out := &model.MinionFile{ID: f.FileID.String(), Name: f.Name, Kind: strPtr(f.Kind), Thumb: f.Thumb,
+	out := &model.MinionFile{ID: f.FileID.String(), Name: f.Name, Kind: strPtr(f.Kind), Machine: optional(f.Machine), Thumb: f.Thumb,
 		Size: int(f.Total), Received: int(f.Received), State: f.State, Err: strPtr(f.Err), ContentType: strPtr(f.ContentType),
 		Display: strPtr(f.Display), CreatedAt: f.CreateAt.UTC().Format(time.RFC3339Nano), DoneAt: taskTime(f.DoneAt)}
 	if f.TaskID != uuid.Nil {

@@ -49,7 +49,7 @@ func newRig(cfg Config) *rig {
 	task := models.MinionTask{TaskID: uuid.New(), OperationID: uuid.New(), SessionID: uuid.New()}
 	tasks := recordingstest.NewTasks(task)
 	c := &clock{t: time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)}
-	svc := NewService(repo, tasks, store, nil, cfg, zap.NewNop())
+	svc := NewService(repo, tasks, recordingstest.Sessions{}, store, nil, cfg, zap.NewNop())
 	svc.now, svc.clock = c.now, c.now
 	return &rig{svc: svc, store: store, repo: repo, tasks: tasks, task: task, clock: c}
 }
@@ -436,4 +436,53 @@ func TestRecordingBegunAsItsOperationGoes(t *testing.T) {
 	g.svc.repo = g.repo
 	r = g.begin(t, false)
 	r.End(models.RecordingEndClosed)
+}
+
+type failingSessions struct{}
+
+func (failingSessions) FindBySessionID(context.Context, uuid.UUID) (*models.MinionSession, error) {
+	return nil, errors.New("session store unavailable")
+}
+
+func TestRecordingMachine(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		machineID string
+		want      string
+	}{
+		{name: "stable", machineID: "linux-machine-id:machine-a", want: "linux-machine-id:machine-a"},
+		{name: "ephemeral", machineID: "ephemeral:process-a"},
+		{name: "missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newRig(testConfig())
+			g.svc.sessions = recordingstest.Sessions{g.task.SessionID: {
+				SessionID: g.task.SessionID, OperationID: g.task.OperationID,
+				Hello: models.MinionHello{MachineID: tc.machineID},
+			}}
+			want := tc.want
+			if want == "" {
+				want = "session:" + g.task.SessionID.String()
+			}
+			rec := g.begin(t, true)
+			row, err := g.repo.FindByID(context.Background(), rec.ID())
+			if err != nil || row.Machine != want {
+				t.Fatalf("recording machine = %q, want %q (%v)", row.Machine, want, err)
+			}
+		})
+	}
+}
+
+func TestRecordingSessionFailureRollsBack(t *testing.T) {
+	g := newRig(testConfig())
+	g.svc.sessions = failingSessions{}
+	if rec := g.svc.Begin(context.Background(), Beginning{TaskID: g.task.TaskID, Front: "rdp"}); rec != nil {
+		t.Fatal("recording began without its session")
+	}
+	if kept, made := g.tasks.Counts(); kept != 0 || made != 1 {
+		t.Fatalf("counts after rollback = %d, %d", kept, made)
+	}
+	if g.repo.Len() != 0 {
+		t.Fatal("recording row kept after session failure")
+	}
 }

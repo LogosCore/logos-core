@@ -24,8 +24,11 @@ type MinionFile struct {
 	Kind        string    `bson:"kind,omitempty" json:"kind,omitempty"`
 	UploadedBy  uuid.UUID `bson:"uploaded_by,omitempty" json:"uploaded_by,omitempty"`
 	OperationID uuid.UUID `bson:"operation_id" json:"operation_id"`
-	SessionID   uuid.UUID `bson:"session_id" json:"session_id"`
-	TaskID      uuid.UUID `bson:"task_id" json:"task_id"`
+	// Machine is a screenshot's machine key when its transfer began
+	// (FsMachineKey). Empty for other kinds and legacy rows.
+	Machine   string    `bson:"machine,omitempty" json:"machine,omitempty"`
+	SessionID uuid.UUID `bson:"session_id" json:"session_id"`
+	TaskID    uuid.UUID `bson:"task_id" json:"task_id"`
 	// ForTask is the composite task a task file was put for, by its
 	// factory (docs: contracts/task-outsourcing, Files): kept while that
 	// task, or a subtask that names it, has not ended.

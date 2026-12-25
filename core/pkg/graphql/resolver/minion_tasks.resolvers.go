@@ -214,8 +214,8 @@ func (r *queryResolver) MinionTasks(ctx context.Context, sessionID string, last 
 }
 
 // MinionFiles is the resolver for the minionFiles field.
-func (r *queryResolver) MinionFiles(ctx context.Context, operationID string, kind string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error) {
-	return r.MinionTaskResolver.MinionFiles(ctx, operationID, kind, sessionID, last, before)
+func (r *queryResolver) MinionFiles(ctx context.Context, operationID string, kind string, machine *string, sessionID *string, last *int, before *string) (*model.MinionFilePage, error) {
+	return r.MinionTaskResolver.MinionFiles(ctx, operationID, kind, machine, sessionID, last, before)
 }
 
 // MinionTaskImportantCount is the resolver for the minionTaskImportantCount field.
@@ -249,8 +249,8 @@ func (r *queryResolver) Recordings(ctx context.Context, taskID string, last *int
 }
 
 // OperationRecordings is the resolver for the operationRecordings field.
-func (r *queryResolver) OperationRecordings(ctx context.Context, operationID string, sessionID *string, front *string, since *string, last *int, before *string) (*model.RecordingPage, error) {
-	return r.MinionTaskResolver.OperationRecordings(ctx, operationID, sessionID, front, since, last, before)
+func (r *queryResolver) OperationRecordings(ctx context.Context, operationID string, machine *string, sessionID *string, front *string, since *string, last *int, before *string) (*model.RecordingPage, error) {
+	return r.MinionTaskResolver.OperationRecordings(ctx, operationID, machine, sessionID, front, since, last, before)
 }
 
 // MinionTaskProcesses is the resolver for the minionTaskProcesses field.

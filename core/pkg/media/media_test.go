@@ -312,7 +312,7 @@ func TestResumeAndSilent(t *testing.T) {
 func TestCut(t *testing.T) {
 	g := newRig(t, models.JSONMap{})
 	recs := recordingstest.NewRepo()
-	svc := recordings.NewService(recs, recordingstest.NewTasks(*g.task), recordingstest.NewStore(), nil, recordings.DefaultConfig(), zap.NewNop())
+	svc := recordings.NewService(recs, recordingstest.NewTasks(*g.task), recordingstest.Sessions{}, recordingstest.NewStore(), nil, recordings.DefaultConfig(), zap.NewNop())
 	g.s = New(g.tasks, svc, g.stopped, Config{IdleEvery: time.Hour, ViewerQueue: 4}, zap.NewNop())
 	g.s.now = func() time.Time { return g.now }
 	ctx := context.Background()

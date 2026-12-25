@@ -20,7 +20,7 @@ import { viaNote, viaShort } from "./via-values"
 // The lower half of the Sessions page: the sessions an operator works with,
 // a tab each ("Interact" in a session's menu opens one), each a console of
 // the tasks given its minion (session-console.tsx); machine browsers; and
-// the session's recordings and screenshots ("Media", session-media.tsx).
+// the machine's recordings and screenshots ("Media", session-media.tsx).
 
 export function SessionWorkspace({
   tabs,
@@ -202,7 +202,7 @@ function SessionTabLabel({ id }: { id: string }) {
     <span
       className="flex min-w-0 items-center gap-1.5"
       title={[
-        [files ? `Files of session ${s.number}'s machine` : reg ? `Registry of session ${s.number}'s machine` : media ? `Media of session ${s.number}` : `Session ${s.number}`, s.host, s.user].filter(Boolean).join(" · "),
+        [files ? `Files of session ${s.number}'s machine` : reg ? `Registry of session ${s.number}'s machine` : media ? `Media of session ${s.number}'s machine` : `Session ${s.number}`, s.host, s.user].filter(Boolean).join(" · "),
         !browser && viaNote(s.via, s.viaSince),
       ]
         .filter(Boolean)

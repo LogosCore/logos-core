@@ -352,7 +352,8 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	fileBrowser := filebrowser.NewService(repos.FsEntry, repos.FsListing, repos.MinionTask, repos.MinionSession, minionFiles, bus, l)
+	fileBrowser := filebrowser.NewService(repos.FsEntry, repos.FsListing, repos.MinionTask, repos.MinionSession, minionFiles, bus, l).
+		WithMedia(recordingSvc, minionFiles)
 	regBrowser := regbrowser.NewService(repos.RegEntry, repos.RegListing, repos.MinionTask, repos.MinionSession, bus, l)
 	// A stream's file within core's file cap is kept as it passes, as a
 	// download's is.

@@ -229,7 +229,7 @@ export function SessionsDatatable({
   onLayoutChange: (layout: SessionsLayout | null) => void
   /** Opens the session in the work pane below. */
   onInteract: (session: MinionSessionFieldsFragment) => void
-  /** Opens the session's recordings and screenshots. */
+  /** Opens the session's machine's recordings and screenshots. */
   onMedia: (session: MinionSessionFieldsFragment) => void
   /** Opens the session's machine's file browser in the work pane below. */
   onFileBrowser: (session: MinionSessionFieldsFragment) => void
@@ -1238,7 +1238,7 @@ function SessionMenu({
   onMark: () => void
   /** Opens the session in the work pane. */
   onInteract: () => void
-  /** Opens the session's recordings and screenshots. */
+  /** Opens the session's machine's recordings and screenshots. */
   onMedia: () => void
   /** Opens its machine's file browser in the work pane. */
   onFileBrowser: () => void

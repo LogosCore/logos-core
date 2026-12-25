@@ -89,7 +89,7 @@ type cleanupRig struct {
 func newCleanupRig(t *testing.T, ops fakeOps) *cleanupRig {
 	t.Helper()
 	store, repo := recordingstest.NewStore(), recordingstest.NewRepo()
-	recs := recordings.NewService(repo, recordingstest.NewTasks(models.MinionTask{TaskID: uuid.New()}), store, nil,
+	recs := recordings.NewService(repo, recordingstest.NewTasks(models.MinionTask{TaskID: uuid.New()}), recordingstest.Sessions{}, store, nil,
 		recordings.DefaultConfig(), zap.NewNop())
 	svc, actions := newService(t, nil, fakeUsage{}, ops)
 	policy := &fakePolicy{p: models.StorageRetention{OlderThanDays: models.DefaultRetentionDays}}

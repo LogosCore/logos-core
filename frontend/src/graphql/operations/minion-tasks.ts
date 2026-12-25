@@ -267,6 +267,8 @@ export const RecordingFields = graphql(`
   fragment RecordingFields on Recording {
     id
     taskId
+    sessionId
+    machine
     number
     front
     format
@@ -304,7 +306,7 @@ export const RecordingFields = graphql(`
   }
 `)
 
-// A task's recordings, or a whole session's, the latest first a page at a
+// A task's recordings, or a whole machine's, the latest first a page at a
 // time (core: minion_tasks.graphql).
 export const RecordingsQuery = graphql(`
   query Recordings($taskId: ID!, $last: Int, $before: String) {
@@ -319,9 +321,9 @@ export const RecordingsQuery = graphql(`
   }
 `)
 
-export const SessionRecordingsQuery = graphql(`
-  query SessionRecordings($operationId: ID!, $sessionId: ID!, $last: Int, $before: String) {
-    operationRecordings(operationId: $operationId, sessionId: $sessionId, last: $last, before: $before) {
+export const MachineRecordingsQuery = graphql(`
+  query MachineRecordings($operationId: ID!, $machine: String!, $sessionId: ID, $last: Int, $before: String) {
+    operationRecordings(operationId: $operationId, machine: $machine, sessionId: $sessionId, last: $last, before: $before) {
       recordings: nodes {
         ...RecordingFields
       }
@@ -332,11 +334,14 @@ export const SessionRecordingsQuery = graphql(`
   }
 `)
 
-export const SessionScreenshotsQuery = graphql(`
-  query SessionScreenshots($operationId: ID!, $sessionId: ID!, $last: Int, $before: String) {
-    minionFiles(operationId: $operationId, kind: "screenshot", sessionId: $sessionId, last: $last, before: $before) {
+export const MachineScreenshotsQuery = graphql(`
+  query MachineScreenshots($operationId: ID!, $machine: String!, $sessionId: ID, $last: Int, $before: String) {
+    minionFiles(operationId: $operationId, kind: "screenshot", machine: $machine, sessionId: $sessionId, last: $last, before: $before) {
       screenshots: nodes {
         ...MinionFileFields
+        taskId
+        sessionId
+        machine
       }
       pageInfo {
         startCursor

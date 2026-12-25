@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -61,6 +62,9 @@ type IRecordingRepository interface {
 	// deleted.
 	UnmarkCleaned(ctx context.Context, recordingID uuid.UUID) error
 	ListByOperation(ctx context.Context, operationID uuid.UUID) ([]models.Recording, error)
+	// BackfillMachines stamps legacy recordings with their session's machine
+	// key, or session:<id> when that session is gone.
+	BackfillMachines(ctx context.Context, sessions IMinionSessionRepository) (int64, error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 	Delete(ctx context.Context, recordingID uuid.UUID) error
 }
@@ -79,6 +83,8 @@ func NewRecordingRepository(db database.Database) IRecordingRepository {
 		{Key: []string{"operation_id", "-started_at", "-recording_id"}},
 		// A session's recordings within an operation, the latest first.
 		{Key: []string{"operation_id", "session_id", "-started_at", "-recording_id"}},
+		// A machine's recordings within an operation, the latest first.
+		{Key: []string{"operation_id", "machine", "-started_at", "-recording_id"}},
 		// The next to convert: saved, by age.
 		{Key: []string{"state", "started_at"}},
 		// A retention cleanup's: saved, by when they ended.
@@ -115,6 +121,7 @@ func (r *recordingRepository) ListByTask(ctx context.Context, taskID uuid.UUID, 
 // (its start and id), the next page starting past it.
 type RecordingQuery struct {
 	OperationID uuid.UUID
+	Machine     *string
 	SessionID   *uuid.UUID
 	Front       string
 	Since       *time.Time
@@ -124,6 +131,9 @@ type RecordingQuery struct {
 
 func (r *recordingRepository) ListInOperation(ctx context.Context, q RecordingQuery, limit int64) ([]models.Recording, error) {
 	filter := bson.M{"operation_id": q.OperationID}
+	if q.Machine != nil {
+		filter["machine"] = *q.Machine
+	}
 	if q.SessionID != nil {
 		filter["session_id"] = *q.SessionID
 	}
@@ -301,6 +311,33 @@ func (r *recordingRepository) ListByOperation(ctx context.Context, operationID u
 	var out []models.Recording
 	err := r.coll.Find(ctx, bson.M{"operation_id": operationID}).Select(bson.M{"recording_id": 1, "parts": 1, "cleaned_at": 1}).All(&out)
 	return out, err
+}
+
+func (r *recordingRepository) BackfillMachines(ctx context.Context, sessions IMinionSessionRepository) (int64, error) {
+	legacy := func() bson.M {
+		return bson.M{"$or": bson.A{bson.M{"machine": bson.M{"$exists": false}}, bson.M{"machine": ""}}}
+	}
+	var rows []models.Recording
+	if err := r.coll.Find(ctx, legacy()).All(&rows); err != nil {
+		return 0, fmt.Errorf("backfill recording machines: list: %w", err)
+	}
+	var n int64
+	for _, rec := range rows {
+		machine := "session:" + rec.SessionID.String()
+		session, err := sessions.FindBySessionID(ctx, rec.SessionID)
+		if err == nil {
+			machine = models.FsMachineKey(*session)
+		} else if !IsNotFound(err) {
+			return n, fmt.Errorf("backfill recording machines: session %s: %w", rec.SessionID, err)
+		}
+		filter := legacy()
+		filter["recording_id"] = rec.RecordingID
+		if err := r.coll.UpdateOne(ctx, filter, bson.M{"$set": bson.M{"machine": machine}}); err != nil {
+			return n, fmt.Errorf("backfill recording machines: recording %s: %w", rec.RecordingID, err)
+		}
+		n++
+	}
+	return n, nil
 }
 
 func (r *recordingRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {

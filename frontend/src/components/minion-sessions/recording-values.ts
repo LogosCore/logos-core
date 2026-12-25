@@ -4,7 +4,7 @@ import { formatBytes } from "@/lib/format-bytes"
 import { trackText, type MediaTrack } from "./media-stream"
 import type { Tone } from "./tunnel-values"
 
-// A task's or a whole session's recordings, as their Recordings views show
+// A task's or a whole machine's recordings, as their Recordings views show
 // them (docs: contracts/tunnel-fronts.md, Recordings): each desktop
 // opened in the web app, or each terminal session, recorded by core as it
 // went. A desktop's plays in Guacamole's own player, what was typed read

@@ -516,6 +516,13 @@ func runStartupBackfills(ctx context.Context, l *zap.Logger, repos *Repositories
 		"session build snapshots": func(ctx context.Context) (int64, error) {
 			return repos.MinionSession.BackfillBuildSnapshots(ctx, repos.Build)
 		},
+		// Media made before it carried its machine's key.
+		"recording machines": func(ctx context.Context) (int64, error) {
+			return repos.Recording.BackfillMachines(ctx, repos.MinionSession)
+		},
+		"screenshot machines": func(ctx context.Context) (int64, error) {
+			return repos.MinionFile.BackfillScreenshotMachines(ctx, repos.MinionSession)
+		},
 	} {
 		if n, err := backfill(ctx); err != nil {
 			l.Warn(name+" backfill failed", zap.Error(err))
@@ -590,7 +597,7 @@ func newRecordingService(ctx context.Context, e *environment.EnvironmentSettings
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize the recording store: %w", err)
 	}
-	svc := recordings.NewService(repos.Recording, repos.MinionTask, store, bus, recordings.DefaultConfig(), l)
+	svc := recordings.NewService(repos.Recording, repos.MinionTask, repos.MinionSession, store, bus, recordings.DefaultConfig(), l)
 	// A desktop's recording becomes a video where core has an encoder
 	// (guacenc); without one, recordings stay as they were recorded.
 	if e.GuacencURL != "" {

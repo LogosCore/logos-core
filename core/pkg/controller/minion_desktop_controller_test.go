@@ -96,7 +96,7 @@ func (f credsByID) Resolve(_ context.Context, _ uuid.UUID, ids []uuid.UUID) (map
 // testRecordings records one task's desktops in memory.
 func testRecordings(task, opID uuid.UUID) *recordings.Service {
 	return recordings.NewService(recordingstest.NewRepo(), recordingstest.NewTasks(models.MinionTask{TaskID: task, OperationID: opID}),
-		recordingstest.NewStore(), nil, recordings.DefaultConfig(), zap.NewNop())
+		recordingstest.Sessions{}, recordingstest.NewStore(), nil, recordings.DefaultConfig(), zap.NewNop())
 }
 
 // ended waits for the task's recordings to be n, each ended.

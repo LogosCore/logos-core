@@ -45,30 +45,40 @@ type FileBrowserFileOpener interface {
 	Open(ctx context.Context, fileID uuid.UUID) (io.ReadCloser, *models.MinionFile, error)
 }
 
-// FileBrowserController serves .zip exports and read-only WebDAV trees of
-// downloaded files kept in the file browser snapshot (docs:
-// contracts/file-browser.md, Exporting and syncing downloaded files).
+// FileBrowserRecordingOpener opens a raw or converted recording
+// (satisfied by *recordings.Service).
+type FileBrowserRecordingOpener interface {
+	Open(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
+	Video(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
+}
+
+// FileBrowserController serves .zip exports of host downloads and read-only
+// WebDAV trees of those downloads and the machine's screenshots and recordings
+// (docs: contracts/file-browser.md, Exporting and syncing downloaded files).
 type FileBrowserController struct {
-	sessions FileBrowserSessionFinder
-	fb       FileBrowserCollectedSource
-	files    FileBrowserFileOpener
-	opRepo   gqlctx.OperationFinder
-	logger   *zap.Logger
+	sessions   FileBrowserSessionFinder
+	fb         FileBrowserCollectedSource
+	files      FileBrowserFileOpener
+	recordings FileBrowserRecordingOpener
+	opRepo     gqlctx.OperationFinder
+	logger     *zap.Logger
 }
 
 func NewFileBrowserController(
 	sessions FileBrowserSessionFinder,
 	fb FileBrowserCollectedSource,
 	files FileBrowserFileOpener,
+	recordings FileBrowserRecordingOpener,
 	opRepo gqlctx.OperationFinder,
 	logger *zap.Logger,
 ) *FileBrowserController {
 	return &FileBrowserController{
-		sessions: sessions,
-		fb:       fb,
-		files:    files,
-		opRepo:   opRepo,
-		logger:   logger,
+		sessions:   sessions,
+		fb:         fb,
+		files:      files,
+		recordings: recordings,
+		opRepo:     opRepo,
+		logger:     logger,
 	}
 }
 
@@ -515,6 +525,10 @@ func (fc *FileBrowserController) serveDAVRead(c *gin.Context, baseHref string, n
 	etag := ""
 	if len(cf.SHA256) > 0 {
 		etag = fileETagFor(hex.EncodeToString(cf.SHA256))
+	} else if cf.Version != "" {
+		etag = fileETagFor(cf.Version)
+	}
+	if etag != "" {
 		c.Header("ETag", etag)
 	}
 	if !cf.ModTime.IsZero() {
@@ -539,7 +553,7 @@ func (fc *FileBrowserController) serveDAVRead(c *gin.Context, baseHref string, n
 		return
 	}
 
-	body, _, err := fc.files.Open(c.Request.Context(), cf.FileID)
+	body, err := fc.openCollected(c.Request.Context(), cf)
 	if err != nil {
 		if repository.IsNotFound(err) {
 			c.Status(http.StatusNotFound)
@@ -555,6 +569,19 @@ func (fc *FileBrowserController) serveDAVRead(c *gin.Context, baseHref string, n
 	if err := writeFileBody(c.Writer, c.Request, body, cf.Size); err != nil {
 		fc.logger.Debug("WebDAV file download aborted", zap.Error(err))
 	}
+}
+
+func (fc *FileBrowserController) openCollected(ctx context.Context, cf *filebrowser.CollectedFile) (io.ReadCloser, error) {
+	if cf.Recording {
+		if cf.ContentType == "video/mp4" {
+			body, _, err := fc.recordings.Video(ctx, cf.FileID)
+			return body, err
+		}
+		body, _, err := fc.recordings.Open(ctx, cf.FileID)
+		return body, err
+	}
+	body, _, err := fc.files.Open(ctx, cf.FileID)
+	return body, err
 }
 
 func renderDAVDirectoryHTML(baseHref string, node *filebrowser.CollectedNode) string {

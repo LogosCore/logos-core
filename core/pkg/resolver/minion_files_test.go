@@ -20,19 +20,23 @@ type fakeKindFiles struct {
 }
 
 func (f *fakeKindFiles) Files(_ context.Context, op uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
-	return f.list(op, nil, kind, before, limit)
+	return f.list(op, nil, nil, kind, before, limit)
 }
 
 func (f *fakeKindFiles) SessionFiles(_ context.Context, op, session uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
-	return f.list(op, &session, kind, before, limit)
+	return f.list(op, nil, &session, kind, before, limit)
 }
 
-func (f *fakeKindFiles) list(op uuid.UUID, session *uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
+func (f *fakeKindFiles) MachineFiles(_ context.Context, op uuid.UUID, machine, kind string, session *uuid.UUID, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
+	return f.list(op, &machine, session, kind, before, limit)
+}
+
+func (f *fakeKindFiles) list(op uuid.UUID, machine *string, session *uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
 	var out []models.MinionFile
 	for _, x := range f.files {
 		after := before == nil || x.CreateAt.Before(before.CreateAt) ||
 			(x.CreateAt.Equal(before.CreateAt) && x.FileID.String() < before.FileID.String())
-		if x.OperationID == op && (session == nil || x.SessionID == *session) && x.Kind == kind && after {
+		if x.OperationID == op && (machine == nil || x.Machine == *machine) && (session == nil || x.SessionID == *session) && x.Kind == kind && after {
 			out = append(out, x)
 		}
 	}
@@ -68,6 +72,10 @@ func TestMinionFiles(t *testing.T) {
 			TaskID: uuid.New(), Kind: models.MinionFileKindScreenshot, Name: "screen.png", Total: 1000, Received: 1000,
 			State: models.MinionFileComplete, ContentType: "image/png", Width: 1920, Height: 1080, Thumb: i != 1})
 		files.files[i].CreateAt = at.Add(time.Duration(i) * time.Minute)
+		files.files[i].Machine = "linux-machine-id:machine-a"
+		if i == 1 {
+			files.files[i].Machine = "linux-machine-id:machine-b"
+		}
 	}
 	// A download is no screenshot.
 	files.files = append(files.files, models.MinionFile{FileID: uuid.New(), OperationID: op.OperationID, Name: "/etc/hosts"})
@@ -79,7 +87,7 @@ func TestMinionFiles(t *testing.T) {
 	}
 
 	two := 2
-	page, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, &two, nil)
+	page, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, &two, nil)
 	if err != nil || len(page.Nodes) != 2 || page.Nodes[0].ID != files.files[2].FileID.String() ||
 		page.Nodes[1].ID != files.files[1].FileID.String() || page.PageInfo.StartCursor == nil {
 		t.Fatalf("first page %+v %v", page, err)
@@ -87,31 +95,40 @@ func TestMinionFiles(t *testing.T) {
 	got := page.Nodes[0]
 	if got.Kind == nil || *got.Kind != "screenshot" || got.Width == nil || *got.Width != 1920 || *got.Height != 1080 ||
 		!got.Thumb || page.Nodes[1].Thumb || got.TaskID == nil || *got.TaskID != files.files[2].TaskID.String() ||
-		got.SessionID == nil || got.Display != nil {
+		got.SessionID == nil || got.Machine == nil || *got.Machine != "linux-machine-id:machine-a" || got.Display != nil {
 		t.Errorf("a screenshot %+v", got)
 	}
-	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, &two, page.PageInfo.StartCursor)
+	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, &two, page.PageInfo.StartCursor)
 	if err != nil || len(page.Nodes) != 1 || page.Nodes[0].ID != files.files[0].FileID.String() || page.PageInfo.StartCursor != nil {
 		t.Fatalf("last page %+v %v", page, err)
 	}
 
 	bad := "x"
 	session := files.files[2].SessionID.String()
-	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &session, &two, nil)
+	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, &session, &two, nil)
 	if err != nil || len(page.Nodes) != 1 || page.Nodes[0].ID != files.files[2].FileID.String() {
 		t.Fatalf("one session's files %+v %v", page, err)
 	}
-	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &bad, nil, nil); err == nil {
+	machine := "linux-machine-id:machine-a"
+	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &machine, nil, &two, nil)
+	if err != nil || len(page.Nodes) != 2 || page.Nodes[0].ID != files.files[2].FileID.String() || page.Nodes[1].ID != files.files[0].FileID.String() {
+		t.Fatalf("one machine's files %+v %v", page, err)
+	}
+	page, err = r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, &machine, &session, &two, nil)
+	if err != nil || len(page.Nodes) != 1 || page.Nodes[0].ID != files.files[2].FileID.String() {
+		t.Fatalf("one session of the machine's files %+v %v", page, err)
+	}
+	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, &bad, nil, nil); err == nil {
 		t.Error("a bad session ID")
 	}
 
-	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, &bad); err == nil {
+	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, nil, &bad); err == nil {
 		t.Error("a bad cursor")
 	}
-	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), "download", nil, nil, nil); err == nil {
+	if _, err := r.MinionFiles(as(viewer), op.OperationID.String(), "download", nil, nil, nil, nil); err == nil {
 		t.Error("a kind core does not mark")
 	}
-	if _, err := r.MinionFiles(as(uuid.New()), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, nil); err == nil {
+	if _, err := r.MinionFiles(as(uuid.New()), op.OperationID.String(), models.MinionFileKindScreenshot, nil, nil, nil, nil); err == nil {
 		t.Error("listed for one not in the operation")
 	}
 }

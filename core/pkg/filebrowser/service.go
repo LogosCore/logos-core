@@ -38,13 +38,15 @@ type Files interface {
 }
 
 type Service struct {
-	entries  repository.IFsEntryRepository
-	listings repository.IFsListingRepository
-	tasks    Tasks
-	sessions Sessions
-	files    Files
-	bus      eventbus.IEventBus
-	logger   *zap.Logger
+	entries    repository.IFsEntryRepository
+	listings   repository.IFsListingRepository
+	tasks      Tasks
+	sessions   Sessions
+	files      Files
+	recordings Recordings
+	mediaFiles MediaFiles
+	bus        eventbus.IEventBus
+	logger     *zap.Logger
 }
 
 func NewService(entries repository.IFsEntryRepository, listings repository.IFsListingRepository, tasks Tasks, sessions Sessions, files Files,

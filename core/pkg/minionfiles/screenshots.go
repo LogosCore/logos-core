@@ -255,3 +255,9 @@ func (s *Service) Files(ctx context.Context, operationID uuid.UUID, kind string,
 func (s *Service) SessionFiles(ctx context.Context, operationID, sessionID uuid.UUID, kind string, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
 	return s.files.ListBySessionKind(ctx, operationID, sessionID, kind, before, limit)
 }
+
+// MachineFiles is one machine's files of a kind within an operation,
+// optionally one session's, newest first, before a page's cursor, at most limit.
+func (s *Service) MachineFiles(ctx context.Context, operationID uuid.UUID, machine, kind string, sessionID *uuid.UUID, before *repository.MinionFileCursor, limit int64) ([]models.MinionFile, error) {
+	return s.files.ListByMachineKind(ctx, operationID, machine, kind, sessionID, before, limit)
+}

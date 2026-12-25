@@ -27,7 +27,7 @@ func setupShots(t *testing.T) (*Service, *memStore, *memFiles, tasks, *models.Mi
 	t.Helper()
 	store := &memStore{objects: map[string][]byte{}}
 	files := &memFiles{files: map[uuid.UUID]*models.MinionFile{}}
-	session := &models.MinionSession{SessionID: uuid.New(), OperationID: uuid.New()}
+	session := &models.MinionSession{SessionID: uuid.New(), OperationID: uuid.New(), Hello: models.MinionHello{MachineID: "linux-machine-id:machine-a"}}
 	ids := [3]uuid.UUID{uuid.New(), uuid.New(), uuid.New()}
 	ts := tasks{}
 	for i, result := range []string{protocol.ResultScreenshot, protocol.ResultScreenshot, protocol.ResultDirListing} {
@@ -101,7 +101,7 @@ func TestScreenshot(t *testing.T) {
 	body := pngOf(t, 1200, 600)
 	xfer := bytes.Repeat([]byte{5}, 16)
 	f := sendWhole(t, s, session, ids[0], xfer, "screen.png", body)
-	if f.Kind != models.MinionFileKindScreenshot || f.Name != "screen.png" {
+	if f.Kind != models.MinionFileKindScreenshot || f.Name != "screen.png" || f.Machine != "linux-machine-id:machine-a" {
 		t.Fatalf("marked: %+v", f)
 	}
 	waitFor(t, "its thumbnail", func() bool {

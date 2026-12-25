@@ -12,6 +12,7 @@ import { graphqlClient } from "@/lib/graphql-client"
 import { isOlder } from "@/lib/live-lists"
 import { useSubscription } from "@/hooks/use-subscription"
 import { useMinionSession } from "./minion-sessions"
+import { useFileBrowser } from "./file-browser"
 import {
   CancelMinionTaskDocument,
   CutMediaRecordingDocument,
@@ -21,8 +22,8 @@ import {
   CreateMinionVpnKeyDocument,
   DeleteRecordingDocument,
   RecordingsDocument,
-  SessionRecordingsDocument,
-  SessionScreenshotsDocument,
+  MachineRecordingsDocument,
+  MachineScreenshotsDocument,
   DisconnectMinionVpnClientDocument,
   LoadMinionSessionCommandsDocument,
   SetMinionTunnelRoutesDocument,
@@ -50,7 +51,7 @@ import {
   SetMinionTunnelCapDocument,
   UnloadMinionSessionCommandsDocument,
   type RecordingsQuery,
-  type SessionRecordingsQuery,
+  type MachineRecordingsQuery,
   type MinionProcessFold,
   type MinionSessionMarkInput,
   type MinionTaskProcessesQuery,
@@ -99,8 +100,12 @@ export const minionTaskKeys = {
     [...minionTaskKeys.all, "fileStrings", fileId, filter] as const,
   tunnelStreams: (taskId: string, filter: TunnelStreamsFilter) => [...minionTaskKeys.all, "tunnelStreams", taskId, filter] as const,
   recordings: (taskId: string) => [...minionTaskKeys.all, "recordings", taskId] as const,
-  sessionRecordings: (sessionId: string) => [...minionTaskKeys.all, "sessionRecordings", sessionId] as const,
-  sessionScreenshots: (sessionId: string) => [...minionTaskKeys.all, "sessionScreenshots", sessionId] as const,
+  machineRecordings: (operationId: string, machine: string) => [...minionTaskKeys.all, "machineRecordings", operationId, machine] as const,
+  machineRecordingPage: (operationId: string, machine: string, sessionId: string | null) =>
+    [...minionTaskKeys.machineRecordings(operationId, machine), sessionId] as const,
+  machineScreenshots: (operationId: string, machine: string) => [...minionTaskKeys.all, "machineScreenshots", operationId, machine] as const,
+  machineScreenshotPage: (operationId: string, machine: string, sessionId: string | null) =>
+    [...minionTaskKeys.machineScreenshots(operationId, machine), sessionId] as const,
   processes: (taskId: string, view: ProcessesView) => [...minionTaskKeys.all, "processes", taskId, view] as const,
   table: (taskId: string, view: TableView) => [...minionTaskKeys.all, "table", taskId, view] as const,
   eventSequence: (taskId: string) => [...minionTaskKeys.all, "eventSequence", taskId] as const,
@@ -453,30 +458,30 @@ export function useRecordings(taskId: string, version: string, enabled = true) {
   return query
 }
 
-/** Every recording of a session, newest first a page at a time. */
-export function useSessionRecordings(operationId: string, sessionId: string, enabled = true) {
+/** Every recording of a machine, optionally one session's, newest first a page at a time. */
+export function useMachineRecordings(operationId: string, machine: string, sessionId: string | null, enabled = true) {
   return useInfiniteQuery({
-    queryKey: minionTaskKeys.sessionRecordings(sessionId),
-    queryFn: ({ pageParam }) => graphqlClient(SessionRecordingsDocument, { operationId, sessionId, last: 50, before: pageParam }),
+    queryKey: minionTaskKeys.machineRecordingPage(operationId, machine, sessionId),
+    queryFn: ({ pageParam }) => graphqlClient(MachineRecordingsDocument, { operationId, machine, sessionId, last: 50, before: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.operationRecordings.pageInfo.startCursor ?? undefined,
-    enabled: enabled && operationId !== "" && sessionId !== "",
+    enabled: enabled && operationId !== "" && machine !== "",
   })
 }
 
-/** Every screenshot of a session, newest first a page at a time. */
-export function useSessionScreenshots(operationId: string, sessionId: string, enabled = true) {
+/** Every screenshot of a machine, optionally one session's, newest first a page at a time. */
+export function useMachineScreenshots(operationId: string, machine: string, sessionId: string | null, enabled = true) {
   return useInfiniteQuery({
-    queryKey: minionTaskKeys.sessionScreenshots(sessionId),
-    queryFn: ({ pageParam }) => graphqlClient(SessionScreenshotsDocument, { operationId, sessionId, last: 50, before: pageParam }),
+    queryKey: minionTaskKeys.machineScreenshotPage(operationId, machine, sessionId),
+    queryFn: ({ pageParam }) => graphqlClient(MachineScreenshotsDocument, { operationId, machine, sessionId, last: 50, before: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.minionFiles.pageInfo.startCursor ?? undefined,
-    enabled: enabled && operationId !== "" && sessionId !== "",
+    enabled: enabled && operationId !== "" && machine !== "",
   })
 }
 
 type RecordingPages = InfiniteData<RecordingsQuery, string | null>
-type SessionRecordingPages = InfiniteData<SessionRecordingsQuery, string | null>
+type MachineRecordingPages = InfiniteData<MachineRecordingsQuery, string | null>
 
 /** Deletes a recording that ended: gone from its task's list at once. */
 export function useDeleteRecording(taskId: string) {
@@ -498,7 +503,7 @@ export function useDeleteRecording(taskId: string) {
             }
           : data,
       )
-      queryClient.setQueriesData<SessionRecordingPages>({ queryKey: [...minionTaskKeys.all, "sessionRecordings"] }, (data) =>
+      queryClient.setQueriesData<MachineRecordingPages>({ queryKey: [...minionTaskKeys.all, "machineRecordings"] }, (data) =>
         data
           ? {
               ...data,
@@ -753,6 +758,7 @@ export function useDisconnectMinionVPNClient() {
 /** Keeps a session's tasks live: queued, sent, output, ended. */
 export function useMinionTaskSubscription(sessionId: string) {
   const queryClient = useQueryClient()
+  const machine = useFileBrowser(sessionId).data?.fileBrowser
   useSubscription(
     MinionTaskChangedDocument,
     { sessionId },
@@ -761,11 +767,11 @@ export function useMinionTaskSubscription(sessionId: string) {
       onData: (data) => {
         const task = data.minionTaskChanged
         upsertMinionTask(queryClient, task)
-        if (task.result === "media_stream" || task.tunnel) {
-          void queryClient.invalidateQueries({ queryKey: minionTaskKeys.sessionRecordings(sessionId) })
+        if ((task.result === "media_stream" || task.tunnel) && machine) {
+          void queryClient.invalidateQueries({ queryKey: minionTaskKeys.machineRecordings(task.operationId, machine.key) })
         }
-        if (task.result === "screenshot" || task.file?.kind === "screenshot") {
-          void queryClient.invalidateQueries({ queryKey: minionTaskKeys.sessionScreenshots(sessionId) })
+        if ((task.result === "screenshot" || task.file?.kind === "screenshot") && machine) {
+          void queryClient.invalidateQueries({ queryKey: minionTaskKeys.machineScreenshots(task.operationId, machine.key) })
         }
       },
     },

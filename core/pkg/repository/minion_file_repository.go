@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -65,6 +66,12 @@ type IMinionFileRepository interface {
 	// ListBySessionKind is one session's files of a kind within an
 	// operation, newest first, before a page's cursor, at most limit.
 	ListBySessionKind(ctx context.Context, operationID, sessionID uuid.UUID, kind string, before *MinionFileCursor, limit int64) ([]models.MinionFile, error)
+	// ListByMachineKind is one machine's files of a kind, optionally narrowed
+	// to a session, newest first, before a page's cursor, at most limit.
+	ListByMachineKind(ctx context.Context, operationID uuid.UUID, machine, kind string, sessionID *uuid.UUID, before *MinionFileCursor, limit int64) ([]models.MinionFile, error)
+	// BackfillScreenshotMachines stamps legacy screenshots with their
+	// session's machine key, or session:<id> when that session is gone.
+	BackfillScreenshotMachines(ctx context.Context, sessions IMinionSessionRepository) (int64, error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 	// TaskFiles are the task files uploaded before before.
 	TaskFiles(ctx context.Context, before time.Time) ([]models.MinionFile, error)
@@ -88,6 +95,8 @@ func NewMinionFileRepository(db database.Database) IMinionFileRepository {
 		{Key: []string{"operation_id", "kind", "-createAt", "-file_id"}},
 		// A session's files of a kind within an operation, a page at a time.
 		{Key: []string{"operation_id", "session_id", "kind", "-createAt", "-file_id"}},
+		// A machine's files of a kind within an operation, a page at a time.
+		{Key: []string{"operation_id", "machine", "kind", "-createAt", "-file_id"}},
 	})
 	return &minionFileRepository{coll: db.Collection(minionFileCollection)}
 }
@@ -255,6 +264,45 @@ func (r *minionFileRepository) ListBySessionKind(ctx context.Context, operationI
 	var out []models.MinionFile
 	err := r.coll.Find(ctx, filter).Sort("-createAt", "-file_id").Limit(limit).All(&out)
 	return out, err
+}
+
+func (r *minionFileRepository) ListByMachineKind(ctx context.Context, operationID uuid.UUID, machine, kind string, sessionID *uuid.UUID, before *MinionFileCursor, limit int64) ([]models.MinionFile, error) {
+	filter := minionFilesByKind(operationID, kind, before)
+	filter["machine"] = machine
+	if sessionID != nil {
+		filter["session_id"] = *sessionID
+	}
+	var out []models.MinionFile
+	err := r.coll.Find(ctx, filter).Sort("-createAt", "-file_id").Limit(limit).All(&out)
+	return out, err
+}
+
+func (r *minionFileRepository) BackfillScreenshotMachines(ctx context.Context, sessions IMinionSessionRepository) (int64, error) {
+	legacy := func() bson.M {
+		return bson.M{"kind": models.MinionFileKindScreenshot,
+			"$or": bson.A{bson.M{"machine": bson.M{"$exists": false}}, bson.M{"machine": ""}}}
+	}
+	var rows []models.MinionFile
+	if err := r.coll.Find(ctx, legacy()).All(&rows); err != nil {
+		return 0, fmt.Errorf("backfill screenshot machines: list: %w", err)
+	}
+	var n int64
+	for _, file := range rows {
+		machine := "session:" + file.SessionID.String()
+		session, err := sessions.FindBySessionID(ctx, file.SessionID)
+		if err == nil {
+			machine = models.FsMachineKey(*session)
+		} else if !IsNotFound(err) {
+			return n, fmt.Errorf("backfill screenshot machines: session %s: %w", file.SessionID, err)
+		}
+		filter := legacy()
+		filter["file_id"] = file.FileID
+		if err := r.coll.UpdateOne(ctx, filter, bson.M{"$set": bson.M{"machine": machine}}); err != nil {
+			return n, fmt.Errorf("backfill screenshot machines: file %s: %w", file.FileID, err)
+		}
+		n++
+	}
+	return n, nil
 }
 
 func (r *minionFileRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {

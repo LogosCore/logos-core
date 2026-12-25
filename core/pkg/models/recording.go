@@ -22,8 +22,11 @@ type Recording struct {
 
 	RecordingID uuid.UUID `bson:"recording_id" json:"recording_id"`
 	OperationID uuid.UUID `bson:"operation_id" json:"operation_id"`
-	SessionID   uuid.UUID `bson:"session_id" json:"session_id"`
-	TaskID      uuid.UUID `bson:"task_id" json:"task_id"`
+	// Machine is the snapshot key of the machine the task ran on when the
+	// recording began (FsMachineKey). It stays with the recording.
+	Machine   string    `bson:"machine,omitempty" json:"machine,omitempty"`
+	SessionID uuid.UUID `bson:"session_id" json:"session_id"`
+	TaskID    uuid.UUID `bson:"task_id" json:"task_id"`
 	// Number is its number in the task, from 1: the task's recordings are
 	// listed by it, the latest first.
 	Number int64 `bson:"number" json:"number"`

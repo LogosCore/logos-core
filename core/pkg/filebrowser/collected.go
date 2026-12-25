@@ -14,9 +14,10 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
 
-// CollectedFile is a complete downloaded file core holds for an entry of a
-// machine's file browser snapshot (docs: contracts/file-browser.md, Exporting
-// and syncing downloaded files).
+// CollectedFile is a complete host download, screenshot, or recording core
+// holds for a machine (docs: contracts/file-browser.md, Exporting and syncing
+// downloaded files). Recording selects the recording opener; Version is its
+// representation's ETag when no SHA-256 is available.
 type CollectedFile struct {
 	Machine     string
 	HostPath    string
@@ -28,6 +29,8 @@ type CollectedFile struct {
 	SHA256      []byte
 	ContentType string
 	ModTime     time.Time
+	Recording   bool
+	Version     string
 }
 
 // CollectedNode is a directory or file in a virtual read-only tree of
@@ -247,6 +250,11 @@ func (s *Service) CollectedTreeForMachine(ctx context.Context, op uuid.UUID, mac
 	if err != nil {
 		return nil, err
 	}
+	media, err := s.collectedMediaForMachine(ctx, op, machine)
+	if err != nil {
+		return nil, err
+	}
+	collected = append(collected, media...)
 	root := &CollectedNode{IsDir: true}
 	for i := range collected {
 		f := collected[i]
@@ -265,15 +273,17 @@ func (s *Service) CollectedTreeForOperation(ctx context.Context, op uuid.UUID) (
 	if err != nil {
 		return nil, err
 	}
-	root := &CollectedNode{IsDir: true}
-	if len(entries) == 0 {
-		return root, nil
-	}
 	files, err := s.loadDownloadedFiles(ctx, entries)
 	if err != nil {
 		return nil, err
 	}
 	collected := collectEntries(op, entries, files, "")
+	media, err := s.collectedMediaForOperation(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+	collected = append(collected, media...)
+	root := &CollectedNode{IsDir: true}
 	machineDirs := assignMachineDAVNames(collected)
 	for i := range collected {
 		f := collected[i]

@@ -19,8 +19,11 @@ func TestIntegrationRecordingsInOperation(t *testing.T) {
 	base := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	var all []uuid.UUID
 	for i := range 7 {
-		r := &models.Recording{RecordingID: uuid.New(), OperationID: op, SessionID: uuid.New(), Front: "rdp",
+		r := &models.Recording{RecordingID: uuid.New(), OperationID: op, Machine: "linux-machine-id:machine-a", SessionID: uuid.New(), Front: "rdp",
 			StartedAt: base.Add(time.Duration(i/2) * time.Minute), State: models.RecordingStateSaved}
+		if i == 1 {
+			r.Machine = "linux-machine-id:machine-b"
+		}
 		if i%3 == 0 {
 			r.SessionID, r.Front = sess, "terminal"
 		}
@@ -65,9 +68,52 @@ func TestIntegrationRecordingsInOperation(t *testing.T) {
 	if err != nil || len(recs) != 3 {
 		t.Fatalf("a session's terminals: %d %v", len(recs), err)
 	}
+	machine := "linux-machine-id:machine-a"
+	recs, err = repo.ListInOperation(ctx, RecordingQuery{OperationID: op, Machine: &machine}, 10)
+	if err != nil || len(recs) != 6 {
+		t.Fatalf("a machine's recordings: %d %v", len(recs), err)
+	}
+	recs, err = repo.ListInOperation(ctx, RecordingQuery{OperationID: op, Machine: &machine, SessionID: &sess}, 10)
+	if err != nil || len(recs) != 3 {
+		t.Fatalf("a session of the machine's recordings: %d %v", len(recs), err)
+	}
 	since := base.Add(2 * time.Minute)
 	recs, err = repo.ListInOperation(ctx, RecordingQuery{OperationID: op, Since: &since}, 10)
 	if err != nil || len(recs) != 3 {
 		t.Fatalf("since: %d %v", len(recs), err)
+	}
+}
+
+func TestIntegrationRecordingMachineBackfill(t *testing.T) {
+	db := integrationDB(t)
+	ctx := context.Background()
+	repo := NewRecordingRepository(db)
+	sessions := NewMinionSessionRepository(db)
+	op, stableID, missingID := uuid.New(), uuid.New(), uuid.New()
+	stable := &models.MinionSession{SessionID: stableID, OperationID: op, Hello: models.MinionHello{MachineID: "linux-machine-id:machine-a"}}
+	if err := sessions.Insert(ctx, stable); err != nil {
+		t.Fatal(err)
+	}
+	for _, sessionID := range []uuid.UUID{stableID, missingID} {
+		if err := repo.Insert(ctx, &models.Recording{RecordingID: uuid.New(), OperationID: op, SessionID: sessionID, StartedAt: time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := repo.BackfillMachines(ctx, sessions)
+	if err != nil || n != 2 {
+		t.Fatalf("backfilled %d recordings, %v", n, err)
+	}
+	if n, err = repo.BackfillMachines(ctx, sessions); err != nil || n != 0 {
+		t.Fatalf("second backfill = %d, %v", n, err)
+	}
+	for sessionID, want := range map[uuid.UUID]string{
+		stableID:  "linux-machine-id:machine-a",
+		missingID: "session:" + missingID.String(),
+	} {
+		machine := want
+		recs, err := repo.ListInOperation(ctx, RecordingQuery{OperationID: op, Machine: &machine}, 10)
+		if err != nil || len(recs) != 1 || recs[0].SessionID != sessionID || recs[0].Machine != want {
+			t.Fatalf("backfilled recording for %s: %+v, %v", sessionID, recs, err)
+		}
 	}
 }

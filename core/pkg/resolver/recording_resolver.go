@@ -116,7 +116,7 @@ func (r *minionTaskResolver) DeleteRecording(ctx context.Context, id string) (bo
 
 // recordingModel is a recording as GraphQL.
 func recordingModel(rec *models.Recording) *model.Recording {
-	m := &model.Recording{ID: rec.RecordingID.String(), TaskID: rec.TaskID.String(), SessionID: rec.SessionID.String(), Number: int(rec.Number), Front: rec.Front,
+	m := &model.Recording{ID: rec.RecordingID.String(), TaskID: rec.TaskID.String(), SessionID: rec.SessionID.String(), Machine: optional(rec.Machine), Number: int(rec.Number), Front: rec.Front,
 		Format: rec.FileFormat(), Username: rec.Username, Client: rec.Client, Stream: int(rec.Stream), Width: rec.Width, Height: rec.Height, Keys: rec.Keys, State: rec.State,
 		StartedAt: rec.StartedAt.UTC().Format(time.RFC3339Nano), EndedAt: taskTime(rec.EndedAt), DurationMs: int(rec.DurationMs),
 		Size: int(rec.Size), Lost: int(rec.Lost), End: strPtr(rec.End), Msg: strPtr(rec.Msg),
@@ -146,9 +146,9 @@ func recordingModel(rec *models.Recording) *model.Recording {
 }
 
 // OperationRecordings is a page of an operation's recordings, the latest
-// first, for a viewer of it: a session's, a front's, those started at or
-// after since. Its cursor is the page's last: its start and id.
-func (r *minionTaskResolver) OperationRecordings(ctx context.Context, operationID string, sessionID, front, since *string,
+// first, for a viewer of it: a machine's, a session's, a front's, those
+// started at or after since. Its cursor is the page's last: its start and id.
+func (r *minionTaskResolver) OperationRecordings(ctx context.Context, operationID string, machine, sessionID, front, since *string,
 	last *int, before *string) (*model.RecordingPage, error) {
 	op, err := uuid.Parse(operationID)
 	if err != nil {
@@ -165,7 +165,7 @@ func (r *minionTaskResolver) OperationRecordings(ctx context.Context, operationI
 	if r.recordings == nil {
 		return page, nil
 	}
-	q := repository.RecordingQuery{OperationID: op, Front: strings.TrimSpace(deref(front))}
+	q := repository.RecordingQuery{OperationID: op, Machine: optional(strings.TrimSpace(deref(machine))), Front: strings.TrimSpace(deref(front))}
 	if sessionID != nil && *sessionID != "" {
 		sid, err := uuid.Parse(*sessionID)
 		if err != nil {

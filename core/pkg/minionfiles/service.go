@@ -403,6 +403,9 @@ func (s *Service) begin(ctx context.Context, session *models.MinionSession, c pr
 	f := &models.MinionFile{FileID: uuid.New(), Kind: kindOf(t.Result), OperationID: t.OperationID, SessionID: session.SessionID,
 		TaskID: taskID, Xfer: c.Xfer, Name: c.Name, Total: int64(*c.Total), State: models.MinionFileReceiving, LastChunkAt: s.now(),
 		MaxRate: t.MaxRate}
+	if f.Kind == models.MinionFileKindScreenshot {
+		f.Machine = models.FsMachineKey(*session)
+	}
 	if err := s.files.Insert(ctx, f); err != nil {
 		if mongo.IsDuplicateKeyError(err) {
 			f, err = s.files.FindByXfer(ctx, session.SessionID, c.Xfer)

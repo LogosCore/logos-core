@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -107,6 +108,63 @@ func (s *stubFBFiles) FilesByIDs(_ context.Context, ids []uuid.UUID) (map[uuid.U
 	return out, nil
 }
 
+func (s *stubFBFiles) Files(_ context.Context, op uuid.UUID, kind string, _ *repository.MinionFileCursor, _ int64) ([]models.MinionFile, error) {
+	var out []models.MinionFile
+	for _, f := range s.files {
+		if f.OperationID == op && f.Kind == kind {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+func (s *stubFBFiles) MachineFiles(_ context.Context, op uuid.UUID, machine, kind string, sessionID *uuid.UUID, _ *repository.MinionFileCursor, _ int64) ([]models.MinionFile, error) {
+	var out []models.MinionFile
+	for _, f := range s.files {
+		if f.OperationID == op && f.Machine == machine && f.Kind == kind && (sessionID == nil || f.SessionID == *sessionID) {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+type stubFBRecordings struct {
+	recs       []models.Recording
+	blobs      map[uuid.UUID][]byte
+	opens      int
+	videoOpens int
+}
+
+func (s *stubFBRecordings) ListInOperation(_ context.Context, q repository.RecordingQuery, _ int64) ([]models.Recording, error) {
+	var out []models.Recording
+	for _, rec := range s.recs {
+		if rec.OperationID == q.OperationID && (q.Machine == nil || rec.Machine == *q.Machine) {
+			out = append(out, rec)
+		}
+	}
+	return out, nil
+}
+
+func (s *stubFBRecordings) Open(_ context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error) {
+	s.opens++
+	for _, rec := range s.recs {
+		if rec.RecordingID == id {
+			return seekReadCloser{bytes.NewReader(s.blobs[id])}, &rec, nil
+		}
+	}
+	return nil, nil, repository.ErrNotFound
+}
+
+func (s *stubFBRecordings) Video(_ context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error) {
+	s.videoOpens++
+	for _, rec := range s.recs {
+		if rec.RecordingID == id {
+			return seekReadCloser{bytes.NewReader(s.blobs[id])}, &rec, nil
+		}
+	}
+	return nil, nil, repository.ErrNotFound
+}
+
 func newTestFBFixture(t *testing.T) (
 	*gin.Engine,
 	uuid.UUID, // opID
@@ -115,6 +173,7 @@ func newTestFBFixture(t *testing.T) (
 	uuid.UUID, // outsiderUserID
 	*stubFBFiles,
 	*stubFBOps,
+	*stubFBRecordings,
 ) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -158,6 +217,34 @@ func newTestFBFixture(t *testing.T) (
 			f1ID: b1,
 			f2ID: b2,
 		},
+	}
+	screenshotID, incompleteID := uuid.New(), uuid.New()
+	screenshotBody := []byte("screenshot-png-bytes")
+	screenshotSum := sha256.Sum256(screenshotBody)
+	files.files[screenshotID] = models.MinionFile{
+		FileID: screenshotID, OperationID: opID, Machine: machine, SessionID: sessionID, TaskID: uuid.New(),
+		Kind: models.MinionFileKindScreenshot, Name: "screen.png", Total: int64(len(screenshotBody)), SHA256: screenshotSum[:],
+		ContentType: "image/png", State: models.MinionFileComplete, DoneAt: &mod,
+	}
+	files.blobs[screenshotID] = screenshotBody
+	files.files[incompleteID] = models.MinionFile{
+		FileID: incompleteID, OperationID: opID, Machine: machine, Kind: models.MinionFileKindScreenshot,
+		Name: "incomplete.png", State: models.MinionFileReceiving,
+	}
+	rawRecordingID, videoRecordingID := uuid.New(), uuid.New()
+	rawBody, videoBody := []byte("terminal-recording"), []byte("converted-mp4")
+	ended := mod.Add(time.Hour)
+	recordings := &stubFBRecordings{
+		recs: []models.Recording{
+			{RecordingID: rawRecordingID, OperationID: opID, Machine: machine, SessionID: sessionID, TaskID: uuid.New(), Number: 2,
+				Front: "terminal", Format: models.RecordingFormatAsciicast, State: models.RecordingStateSaved, Size: int64(len(rawBody)), StartedAt: mod, EndedAt: &ended},
+			{RecordingID: videoRecordingID, OperationID: opID, Machine: machine, SessionID: sessionID, TaskID: uuid.New(), Number: 1,
+				Front: "rdp", State: models.RecordingStateSaved, Size: 10, Video: models.RecordingVideoConverted, VideoSize: int64(len(videoBody)), StartedAt: mod, EndedAt: &ended},
+			{RecordingID: uuid.New(), OperationID: opID, Machine: machine, TaskID: uuid.New(), Front: "terminal", State: models.RecordingStateRecording, Size: 20},
+			{RecordingID: uuid.New(), OperationID: opID, Machine: machine, TaskID: uuid.New(), Front: "terminal", State: models.RecordingStateSaved, Size: 20, CleanedAt: &ended},
+			{RecordingID: uuid.New(), OperationID: opID, Machine: machine, TaskID: uuid.New(), Front: "terminal", State: models.RecordingStateFailed, Size: 20},
+		},
+		blobs: map[uuid.UUID][]byte{rawRecordingID: rawBody, videoRecordingID: videoBody},
 	}
 
 	entries := &stubFBEntries{
@@ -204,8 +291,8 @@ func newTestFBFixture(t *testing.T) (
 			},
 		},
 	}
-	fb := filebrowser.NewService(entries, nil, nil, nil, files, nil, zap.NewNop())
-	ctrl := NewFileBrowserController(sessions, fb, files, ops, zap.NewNop())
+	fb := filebrowser.NewService(entries, nil, nil, nil, files, nil, zap.NewNop()).WithMedia(recordings, files)
+	ctrl := NewFileBrowserController(sessions, fb, files, recordings, ops, zap.NewNop())
 
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
@@ -224,11 +311,11 @@ func newTestFBFixture(t *testing.T) (
 		r.Handle(m, "/api/v1/operations/:id/dav", ctrl.OperationDAV)
 		r.Handle(m, "/api/v1/operations/:id/dav/*path", ctrl.OperationDAV)
 	}
-	return r, opID, sessionID, viewerID, outsiderID, files, ops
+	return r, opID, sessionID, viewerID, outsiderID, files, ops, recordings
 }
 
 func TestFileBrowserExportZip(t *testing.T) {
-	r, _, sessionID, viewerID, outsiderID, _, _ := newTestFBFixture(t)
+	r, _, sessionID, viewerID, outsiderID, _, _, _ := newTestFBFixture(t)
 
 	// Outsider gets 404.
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.zip", nil)
@@ -283,7 +370,7 @@ func TestFileBrowserExportZip(t *testing.T) {
 }
 
 func TestFileBrowserMachineWebDAV(t *testing.T) {
-	r, opID, sessionID, viewerID, outsiderID, _, ops := newTestFBFixture(t)
+	r, opID, sessionID, viewerID, outsiderID, _, ops, _ := newTestFBFixture(t)
 	requestRoot := "/api/v1/operations/" + opID.String() + "/machines/win-machine-guid%3A1234-5678/dav/"
 	canonicalRoot := "/api/v1/operations/" + opID.String() + "/machines/" + testFBMachine + "/dav/"
 
@@ -348,8 +435,74 @@ func TestFileBrowserMachineWebDAV(t *testing.T) {
 	}
 }
 
+func TestFileBrowserMediaWebDAV(t *testing.T) {
+	r, opID, _, viewerID, _, files, _, recs := newTestFBFixture(t)
+	root := "/api/v1/operations/" + opID.String() + "/machines/" + testFBMachine + "/dav/"
+	var shot models.MinionFile
+	for _, f := range files.files {
+		if f.Kind == models.MinionFileKindScreenshot && f.State == models.MinionFileComplete {
+			shot = f
+		}
+	}
+	raw, video := recs.recs[0], recs.recs[1]
+	shotPath := "logos-screenshots/" + shot.FileID.String() + "-screen.png"
+	rawPath := fmt.Sprintf("logos-recordings/terminal-%s-%d-%s.cast", raw.TaskID.String()[:8], raw.Number, raw.RecordingID)
+	videoPath := fmt.Sprintf("logos-recordings/desktop-rdp-%s-%d-%s.mp4", video.TaskID.String()[:8], video.Number, video.RecordingID)
+
+	req := httptest.NewRequest("PROPFIND", root, nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	req.Header.Set("Depth", "infinity")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusMultiStatus {
+		t.Fatalf("media PROPFIND status = %d: %s", w.Code, w.Body.String())
+	}
+	for _, path := range []string{shotPath, rawPath, videoPath} {
+		if !strings.Contains(w.Body.String(), root+path) {
+			t.Errorf("media PROPFIND missing %q: %s", root+path, w.Body.String())
+		}
+	}
+	if strings.Contains(w.Body.String(), "incomplete.png") {
+		t.Error("incomplete screenshot appeared in DAV")
+	}
+
+	get := func(method, path string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, root+path, nil)
+		req.Header.Set("X-Test-User", viewerID.String())
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+	w = get(http.MethodGet, shotPath)
+	if w.Code != http.StatusOK || w.Body.String() != "screenshot-png-bytes" || w.Header().Get("Content-Type") != "image/png" || w.Header().Get("ETag") == "" {
+		t.Fatalf("screenshot GET = (%d, %q, %q, ETag %q)", w.Code, w.Body.String(), w.Header().Get("Content-Type"), w.Header().Get("ETag"))
+	}
+	w = get(http.MethodGet, rawPath)
+	if w.Code != http.StatusOK || w.Body.String() != "terminal-recording" || w.Header().Get("Content-Type") != "application/x-asciicast" || w.Header().Get("ETag") == "" {
+		t.Fatalf("raw recording GET = (%d, %q, %q, ETag %q)", w.Code, w.Body.String(), w.Header().Get("Content-Type"), w.Header().Get("ETag"))
+	}
+	w = get(http.MethodHead, videoPath)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Length") != "13" || recs.videoOpens != 0 {
+		t.Fatalf("converted video HEAD = (%d, len %q, opens %d)", w.Code, w.Header().Get("Content-Length"), recs.videoOpens)
+	}
+	w = get(http.MethodGet, videoPath)
+	if w.Code != http.StatusOK || w.Body.String() != "converted-mp4" || w.Header().Get("Content-Type") != "video/mp4" || recs.videoOpens != 1 {
+		t.Fatalf("converted video GET = (%d, %q, %q, opens %d)", w.Code, w.Body.String(), w.Header().Get("Content-Type"), recs.videoOpens)
+	}
+
+	req = httptest.NewRequest("PROPFIND", "/api/v1/operations/"+opID.String()+"/dav/", nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	req.Header.Set("Depth", "infinity")
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusMultiStatus || !strings.Contains(w.Body.String(), "win-machine-guid_1234-5678/logos-screenshots/") || !strings.Contains(w.Body.String(), "win-machine-guid_1234-5678/logos-recordings/") {
+		t.Fatalf("operation DAV missing media folders (%d): %s", w.Code, w.Body.String())
+	}
+}
+
 func TestFileBrowserWebDAVReadOnlyAndDelta(t *testing.T) {
-	r, opID, sessionID, viewerID, outsiderID, files, _ := newTestFBFixture(t)
+	r, opID, sessionID, viewerID, outsiderID, files, _, _ := newTestFBFixture(t)
 
 	// 1. OPTIONS reports WebDAV class 1 and read-only methods (with or without trailing slash).
 	for _, suffix := range []string{"/dav", "/dav/"} {

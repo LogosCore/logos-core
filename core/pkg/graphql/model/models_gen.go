@@ -1267,6 +1267,7 @@ type MinionFile struct {
 	Kind        *string `json:"kind,omitempty"`
 	TaskID      *string `json:"taskId,omitempty"`
 	SessionID   *string `json:"sessionId,omitempty"`
+	Machine     *string `json:"machine,omitempty"`
 	Width       *int    `json:"width,omitempty"`
 	Height      *int    `json:"height,omitempty"`
 	Display     *string `json:"display,omitempty"`
@@ -2458,6 +2459,7 @@ type Recording struct {
 	ID         string            `json:"id"`
 	TaskID     string            `json:"taskId"`
 	SessionID  string            `json:"sessionId"`
+	Machine    *string           `json:"machine,omitempty"`
 	Number     int               `json:"number"`
 	Front      string            `json:"front"`
 	Format     string            `json:"format"`
