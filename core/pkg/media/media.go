@@ -275,9 +275,11 @@ func (s *Service) open(ctx context.Context, t *models.MinionTask, head protocol.
 		for _, tr := range head.Tracks {
 			if tr.Kind == protocol.MediaAudio && tr.Codec == protocol.CodecPCMS16LE {
 				taskID := t.TaskID
-				trs[tr.ID] = startLiveTranscriber(cfg, tr, func(ev TranscriptEvent) {
+				if lt := startLiveTranscriber(cfg, tr, func(ev TranscriptEvent) {
 					s.emitTranscript(taskID, ev)
-				}, s.logger)
+				}, s.logger); lt != nil {
+					trs[tr.ID] = lt
+				}
 			}
 		}
 		if len(trs) > 0 {

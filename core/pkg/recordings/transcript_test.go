@@ -40,11 +40,12 @@ func TestHTTPTranscriber(t *testing.T) {
 		_, _ = w.Write([]byte(`{
 			"language": "uk",
 			"duration": 12.5,
-			"text": "  Привіт. Здравствуйте. ",
+			"text": "  Привіт. Субтитры Здравствуйте. ",
 			"segments": [
-				{"id": 1, "start": 1.25, "end": 3.5, "text": " Привіт. "},
+				{"id": 1, "start": 1.25, "end": 3.5, "text": " Привіт. ", "avg_logprob": -0.25, "no_speech_prob": 0.02, "compression_ratio": 1.1},
 				{"id": 2, "start": 3.5, "end": 4.0, "text": "   "},
-				{"id": 3, "start": 5.0, "end": 7.25, "text": " Здравствуйте. "}
+				{"id": 3, "start": 4.0, "end": 4.8, "text": " Субтитры ", "avg_logprob": -1.10, "no_speech_prob": 0.90, "compression_ratio": 1.0},
+				{"id": 4, "start": 5.0, "end": 7.25, "text": " Здравствуйте. ", "avg_logprob": -0.30, "no_speech_prob": 0.04, "compression_ratio": 1.1}
 			]
 		}`))
 	}))

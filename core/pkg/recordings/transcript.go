@@ -100,10 +100,13 @@ type openAIVerboseTranscript struct {
 	Duration float64 `json:"duration"`
 	Text     string  `json:"text"`
 	Segments []struct {
-		ID    int     `json:"id"`
-		Start float64 `json:"start"`
-		End   float64 `json:"end"`
-		Text  string  `json:"text"`
+		ID               int     `json:"id"`
+		Start            float64 `json:"start"`
+		End              float64 `json:"end"`
+		Text             string  `json:"text"`
+		AvgLogprob       float64 `json:"avg_logprob"`
+		NoSpeechProb     float64 `json:"no_speech_prob"`
+		CompressionRatio float64 `json:"compression_ratio"`
 	} `json:"segments"`
 }
 
@@ -126,6 +129,9 @@ func (t *HTTPTranscriber) Transcribe(ctx context.Context, recording io.Reader) (
 				return err
 			}
 			if err := mw.WriteField("vad_filter", "true"); err != nil {
+				return err
+			}
+			if err := mw.WriteField("temperature", "0"); err != nil {
 				return err
 			}
 			if t.language != "" {
@@ -184,10 +190,13 @@ func normalizeVerboseTranscript(raw []byte) ([]byte, error) {
 		Text:       strings.TrimSpace(wire.Text),
 		Segments:   make([]TranscriptSegment, 0, len(wire.Segments)),
 	}
-	var speechMs int64
+	var (
+		speechMs  int64
+		keptTexts []string
+	)
 	for i, seg := range wire.Segments {
 		text := strings.TrimSpace(seg.Text)
-		if text == "" {
+		if isRecordingHallucination(text, seg.AvgLogprob, seg.NoSpeechProb, seg.CompressionRatio) {
 			continue
 		}
 		startMs := int64(math.Round(max(0, seg.Start) * 1000))
@@ -205,9 +214,32 @@ func normalizeVerboseTranscript(raw []byte) ([]byte, error) {
 			EndMs:   endMs,
 			Text:    text,
 		})
+		keptTexts = append(keptTexts, text)
+	}
+	if len(wire.Segments) > 0 {
+		out.Text = strings.Join(keptTexts, " ")
 	}
 	out.SpeechMs = speechMs
 	return json.Marshal(out)
+}
+
+func isRecordingHallucination(text string, avgLogprob, noSpeechProb, compressionRatio float64) bool {
+	if text == "" {
+		return true
+	}
+	if compressionRatio > 2.6 {
+		return true
+	}
+	if avgLogprob != 0 && avgLogprob < -1.35 {
+		return true
+	}
+	if noSpeechProb > 0.80 && avgLogprob < -0.85 {
+		return true
+	}
+	if noSpeechProb > 0.60 && len([]rune(strings.Trim(text, " .,!?…-—"))) <= 1 {
+		return true
+	}
+	return false
 }
 
 // Transcript reads an encoded media recording's transcript (JSON): the one

@@ -463,12 +463,24 @@ func (s *Service) convertMedia(ctx context.Context, rec *models.Recording) error
 			defer s.wg.Done()
 			tctx, cancel := context.WithTimeout(context.Background(), transcriberTimeout)
 			defer cancel()
+			stopWatch := make(chan struct{})
+			defer close(stopWatch)
+			go func() {
+				select {
+				case <-s.stop:
+					cancel()
+				case <-stopWatch:
+				}
+			}()
 			s.transcribing.Lock()
 			defer s.transcribing.Unlock()
+			if tctx.Err() != nil {
+				return
+			}
 			if _, _, err := s.store.Get(tctx, transcriptKey(recID)); err == nil {
 				return
 			}
-			if _, err := s.makeTranscript(tctx, recID, bytes.NewReader(videoCopy)); err != nil && !errors.Is(err, ErrNoTranscriber) {
+			if _, err := s.makeTranscript(tctx, recID, bytes.NewReader(videoCopy)); err != nil && !errors.Is(err, ErrNoTranscriber) && tctx.Err() == nil {
 				s.logger.Warn("A recording's transcript is not made: it is when it is asked for", zap.String("recording_id", recID.String()),
 					zap.Error(err))
 			}
