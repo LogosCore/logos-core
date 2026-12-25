@@ -82,8 +82,6 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
   useEffect(() => {
     const ac = new AbortController()
     let retry: ReturnType<typeof setTimeout> | undefined
-    setTranscript(null)
-    setTranscriptNote(null)
     const slow = setTimeout(() => setTranscriptNote("Transcribing speech…"), 400)
     const load = async (tries: number) => {
       try {
@@ -92,6 +90,7 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
           const body = (await res.json().catch(() => null)) as { error?: string } | null
           if (body?.error?.includes("no transcriber")) {
             clearTimeout(slow)
+            setTranscript(null)
             setTranscriptNote(null)
             return
           }
@@ -113,6 +112,7 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
       } catch (err) {
         if (ac.signal.aborted) return
         clearTimeout(slow)
+        setTranscript(null)
         setTranscriptNote(`No transcript: ${err instanceof Error ? err.message : "it could not be read"}`)
       }
     }
