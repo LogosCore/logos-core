@@ -93,7 +93,10 @@ import zlib from "node:zlib"
 // Raised to 941 at 940.5 / 258.2 with session Media: its generated GraphQL
 // operations and the shell's menu/workspace wiring. The recording players and
 // screenshot gallery stay lazy.
-const BUDGET_RAW_KB = 941
+// Raised to 944 at 941.9 / 258.3 with live & recording speech-to-text UI:
+// Tailwind CSS utility classes only (first-paint JS chunks unchanged at
+// 459.3 KB entry / 167.1 KB base-ui).
+const BUDGET_RAW_KB = 944
 const BUDGET_SERVED_KB = 260
 
 const dist = path.resolve(import.meta.dirname, "..", "dist")
