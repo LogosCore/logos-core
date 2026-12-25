@@ -273,7 +273,7 @@ func init() {
 	viper.SetDefault("GUACENC_URL", "")
 	viper.SetDefault("TRANSCRIBER_URL", "")
 	viper.SetDefault("TRANSCRIBER_API_KEY", "")
-	viper.SetDefault("TRANSCRIBER_MODEL", "Systran/faster-whisper-small")
+	viper.SetDefault("TRANSCRIBER_MODEL", "nvidia/parakeet-tdt-0.6b-v3")
 	viper.SetDefault("TRANSCRIBER_LANGUAGE", "")
 	viper.SetDefault("WIKI_FILE_BUCKET", "wiki-files")
 	viper.SetDefault("WIKI_FILE_MAX_SIZE", int64(50*1024*1024))

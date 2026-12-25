@@ -84,7 +84,7 @@ func NewHTTPTranscriber(baseURL, apiKey, model, language string) *HTTPTranscribe
 	}
 	model = strings.TrimSpace(model)
 	if model == "" {
-		model = "Systran/faster-whisper-small"
+		model = "nvidia/parakeet-tdt-0.6b-v3"
 	}
 	return &HTTPTranscriber{
 		url:      base,

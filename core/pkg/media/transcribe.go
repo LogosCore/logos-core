@@ -107,7 +107,7 @@ func startLiveTranscriberWithTimings(cfg TranscriberConfig, timings chunkTimings
 		return nil
 	}
 	if strings.TrimSpace(cfg.Model) == "" {
-		cfg.Model = "Systran/faster-whisper-small"
+		cfg.Model = "nvidia/parakeet-tdt-0.6b-v3"
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	lt := &liveTranscriber{
