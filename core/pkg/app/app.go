@@ -378,6 +378,15 @@ func NewApp() (*App, error) {
 	// Media streams: their frames to viewers and recordings; a stream no
 	// one watches stops its task, which its minion hears of at once.
 	mediaSvc := media.New(repos.MinionTask, recordingSvc, mediaStopped{sync: minionSync, bus: bus}, media.DefaultConfig(), l)
+	if e.TranscriberURL != "" {
+		mediaSvc.WithTranscriber(media.TranscriberConfig{
+			URL:      e.TranscriberURL,
+			APIKey:   e.TranscriberAPIKey,
+			Model:    e.TranscriberModel,
+			Language: e.TranscriberLanguage,
+		})
+		l.Info("Live audio transcription enabled", zap.String("transcriber", e.TranscriberURL), zap.String("model", e.TranscriberModel))
+	}
 	minionSync.WithMedia(mediaSvc)
 	// A downloader or an uploader coming wakes a stream the minion holds,
 	// over its persistent connection; a tunnel's bytes, the session's.

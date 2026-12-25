@@ -153,6 +153,13 @@ type EnvironmentSettings struct {
 	// recording (http://guacenc:4823; docs: Core Infrastructure, guacenc):
 	// empty for none, recordings then stay as they were recorded.
 	GuacencURL string
+	// TranscriberURL is an optional OpenAI-compatible realtime speech-to-text
+	// server (e.g. http://logos-transcriber:8000): empty disables live
+	// transcription of audio media streams.
+	TranscriberURL      string
+	TranscriberAPIKey   string
+	TranscriberModel    string
+	TranscriberLanguage string
 	// GuacdCoreHost is the host guacd reaches core's operational ports at:
 	// core's name on their network. Required with Guacd.
 	GuacdCoreHost string
@@ -264,6 +271,10 @@ func init() {
 	viper.SetDefault("GUACD_ADDRESS", "")
 	viper.SetDefault("GUACD_CORE_HOST", "")
 	viper.SetDefault("GUACENC_URL", "")
+	viper.SetDefault("TRANSCRIBER_URL", "")
+	viper.SetDefault("TRANSCRIBER_API_KEY", "")
+	viper.SetDefault("TRANSCRIBER_MODEL", "Systran/faster-whisper-small")
+	viper.SetDefault("TRANSCRIBER_LANGUAGE", "")
 	viper.SetDefault("WIKI_FILE_BUCKET", "wiki-files")
 	viper.SetDefault("WIKI_FILE_MAX_SIZE", int64(50*1024*1024))
 	viper.SetDefault("WIKI_FILE_DENIED_CONTENT_TYPES", "")
@@ -385,7 +396,11 @@ func init() {
 		OperationalAddress: strings.TrimSpace(viper.GetString("OPERATIONAL_ADDRESS")),
 		VPNClientDir:       strings.TrimSpace(viper.GetString("VPN_CLIENT_DIR")),
 		Guacd:              guacdOrFatal("GUACD_ADDRESS", viper.GetString("GUACD_ADDRESS"), viper.GetString("GUACD_CORE_HOST")),
-		GuacencURL:         urlOrFatal("GUACENC_URL", viper.GetString("GUACENC_URL")),
+		GuacencURL:          urlOrFatal("GUACENC_URL", viper.GetString("GUACENC_URL")),
+		TranscriberURL:      urlOrFatal("TRANSCRIBER_URL", viper.GetString("TRANSCRIBER_URL")),
+		TranscriberAPIKey:   strings.TrimSpace(viper.GetString("TRANSCRIBER_API_KEY")),
+		TranscriberModel:    strings.TrimSpace(viper.GetString("TRANSCRIBER_MODEL")),
+		TranscriberLanguage: strings.TrimSpace(viper.GetString("TRANSCRIBER_LANGUAGE")),
 		GuacdCoreHost:      strings.TrimSpace(viper.GetString("GUACD_CORE_HOST")),
 
 		// Wiki transfer

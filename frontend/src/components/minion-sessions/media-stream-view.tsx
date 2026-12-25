@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import {
+  CaptionsIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   CircleIcon,
+  CopyIcon,
   ExpandIcon,
   EyeIcon,
   EyeOffIcon,
@@ -33,6 +35,7 @@ import {
   type MediaFrame,
   type MediaStats,
   type MediaTrack,
+  type MediaTranscriptEvent,
 } from "./media-stream"
 
 // A media stream task's player (docs: contracts/task-results-and-actions.md,
@@ -78,11 +81,15 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
   const running = RUNNING.has(task.state)
   const cut = useCutMediaRecording()
   const [phase, setPhase] = useState<Phase>("connecting")
-  const [head, setHead] = useState<{ title?: string; tracks: MediaTrack[] } | null>(null)
+  const [head, setHead] = useState<{ title?: string; tracks: MediaTrack[]; transcribing?: boolean } | null>(null)
   const [stats, setStats] = useState<MediaStats | null>(null)
+  const [transcripts, setTranscripts] = useState<{ id: number; track: number; ts: number; text: string }[]>([])
+  const [speaking, setSpeaking] = useState(false)
+  const [showTranscript, setShowTranscript] = useState(true)
   const [hidden, setHidden] = useState<ReadonlySet<number>>(() => new Set())
   const [muted, setMuted] = useState(true)
   const [players] = useState<Players>(() => new Map())
+  const nextTranscriptId = useRef(1)
   const audio = useRef<AudioContext | null>(null)
   const singleStage = useRef<HTMLDivElement>(null)
   const singleFullscreen = useFullscreen(singleStage)
@@ -101,13 +108,28 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
       ws.binaryType = "arraybuffer"
       ws.onmessage = (e) => {
         if (typeof e.data === "string") {
-          const msg = JSON.parse(e.data) as { tracks?: MediaTrack[]; title?: string; stats?: MediaStats; end?: string }
+          const msg = JSON.parse(e.data) as {
+            tracks?: MediaTrack[]
+            title?: string
+            transcribing?: boolean
+            stats?: MediaStats
+            transcript?: MediaTranscriptEvent
+            end?: string
+          }
           if (msg.tracks) {
-            setHead({ title: msg.title, tracks: msg.tracks })
+            setHead({ title: msg.title, tracks: msg.tracks, transcribing: msg.transcribing })
             setPhase("live")
           } else if (msg.stats) {
             setStats(msg.stats)
+          } else if (msg.transcript) {
+            const tr = msg.transcript
+            if (typeof tr.speech === "boolean") setSpeaking(tr.speech)
+            if (tr.text) {
+              const id = nextTranscriptId.current++
+              setTranscripts((prev) => [...prev.slice(-199), { id, track: tr.track, ts: tr.ts, text: tr.text! }])
+            }
           } else if (msg.end) {
+            setSpeaking(false)
             setPhase("ended")
           }
           return
@@ -212,6 +234,18 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
       {muted ? "Sound off" : "Sound on"}
     </Button>
   )
+  const transcribing = Boolean(head?.transcribing)
+  const transcriptControl = transcribing && (
+    <Button
+      variant={showTranscript ? "secondary" : "outline"}
+      size="xs"
+      onClick={() => setShowTranscript((v) => !v)}
+      title={showTranscript ? "Hide live transcript" : "Show live transcript"}
+    >
+      <CaptionsIcon />
+      Transcript
+    </Button>
+  )
 
   if (!running && phase !== "ended") {
     return (
@@ -233,6 +267,7 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
             <span className="max-w-80 truncate text-sm font-medium">{singleHeading?.title}</span>
             {phaseBadge}
             <span className="flex-1" />
+            {transcriptControl}
             {soundControl}
           </div>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-muted-foreground">
@@ -254,6 +289,7 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
           {streamStats}
           {recordingControl}
           <span className="flex-1" />
+          {transcriptControl}
           {soundControl}
           {single?.kind === "video" && canPlay(single) && (
             <Button
@@ -283,19 +319,27 @@ export function MediaStreamView({ task, onRecordings, canCut }: { task: MediaTas
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             <AudioTrack key={single.id} track={single} hidden={false} muted={muted} players={players} audio={audio} fill />
+            {transcribing && showTranscript && (
+              <LiveTranscriptPanel lines={transcripts} speaking={speaking} ended={phase === "ended"} />
+            )}
             {recordingControl && <div className="flex min-h-8 shrink-0 items-center justify-end px-4 pb-2 text-xs">{recordingControl}</div>}
           </div>
         )
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-muted/20 p-3">
-          {tracks.map((t) => {
-            const header = <TrackHeader track={t} on={!hidden.has(t.id)} onToggle={() => toggle(t.id)} />
-            return t.kind === "video" ? (
-              <VideoTrack key={t.id} track={t} hidden={hidden.has(t.id)} players={players} header={header} />
-            ) : (
-              <AudioTrack key={t.id} track={t} hidden={hidden.has(t.id)} muted={muted} players={players} audio={audio} header={header} />
-            )
-          })}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto bg-muted/20 p-3">
+            {tracks.map((t) => {
+              const header = <TrackHeader track={t} on={!hidden.has(t.id)} onToggle={() => toggle(t.id)} />
+              return t.kind === "video" ? (
+                <VideoTrack key={t.id} track={t} hidden={hidden.has(t.id)} players={players} header={header} />
+              ) : (
+                <AudioTrack key={t.id} track={t} hidden={hidden.has(t.id)} muted={muted} players={players} audio={audio} header={header} />
+              )
+            })}
+          </div>
+          {transcribing && showTranscript && (
+            <LiveTranscriptPanel lines={transcripts} speaking={speaking} ended={phase === "ended"} />
+          )}
         </div>
       )}
     </div>
@@ -663,4 +707,76 @@ function AudioTrack({
     return <FoldedTrack header={header} />
   }
   return <AudioScopeView scope={scope} label={track.label || "Audio"} header={header} edgeAt={sound.heard} fill={fill} />
+}
+
+interface TranscriptLine {
+  id: number
+  track: number
+  ts: number
+  text: string
+}
+
+/** Live speech-to-text panel pushed from core's realtime transcriber. */
+function LiveTranscriptPanel({ lines, speaking, ended }: { lines: TranscriptLine[]; speaking: boolean; ended: boolean }) {
+  const [filter, setFilter] = useState("")
+  const listRef = useRef<HTMLDivElement>(null)
+  const visible = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    return q ? lines.filter((l) => l.text.toLowerCase().includes(q)) : lines
+  }, [lines, filter])
+
+  useEffect(() => {
+    const el = listRef.current
+    if (!el || filter.trim()) return
+    el.scrollTop = el.scrollHeight
+  }, [visible.length, filter])
+
+  const copyAll = () => {
+    const text = visible.map((l) => `[${formatClock(l.ts)}] ${l.text}`).join("\n")
+    void navigator.clipboard.writeText(text).then(
+      () => toast.success("Transcript copied"),
+      () => toast.error("Failed to copy transcript"),
+    )
+  }
+
+  return (
+    <div className="flex max-h-56 min-h-32 shrink-0 flex-col border-t bg-background text-xs">
+      <div className="flex items-center gap-2 border-b px-3 py-1.5">
+        <CaptionsIcon className="size-3.5 text-muted-foreground" />
+        <span className="font-medium">Live transcript</span>
+        {speaking && !ended && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-400">
+            <span className="size-1.5 animate-pulse rounded-full bg-current" />
+            speaking
+          </span>
+        )}
+        <span className="flex-1" />
+        <input
+          type="search"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder="Filter transcript..."
+          className="h-6 w-40 rounded border bg-muted/30 px-2 text-xs outline-none focus:border-ring"
+        />
+        <Button variant="ghost" size="xs" disabled={visible.length === 0} onClick={copyAll} title="Copy transcript">
+          <CopyIcon className="size-3" />
+          Copy
+        </Button>
+      </div>
+      <div ref={listRef} className="flex-1 space-y-1 overflow-y-auto px-3 py-2 font-mono">
+        {visible.length === 0 ? (
+          <p className="font-sans text-muted-foreground">
+            {lines.length === 0 ? (ended ? "No speech detected." : "Listening for speech…") : "No matching lines."}
+          </p>
+        ) : (
+          visible.map((l) => (
+            <div key={l.id} className="flex items-baseline gap-2 leading-relaxed">
+              <span className="shrink-0 text-muted-foreground tabular-nums">{formatClock(l.ts)}</span>
+              <span className="min-w-0 break-words font-sans text-foreground">{l.text}</span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  )
 }

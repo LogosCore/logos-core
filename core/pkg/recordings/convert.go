@@ -451,6 +451,14 @@ func (s *Service) convertMedia(ctx context.Context, rec *models.Recording) error
 				zap.Error(err))
 		}
 		s.mapping.Unlock()
+		if s.transcriber != nil {
+			s.transcribing.Lock()
+			if _, err := s.makeTranscript(ctx, rec.RecordingID, bytes.NewReader(video)); err != nil && !errors.Is(err, ErrNoTranscriber) {
+				s.logger.Warn("A recording's transcript is not made: it is when it is asked for", zap.String("recording_id", rec.RecordingID.String()),
+					zap.Error(err))
+			}
+			s.transcribing.Unlock()
+		}
 	}
 	s.changed(ctx, rec.TaskID)
 	return nil

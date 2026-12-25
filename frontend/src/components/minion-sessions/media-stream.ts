@@ -29,6 +29,16 @@ export interface MediaStats {
   lagMs: number
 }
 
+/** A live speech-to-text event pushed by core for an audio track. */
+export interface MediaTranscriptEvent {
+  track: number
+  /** Milliseconds from the stream's start. */
+  ts: number
+  text?: string
+  speech?: boolean
+  error?: string
+}
+
 /** A frame, as a binary message carries it. */
 export interface MediaFrame {
   track: number

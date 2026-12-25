@@ -604,6 +604,10 @@ func newRecordingService(ctx context.Context, e *environment.EnvironmentSettings
 		svc.WithEncoder(recordings.NewHTTPEncoder(e.GuacencURL))
 		l.Info("Desktop recordings become videos", zap.String("guacenc", e.GuacencURL))
 	}
+	if e.TranscriberURL != "" {
+		svc.WithTranscriber(recordings.NewHTTPTranscriber(e.TranscriberURL, e.TranscriberAPIKey, e.TranscriberModel, e.TranscriberLanguage))
+		l.Info("Recording transcription enabled", zap.String("transcriber", e.TranscriberURL), zap.String("model", e.TranscriberModel))
+	}
 	return svc, nil
 }
 

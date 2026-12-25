@@ -58,10 +58,11 @@ func DefaultConfig() Config { return Config{IdleEvery: 10 * time.Second, ViewerQ
 
 // Service holds the streams of the tasks under way.
 type Service struct {
-	tasks   Tasks
-	rec     Recordings
-	stopped Stopped
-	cfg     Config
+	tasks       Tasks
+	rec         Recordings
+	stopped     Stopped
+	transcriber *TranscriberConfig
+	cfg         Config
 	logger  *zap.Logger
 	now     func() time.Time
 
@@ -80,6 +81,18 @@ type Service struct {
 func New(tasks Tasks, rec Recordings, stopped Stopped, cfg Config, logger *zap.Logger) *Service {
 	return &Service{tasks: tasks, rec: rec, stopped: stopped, cfg: cfg, logger: logger.Named("media"), now: time.Now,
 		streams: map[uuid.UUID]*stream{}, none: map[uuid.UUID]time.Time{}, stop: make(chan struct{})}
+}
+
+// WithTranscriber enables live speech-to-text transcription for audio media
+// streams using an external OpenAI-compatible /v1/realtime server.
+func (s *Service) WithTranscriber(cfg TranscriberConfig) *Service {
+	if cfg.URL == "" {
+		s.transcriber = nil
+		return s
+	}
+	cp := cfg
+	s.transcriber = &cp
+	return s
 }
 
 // noneFor is how long a task found to have no stream is not looked at
@@ -106,10 +119,12 @@ func (s *Service) noStream(taskID uuid.UUID, now time.Time) {
 
 // stream is a task's media stream while it runs.
 type stream struct {
-	task    models.MinionTask
-	head    protocol.MediaStream
-	rec     *recordings.Recorder
-	cap     int64
+	task         models.MinionTask
+	head         protocol.MediaStream
+	rec          *recordings.Recorder
+	transcribers map[uint64]*liveTranscriber
+	transcripts  []TranscriptEvent
+	cap          int64
 	idle    time.Duration
 	viewers map[*Viewer]struct{}
 	// watched is when it last had a viewer (its start, before any came);
@@ -254,6 +269,29 @@ func (s *Service) open(ctx context.Context, t *models.MinionTask, head protocol.
 		st.rec = r
 		s.mu.Unlock()
 	}
+	if s.transcriber != nil {
+		cfg := *s.transcriber
+		trs := map[uint64]*liveTranscriber{}
+		for _, tr := range head.Tracks {
+			if tr.Kind == protocol.MediaAudio && tr.Codec == protocol.CodecPCMS16LE {
+				taskID := t.TaskID
+				trs[tr.ID] = startLiveTranscriber(cfg, tr, func(ev TranscriptEvent) {
+					s.emitTranscript(taskID, ev)
+				}, s.logger)
+			}
+		}
+		if len(trs) > 0 {
+			s.mu.Lock()
+			if s.streams[t.TaskID] == st {
+				st.transcribers = trs
+			} else {
+				for _, lt := range trs {
+					lt.close()
+				}
+			}
+			s.mu.Unlock()
+		}
+	}
 	s.logger.Info("A media stream opened", zap.String("task_id", t.TaskID.String()), zap.Int("tracks", len(head.Tracks)),
 		zap.Duration("stop_idle", st.idle), zap.Int64("cap", st.cap))
 	return st
@@ -389,6 +427,9 @@ func (s *Service) Frame(ctx context.Context, session uuid.UUID, m protocol.Media
 	}
 	st.stats.LagMs = at.Sub(anchor.Add(ts)).Milliseconds()
 	st.rec.Frame(m.Track, m.TS, m.Key, m.Payload)
+	if lt := st.transcribers[m.Track]; lt != nil {
+		lt.push(m.TS, m.Payload)
+	}
 	if len(st.viewers) > 0 {
 		msg := frameMessage(m)
 		for v := range st.viewers {
@@ -578,6 +619,9 @@ func (s *Service) End(taskID uuid.UUID, how string) {
 	}
 	s.mu.Unlock()
 	if ok {
+		for _, lt := range st.transcribers {
+			lt.close()
+		}
 		end := models.RecordingEndTaskEnded
 		go st.rec.End(end)
 		s.logger.Info("A media stream ended", zap.String("task_id", taskID.String()), zap.Int64("frames", st.stats.Frames),
@@ -638,7 +682,10 @@ type Viewer struct {
 	s    *Service
 	task uuid.UUID
 	// Frames are binary messages (frameMessage); closed as it ends.
-	frames chan []byte
+	frames      chan []byte
+	transcripts chan TranscriptEvent
+	// transcribing reports whether the stream has an active live transcriber.
+	transcribing bool
 	// started: a track whose frames it gets (from a key frame).
 	started map[uint64]bool
 	ended   chan struct{}
@@ -657,11 +704,19 @@ func (s *Service) Watch(ctx context.Context, taskID uuid.UUID) (protocol.MediaSt
 			return protocol.MediaStream{}, nil, ErrNoStream
 		}
 	}
-	v := &Viewer{s: s, task: taskID, frames: make(chan []byte, s.cfg.ViewerQueue), started: map[uint64]bool{}, ended: make(chan struct{})}
+	v := &Viewer{s: s, task: taskID, frames: make(chan []byte, s.cfg.ViewerQueue),
+		transcripts: make(chan TranscriptEvent, 256), started: map[uint64]bool{}, ended: make(chan struct{})}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.streams[taskID] != st {
 		return protocol.MediaStream{}, nil, ErrNoStream
+	}
+	v.transcribing = len(st.transcribers) > 0
+	for _, ev := range st.transcripts {
+		select {
+		case v.transcripts <- ev:
+		default:
+		}
 	}
 	st.viewers[v] = struct{}{}
 	return st.head, v, nil
@@ -693,6 +748,33 @@ func (v *Viewer) end(how string) {
 
 // Frames are the viewer's frames, as they come.
 func (v *Viewer) Frames() <-chan []byte { return v.frames }
+
+// Transcripts are the viewer's live speech-to-text events, as they come.
+func (v *Viewer) Transcripts() <-chan TranscriptEvent { return v.transcripts }
+
+// Transcribing reports whether live transcription is enabled for this stream.
+func (v *Viewer) Transcribing() bool { return v.transcribing }
+
+func (s *Service) emitTranscript(taskID uuid.UUID, ev TranscriptEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, ok := s.streams[taskID]
+	if !ok {
+		return
+	}
+	if ev.Text != "" {
+		st.transcripts = append(st.transcripts, ev)
+		if len(st.transcripts) > transcribeHistoryLimit {
+			st.transcripts = st.transcripts[len(st.transcripts)-transcribeHistoryLimit:]
+		}
+	}
+	for v := range st.viewers {
+		select {
+		case v.transcripts <- ev:
+		default:
+		}
+	}
+}
 
 // Ended is closed as the stream ends; How then says how.
 func (v *Viewer) Ended() <-chan struct{} { return v.ended }
@@ -759,6 +841,9 @@ func (s *Service) Stop() {
 	s.streams = map[uuid.UUID]*stream{}
 	s.mu.Unlock()
 	for _, st := range all {
+		for _, lt := range st.transcribers {
+			lt.close()
+		}
 		for v := range st.viewers {
 			v.end("core_stopped")
 		}

@@ -55,15 +55,17 @@ const (
 
 // mediaHead is core's first text frame: the stream's tracks and title.
 type mediaHead struct {
-	Title  string                `json:"title,omitempty"`
-	Tracks []protocol.MediaTrack `json:"tracks"`
+	Title        string                `json:"title,omitempty"`
+	Tracks       []protocol.MediaTrack `json:"tracks"`
+	Transcribing bool                  `json:"transcribing,omitempty"`
 }
 
 // mediaStatus is a text frame of core's after the head: the stream's
-// stats, each second, or how it ended, last.
+// stats, each second, live transcript updates, or how it ended, last.
 type mediaStatus struct {
-	Stats *media.Stats `json:"stats,omitempty"`
-	End   string       `json:"end,omitempty"`
+	Stats      *media.Stats           `json:"stats,omitempty"`
+	Transcript *media.TranscriptEvent `json:"transcript,omitempty"`
+	End        string                 `json:"end,omitempty"`
 }
 
 // Media handles GET /api/v1/minion-tasks/{id}/media.
@@ -137,7 +139,7 @@ func (mc *MinionMediaController) run(conn *gws.Conn, head protocol.MediaStream, 
 	if tracks == nil {
 		tracks = []protocol.MediaTrack{}
 	}
-	if writeJSON(mediaHead{Title: head.Title, Tracks: tracks}) != nil {
+	if writeJSON(mediaHead{Title: head.Title, Tracks: tracks, Transcribing: v.Transcribing()}) != nil {
 		return
 	}
 	// The viewer sends nothing: its reads take its pongs and its close.
@@ -160,6 +162,10 @@ func (mc *MinionMediaController) run(conn *gws.Conn, head protocol.MediaStream, 
 			return
 		case msg := <-v.Frames():
 			if write(gws.BinaryMessage, msg) != nil {
+				return
+			}
+		case tr := <-v.Transcripts():
+			if writeJSON(mediaStatus{Transcript: &tr}) != nil {
 				return
 			}
 		case <-stats.C:

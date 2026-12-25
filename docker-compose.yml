@@ -128,6 +128,11 @@ services:
       # The encoder the stack runs (guacenc, below); set it empty in .env to
       # keep recordings as they were recorded.
       GUACENC_URL: ${GUACENC_URL-http://guacenc:4823}
+      # Optional remote/self-hosted realtime speech-to-text server (OpenAI /v1/realtime).
+      TRANSCRIBER_URL: ${TRANSCRIBER_URL:-}
+      TRANSCRIBER_API_KEY: ${TRANSCRIBER_API_KEY:-}
+      TRANSCRIBER_MODEL: ${TRANSCRIBER_MODEL:-Systran/faster-whisper-small}
+      TRANSCRIBER_LANGUAGE: ${TRANSCRIBER_LANGUAGE:-}
     ports:
       # Core's own port, on the host's loopback: a module run on the host
       # (go run) reaches core at its default, http://localhost:8002, as it

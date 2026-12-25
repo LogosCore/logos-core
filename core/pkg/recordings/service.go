@@ -114,12 +114,23 @@ type Service struct {
 	mapping sync.Mutex
 	// previewing: one video preview strip made at a time (preview.go).
 	previewing sync.Mutex
+	// transcriber transcribes media recordings' sound (WithTranscriber).
+	transcriber Transcriber
+	// transcribing: one recording transcribed at a time (transcript.go).
+	transcribing sync.Mutex
 }
 
 // WithEncoder has the service make a video of each desktop's recording
 // once it ended (convert.go), and of those that wait; before Start.
 func (s *Service) WithEncoder(e Encoder) *Service {
 	s.encoder = e
+	return s
+}
+
+// WithTranscriber has the service transcribe media recordings' sound
+// (transcript.go); before Start.
+func (s *Service) WithTranscriber(t Transcriber) *Service {
+	s.transcriber = t
 	return s
 }
 
@@ -340,6 +351,7 @@ func (s *Service) dropAll(ctx context.Context, rec models.Recording) error {
 		videoKey(rec.RecordingID),
 		keysKey(rec.RecordingID),
 		mapKey(rec.RecordingID),
+		transcriptKey(rec.RecordingID),
 		previewKey(rec.RecordingID),
 		audioPreviewKey(rec.RecordingID),
 		audioPreviewV1Key(rec.RecordingID),

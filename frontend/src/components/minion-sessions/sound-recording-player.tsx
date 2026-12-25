@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
-import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react"
+import { CaptionsIcon, CopyIcon, PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react"
+import { toast } from "sonner"
 import WaveSurfer from "wavesurfer.js"
 import HoverPlugin from "wavesurfer.js/dist/plugins/hover.esm.js"
 import RegionsPlugin from "wavesurfer.js/dist/plugins/regions.esm.js"
@@ -34,6 +35,9 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
   const wsRef = useRef<WaveSurfer | null>(null)
   const [map, setMap] = useState<AudioMap | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [transcript, setTranscript] = useState<RecordingTranscript | null>(null)
+  const [transcriptNote, setTranscriptNote] = useState<string | null>(null)
+  const [transcriptFilter, setTranscriptFilter] = useState("")
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [rate, setRate] = useState("1")
@@ -64,6 +68,52 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
         if (ac.signal.aborted) return
         clearTimeout(slow)
         setNote(`No map of its sound: ${err instanceof Error ? err.message : "it could not be read"}`)
+      }
+    }
+    void load(0)
+    return () => {
+      ac.abort()
+      clearTimeout(slow)
+      clearTimeout(retry)
+    }
+  }, [url])
+
+  // The transcript: core's, made on first request when not created at encode time.
+  useEffect(() => {
+    const ac = new AbortController()
+    let retry: ReturnType<typeof setTimeout> | undefined
+    setTranscript(null)
+    setTranscriptNote(null)
+    const slow = setTimeout(() => setTranscriptNote("Transcribing speech…"), 400)
+    const load = async (tries: number) => {
+      try {
+        const res = await fetch(`${url}/transcript`, { credentials: "same-origin", signal: ac.signal })
+        if (res.status === 503) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null
+          if (body?.error?.includes("no transcriber")) {
+            clearTimeout(slow)
+            setTranscriptNote(null)
+            return
+          }
+          if (tries < 10) {
+            setTranscriptNote("Waiting for transcriber…")
+            retry = setTimeout(() => void load(tries + 1), 3000)
+            return
+          }
+          throw new Error(body?.error ?? "transcriber unavailable")
+        }
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null
+          throw new Error(body?.error ?? `core answered ${res.status}`)
+        }
+        const data = (await res.json()) as RecordingTranscript
+        setTranscript(data)
+        clearTimeout(slow)
+        setTranscriptNote(null)
+      } catch (err) {
+        if (ac.signal.aborted) return
+        clearTimeout(slow)
+        setTranscriptNote(`No transcript: ${err instanceof Error ? err.message : "it could not be read"}`)
       }
     }
     void load(0)
@@ -297,6 +347,120 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
           </div>
         </>
       )}
+      {(transcript || transcriptNote) && (
+        <RecordingTranscriptCard
+          transcript={transcript}
+          note={transcriptNote}
+          filter={transcriptFilter}
+          onFilter={setTranscriptFilter}
+          timeMs={time * 1000}
+          onSeek={(ms) => goTo(ms / 1000, true)}
+        />
+      )}
+    </div>
+  )
+}
+
+interface RecordingTranscriptSegment {
+  id: number
+  start_ms: number
+  end_ms: number
+  text: string
+}
+
+interface RecordingTranscript {
+  version: number
+  language?: string
+  duration_ms: number
+  speech_ms: number
+  text: string
+  segments: RecordingTranscriptSegment[]
+}
+
+function RecordingTranscriptCard({
+  transcript,
+  note,
+  filter,
+  onFilter,
+  timeMs,
+  onSeek,
+}: {
+  transcript: RecordingTranscript | null
+  note: string | null
+  filter: string
+  onFilter: (v: string) => void
+  timeMs: number
+  onSeek: (ms: number) => void
+}) {
+  const segments = transcript?.segments ?? []
+  const visible = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    return q ? segments.filter((s) => s.text.toLowerCase().includes(q)) : segments
+  }, [segments, filter])
+
+  const copyAll = () => {
+    const text = visible.map((s) => `[${formatClock(s.start_ms)}] ${s.text}`).join("\n")
+    void navigator.clipboard.writeText(text).then(
+      () => toast.success("Transcript copied"),
+      () => toast.error("Failed to copy transcript"),
+    )
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col rounded-md border bg-background">
+      <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
+        <CaptionsIcon className="size-3.5 text-muted-foreground" />
+        <span className="font-medium">Transcript</span>
+        {transcript?.language && (
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] uppercase text-muted-foreground">{transcript.language}</span>
+        )}
+        {transcript && (
+          <span className="text-muted-foreground tabular-nums">
+            {transcript.speech_ms > 0 ? `${Math.round(transcript.speech_ms / 1000)}s speech` : "no speech detected"}
+          </span>
+        )}
+        <span className="flex-1" />
+        {segments.length > 0 && (
+          <>
+            <input
+              type="search"
+              value={filter}
+              onChange={(e) => onFilter(e.target.value)}
+              placeholder="Search transcript…"
+              className="h-6 w-44 rounded border bg-muted/30 px-2 text-xs outline-none focus:border-ring"
+            />
+            <Button variant="ghost" size="xs" disabled={visible.length === 0} onClick={copyAll} title="Copy transcript">
+              <CopyIcon className="size-3" />
+              Copy
+            </Button>
+          </>
+        )}
+      </div>
+      <div className="min-h-24 flex-1 space-y-0.5 overflow-y-auto p-2">
+        {note ? (
+          <p className={cn("px-1 py-1", note.startsWith("No transcript") ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>{note}</p>
+        ) : visible.length === 0 ? (
+          <p className="px-1 py-1 text-muted-foreground">{segments.length === 0 ? "No speech detected in this recording." : "No matching lines."}</p>
+        ) : (
+          visible.map((seg) => {
+            const active = timeMs >= seg.start_ms && timeMs <= seg.end_ms
+            return (
+              <button
+                key={`${seg.id}-${seg.start_ms}`}
+                type="button"
+                onClick={() => onSeek(seg.start_ms)}
+                className={cn(
+                  "flex w-full items-baseline gap-2 rounded px-2 py-1 text-left transition-colors hover:bg-muted/60",
+                  active && "bg-primary/10 text-foreground",
+                )}
+              >
+                <span className="shrink-0 font-mono text-muted-foreground tabular-nums">{formatClock(seg.start_ms)}</span>
+                <span className="min-w-0 break-words leading-relaxed">{seg.text}</span>
+              </button>
+            )
+          })
+        )}
+      </div>
     </div>
   )
 }

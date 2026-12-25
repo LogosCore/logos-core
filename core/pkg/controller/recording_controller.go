@@ -26,6 +26,8 @@ type RecordingFiles interface {
 	Keys(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 	// AudioMap is a media stream's encoded recording's audio map (JSON).
 	AudioMap(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
+	// Transcript is a media stream's encoded recording's speech transcript (JSON).
+	Transcript(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 	// VideoPreview is an encoded video recording's JPEG contact-sheet strip.
 	VideoPreview(ctx context.Context, id uuid.UUID) (io.ReadCloser, *models.Recording, error)
 	// AudioPreview is a media stream's encoded recording's compact audio summary (JSON).
@@ -336,6 +338,53 @@ func (rc *RecordingController) AudioMap(c *gin.Context) {
 			c.Header("Retry-After", "10")
 		default:
 			rc.logger.Warn("A recording's audio map", zap.String("recording_id", id.String()), zap.Error(err))
+		}
+		c.JSON(status, responses.NewErrorResponse("%s", err.Error()))
+		return
+	}
+	defer func() { _ = body.Close() }()
+	c.Header("Content-Type", "application/json")
+	c.Header("Cache-Control", "private, max-age=3600")
+	c.Status(http.StatusOK)
+	_, _ = io.Copy(c.Writer, body)
+}
+
+// Transcript serves GET /recordings/:id/transcript: a media stream's
+// recording's speech-to-text transcript (JSON), made the first time it is
+// asked for when it was not as it was encoded.
+func (rc *RecordingController) Transcript(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("recording not found"))
+		return
+	}
+	body, rec, err := rc.recs.Transcript(c.Request.Context(), id)
+	if rec == nil || !callerHasOperationRole(c, rc.opRepo, rec.OperationID, models.OperationRoleViewer) {
+		if body != nil {
+			_ = body.Close()
+		}
+		if err != nil && rec == nil && !repository.IsNotFound(err) {
+			rc.logger.Error("Failed to load a recording", zap.String("recording_id", id.String()), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+			return
+		}
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("recording not found"))
+		return
+	}
+	if err != nil {
+		status := http.StatusInternalServerError
+		switch {
+		case errors.Is(err, recordings.ErrNoSound):
+			status = http.StatusNotFound
+		case errors.Is(err, recordings.ErrNotVideo):
+			status = http.StatusConflict
+		case errors.Is(err, recordings.ErrCleaned):
+			status = http.StatusGone
+		case errors.Is(err, recordings.ErrNoTranscriber), errors.Is(err, recordings.ErrTranscriberAway):
+			status = http.StatusServiceUnavailable
+			c.Header("Retry-After", "10")
+		default:
+			rc.logger.Warn("A recording's transcript", zap.String("recording_id", id.String()), zap.Error(err))
 		}
 		c.JSON(status, responses.NewErrorResponse("%s", err.Error()))
 		return
