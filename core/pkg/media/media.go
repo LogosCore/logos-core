@@ -63,8 +63,8 @@ type Service struct {
 	stopped     Stopped
 	transcriber *TranscriberConfig
 	cfg         Config
-	logger  *zap.Logger
-	now     func() time.Time
+	logger      *zap.Logger
+	now         func() time.Time
 
 	mu      sync.Mutex
 	streams map[uuid.UUID]*stream
@@ -125,8 +125,8 @@ type stream struct {
 	transcribers map[uint64]*liveTranscriber
 	transcripts  []TranscriptEvent
 	cap          int64
-	idle    time.Duration
-	viewers map[*Viewer]struct{}
+	idle         time.Duration
+	viewers      map[*Viewer]struct{}
 	// watched is when it last had a viewer (its start, before any came);
 	// stopping: core asked its task to stop.
 	watched  time.Time

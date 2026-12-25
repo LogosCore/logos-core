@@ -216,7 +216,10 @@ func (lt *liveTranscriber) session(ctx context.Context) error {
 		hdr.Set("Authorization", "Bearer "+lt.cfg.APIKey)
 	}
 	dialer := gws.Dialer{HandshakeTimeout: transcribeDialTimeout}
-	conn, _, err := dialer.DialContext(ctx, wsURL, hdr)
+	conn, resp, err := dialer.DialContext(ctx, wsURL, hdr)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 	if err != nil {
 		return err
 	}

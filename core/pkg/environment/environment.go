@@ -391,17 +391,17 @@ func init() {
 
 		ChannelSyncMaxSize: sizeUpTo("CHANNEL_SYNC_MAX_SIZE", viper.GetInt64("CHANNEL_SYNC_MAX_SIZE"), 1<<30),
 
-		OperationalPorts:   portsOrFatal("OPERATIONAL_PORTS", viper.GetString("OPERATIONAL_PORTS")),
-		OperationalBind:    bindOrFatal("OPERATIONAL_BIND", viper.GetString("OPERATIONAL_BIND")),
-		OperationalAddress: strings.TrimSpace(viper.GetString("OPERATIONAL_ADDRESS")),
-		VPNClientDir:       strings.TrimSpace(viper.GetString("VPN_CLIENT_DIR")),
-		Guacd:              guacdOrFatal("GUACD_ADDRESS", viper.GetString("GUACD_ADDRESS"), viper.GetString("GUACD_CORE_HOST")),
+		OperationalPorts:    portsOrFatal("OPERATIONAL_PORTS", viper.GetString("OPERATIONAL_PORTS")),
+		OperationalBind:     bindOrFatal("OPERATIONAL_BIND", viper.GetString("OPERATIONAL_BIND")),
+		OperationalAddress:  strings.TrimSpace(viper.GetString("OPERATIONAL_ADDRESS")),
+		VPNClientDir:        strings.TrimSpace(viper.GetString("VPN_CLIENT_DIR")),
+		Guacd:               guacdOrFatal("GUACD_ADDRESS", viper.GetString("GUACD_ADDRESS"), viper.GetString("GUACD_CORE_HOST")),
 		GuacencURL:          urlOrFatal("GUACENC_URL", viper.GetString("GUACENC_URL")),
 		TranscriberURL:      urlOrFatal("TRANSCRIBER_URL", viper.GetString("TRANSCRIBER_URL")),
 		TranscriberAPIKey:   strings.TrimSpace(viper.GetString("TRANSCRIBER_API_KEY")),
 		TranscriberModel:    strings.TrimSpace(viper.GetString("TRANSCRIBER_MODEL")),
 		TranscriberLanguage: strings.TrimSpace(viper.GetString("TRANSCRIBER_LANGUAGE")),
-		GuacdCoreHost:      strings.TrimSpace(viper.GetString("GUACD_CORE_HOST")),
+		GuacdCoreHost:       strings.TrimSpace(viper.GetString("GUACD_CORE_HOST")),
 
 		// Wiki transfer
 		WikiImportZipMaxSize:    viper.GetInt64("WIKI_IMPORT_ZIP_MAX_SIZE"),
