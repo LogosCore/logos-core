@@ -44,14 +44,21 @@ const TICK_STEPS = [
   7 * 24 * 60 * 60_000,
 ]
 
-export function pickAxisTicks(fromMs: number, toMs: number, widthPx: number): AxisTick[] {
+export function pickAxisTickStep(fromMs: number, toMs: number, widthPx: number): number {
   const span = Math.max(1, toMs - fromMs)
   const targetCount = Math.max(3, Math.floor(widthPx / 95))
   const rawStep = span / targetCount
-  const step = TICK_STEPS.find((s) => s >= rawStep) ?? TICK_STEPS[TICK_STEPS.length - 1]
+  return TICK_STEPS.find((s) => s >= rawStep) ?? TICK_STEPS[TICK_STEPS.length - 1]
+}
+
+export function pickAxisTicks(fromMs: number, toMs: number, widthPx: number): AxisTick[] {
+  const step = pickAxisTickStep(fromMs, toMs, widthPx)
   const first = Math.ceil(fromMs / step) * step
+  // Include one leading tick just before fromMs so its label slides smoothly
+  // off the left edge instead of popping out when its border crosses 0%.
+  const start = first > fromMs ? first - step : first
   const ticks: AxisTick[] = []
-  for (let t = first; t <= toMs; t += step) {
+  for (let t = start; t <= toMs; t += step) {
     const d = new Date(t)
     const isMidnight = d.getHours() === 0 && d.getMinutes() === 0
     const label =

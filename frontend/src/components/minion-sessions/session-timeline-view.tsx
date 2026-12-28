@@ -36,6 +36,7 @@ import {
   formatDurationMs,
   packConcurrentRows,
   pickAxisTicks,
+  pickAxisTickStep,
   presetWindow,
   spanLabel,
   standingLabel,
@@ -153,6 +154,14 @@ export function SessionTimelineView({ s }: { s: Session }) {
   const interact = useInteractWithSession()
   const trackRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<VirtuosoHandle | null>(null)
+  const panAnimRef = useRef<{
+    rafId: number | null
+    currentFrom: number
+    targetFrom: number
+    spanMs: number
+    lastTime: number
+  }>({ rafId: null, currentFrom: 0, targetFrom: 0, spanMs: MIN_ZOOM_MS, lastTime: 0 })
+  const panBoundsRef = useRef({ createdMs: 0, endBoundMs: 0, trackWidth: 720 })
 
   const [preset, setPreset] = useState<TimelinePreset>("24h")
   const [customRange, setCustomRange] = useState<[number, number] | null>(null)
@@ -198,6 +207,19 @@ export function SessionTimelineView({ s }: { s: Session }) {
 
   const viewSpanMs = Math.max(MIN_ZOOM_MS, viewTo - viewFrom)
   const ticks = useMemo(() => pickAxisTicks(viewFrom, viewTo, trackWidth), [viewFrom, viewTo, trackWidth])
+
+  useEffect(() => {
+    panBoundsRef.current = { createdMs, endBoundMs, trackWidth }
+  }, [createdMs, endBoundMs, trackWidth])
+
+  const cancelPanAnimation = () => {
+    if (panAnimRef.current.rafId !== null) {
+      cancelAnimationFrame(panAnimRef.current.rafId)
+      panAnimRef.current.rafId = null
+    }
+  }
+
+  useEffect(() => () => cancelPanAnimation(), [])
 
   const spans = useMemo(() => timeline?.spans ?? [], [timeline])
   const summary = useMemo(() => computeTimelineSummary(spans, viewFrom, viewTo), [spans, viewFrom, viewTo])
@@ -319,6 +341,7 @@ export function SessionTimelineView({ s }: { s: Session }) {
       const a = Math.min(dragStartMs, dragEndMs)
       const b = Math.max(dragStartMs, dragEndMs)
       if (b - a >= MIN_ZOOM_MS && b - a < viewSpanMs * 0.95) {
+        cancelPanAnimation()
         setCustomRange([a, b])
       }
     }
@@ -326,24 +349,76 @@ export function SessionTimelineView({ s }: { s: Session }) {
     setDragEndMs(null)
   }
 
+  const clampPanFrom = (from: number, span: number, minMs: number, maxMs: number) => {
+    let nextFrom = from
+    if (nextFrom < minMs) nextFrom = minMs
+    if (nextFrom + span > maxMs) nextFrom = Math.max(minMs, maxMs - span)
+    return nextFrom
+  }
+
   const shiftWindow = (shift: number) => {
-    let nextFrom = viewFrom + shift
-    let nextTo = viewTo + shift
-    if (nextFrom < createdMs) {
-      nextFrom = createdMs
-      nextTo = Math.min(endBoundMs, nextFrom + viewSpanMs)
+    panBoundsRef.current = { createdMs, endBoundMs, trackWidth }
+    const anim = panAnimRef.current
+    const active = anim.rafId !== null
+    const span = active ? anim.spanMs : viewSpanMs
+    const baseFrom = active ? anim.targetFrom : viewFrom
+    const nextTarget = clampPanFrom(baseFrom + shift, span, createdMs, endBoundMs)
+
+    if (!active) {
+      if (nextTarget === viewFrom) return
+      anim.currentFrom = viewFrom
+      anim.spanMs = span
+      anim.lastTime = performance.now()
     }
-    if (nextTo > endBoundMs) {
-      nextTo = endBoundMs
-      nextFrom = Math.max(createdMs, nextTo - viewSpanMs)
+    anim.targetFrom = nextTarget
+
+    if (anim.rafId !== null) return
+
+    // Smoothly interpolate pan position and cap per-frame displacement below
+    // 1/3 of the axis tick step so periodic hour ticks cannot trigger the
+    // wagon-wheel (reverse-motion) optical illusion during wheel/button pans.
+    const stepFrame = (nowTs: number) => {
+      const { createdMs: minMs, endBoundMs: maxMs, trackWidth: widthPx } = panBoundsRef.current
+      const dt = Math.min(50, Math.max(1, nowTs - anim.lastTime))
+      anim.lastTime = nowTs
+
+      const clampedTarget = clampPanFrom(anim.targetFrom, anim.spanMs, minMs, maxMs)
+      anim.targetFrom = clampedTarget
+      const remaining = clampedTarget - anim.currentFrom
+      const snapEps = (anim.spanMs / Math.max(widthPx, 240)) * 0.5
+
+      if (Math.abs(remaining) <= snapEps) {
+        anim.currentFrom = clampedTarget
+        anim.rafId = null
+        setCustomRange([clampedTarget, Math.max(clampedTarget + MIN_ZOOM_MS, Math.min(maxMs, clampedTarget + anim.spanMs))])
+        return
+      }
+
+      const tickStepMs = pickAxisTickStep(anim.currentFrom, anim.currentFrom + anim.spanMs, widthPx)
+      const maxFrameDelta = tickStepMs * 0.32
+      const alpha = 1 - Math.exp(-dt / 45)
+      let delta = remaining * alpha
+      if (Math.abs(delta) > maxFrameDelta) {
+        delta = Math.sign(delta) * maxFrameDelta
+      }
+
+      anim.currentFrom = clampPanFrom(anim.currentFrom + delta, anim.spanMs, minMs, maxMs)
+      setCustomRange([
+        anim.currentFrom,
+        Math.max(anim.currentFrom + MIN_ZOOM_MS, Math.min(maxMs, anim.currentFrom + anim.spanMs)),
+      ])
+      anim.rafId = requestAnimationFrame(stepFrame)
     }
-    setCustomRange([nextFrom, Math.max(nextFrom + MIN_ZOOM_MS, nextTo)])
+
+    anim.rafId = requestAnimationFrame(stepFrame)
   }
 
   const handleWheel = (e: WheelEvent<HTMLDivElement>) => {
-    const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    const deltaScale = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? trackWidth : 1
+    const rawDelta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * deltaScale
     if (Math.abs(rawDelta) < 2) return
     if (e.ctrlKey || e.metaKey) {
+      cancelPanAnimation()
       const el = trackRef.current
       if (!el) return
       const rect = el.getBoundingClientRect()
@@ -372,6 +447,7 @@ export function SessionTimelineView({ s }: { s: Session }) {
 
   const jumpToLostOutage = () => {
     if (summary.lostWindows.length === 0) return
+    cancelPanAnimation()
     const w = summary.lostWindows[lostCycle % summary.lostWindows.length]
     setLostCycle((c) => c + 1)
     const pad = Math.max(5 * 60_000, (w.endMs - w.startMs) * 0.35)
@@ -390,6 +466,7 @@ export function SessionTimelineView({ s }: { s: Session }) {
                 key={p.id}
                 type="button"
                 onClick={() => {
+                  cancelPanAnimation()
                   setPreset(p.id)
                   setCustomRange(null)
                 }}
@@ -411,7 +488,15 @@ export function SessionTimelineView({ s }: { s: Session }) {
             <ChevronRightIcon />
           </Button>
           {customRange && (
-            <Button variant="ghost" size="xs" onClick={() => setCustomRange(null)} title="Reset zoom to preset">
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                cancelPanAnimation()
+                setCustomRange(null)
+              }}
+              title="Reset zoom to preset"
+            >
               <RotateCcwIcon className="size-3.5" />
               Reset
             </Button>
@@ -462,13 +547,16 @@ export function SessionTimelineView({ s }: { s: Session }) {
             onMouseDown={handleMouseDown}
             onMouseUp={handleMouseUp}
             onWheel={handleWheel}
-            className="relative h-7 flex-1 cursor-crosshair select-none"
+            className="relative h-7 flex-1 cursor-crosshair overflow-hidden select-none"
           >
             {ticks.map((t) => (
               <div
                 key={t.atMs}
-                className="pointer-events-none absolute top-0 bottom-0 border-l border-border/60 pl-1.5 text-[11px] leading-7 font-mono text-muted-foreground tabular-nums"
-                style={{ left: `${xPct(t.atMs)}%` }}
+                className={cn(
+                  "pointer-events-none absolute top-0 bottom-0 whitespace-nowrap border-l pl-1.5 text-[11px] leading-7 font-mono tabular-nums",
+                  t.major ? "border-border font-medium text-foreground" : "border-border/60 text-muted-foreground",
+                )}
+                style={{ left: `${((t.atMs - viewFrom) / viewSpanMs) * 100}%` }}
               >
                 {t.label}
               </div>
@@ -488,6 +576,22 @@ export function SessionTimelineView({ s }: { s: Session }) {
           onMouseUp={handleMouseUp}
           onWheel={handleWheel}
         >
+          {ticks.map((t) => {
+            if (t.atMs < viewFrom || t.atMs > viewTo) return null
+            const pct = (t.atMs - viewFrom) / viewSpanMs
+            return (
+              <div
+                key={`grid-${t.atMs}`}
+                className={cn(
+                  "pointer-events-none absolute top-0 bottom-0 w-px",
+                  t.major ? "bg-border/50" : "bg-border/25",
+                )}
+                style={{
+                  left: `calc(${LANE_LABEL_WIDTH}px + (100% - ${LANE_LABEL_WIDTH}px) * ${pct})`,
+                }}
+              />
+            )
+          })}
           {hoverX !== null && (
             <div
               className="pointer-events-none absolute top-0 bottom-0 z-20 w-px bg-foreground/35"

@@ -4,6 +4,8 @@ import {
   computeTimelineSummary,
   formatDurationMs,
   packConcurrentRows,
+  pickAxisTicks,
+  pickAxisTickStep,
   presetWindow,
   type TimelineSpan,
 } from "./session-timeline-model"
@@ -114,5 +116,16 @@ describe("session-timeline-model", () => {
     expect(summary.lostCount).toBe(1)
     expect(summary.lostMs).toBe(3600_000)
     expect(formatDurationMs(summary.lostMs)).toBe("1h")
+  })
+
+  it("includes a leading tick before fromMs when unaligned so labels slide cleanly off-edge", () => {
+    const from = Date.parse("2026-12-13T10:15:00.000Z")
+    const to = Date.parse("2026-12-13T16:15:00.000Z")
+    const step = pickAxisTickStep(from, to, 760)
+    expect(step).toBe(60 * 60_000)
+    const ticks = pickAxisTicks(from, to, 760)
+    expect(ticks[0].atMs).toBe(Date.parse("2026-12-13T10:00:00.000Z"))
+    expect(ticks[1].atMs).toBe(Date.parse("2026-12-13T11:00:00.000Z"))
+    expect(ticks[ticks.length - 1].atMs).toBe(Date.parse("2026-12-13T16:00:00.000Z"))
   })
 })
