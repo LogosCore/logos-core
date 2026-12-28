@@ -318,49 +318,45 @@ function MachineScreenshots({
 
   if (open) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col p-3">
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border bg-background">
-          <FileView
-            key={open.id}
-            file={open}
-            onViewChange={setFileView}
-            end={canDelete ? <DeleteScreenshotButton file={open} onDeleted={() => setPicked(null)} /> : undefined}
-            start={
-              <div className="flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="xs" title="Back to screenshots" aria-label="Back to screenshots" onClick={() => setPicked(null)}>
-                  <ArrowLeftIcon />
-                  Back
-                </Button>
-                <span className="mx-1 h-4 border-l" />
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  title="Previous screenshot (newer, Left Arrow in Preview or Overview)"
-                  aria-label="Previous screenshot"
-                  disabled={openIndex === 0 || isFetchingNextPage}
-                  onClick={() => select(screenshots[openIndex - 1].id)}
-                >
-                  <ChevronLeftIcon />
-                </Button>
-                <span className="min-w-16 text-center text-xs text-muted-foreground tabular-nums">
-                  {openIndex + 1} of {screenshots.length}{hasNextPage ? "+" : ""}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  title="Next screenshot (older, Right Arrow in Preview or Overview)"
-                  aria-label="Next screenshot"
-                  disabled={!canGoOlder || isFetchingNextPage}
-                  onClick={() => void goOlder()}
-                >
-                  {isFetchingNextPage ? <Loader2Icon className="animate-spin" /> : <ChevronRightIcon />}
-                </Button>
-                <span className="ml-2 truncate text-xs text-muted-foreground">{mediaSessionLabel(sessions, open.sessionId)}</span>
-              </div>
-            }
-          />
-        </div>
-      </div>
+      <FileView
+        key={open.id}
+        file={open}
+        onViewChange={setFileView}
+        end={canDelete ? <DeleteScreenshotButton file={open} onDeleted={() => setPicked(null)} /> : undefined}
+        start={
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Button variant="ghost" size="xs" title="Back to screenshots" aria-label="Back to screenshots" onClick={() => setPicked(null)}>
+              <ArrowLeftIcon />
+              Back
+            </Button>
+            <span className="mx-1 h-4 border-l" />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="Previous screenshot (newer, Left Arrow in Preview or Overview)"
+              aria-label="Previous screenshot"
+              disabled={openIndex === 0 || isFetchingNextPage}
+              onClick={() => select(screenshots[openIndex - 1].id)}
+            >
+              <ChevronLeftIcon />
+            </Button>
+            <span className="min-w-16 text-center text-xs text-muted-foreground tabular-nums">
+              {openIndex + 1} of {screenshots.length}{hasNextPage ? "+" : ""}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="Next screenshot (older, Right Arrow in Preview or Overview)"
+              aria-label="Next screenshot"
+              disabled={!canGoOlder || isFetchingNextPage}
+              onClick={() => void goOlder()}
+            >
+              {isFetchingNextPage ? <Loader2Icon className="animate-spin" /> : <ChevronRightIcon />}
+            </Button>
+            <span className="ml-2 truncate text-xs text-muted-foreground">{mediaSessionLabel(sessions, open.sessionId)}</span>
+          </div>
+        }
+      />
     )
   }
 
