@@ -64,7 +64,10 @@ export function ListCell({
               </Button>
             }
           />
-          <DropdownMenuContent align="start" className="max-h-96 min-w-56 overflow-y-auto">
+          <DropdownMenuContent
+            align="start"
+            className="max-h-96 w-auto min-w-56 max-w-[min(36rem,calc(100vw-2rem))] overflow-y-auto"
+          >
             {/* A label must sit in a group, or Base UI throws. */}
             <DropdownMenuGroup>
               <DropdownMenuLabel>
@@ -73,19 +76,38 @@ export function ListCell({
               {onPick ? (
                 <DropdownMenuRadioGroup value={shown} onValueChange={(v) => v !== shown && onPick(v as string)}>
                   {items.map((item) => (
-                    <DropdownMenuRadioItem key={item} value={item}>
-                      <span className={cn("truncate", mono && "font-mono text-xs")}>{item}</span>
-                      {detail && <span className="truncate text-xs text-muted-foreground">{detail(item)}</span>}
-                      <CopyItemButton item={item} />
+                    <DropdownMenuRadioItem key={item} value={item} className="gap-3">
+                      <span className={cn("min-w-0 truncate", mono && "font-mono text-xs")} title={item}>
+                        {item}
+                      </span>
+                      <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                        {detail && (
+                          <span className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+                            {detail(item)}
+                          </span>
+                        )}
+                        <CopyItemButton item={item} />
+                      </span>
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
               ) : (
                 items.map((item) => (
-                  <DropdownMenuItem key={item} onClick={() => void copyToClipboard(item, item)}>
-                    <span className={cn("truncate", mono && "font-mono text-xs", item === shown && "font-semibold")}>{item}</span>
-                    {detail && <span className="truncate text-xs text-muted-foreground">{detail(item)}</span>}
-                    <CopyItemButton item={item} />
+                  <DropdownMenuItem key={item} className="gap-3" onClick={() => void copyToClipboard(item, item)}>
+                    <span
+                      className={cn("min-w-0 truncate", mono && "font-mono text-xs", item === shown && "font-semibold")}
+                      title={item}
+                    >
+                      {item}
+                    </span>
+                    <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                      {detail && (
+                        <span className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+                          {detail(item)}
+                        </span>
+                      )}
+                      <CopyItemButton item={item} />
+                    </span>
                   </DropdownMenuItem>
                 ))
               )}
@@ -113,7 +135,7 @@ function CopyItemButton({ item }: { item: string }) {
       type="button"
       aria-label={`Copy ${item}`}
       title={`Copy ${item}`}
-      className="ml-auto shrink-0 cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+      className="shrink-0 cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
       onPointerDown={stop}
       onPointerUp={stop}
       onMouseDown={stop}
