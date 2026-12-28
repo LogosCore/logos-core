@@ -95,7 +95,7 @@ func (r *minionTaskResolver) File(ctx context.Context, obj *model.MinionTask) (*
 
 // Files is the resolver for the files field.
 func (r *minionTaskResolver) Files(ctx context.Context, obj *model.MinionTask) ([]*model.MinionFile, error) {
-	// A factory command's task's alone: no read for the others.
+	// A factory command's or mass_file_download task's files: no read for the others.
 	return r.MinionTaskResolver.Files(ctx, obj)
 }
 

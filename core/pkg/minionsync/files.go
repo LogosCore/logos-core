@@ -111,9 +111,10 @@ func (s *Service) takeChunk(ctx context.Context, session *models.MinionSession, 
 // endFile ends the file of a task that ended before all of it came.
 func (s *Service) endFile(ctx context.Context, task *models.MinionTask) {
 	// A stream's copy too (minionfiles, streams.go): one the stream did not
-	// pass through whole; and a screenshot's picture.
+	// pass through whole; a screenshot's picture; and any in-flight transfers
+	// of a mass_file_download task (completed files stay kept).
 	if s.files == nil || (task.Result != protocol.ResultFileDownload && task.Result != protocol.ResultFileStream &&
-		task.Result != protocol.ResultScreenshot) {
+		task.Result != protocol.ResultScreenshot && task.Result != protocol.ResultMassFileDownload) {
 		return
 	}
 	reason := "the task ended before all of its file came"

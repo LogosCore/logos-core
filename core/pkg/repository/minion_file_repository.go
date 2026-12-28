@@ -145,8 +145,12 @@ func (r *minionFileRepository) FindByTask(ctx context.Context, taskID uuid.UUID)
 
 func (r *minionFileRepository) ListByTask(ctx context.Context, taskID uuid.UUID, limit int64) ([]models.MinionFile, error) {
 	var out []models.MinionFile
-	err := r.coll.Find(ctx, bson.M{"$or": bson.A{bson.M{"task_id": taskID}, bson.M{"also_tasks": taskID}}}).
-		Sort("createAt", "file_id").Limit(limit).All(&out)
+	q := r.coll.Find(ctx, bson.M{"$or": bson.A{bson.M{"task_id": taskID}, bson.M{"also_tasks": taskID}}}).
+		Sort("createAt", "file_id")
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+	err := q.All(&out)
 	return out, err
 }
 

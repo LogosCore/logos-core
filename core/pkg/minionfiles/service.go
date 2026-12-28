@@ -90,8 +90,29 @@ type Service struct {
 	// how often they look when no notice comes.
 	changes  *changes
 	livePoll time.Duration
-	stop     chan struct{}
-	wg       sync.WaitGroup
+	// onKept is called when a minion-sent file reaches MinionFileComplete.
+	onKept func(context.Context, models.MinionFile)
+	stop   chan struct{}
+	wg     sync.WaitGroup
+}
+
+// OnFileKept registers a hook called when a minion-sent file reaches
+// MinionFileComplete (used by filebrowser to index mass_file_download files
+// as they finish).
+func (s *Service) OnFileKept(fn func(context.Context, models.MinionFile)) *Service {
+	s.onKept = fn
+	return s
+}
+
+func (s *Service) notifyKept(f models.MinionFile) {
+	if s.onKept == nil {
+		return
+	}
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.onKept(context.Background(), f)
+	}()
 }
 
 func NewService(files repository.IMinionFileRepository, tasks Tasks, store Store, bus eventbus.IEventBus, cfg Config, logger *zap.Logger) *Service {
@@ -283,6 +304,7 @@ func (s *Service) keepWhole(ctx context.Context, f *models.MinionFile, c protoco
 	}
 	s.logger.Info("minion file kept", zap.String("file_id", f.FileID.String()), zap.Int64("size", f.Total))
 	s.publish(after)
+	s.notifyKept(*after)
 	if after.Kind == models.MinionFileKindScreenshot {
 		raw := bytes.Clone(c.Data)
 		shot := *after
@@ -382,7 +404,7 @@ func (s *Service) begin(ctx context.Context, session *models.MinionSession, c pr
 		return nil, &r, nil
 	}
 	if !sendsFile(t.Result) {
-		r := refuse(protocol.ErrItemBadMessage, "the task's command does not send a file (result file_download or screenshot)")
+		r := refuse(protocol.ErrItemBadMessage, "the task's command does not send a file (result file_download, screenshot, or mass_file_download)")
 		return nil, &r, nil
 	}
 	if t.Finished() {
@@ -394,10 +416,17 @@ func (s *Service) begin(ctx context.Context, session *models.MinionSession, c pr
 		r := refuse(protocol.ErrItemTooLarge, fmt.Sprintf("a file of %d bytes is over core's %d", *c.Total, s.cfg.MaxSize))
 		return nil, &r, nil
 	}
-	// A task has one file coming: a minion that starts it over in another
-	// transfer (restarted, its own state lost) ends the one before, and its
-	// chunks go.
-	if err := s.endTaskFiles(ctx, taskID, models.MinionFileCancelled, "the minion started the file over"); err != nil {
+	// Single-file results (file_download, screenshot) have one file coming:
+	// a new transfer ends any earlier receiving transfer on the task.
+	// mass_file_download may send many files; only an in-flight receiving
+	// transfer for the same path (task, name) is superseded on restart.
+	if t.Result == protocol.ResultMassFileDownload {
+		if c.Name != "" {
+			if err := s.endTaskFilesNamed(ctx, taskID, c.Name, models.MinionFileCancelled, "the minion started the file over"); err != nil {
+				return nil, nil, fmt.Errorf("end the task's earlier transfer: %w", err)
+			}
+		}
+	} else if err := s.endTaskFiles(ctx, taskID, models.MinionFileCancelled, "the minion started the file over"); err != nil {
 		return nil, nil, fmt.Errorf("end the task's earlier transfer: %w", err)
 	}
 	f := &models.MinionFile{FileID: uuid.New(), Kind: kindOf(t.Result), OperationID: t.OperationID, SessionID: session.SessionID,
@@ -515,6 +544,9 @@ func (s *Service) join(ctx context.Context, f models.MinionFile) {
 		}
 	}
 	s.publish(after)
+	if after.State == models.MinionFileComplete {
+		s.notifyKept(*after)
+	}
 }
 
 // sniffLen is how much of a file its type is read from: mimetype's own
@@ -557,12 +589,30 @@ func (s *Service) AbortTask(ctx context.Context, taskID uuid.UUID, reason string
 // endTaskFiles ends every file of the task still coming, its chunks
 // dropped.
 func (s *Service) endTaskFiles(ctx context.Context, taskID uuid.UUID, state, reason string) error {
-	files, err := s.files.ListByTask(ctx, taskID, maxFilesOfTask)
+	files, err := s.files.ListByTask(ctx, taskID, 0)
 	if err != nil {
 		return err
 	}
 	for _, f := range files {
 		if f.TaskID != taskID || f.State != models.MinionFileReceiving {
+			continue
+		}
+		if err := s.end(ctx, f, state, reason); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// endTaskFilesNamed ends any receiving transfer of the task with the given
+// path/name, leaving completed files and other paths intact.
+func (s *Service) endTaskFilesNamed(ctx context.Context, taskID uuid.UUID, name, state, reason string) error {
+	files, err := s.files.ListByTask(ctx, taskID, 0)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if f.TaskID != taskID || f.State != models.MinionFileReceiving || f.Name != name {
 			continue
 		}
 		if err := s.end(ctx, f, state, reason); err != nil {
@@ -607,14 +657,10 @@ func (s *Service) File(ctx context.Context, taskID uuid.UUID) (*models.MinionFil
 	return f, err
 }
 
-// maxFilesOfTask bounds the files FilesOfTask lists: a factory command's
-// result names protocol.MaxFactoryCommandFiles at most.
-const maxFilesOfTask = 100
-
-// FilesOfTask are a task's files, oldest first: a factory command's are those
-// its result named (AdoptFactoryFiles).
+// FilesOfTask are a task's files, oldest first: a factory command's (those
+// its result named, AdoptFactoryFiles) or a mass_file_download task's files.
 func (s *Service) FilesOfTask(ctx context.Context, taskID uuid.UUID) ([]models.MinionFile, error) {
-	return s.files.ListByTask(ctx, taskID, maxFilesOfTask)
+	return s.files.ListByTask(ctx, taskID, 0)
 }
 
 // FileByID is a file by its id, nil for none.

@@ -332,3 +332,80 @@ func TestReadFromJoinedMeanwhile(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 }
+
+// A mass_file_download task may send many files: completed files stay kept
+// when later transfers start or when the task is aborted; restarting an
+// in-flight path cancels only that path's receiving transfer.
+func TestMassFileDownloadMultiFile(t *testing.T) {
+	s, _, files, session, _ := setup(t)
+	ctx := context.Background()
+	taskID := uuid.New()
+	s.tasks.(tasks)[taskID] = &models.MinionTask{
+		TaskID: taskID, SessionID: session.SessionID, OperationID: session.OperationID,
+		Result: protocol.ResultMassFileDownload,
+	}
+	var keptMu sync.Mutex
+	kept := map[string]int{}
+	s.OnFileKept(func(_ context.Context, f models.MinionFile) {
+		keptMu.Lock()
+		kept[f.Name]++
+		keptMu.Unlock()
+	})
+
+	// File 1: single-chunk complete.
+	b1 := []byte("first file")
+	sum1 := sha256.Sum256(b1)
+	tot1 := uint64(len(b1))
+	x1 := newXfer()
+	if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: x1, Data: b1, Total: &tot1, Task: taskID[:], Name: "/a/1.txt", SHA256: sum1[:]}, false); err != nil || r.Code != 0 {
+		t.Fatalf("file 1: %+v %v", r, err)
+	}
+
+	// File 2: two-chunk complete.
+	b2 := []byte("second file body")
+	sum2 := sha256.Sum256(b2)
+	tot2 := uint64(len(b2))
+	x2 := newXfer()
+	if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: x2, Data: b2[:6], Total: &tot2, Task: taskID[:], Name: "/a/2.txt"}, false); err != nil || r.Code != 0 {
+		t.Fatalf("file 2 chunk 0: %+v %v", r, err)
+	}
+	if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: x2, Off: 6, Data: b2[6:], SHA256: sum2[:]}, false); err != nil || r.Code != 0 {
+		t.Fatalf("file 2 chunk 1: %+v %v", r, err)
+	}
+	f2, _ := files.FindByXfer(ctx, session.SessionID, x2)
+	if got := waitAny(files, f2.FileID); got.State != models.MinionFileComplete {
+		t.Fatalf("file 2 state: %s %s", got.State, got.Err)
+	}
+
+	// File 3: started, then restarted with a new xfer for the same path.
+	tot3 := uint64(20)
+	x3old := newXfer()
+	if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: x3old, Data: []byte("part"), Total: &tot3, Task: taskID[:], Name: "/a/3.txt"}, false); err != nil || r.Code != 0 {
+		t.Fatalf("file 3 old: %+v %v", r, err)
+	}
+	x3new := newXfer()
+	if r, err := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: x3new, Data: []byte("part"), Total: &tot3, Task: taskID[:], Name: "/a/3.txt"}, false); err != nil || r.Code != 0 {
+		t.Fatalf("file 3 new: %+v %v", r, err)
+	}
+	old3, _ := files.FindByXfer(ctx, session.SessionID, x3old)
+	if old3.State != models.MinionFileCancelled {
+		t.Fatalf("restarted path did not cancel stale receiving transfer: %s", old3.State)
+	}
+
+	// Aborting the task cancels only the still-receiving transfer (x3new) and preserves complete files (x1, x2).
+	if err := s.AbortTask(ctx, taskID, "stopped"); err != nil {
+		t.Fatal(err)
+	}
+	f1, _ := files.FindByXfer(ctx, session.SessionID, x1)
+	f2After, _ := files.FindByXfer(ctx, session.SessionID, x2)
+	new3, _ := files.FindByXfer(ctx, session.SessionID, x3new)
+	if f1.State != models.MinionFileComplete || f2After.State != models.MinionFileComplete || new3.State != models.MinionFileCancelled {
+		t.Fatalf("states after abort: f1=%s f2=%s f3=%s", f1.State, f2After.State, new3.State)
+	}
+	s.Stop()
+	keptMu.Lock()
+	defer keptMu.Unlock()
+	if kept["/a/1.txt"] != 1 || kept["/a/2.txt"] != 1 || kept["/a/3.txt"] != 0 {
+		t.Fatalf("OnFileKept calls: %v", kept)
+	}
+}

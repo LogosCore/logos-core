@@ -48,6 +48,8 @@ func Check(result string, seq uint64, data []byte, first func() []byte) error {
 		_, err = protocol.ReadDirListing(seq, data)
 	case protocol.ResultFileDownload:
 		_, err = protocol.ReadFileDownload(seq, data)
+	case protocol.ResultMassFileDownload:
+		_, err = protocol.ReadMassFileDownload(seq, data)
 	case protocol.ResultFileUpload:
 		_, err = protocol.ReadFileUpload(seq, data)
 	case protocol.ResultFileStream:
@@ -95,11 +97,11 @@ func Join(t models.MinionTask, parts []models.MinionTaskPart) (any, error) {
 	return joinGeneric(parts)
 }
 
-// Latest: a result whose every part says its data whole (a dir_walk or
-// reg_walk), so the newest is the data: core keeps it on the task
-// (models.MinionTask.LatestData), not on each part.
+// Latest: a result whose every part says its data whole (dir_walk,
+// reg_walk, or mass_file_download), so the newest is the data: core keeps
+// it on the task (models.MinionTask.LatestData), not on each part.
 func Latest(result string) bool {
-	return result == protocol.ResultDirWalk || result == protocol.ResultRegWalk
+	return result == protocol.ResultDirWalk || result == protocol.ResultRegWalk || result == protocol.ResultMassFileDownload
 }
 
 // joinLatest is the latest part's data: a result whose every part says it

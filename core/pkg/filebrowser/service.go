@@ -24,6 +24,7 @@ import (
 // Tasks reads what a task gave.
 type Tasks interface {
 	Parts(ctx context.Context, taskID uuid.UUID) ([]models.MinionTaskPart, error)
+	FindByTaskID(ctx context.Context, taskID uuid.UUID) (*models.MinionTask, error)
 }
 
 // Sessions reads a task's session, and a machine's.
@@ -205,6 +206,49 @@ func (s *Service) TaskEnded(ctx context.Context, t *models.MinionTask) {
 	for _, folder := range folders {
 		s.bus.Publish(eventbus.NewFileBrowserChangedEvent(eventbus.FileBrowserEventPayload{
 			OperationID: t.OperationID.String(), Machine: machine, Folder: folder}))
+	}
+}
+
+// FileKept records a completed file of a mass_file_download task in its
+// machine's file browser as soon as its transfer finishes, without waiting
+// for the task to end.
+func (s *Service) FileKept(ctx context.Context, f models.MinionFile) {
+	if f.State != models.MinionFileComplete || f.Name == "" || f.TaskID == uuid.Nil {
+		return
+	}
+	t, err := s.tasks.FindByTaskID(ctx, f.TaskID)
+	if err != nil {
+		s.logger.Warn("file browser: kept file's task", zap.String("task_id", f.TaskID.String()), zap.Error(err))
+		return
+	}
+	if t.Result != protocol.ResultMassFileDownload {
+		return
+	}
+	session, err := s.sessions.FindBySessionID(ctx, t.SessionID)
+	if err != nil {
+		s.logger.Warn("file browser: kept file's session", zap.String("task_id", t.TaskID.String()), zap.Error(err))
+		return
+	}
+	machine := models.FsMachineKey(*session)
+	ref := models.FsTaskRef{TaskID: t.TaskID, SessionID: session.SessionID, Number: session.Number, User: session.Hello.User}
+	at := f.CreateAt
+	if f.DoneAt != nil {
+		at = *f.DoneAt
+	}
+	id := f.FileID
+	tr := models.FsTransfer{FileID: &id, Size: f.Total, SHA256: f.SHA256, TaskID: t.TaskID, At: at}
+	e := entryAt(f.Name, sepOf(f.Name))
+	if err := s.entries.Ensure(ctx, t.OperationID, machine, ancestors(e)); err != nil {
+		s.logger.Warn("file browser: ensure ancestors for kept file", zap.String("file_id", f.FileID.String()), zap.Error(err))
+		return
+	}
+	if err := s.entries.Transfer(ctx, t.OperationID, machine, e, models.FsDownloaded, tr, ref); err != nil {
+		s.logger.Warn("file browser: record kept file", zap.String("file_id", f.FileID.String()), zap.Error(err))
+		return
+	}
+	if s.bus != nil {
+		s.bus.Publish(eventbus.NewFileBrowserChangedEvent(eventbus.FileBrowserEventPayload{
+			OperationID: t.OperationID.String(), Machine: machine, Folder: e.Parent}))
 	}
 }
 

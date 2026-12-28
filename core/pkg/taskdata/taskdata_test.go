@@ -165,6 +165,26 @@ func TestDirWalk(t *testing.T) {
 	}
 }
 
+func TestMassFileDownload(t *testing.T) {
+	first := data(t, protocol.MassFileDownload{Root: "/home", Matched: 3, Downloaded: 1, Bytes: 100, Current: "/home/b.txt"})
+	last := data(t, protocol.MassFileDownload{Root: "/home", Matched: 5, Downloaded: 4, Bytes: 4096, Failed: 1})
+	if !Latest(protocol.ResultMassFileDownload) {
+		t.Fatal("mass_file_download should be Latest")
+	}
+	if Check(protocol.ResultMassFileDownload, 0, first, nil) != nil || Check(protocol.ResultMassFileDownload, 1, []byte{0x01}, nil) == nil {
+		t.Fatal("check")
+	}
+	joined, err := Join(models.MinionTask{Result: protocol.ResultMassFileDownload},
+		[]models.MinionTaskPart{{Seq: 0, DataCBOR: first}, {Seq: 1, DataCBOR: last}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := joined.(map[string]any)
+	if m["root"] != "/home" || m["downloaded"] != Value(uint64(4)) || m["bytes"] != Value(uint64(4096)) || m["current"] != nil {
+		t.Fatalf("joined %v", m)
+	}
+}
+
 // A volumes task's parts are checked, and their volumes joined in order:
 // a minion sends them over several parts where its messages are small.
 func TestVolumes(t *testing.T) {

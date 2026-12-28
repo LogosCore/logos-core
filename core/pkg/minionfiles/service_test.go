@@ -176,7 +176,10 @@ func (m *memFiles) ListByTask(_ context.Context, t uuid.UUID, limit int64) ([]mo
 		}
 	}
 	slices.SortFunc(out, func(a, b models.MinionFile) int { return a.CreateAt.Compare(b.CreateAt) })
-	return out[:min(int64(len(out)), limit)], nil
+	if limit > 0 && int64(len(out)) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 func (m *memFiles) Advance(_ context.Context, id uuid.UUID, off, n int64, at time.Time, set bson.M) (*models.MinionFile, error) {

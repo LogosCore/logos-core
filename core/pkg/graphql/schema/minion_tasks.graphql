@@ -146,9 +146,8 @@ type MinionTask {
   # its picture), as far as it came; null for other tasks, or before its
   # first chunk.
   file: MinionFile
-  # A factory command's task's files (docs: contracts/factory-commands): the
-  # ones its factory's result named, which core keeps as the task's, oldest
-  # first. Empty for any other task, and until its result came.
+  # A factory command's or mass_file_download task's files: oldest first.
+  # Empty for any other task, and until files arrive.
   files: [MinionFile!]!
   # The file core sends the minion for the task's file param (an upload),
   # and how far the minion has it; null for a task without one.

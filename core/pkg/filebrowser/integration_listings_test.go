@@ -203,6 +203,10 @@ func (v volumeTasks) Parts(_ context.Context, id uuid.UUID) ([]models.MinionTask
 	return v[id], nil
 }
 
+func (v volumeTasks) FindByTaskID(_ context.Context, _ uuid.UUID) (*models.MinionTask, error) {
+	return nil, repository.ErrNotFound
+}
+
 type oneSession struct{ s *models.MinionSession }
 
 func (o oneSession) FindBySessionID(context.Context, uuid.UUID) (*models.MinionSession, error) {

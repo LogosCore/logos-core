@@ -169,13 +169,17 @@ func (r *minionTaskResolver) factoryFiles(ctx context.Context, op uuid.UUID, par
 	return out, nil
 }
 
-// Files are a factory command's task's files: those its factory's result
-// named, which core keeps as the task's (factorycommands' HandleResult),
-// oldest first. Another task has none here (a download's is its file), so
-// none is read for it; the parent query checked the caller.
+// Files are a task's files, oldest first: a factory command's (those its
+// factory's result named, AdoptFactoryFiles) or a mass_file_download task's
+// files. Another task has none here (a download's is its file), so none is
+// read for it; the parent query checked the caller.
 func (r *minionTaskResolver) Files(ctx context.Context, task *model.MinionTask) ([]*model.MinionFile, error) {
 	out := []*model.MinionFile{}
-	if task == nil || task.Factory == nil || r.files == nil {
+	if task == nil || r.files == nil {
+		return out, nil
+	}
+	isMass := task.Result != nil && *task.Result == protocol.ResultMassFileDownload
+	if task.Factory == nil && !isMass {
 		return out, nil
 	}
 	tid, err := uuid.Parse(task.ID)

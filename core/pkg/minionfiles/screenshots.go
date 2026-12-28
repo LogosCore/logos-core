@@ -51,9 +51,9 @@ var errUnreadable = errors.New("the picture does not read")
 func thumbKey(fileID uuid.UUID) string { return "thumbs/" + fileID.String() }
 
 // sendsFile reports whether a task of result sends core a file it keeps: a
-// download's, or a screenshot's picture.
+// download's, a screenshot's picture, or a mass_file_download's files.
 func sendsFile(result string) bool {
-	return result == protocol.ResultFileDownload || result == protocol.ResultScreenshot
+	return result == protocol.ResultFileDownload || result == protocol.ResultScreenshot || result == protocol.ResultMassFileDownload
 }
 
 // kindOf is what a file sent for a task of result is: a screenshot's

@@ -169,7 +169,7 @@ func TestScreenshotNotAPicture(t *testing.T) {
 
 	total := uint64(1)
 	r, _ := s.TakeChunk(ctx, session, protocol.ChunkItem{Xfer: bytes.Repeat([]byte{8}, 16), Data: []byte("x"), Total: &total, Task: ids[2][:]}, false)
-	if r.Code != protocol.ErrItemBadMessage || !strings.Contains(r.Msg, "file_download or screenshot") {
+	if r.Code != protocol.ErrItemBadMessage || !strings.Contains(r.Msg, "file_download, screenshot, or mass_file_download") {
 		t.Fatalf("another result: %+v", r)
 	}
 }

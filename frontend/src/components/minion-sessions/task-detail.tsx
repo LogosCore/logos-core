@@ -31,6 +31,8 @@ import { lineOf } from "./command-line"
 import type { ConsoleCommand } from "./command-bar"
 import { readDirListing } from "./dir-listing"
 import { readDirWalk } from "./dir-walk"
+import { readMassFileDownload } from "./mass-file-download"
+import { MassFileDownloadView } from "./mass-file-download-view"
 import { readRegKey, readRegUsers, readRegWalk } from "./reg-key"
 import { RegKeyView } from "./reg-key-view"
 import { RegUsersView } from "./reg-users-view"
@@ -284,6 +286,7 @@ export function TaskDetail({
   // The result's view, for data that fits it; the rest shows raw.
   const listing = t.result === "dir_listing" && !t.dataProblem ? readDirListing(data) : null
   const walk = t.result === "dir_walk" && !t.dataProblem ? readDirWalk(data) : null
+  const massDownload = t.result === "mass_file_download" && !t.dataProblem ? readMassFileDownload(data) : null
   const volumes = t.result === "volumes" && !t.dataProblem ? readVolumes(data) : null
   const regKey = t.result === "reg_key" && !t.dataProblem ? readRegKey(data) : null
   const regWalk = t.result === "reg_walk" && !t.dataProblem ? readRegWalk(data) : null
@@ -299,7 +302,7 @@ export function TaskDetail({
   const dataNotes = [
     t.dataProblem ? `The data does not fit ${t.result}: ${t.dataProblem}. It shows raw.` : null,
     t.result &&
-    !["dir_listing", "dir_walk", "volumes", "reg_key", "reg_walk", "reg_users", "process_list", "table", "event_sequence", "media_stream", "file_upload", "file_stream"].includes(t.result) &&
+    !["dir_listing", "dir_walk", "mass_file_download", "volumes", "reg_key", "reg_walk", "reg_users", "process_list", "table", "event_sequence", "media_stream", "file_upload", "file_stream"].includes(t.result) &&
     !isFile
       ? `Its result, ${t.result}, is not one this version shows: the data shows raw.`
       : null,
@@ -367,7 +370,7 @@ export function TaskDetail({
             </TabButton>
           )}
           {files.length > 0 && (
-            <TabButton active={shown === "files"} onClick={() => setTab("files")} title="The files its factory's result named: kept with the task">
+            <TabButton active={shown === "files"} onClick={() => setTab("files")} title="The files kept with the task">
               <span className="inline-flex items-center gap-1.5">
                 Files
                 <span className="text-muted-foreground tabular-nums">{files.length}</span>
@@ -450,7 +453,7 @@ export function TaskDetail({
             </Button>
           )}
           {shown === "data" &&
-            (listing || walk || volumes || regKey || regWalk || regUsers || ((processList || table || events || media) && data) || (isFile && t.file && data) || (isUpload && data) || (isStream && data)) && (
+            (listing || walk || massDownload || volumes || regKey || regWalk || regUsers || ((processList || table || events || media) && data) || (isFile && t.file && data) || (isUpload && data) || (isStream && data)) && (
             <Button variant={rawData ? "secondary" : "ghost"} size="icon-xs" title={rawData ? "Raw JSON: show it rendered" : "Rendered: show the raw JSON"}
               aria-label="Show the data as raw JSON" aria-pressed={rawData}
               onClick={() => {
@@ -640,6 +643,8 @@ export function TaskDetail({
             <StreamView task={t} stream={t.stream} />
           ) : walk && !rawData ? (
             <WalkView task={t} walk={walk} onOpenInFileBrowser={onOpenInFileBrowser} />
+          ) : massDownload && !rawData ? (
+            <MassFileDownloadView task={t} progress={massDownload} onOpenInFileBrowser={onOpenInFileBrowser} />
           ) : regWalk && !rawData ? (
             <RegWalkView task={t} walk={regWalk} onOpenInRegistryBrowser={onOpenInRegistryBrowser} />
           ) : regKey && !rawData ? (
