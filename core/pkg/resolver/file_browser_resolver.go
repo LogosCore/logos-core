@@ -117,7 +117,7 @@ func (r *minionTaskResolver) SetFileBrowserShareCredential(ctx context.Context, 
 			return nil, moduleGQLError(ctx, errCodeBadUserInput, "credentialId must be a valid UUID")
 		}
 		if r.creds != nil {
-			_, problem, err := r.creds.Named(ctx, s.OperationID, id, []string{protocol.CredentialTypePlaintext, protocol.CredentialTypeHash})
+			_, problem, err := r.creds.Named(ctx, s.OperationID, id, []string{protocol.CredentialTypePlaintext, protocol.CredentialTypeHash, protocol.CredentialTypeTicket})
 			if err != nil {
 				return nil, fmt.Errorf("check share credential: %w", err)
 			}

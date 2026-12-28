@@ -465,6 +465,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
           createDescription={`Create a credential and use it for ${pickingCredForPath}.`}
           createSubmitLabel="Create & use"
           createIdPrefix={`fb-tree-share-cred-${pickingCredForPath.replace(/[^a-z0-9]/gi, "-")}`}
+          types={["PLAINTEXT", "HASH", "TICKET"]}
           onPick={(c) => {
             saveShareCredential(pickingCredForPath, c.id)
             setPickingCredForPath(null)

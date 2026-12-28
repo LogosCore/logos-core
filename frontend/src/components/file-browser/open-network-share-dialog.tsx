@@ -12,7 +12,10 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { CredentialPickerDialog } from "@/components/findings/credential-picker-dialog"
+import type { CredentialType } from "@/graphql/gql/graphql"
 import { useCredentialChip } from "@/graphql/hooks/credentials"
+
+const SMB_CREDENTIAL_TYPES: readonly CredentialType[] = ["PLAINTEXT", "HASH", "TICKET"]
 import {
   isBareSmbRoot,
   normalizeNetworkPath,
@@ -101,6 +104,7 @@ export function ShareCredentialButton({
           createDescription={`Create a credential and use it for ${targetPath}.`}
           createSubmitLabel="Create & use"
           createIdPrefix={`fb-share-cred-${targetPath.replace(/[^a-z0-9]/gi, "-")}`}
+          types={SMB_CREDENTIAL_TYPES}
           onPick={(c) => {
             onChange(c.id)
             setPicking(false)
@@ -262,6 +266,7 @@ export function OpenNetworkShareDialog({
           createDescription="Create a credential and select it for this network share."
           createSubmitLabel="Create & select"
           createIdPrefix="fb-open-share-cred"
+          types={SMB_CREDENTIAL_TYPES}
           onPick={(c) => {
             setCredOverride(c.id)
             setPickingCred(false)
