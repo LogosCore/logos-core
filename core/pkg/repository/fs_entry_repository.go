@@ -70,6 +70,9 @@ type IFsEntryRepository interface {
 	// DownloadedInOperation are all entries across the operation that hold at
 	// least one downloaded transfer, ordered by machine and path_key.
 	DownloadedInOperation(ctx context.Context, op uuid.UUID) ([]models.FsEntry, error)
+	// NetworkHosts are the operation's SMB hosts ("smb:<host>" snapshots, with
+	// the "smb:" prefix stripped), sorted alphabetically.
+	NetworkHosts(ctx context.Context, op uuid.UUID) ([]string, error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
 
@@ -534,6 +537,30 @@ func (r *fsEntryRepository) DownloadedInOperation(ctx context.Context, op uuid.U
 		"downloaded.0": bson.M{"$exists": true},
 	}).Sort("machine", "path_key").All(&out)
 	return out, err
+}
+
+func (r *fsEntryRepository) NetworkHosts(ctx context.Context, op uuid.UUID) ([]string, error) {
+	var raw []string
+	err := r.coll.Find(ctx, bson.M{
+		"operation_id": op,
+		"machine":      bson.M{"$regex": "^smb:"},
+	}).Distinct("machine", &raw)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(raw))
+	for _, m := range raw {
+		if h := strings.TrimPrefix(m, "smb:"); h != "" && h != m {
+			out = append(out, h)
+		}
+	}
+	// Distinct order is unspecified in MongoDB: sort deterministically.
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0 && out[j] < out[j-1]; j-- {
+			out[j], out[j-1] = out[j-1], out[j]
+		}
+	}
+	return out, nil
 }
 
 func (r *fsEntryRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {

@@ -66,6 +66,38 @@ export function sepOf(path: string): "/" | "\\" {
   return path.startsWith("\\\\") || /^[A-Za-z]:/.test(path) ? "\\" : "/"
 }
 
+/** Extracts the lowercased SMB host from a UNC path ("\\host" or "\\host\share\..."), or null. */
+export function smbHostOf(path: string | null | undefined): string | null {
+  if (!path) return null
+  const p = path.trim()
+  if (!p.startsWith("\\\\")) return null
+  const rest = p.slice(2).replaceAll("/", "\\")
+  const [rawHost = ""] = rest.split("\\")
+  const host = rawHost.trim()
+  if (!host || host === "." || host === ".." || host === "?") return null
+  return host.toLowerCase()
+}
+
+/** True when path is a bare SMB server root ("\\host" or "\\host\") with no share segment. */
+export function isBareSmbRoot(path: string | null | undefined): boolean {
+  if (!path || !smbHostOf(path)) return false
+  const rest = path.trim().slice(2).replaceAll("/", "\\").replace(/\\+$/, "")
+  return !rest.includes("\\")
+}
+
+/** Normalizes user input ("filesrv", "\\filesrv\Finance/", "//10.0.0.5/C$") to a clean UNC path, or null. */
+export function normalizeNetworkPath(input: string): string | null {
+  let raw = input.trim().replaceAll("/", "\\")
+  if (!raw) return null
+  if (!raw.startsWith("\\\\")) {
+    raw = `\\\\${raw.replace(/^\\+/, "")}`
+  }
+  const parts = raw.slice(2).split("\\").filter((s) => s.length > 0)
+  if (parts.length === 0) return null
+  const candidate = `\\\\${parts.join("\\")}`
+  return smbHostOf(candidate) ? candidate : null
+}
+
 /** The folders on the way to a path, from its root, with it. */
 export function pathsTo(path: string): string[] {
   return crumbs(path, sepOf(path)).map((c) => c.path)

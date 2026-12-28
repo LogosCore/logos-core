@@ -49,6 +49,7 @@ type browseFilesArgs struct {
 type searchFilesArgs struct {
 	SessionID   string `json:"session_id,omitempty"   jsonschema:"Session id; omit for the one the operator has open."`
 	Query       string `json:"query"                  jsonschema:"A part of a name, or a glob (* and ?), any case: id_rsa, *.kdbx, web.config."`
+	Host        string `json:"host,omitempty"         jsonschema:"Optional SMB server host (e.g. filesrv) to search that network share snapshot instead of the local machine."`
 	ShowDeleted bool   `json:"show_deleted,omitempty" jsonschema:"Also the entries gone since."`
 	Limit       int    `json:"limit,omitempty"        jsonschema:"Page size, max 50."`
 	Cursor      string `json:"cursor,omitempty"       jsonschema:"nextCursor from the previous page."`
@@ -62,6 +63,7 @@ type runFileActionArgs struct {
 	FileID      string `json:"file_id,omitempty"      jsonschema:"upload: the task file (create_task_file)."`
 	Overwrite   bool   `json:"overwrite,omitempty"    jsonschema:"upload: replace a file already there."`
 	MaxRate     *int64 `json:"max_rate,omitempty"     jsonschema:"download, upload: the most the file moves, bytes a second (1048576: 1 MiB a second); 0 for none. Omitted: the command's default."`
+	Credential  string `json:"credential,omitempty"   jsonschema:"Optional operation credential ID for accessing an unmounted SMB network share (\\\\host\\share\\...)."`
 	Command     string `json:"command,omitempty"      jsonschema:"The session's command to run it with; omitted: the first with the action (list_session_commands)."`
 	WaitSeconds int    `json:"wait_seconds,omitempty" jsonschema:"Wait up to this long (max 60) for it to end; a download then answers with its file id."`
 }
@@ -275,7 +277,7 @@ func handleSearchFiles(ctx context.Context, s *Server, args searchFilesArgs) (to
 	if args.ShowDeleted {
 		deleted = &args.ShowDeleted
 	}
-	page, err := s.deps.MinionTasks.FileBrowserSearch(ctx, sess.ID, query, optionalString(args.Cursor), &limit, deleted)
+	page, err := s.deps.MinionTasks.FileBrowserSearch(ctx, sess.ID, query, optionalString(args.Host), optionalString(args.Cursor), &limit, deleted)
 	if err != nil {
 		return toolResult{}, toolError("failed to search the machine", err)
 	}
@@ -346,6 +348,12 @@ func handleRunFileAction(ctx context.Context, s *Server, args runFileActionArgs)
 			return toolResult{}, refuse("%s takes no max_rate: its file moves as fast as the connection carries", cmd.ID)
 		}
 		values[protocol.ParamMaxRate] = *args.MaxRate
+	}
+	if cred := strings.TrimSpace(args.Credential); cred != "" {
+		if !declares(cmd, protocol.ParamCredential) {
+			return toolResult{}, refuse("%s takes no credential: use a session whose file commands support network share credentials", cmd.ID)
+		}
+		values[protocol.ParamCredential] = cred
 	}
 	queued, err := handleQueueMinionTask(ctx, s, queueMinionTaskArgs{SessionID: sess.ID, Command: cmd.ID, Args: values,
 		WaitSeconds: args.WaitSeconds})

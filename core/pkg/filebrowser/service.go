@@ -55,6 +55,19 @@ func NewService(entries repository.IFsEntryRepository, listings repository.IFsLi
 	return &Service{entries: entries, listings: listings, tasks: tasks, sessions: sessions, files: files, bus: bus, logger: logger.Named("filebrowser")}
 }
 
+func effectiveUser(t *models.MinionTask, session *models.MinionSession) string {
+	if t != nil && t.As != nil && t.As.User != "" {
+		return t.As.User
+	}
+	if session != nil {
+		if session.Acting != nil && session.Acting.User != "" {
+			return session.Acting.User
+		}
+		return session.Hello.User
+	}
+	return ""
+}
+
 // Listings takes a result part's listing pieces into the snapshot as they
 // come: each at its listing's time (when core took its first piece), and
 // once a listing's last piece and every one before it are in, what a whole
@@ -64,49 +77,50 @@ func (s *Service) Listings(ctx context.Context, t *models.MinionTask, session *m
 	if len(pieces) == 0 {
 		return
 	}
-	machine := models.FsMachineKey(*session)
-	ref := models.FsTaskRef{TaskID: t.TaskID, SessionID: session.SessionID, Number: session.Number, User: session.Hello.User}
-	changed := map[string]bool{}
+	ref := models.FsTaskRef{TaskID: t.TaskID, SessionID: session.SessionID, Number: session.Number, User: effectiveUser(t, session)}
+	type target struct{ machine, folder string }
+	changed := map[target]bool{}
 	for _, p := range pieces {
-		folder, err := s.piece(ctx, t, machine, ref, p, now)
+		machine, folder, err := s.piece(ctx, t, *session, ref, p, now)
 		if err != nil {
 			s.logger.Warn("file browser: a listing piece", zap.String("task_id", t.TaskID.String()), zap.Uint64("listing", p.ID),
 				zap.Uint64("part", p.Part), zap.Error(err))
 			continue
 		}
 		if folder != "" {
-			changed[folder] = true
+			changed[target{machine: machine, folder: folder}] = true
 		}
 	}
 	if s.bus == nil {
 		return
 	}
-	for folder := range changed {
+	for ch := range changed {
 		s.bus.Publish(eventbus.NewFileBrowserChangedEvent(eventbus.FileBrowserEventPayload{
-			OperationID: t.OperationID.String(), Machine: machine, Folder: folder}))
+			OperationID: t.OperationID.String(), Machine: ch.machine, Folder: ch.folder}))
 	}
 }
 
-// piece applies one piece: the folder it changed, "" for none yet.
-func (s *Service) piece(ctx context.Context, t *models.MinionTask, machine string, ref models.FsTaskRef, p protocol.ListingPiece, now time.Time) (string, error) {
+// piece applies one piece: the snapshot machine and folder it changed, "" for none yet.
+func (s *Service) piece(ctx context.Context, t *models.MinionTask, session models.MinionSession, ref models.FsTaskRef, p protocol.ListingPiece, now time.Time) (string, string, error) {
 	op := t.OperationID
 	l, err := s.listings.Piece(ctx, t.TaskID, p, now)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if l.Path == "" {
 		// Its folder is named by its first piece, not here yet.
-		return "", s.listings.Stash(ctx, t.TaskID, p)
+		return "", "", s.listings.Stash(ctx, t.TaskID, p)
 	}
+	machine := SnapshotKey(session, l.Path)
 	folder := entryAt(l.Path, l.Sep)
 	parts := []uint64{p.Part}
 	if p.Part == 0 {
 		if err := s.entries.Ensure(ctx, op, machine, ancestors(folder)); err != nil {
-			return "", err
+			return "", "", err
 		}
 		if l.Err != "" {
 			if err := s.entries.ListingFailed(ctx, op, machine, folder, l.Err, l.At, ref); err != nil {
-				return "", err
+				return "", "", err
 			}
 		}
 	}
@@ -114,7 +128,7 @@ func (s *Service) piece(ctx context.Context, t *models.MinionTask, machine strin
 	if p.Part == 0 {
 		pending, err := s.listings.TakePending(ctx, t.TaskID, p.ID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		for _, q := range pending {
 			entries = append(entries, q.Entries...)
@@ -127,27 +141,27 @@ func (s *Service) piece(ctx context.Context, t *models.MinionTask, machine strin
 			children = append(children, describedChild(folder, d))
 		}
 		if _, err := s.entries.ListingPiece(ctx, op, machine, folder, children, l.At, ref); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	l, err = s.listings.Applied(ctx, t.TaskID, p.ID, parts)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	// Whole once every piece is in, and only then: earlier ones applied
 	// later would be taken for gone.
 	if l.Complete() && !l.Partial && l.Err == "" {
 		claimed, err := s.listings.ClaimWhole(ctx, t.TaskID, p.ID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if claimed {
 			if err := s.entries.ListingWhole(ctx, op, machine, folder, l.At, ref); err != nil {
-				return "", err
+				return "", "", err
 			}
 		}
 	}
-	return folder.Path, nil
+	return machine, folder.Path, nil
 }
 
 // describedChild is a listing's entry in folder, as the snapshot keeps it.
@@ -184,14 +198,14 @@ func (s *Service) TaskEnded(ctx context.Context, t *models.MinionTask) {
 		return
 	}
 	machine := models.FsMachineKey(*session)
-	ref := models.FsTaskRef{TaskID: t.TaskID, SessionID: session.SessionID, Number: session.Number, User: session.Hello.User}
+	ref := models.FsTaskRef{TaskID: t.TaskID, SessionID: session.SessionID, Number: session.Number, User: effectiveUser(t, session)}
 	at := *t.DoneAt
 	var folders []string
 	if t.Result == protocol.ResultVolumes {
 		folders, err = s.volumes(ctx, t, machine, ref, at)
 	} else {
 		var folder string
-		folder, err = s.take(ctx, t, machine, ref, at)
+		machine, folder, err = s.take(ctx, t, *session, ref, at)
 		if folder != "" {
 			folders = []string{folder}
 		}
@@ -229,8 +243,8 @@ func (s *Service) FileKept(ctx context.Context, f models.MinionFile) {
 		s.logger.Warn("file browser: kept file's session", zap.String("task_id", t.TaskID.String()), zap.Error(err))
 		return
 	}
-	machine := models.FsMachineKey(*session)
-	ref := models.FsTaskRef{TaskID: t.TaskID, SessionID: session.SessionID, Number: session.Number, User: session.Hello.User}
+	machine := SnapshotKey(*session, f.Name)
+	ref := models.FsTaskRef{TaskID: t.TaskID, SessionID: session.SessionID, Number: session.Number, User: effectiveUser(t, session)}
 	at := f.CreateAt
 	if f.DoneAt != nil {
 		at = *f.DoneAt
@@ -310,14 +324,14 @@ func volumeOf(v protocol.Volume, at time.Time, ref models.FsTaskRef) *models.FsV
 	return out
 }
 
-// take applies a task to the snapshot: the folder it changed, "" for none.
-func (s *Service) take(ctx context.Context, t *models.MinionTask, machine string, ref models.FsTaskRef, at time.Time) (string, error) {
+// take applies a task to the snapshot: the snapshot machine and folder it changed, "" for none.
+func (s *Service) take(ctx context.Context, t *models.MinionTask, session models.MinionSession, ref models.FsTaskRef, at time.Time) (string, string, error) {
 	op := t.OperationID
 	if t.Action == protocol.ActionDeletePath {
 		path := ""
 		parts, err := s.tasks.Parts(ctx, t.TaskID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		for _, p := range parts {
 			if m := removed.FindSubmatch(p.Out); m != nil {
@@ -328,18 +342,19 @@ func (s *Service) take(ctx context.Context, t *models.MinionTask, machine string
 			path = arg
 		}
 		if path == "" {
-			return "", nil
+			return "", "", nil
 		}
+		machine := SnapshotKey(session, path)
 		e := entryAt(path, sepOf(path))
 		if err := s.entries.Ensure(ctx, op, machine, ancestors(e)); err != nil {
-			return "", err
+			return "", "", err
 		}
-		return e.Parent, s.entries.Gone(ctx, op, machine, e, models.FsGoneDeleted, at, ref)
+		return machine, e.Parent, s.entries.Gone(ctx, op, machine, e, models.FsGoneDeleted, at, ref)
 	}
 
 	parts, err := s.tasks.Parts(ctx, t.TaskID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, p := range parts {
 		if len(p.DataCBOR) == 0 {
@@ -352,7 +367,7 @@ func (s *Service) take(ctx context.Context, t *models.MinionTask, machine string
 		case protocol.ResultFileDownload:
 			d, err := protocol.ReadFileDownload(p.Seq, p.DataCBOR)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 			path, tr = d.Path, models.FsTransfer{Size: int64(d.Size), SHA256: d.SHA256}
 			if f, err := s.files.File(ctx, t.TaskID); err == nil && f != nil {
@@ -362,7 +377,7 @@ func (s *Service) take(ctx context.Context, t *models.MinionTask, machine string
 		case protocol.ResultFileStream:
 			d, err := protocol.ReadFileStream(p.Seq, p.DataCBOR)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 			path, tr = d.Path, models.FsTransfer{Size: int64(d.Size), SHA256: d.SHA256, Stream: true}
 			var kept *models.MinionFile
@@ -373,7 +388,7 @@ func (s *Service) take(ctx context.Context, t *models.MinionTask, machine string
 		case protocol.ResultFileUpload:
 			d, err := protocol.ReadFileUpload(p.Seq, p.DataCBOR)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 			by := t.IssuedBy
 			path, tr, list = d.Path, models.FsTransfer{Size: int64(d.Size), SHA256: d.SHA256, By: &by, Stream: t.Upload != nil && t.Upload.Stream}, models.FsUploaded
@@ -381,17 +396,18 @@ func (s *Service) take(ctx context.Context, t *models.MinionTask, machine string
 		if path == "" {
 			continue
 		}
+		machine := SnapshotKey(session, path)
 		tr.TaskID, tr.At = t.TaskID, at
 		e := entryAt(path, sepOf(path))
 		if err := s.entries.Ensure(ctx, op, machine, ancestors(e)); err != nil {
-			return "", err
+			return "", "", err
 		}
 		if err := s.entries.Transfer(ctx, op, machine, e, list, tr, ref); err != nil {
-			return "", err
+			return "", "", err
 		}
-		return e.Parent, nil
+		return machine, e.Parent, nil
 	}
-	return "", nil
+	return "", "", nil
 }
 
 // Machine is a session's machine: its key, and the operation's sessions
@@ -420,6 +436,12 @@ func (s *Service) Folder(ctx context.Context, op uuid.UUID, machine, path string
 func (s *Service) Roots(ctx context.Context, op uuid.UUID, machine string, showDeleted bool) ([]models.FsEntry, error) {
 	out, _, err := s.entries.Children(ctx, op, machine, "", repository.FsQuery{ShowDeleted: showDeleted, First: 500})
 	return out, err
+}
+
+// NetworkHosts are the operation's SMB hosts ("smb:<host>" snapshots, stripped
+// of the prefix), sorted alphabetically.
+func (s *Service) NetworkHosts(ctx context.Context, op uuid.UUID) ([]string, error) {
+	return s.entries.NetworkHosts(ctx, op)
 }
 
 // Children are a folder's entries, a page at a time.

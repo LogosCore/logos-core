@@ -899,8 +899,10 @@ type ComplexityRoot struct {
 	}
 
 	FsMachine struct {
-		Key      func(childComplexity int) int
-		Sessions func(childComplexity int) int
+		Key             func(childComplexity int) int
+		NetworkHosts    func(childComplexity int) int
+		NetworkSessions func(childComplexity int) int
+		Sessions        func(childComplexity int) int
 	}
 
 	FsMachineSession struct {
@@ -2500,7 +2502,7 @@ type ComplexityRoot struct {
 		FactoryKinds                       func(childComplexity int) int
 		FileBrowser                        func(childComplexity int, sessionID string) int
 		FileBrowserEntries                 func(childComplexity int, sessionID string, path *string, after *string, first *int, search *string, sortBy *string, sortDirection *model.SortDirection, showDeleted *bool, foldersOnly *bool) int
-		FileBrowserSearch                  func(childComplexity int, sessionID string, query string, after *string, first *int, showDeleted *bool) int
+		FileBrowserSearch                  func(childComplexity int, sessionID string, query string, host *string, after *string, first *int, showDeleted *bool) int
 		FreeChannelEndpointSlug            func(childComplexity int, operationID string, text string, tag *string) int
 		Hash                               func(childComplexity int, id string) int
 		HashTags                           func(childComplexity int, operationID string) int
@@ -3779,7 +3781,7 @@ type QueryResolver interface {
 	DistributionChannels(ctx context.Context) ([]*model.DistributionChannel, error)
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
 	FileBrowserEntries(ctx context.Context, sessionID string, path *string, after *string, first *int, search *string, sortBy *string, sortDirection *model.SortDirection, showDeleted *bool, foldersOnly *bool) (*model.FsEntryPage, error)
-	FileBrowserSearch(ctx context.Context, sessionID string, query string, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error)
+	FileBrowserSearch(ctx context.Context, sessionID string, query string, host *string, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error)
 	MyOperatorFocus(ctx context.Context) (*model.OperatorFocus, error)
 	Hash(ctx context.Context, id string) (*models.Hash, error)
 	Hashes(ctx context.Context, operationID string, search *string, updatedSince *string, statuses []models.HashStatus, tags []string, hasCredential *bool, first *int, after *string, last *int, before *string) (*model.HashConnection, error)
@@ -7516,6 +7518,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FsMachine.Key(childComplexity), true
+	case "FsMachine.networkHosts":
+		if e.ComplexityRoot.FsMachine.NetworkHosts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsMachine.NetworkHosts(childComplexity), true
+	case "FsMachine.networkSessions":
+		if e.ComplexityRoot.FsMachine.NetworkSessions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsMachine.NetworkSessions(childComplexity), true
 	case "FsMachine.sessions":
 		if e.ComplexityRoot.FsMachine.Sessions == nil {
 			break
@@ -15714,7 +15728,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.FileBrowserSearch(childComplexity, args["sessionId"].(string), args["query"].(string), args["after"].(*string), args["first"].(*int), args["showDeleted"].(*bool)), true
+		return e.ComplexityRoot.Query.FileBrowserSearch(childComplexity, args["sessionId"].(string), args["query"].(string), args["host"].(*string), args["after"].(*string), args["first"].(*int), args["showDeleted"].(*bool)), true
 	case "Query.freeChannelEndpointSlug":
 		if e.ComplexityRoot.Query.FreeChannelEndpointSlug == nil {
 			break
@@ -22943,6 +22957,12 @@ extend type Mutation {
 type FsMachine {
   key: String!
   sessions: [FsMachineSession!]!
+  # SMB network hosts ("smb:<host>" snapshots, stripped of the prefix) seen in
+  # the operation, sorted alphabetically.
+  networkHosts: [String!]!
+  # Open sessions of the operation that can act on SMB network shares (sessions
+  # whose file commands declare credential, plus Windows sessions), newest first.
+  networkSessions: [FsMachineSession!]!
 }
 
 type FsMachineSession {
@@ -23066,9 +23086,9 @@ extend type Query {
     sortDirection: SortDirection, showDeleted: Boolean, foldersOnly: Boolean): FsEntryPage!
     @hasPermission(permission: "operation:member")
 
-  # The machine's entries anywhere whose names match query: a part of the
-  # name, or a glob (* and ?), any case; by path.
-  fileBrowserSearch(sessionId: ID!, query: String!, after: String, first: Int, showDeleted: Boolean): FsEntryPage!
+  # The machine's (or, when host is given, smb:<host>'s) entries anywhere whose
+  # names match query: a part of the name, or a glob (* and ?), any case; by path.
+  fileBrowserSearch(sessionId: ID!, query: String!, host: String, after: String, first: Int, showDeleted: Boolean): FsEntryPage!
     @hasPermission(permission: "operation:member")
 }
 
@@ -24891,9 +24911,8 @@ type MinionTask {
   # its picture), as far as it came; null for other tasks, or before its
   # first chunk.
   file: MinionFile
-  # A factory command's task's files (docs: contracts/factory-commands): the
-  # ones its factory's result named, which core keeps as the task's, oldest
-  # first. Empty for any other task, and until its result came.
+  # A factory command's or mass_file_download task's files: oldest first.
+  # Empty for any other task, and until files arrive.
   files: [MinionFile!]!
   # The file core sends the minion for the task's file param (an upload),
   # and how far the minion has it; null for a task without one.
@@ -32132,21 +32151,26 @@ func (ec *executionContext) field_Query_fileBrowserSearch_args(ctx context.Conte
 		return nil, err
 	}
 	args["query"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "host", ec.unmarshalOString2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	args["host"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "showDeleted", ec.unmarshalOBoolean2ᚖbool)
+	args["after"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
 	}
-	args["showDeleted"] = arg4
+	args["first"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "showDeleted", ec.unmarshalOBoolean2ᚖbool)
+	if err != nil {
+		return nil, err
+	}
+	args["showDeleted"] = arg5
 	return args, nil
 }
 
@@ -54248,6 +54272,78 @@ func (ec *executionContext) _FsMachine_sessions(ctx context.Context, field graph
 }
 
 func (ec *executionContext) fieldContext_FsMachine_sessions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsMachine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_FsMachineSession_id(ctx, field)
+			case "number":
+				return ec.fieldContext_FsMachineSession_number(ctx, field)
+			case "host":
+				return ec.fieldContext_FsMachineSession_host(ctx, field)
+			case "user":
+				return ec.fieldContext_FsMachineSession_user(ctx, field)
+			case "state":
+				return ec.fieldContext_FsMachineSession_state(ctx, field)
+			case "lastSeenAt":
+				return ec.fieldContext_FsMachineSession_lastSeenAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsMachineSession", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsMachine_networkHosts(ctx context.Context, field graphql.CollectedField, obj *model.FsMachine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsMachine_networkHosts,
+		func(ctx context.Context) (any, error) {
+			return obj.NetworkHosts, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsMachine_networkHosts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsMachine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsMachine_networkSessions(ctx context.Context, field graphql.CollectedField, obj *model.FsMachine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsMachine_networkSessions,
+		func(ctx context.Context) (any, error) {
+			return obj.NetworkSessions, nil
+		},
+		nil,
+		ec.marshalNFsMachineSession2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsMachineSessionᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsMachine_networkSessions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "FsMachine",
 		Field:      field,
@@ -106839,6 +106935,10 @@ func (ec *executionContext) fieldContext_Query_fileBrowser(ctx context.Context, 
 				return ec.fieldContext_FsMachine_key(ctx, field)
 			case "sessions":
 				return ec.fieldContext_FsMachine_sessions(ctx, field)
+			case "networkHosts":
+				return ec.fieldContext_FsMachine_networkHosts(ctx, field)
+			case "networkSessions":
+				return ec.fieldContext_FsMachine_networkSessions(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type FsMachine", field.Name)
 		},
@@ -106932,7 +107032,7 @@ func (ec *executionContext) _Query_fileBrowserSearch(ctx context.Context, field 
 		ec.fieldContext_Query_fileBrowserSearch,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().FileBrowserSearch(ctx, fc.Args["sessionId"].(string), fc.Args["query"].(string), fc.Args["after"].(*string), fc.Args["first"].(*int), fc.Args["showDeleted"].(*bool))
+			return ec.Resolvers.Query().FileBrowserSearch(ctx, fc.Args["sessionId"].(string), fc.Args["query"].(string), fc.Args["host"].(*string), fc.Args["after"].(*string), fc.Args["first"].(*int), fc.Args["showDeleted"].(*bool))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -145483,6 +145583,16 @@ func (ec *executionContext) _FsMachine(ctx context.Context, sel ast.SelectionSet
 			}
 		case "sessions":
 			out.Values[i] = ec._FsMachine_sessions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "networkHosts":
+			out.Values[i] = ec._FsMachine_networkHosts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "networkSessions":
+			out.Values[i] = ec._FsMachine_networkSessions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

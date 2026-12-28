@@ -7,6 +7,7 @@ package resolver
 
 import (
 	"context"
+	"strings"
 
 	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
@@ -23,8 +24,8 @@ func (r *queryResolver) FileBrowserEntries(ctx context.Context, sessionID string
 }
 
 // FileBrowserSearch is the resolver for the fileBrowserSearch field.
-func (r *queryResolver) FileBrowserSearch(ctx context.Context, sessionID string, query string, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error) {
-	return r.MinionTaskResolver.FileBrowserSearch(ctx, sessionID, query, after, first, showDeleted)
+func (r *queryResolver) FileBrowserSearch(ctx context.Context, sessionID string, query string, host *string, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error) {
+	return r.MinionTaskResolver.FileBrowserSearch(ctx, sessionID, query, host, after, first, showDeleted)
 }
 
 // FileBrowserChanged is the resolver for the fileBrowserChanged field.
@@ -42,10 +43,10 @@ func (r *subscriptionResolver) FileBrowserChanged(ctx context.Context, sessionID
 		return nil, err
 	}
 	// The operation's filter keeps watching the subscriber's membership;
-	// this one machine's changes pass.
+	// this machine's changes and any SMB network share changes in the operation pass.
 	filter := func(e eventbus.Event) bool {
 		p, ok := e.Payload.(eventbus.FileBrowserEventPayload)
-		return inOperation(e) && ok && p.Machine == machine
+		return inOperation(e) && ok && (p.Machine == machine || strings.HasPrefix(p.Machine, "smb:"))
 	}
 	return stream(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicFileBrowserChanged}, filter,
 		func(_ context.Context, e eventbus.Event) *model.FsChange {

@@ -1240,6 +1240,8 @@ export type FsEntryPage = {
 
 export type FsMachine = {
   key: Scalars['String']['output'];
+  networkHosts: Array<Scalars['String']['output']>;
+  networkSessions: Array<FsMachineSession>;
   sessions: Array<FsMachineSession>;
 };
 
@@ -4317,6 +4319,7 @@ export type QueryFileBrowserEntriesArgs = {
 export type QueryFileBrowserSearchArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
+  host?: InputMaybe<Scalars['String']['input']>;
   query: Scalars['String']['input'];
   sessionId: Scalars['ID']['input'];
   showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
@@ -6664,7 +6667,7 @@ export type FileBrowserQueryVariables = Exact<{
 }>;
 
 
-export type FileBrowserQuery = { fileBrowser: { key: string, sessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, state: string, lastSeenAt?: string | null }> } };
+export type FileBrowserQuery = { fileBrowser: { key: string, networkHosts: Array<string>, sessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, state: string, lastSeenAt?: string | null }>, networkSessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, state: string, lastSeenAt?: string | null }> } };
 
 export type FileBrowserEntriesQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
@@ -6684,6 +6687,7 @@ export type FileBrowserEntriesQuery = { fileBrowserEntries: { entries: Array<{ p
 export type FileBrowserSearchQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
   query: Scalars['String']['input'];
+  host?: InputMaybe<Scalars['String']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   showDeleted?: InputMaybe<Scalars['Boolean']['input']>;
@@ -14340,7 +14344,16 @@ export const FileBrowserDocument = new TypedDocumentString(`
     query FileBrowser($sessionId: ID!) {
   fileBrowser(sessionId: $sessionId) {
     key
+    networkHosts
     sessions {
+      id
+      number
+      host
+      user
+      state
+      lastSeenAt
+    }
+    networkSessions {
       id
       number
       host
@@ -14451,10 +14464,11 @@ fragment FsEntryFields on FsEntry {
   }
 }`) as unknown as TypedDocumentString<FileBrowserEntriesQuery, FileBrowserEntriesQueryVariables>;
 export const FileBrowserSearchDocument = new TypedDocumentString(`
-    query FileBrowserSearch($sessionId: ID!, $query: String!, $after: String, $first: Int, $showDeleted: Boolean) {
+    query FileBrowserSearch($sessionId: ID!, $query: String!, $host: String, $after: String, $first: Int, $showDeleted: Boolean) {
   fileBrowserSearch(
     sessionId: $sessionId
     query: $query
+    host: $host
     after: $after
     first: $first
     showDeleted: $showDeleted

@@ -4,21 +4,26 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/filebrowser"
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
+	"github.com/logoscore/logos-golang-protocol/protocol"
 )
 
 // The file browser's reads (docs: contracts/file-browser.md): asked for by
 // a session, for anyone who can see its operation; the snapshot is the
-// session's machine's (filebrowser.Service).
+// session's machine's, or smb:<host> for a UNC path (filebrowser.Service).
 
 // TaskFileBrowser reads the snapshots (filebrowser.Service).
 type TaskFileBrowser interface {
 	Machine(ctx context.Context, session *models.MinionSession) (string, []models.MinionSession, error)
+	NetworkHosts(ctx context.Context, op uuid.UUID) ([]string, error)
 	Folder(ctx context.Context, op uuid.UUID, machine, path string) (*models.FsEntry, error)
 	Children(ctx context.Context, op uuid.UUID, machine, path string, q repository.FsQuery) ([]models.FsEntry, string, error)
 	Search(ctx context.Context, op uuid.UUID, machine, query string, showDeleted bool, after string, first int64) ([]models.FsEntry, string, error)
@@ -40,21 +45,86 @@ func (r *minionTaskResolver) machineOf(ctx context.Context, sessionID string) (*
 	return s, key, sessions, nil
 }
 
+func toFsMachineSession(s *models.MinionSession, now time.Time) *model.FsMachineSession {
+	state := "OPEN"
+	if s.Closed(now) {
+		state = "CLOSED"
+	}
+	user := s.Hello.User
+	if s.Acting != nil && s.Acting.User != "" {
+		user = s.Acting.User
+	}
+	return &model.FsMachineSession{
+		ID: s.SessionID.String(), Number: int(s.Number),
+		Host: strPtr(s.Hello.Host), User: strPtr(user), State: state, LastSeenAt: taskTime(s.LastSeenAt),
+	}
+}
+
+func (r *minionTaskResolver) canActOnSMB(ctx context.Context, s *models.MinionSession, byBuild map[uuid.UUID]bool) bool {
+	if strings.EqualFold(s.Hello.OS, "windows") {
+		return true
+	}
+	if ok, seen := byBuild[s.BuildID]; seen {
+		return ok
+	}
+	_, cmds, err := r.commandsOf(ctx, s)
+	if err != nil {
+		byBuild[s.BuildID] = false
+		return false
+	}
+	capable := false
+	for _, c := range cmds {
+		if c.Legacy || c.Action == "" {
+			continue
+		}
+		if slices.ContainsFunc(c.Params, func(p protocol.FieldSpec) bool { return p.Key == protocol.ParamCredential }) {
+			capable = true
+			break
+		}
+	}
+	byBuild[s.BuildID] = capable
+	return capable
+}
+
 func (r *minionTaskResolver) FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error) {
-	_, key, sessions, err := r.machineOf(ctx, sessionID)
+	own, key, sessions, err := r.machineOf(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
-	out := &model.FsMachine{Key: key, Sessions: make([]*model.FsMachineSession, 0, len(sessions))}
 	now := time.Now().UTC()
+	out := &model.FsMachine{
+		Key:             key,
+		Sessions:        make([]*model.FsMachineSession, 0, len(sessions)),
+		NetworkHosts:    []string{},
+		NetworkSessions: []*model.FsMachineSession{},
+	}
 	for i := range sessions {
-		s := &sessions[i]
-		state := "OPEN"
-		if s.Closed(now) {
-			state = "CLOSED"
+		out.Sessions = append(out.Sessions, toFsMachineSession(&sessions[i], now))
+	}
+	if hosts, err := r.fileBrowser.NetworkHosts(ctx, own.OperationID); err == nil && hosts != nil {
+		out.NetworkHosts = hosts
+	}
+	if r.sessions != nil {
+		opSessions, err := r.sessions.FindByOperationIDWithCursor(ctx, own.OperationID, repository.MinionSessionQuery{}, nil, 200, false)
+		if err == nil {
+			byBuild := map[uuid.UUID]bool{}
+			seenOwn := false
+			for i := range opSessions {
+				cand := &opSessions[i]
+				if cand.SessionID == own.SessionID {
+					seenOwn = true
+					out.NetworkSessions = append(out.NetworkSessions, toFsMachineSession(cand, now))
+					continue
+				}
+				if cand.Closed(now) || !r.canActOnSMB(ctx, cand, byBuild) {
+					continue
+				}
+				out.NetworkSessions = append(out.NetworkSessions, toFsMachineSession(cand, now))
+			}
+			if !seenOwn {
+				out.NetworkSessions = append([]*model.FsMachineSession{toFsMachineSession(own, now)}, out.NetworkSessions...)
+			}
 		}
-		out.Sessions = append(out.Sessions, &model.FsMachineSession{ID: s.SessionID.String(), Number: int(s.Number),
-			Host: strPtr(s.Hello.Host), User: strPtr(s.Hello.User), State: state, LastSeenAt: taskTime(s.LastSeenAt)})
 	}
 	return out, nil
 }
@@ -71,6 +141,9 @@ func (r *minionTaskResolver) FileBrowserEntries(ctx context.Context, sessionID s
 		q.First = int64(*first)
 	}
 	p := deref(path)
+	if smbHost, ok := filebrowser.SMBHost(p); ok {
+		key = "smb:" + smbHost
+	}
 	entries, next, err := r.fileBrowser.Children(ctx, s.OperationID, key, p, q)
 	if err != nil {
 		return nil, err
@@ -88,10 +161,15 @@ func (r *minionTaskResolver) FileBrowserEntries(ctx context.Context, sessionID s
 	return out, nil
 }
 
-func (r *minionTaskResolver) FileBrowserSearch(ctx context.Context, sessionID, query string, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error) {
+func (r *minionTaskResolver) FileBrowserSearch(ctx context.Context, sessionID, query string, host, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error) {
 	s, key, _, err := r.machineOf(ctx, sessionID)
 	if err != nil {
 		return nil, err
+	}
+	if h := strings.TrimSpace(deref(host)); h != "" {
+		if smbHost, ok := filebrowser.SMBHost(`\\` + strings.TrimPrefix(h, `\\`)); ok {
+			key = "smb:" + smbHost
+		}
 	}
 	if len(query) < 2 {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "search for two characters at least")

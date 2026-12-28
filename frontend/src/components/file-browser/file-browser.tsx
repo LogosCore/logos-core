@@ -18,6 +18,7 @@ import {
   HardDriveIcon,
   Link2Icon,
   LoaderIcon,
+  NetworkIcon,
   RadioTowerIcon,
   RefreshCwIcon,
   SearchIcon,
@@ -71,12 +72,14 @@ import {
   byWhom,
   inFlight,
   inFlightAt,
+  isBareSmbRoot,
   DOWNLOADED_FILE,
   LISTED_FOLDER,
   listedSays,
   parentOf,
   pathsTo,
   sepOf,
+  smbHostOf,
   takenIn,
   spaceSays,
   UNLISTED_FOLDER,
@@ -87,6 +90,7 @@ import {
   when,
   type InFlight,
 } from "./file-browser-model"
+import { OpenNetworkShareDialog, ShareCredentialButton } from "./open-network-share-dialog"
 import { VolumeKindIcon } from "@/components/minion-sessions/volume-parts"
 import { volumeKind } from "@/components/minion-sessions/volumes"
 import { useFileBrowserState } from "./file-browser-state"
@@ -119,10 +123,19 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
   const workspace = useWorkspaceActions()
 
   // The session actions run through: the tab's. Act as another turns the
-  // tab into that session's (its label and mark), as it is.
-  const sessions = machineQ.data?.fileBrowser.sessions ?? []
+  // tab into that session's (its label and mark), as it is. While viewing an
+  // SMB network share, any SMB-capable session in the operation can act.
+  const currentSmbHost = smbHostOf(state.path)
+  const localSessions = machineQ.data?.fileBrowser.sessions ?? []
+  const networkSessions = machineQ.data?.fileBrowser.networkSessions ?? []
+  const networkHosts = useMemo(() => {
+    const fromServer = machineQ.data?.fileBrowser.networkHosts ?? []
+    if (!currentSmbHost || fromServer.includes(currentSmbHost)) return fromServer
+    return [...fromServer, currentSmbHost].sort()
+  }, [machineQ.data?.fileBrowser.networkHosts, currentSmbHost])
+  const sessions = currentSmbHost && networkSessions.length > 0 ? networkSessions : localSessions
   const actingId = sessionId
-  const acting = sessions.find((s) => s.id === actingId)
+  const acting = sessions.find((s) => s.id === actingId) ?? localSessions.find((s) => s.id === actingId)
   const actingNumber = acting?.number ?? own?.number
   const closed = (acting?.state ?? own?.state) === "CLOSED"
   const writable = access.canWrite && !closed
@@ -131,7 +144,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
     : !access.canWrite
       ? "Viewers see the files; operators act on them."
       : closed
-        ? `Session #${actingNumber} is closed: pick an open one of the machine.`
+        ? `Session #${actingNumber} is closed: pick an open one.`
         : undefined
 
   const { commands } = useConsoleCommands(actingId)
@@ -152,6 +165,17 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
   const refreshCommand = chooseActionCommand(listCommands, readPicked(actingId, "list_dir"))
   // At the machine's roots, Refresh lists its volumes: its drives.
   const volumesCommand = chooseActionCommand(writable ? commandsFor(commands, "list_volumes") : [], readPicked(actingId, "list_volumes"))
+  const declaresCred = (cmdId: string | undefined) =>
+    !!cmdId && !!byId.get(cmdId)?.params.some((p) => p.key === "credential")
+  const supportsShareCredential = commands.some(
+    (c) => !!c.action && c.params.some((p) => p.key === "credential"),
+  )
+  const withShareArgs = (commandId: string, targetPath: string, base: Record<string, unknown>, credOverride?: string | null) => {
+    const h = smbHostOf(targetPath)
+    const cred = credOverride !== undefined ? credOverride : h ? state.credentials[h] : undefined
+    if (cred && declaresCred(commandId)) return { ...base, credential: cred }
+    return base
+  }
 
   const queue = useQueueMinionTask()
   // quiet: a task the browser runs by itself (Auto-list) says nothing
@@ -176,6 +200,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
   const deleteCommandId = deleting?.commandId ?? null
   const [viewing, setViewing] = useState<string | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
+  const [connectShareOpen, setConnectShareOpen] = useState(false)
   const [query, setQuery] = useState("")
   // The entry a search opened its folder at: marked.
   const [marked, setMarked] = useState<string | null>(null)
@@ -191,21 +216,40 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
 
   const actions: EntryActions = {
     open: (e) => open(e.path),
-    list: listCommands.length > 0 ? (e, id) => run(id, { path: e.path }, `List ${e.name}`) : undefined,
+    list:
+      listCommands.length > 0
+        ? (e, id) => {
+            if (isBareSmbRoot(e.path) && !declaresCred(id)) {
+              toast.error("This session's build lists share folders (\\\\host\\share), not bare \\\\host")
+              return
+            }
+            run(id, withShareArgs(id, e.path, { path: e.path }), `List ${e.name}`)
+          }
+        : undefined,
     listCommands,
-    download: (e, id) => run(id, { path: e.path }, `Download ${e.name}`),
+    download: (e, id) => run(id, withShareArgs(id, e.path, { path: e.path }), `Download ${e.name}`),
     downloadCommands,
-    stream: (e, id) => run(id, { path: e.path }, `Stream ${e.name}`),
+    stream: (e, id) => run(id, withShareArgs(id, e.path, { path: e.path }), `Stream ${e.name}`),
     streamCommands,
     upload: (folder, id, names) => setUploadTo({ target: { folder, sep: sepOf(folder), names }, commandId: id }),
     uploadCommands,
     remove: (e, id) => setDeleting({ target: { path: e.path, name: e.name, type: e.type }, commandId: id }),
     deleteCommands,
-    walk: (path, id) => run(id, { path }, `Walk ${path}`),
+    walk: (path, id) => run(id, withShareArgs(id, path, { path }), `Walk ${path}`),
     walkCommands,
     view: (fileTaskId) => setViewing(fileTaskId),
     exportZip: (folderPath) => void downloadCollectedZip(sessionId, folderPath),
   }
+
+  const setHostCredential = (host: string, credentialId: string | null) => {
+    const next = { ...state.credentials }
+    if (credentialId) next[host] = credentialId
+    else delete next[host]
+    set({ credentials: next })
+  }
+  const bareSmb = isBareSmbRoot(state.path)
+  const canRefreshCurrentPath =
+    state.path !== null && !!refreshCommand && (!bareSmb || declaresCred(refreshCommand.id))
 
   const [toolsSlot, setToolsSlot] = useState<HTMLDivElement | null>(null)
   const searching = query.trim().length >= 2
@@ -239,11 +283,32 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
         <SearchInput
           value={query}
           onValueChange={setQuery}
-          placeholder="Search the machine"
+          placeholder={currentSmbHost ? `Search \\\\${currentSmbHost}` : "Search the machine"}
           title="Every entry the snapshot has, by a part of the name or a glob (*.kdbx, id_rsa*), any case"
           className="relative w-56"
           inputClassName={cn("h-6 pl-8 text-xs", query && "pr-7")}
         />
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="h-6 text-xs"
+          title="Open an unmounted SMB network share (\\host or \\host\share)"
+          onClick={() => setConnectShareOpen(true)}
+        >
+          <NetworkIcon className="size-3.5" />
+          Share…
+        </Button>
+        {currentSmbHost && (
+          <ShareCredentialButton
+            operationId={own?.operationId ?? ""}
+            host={currentSmbHost}
+            credentialId={state.credentials[currentSmbHost] ?? null}
+            supported={supportsShareCredential}
+            disabled={!access.canWrite}
+            onChange={(credId) => setHostCredential(currentSmbHost, credId)}
+          />
+        )}
         <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
           <Switch size="sm" checked={state.showDeleted} onCheckedChange={(v) => set({ showDeleted: v })} />
           Show deleted
@@ -275,6 +340,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
         first={
           <FolderTree
             sessionId={sessionId}
+            networkHosts={networkHosts}
             showDeleted={state.showDeleted}
             current={searching ? null : state.path}
             expanded={state.expanded}
@@ -285,6 +351,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
               setQuery("")
               open(p)
             }}
+            onOpenNetworkShare={() => setConnectShareOpen(true)}
             onExportZip={(p) => void downloadCollectedZip(sessionId, p)}
           />
         }
@@ -294,6 +361,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
               <SearchResults
                 sessionId={sessionId}
                 query={query.trim()}
+                host={currentSmbHost}
                 showDeleted={state.showDeleted}
                 running={running}
                 actions={actions}
@@ -315,8 +383,8 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
                 onOpen={(p) => open(p)}
                 onRefresh={
                   state.path
-                    ? refreshCommand
-                      ? (quiet) => run(refreshCommand.id, { path: state.path }, "Refresh", quiet)
+                    ? canRefreshCurrentPath && refreshCommand
+                      ? (quiet) => run(refreshCommand.id, withShareArgs(refreshCommand.id, state.path!, { path: state.path }), "Refresh", quiet)
                       : undefined
                     : volumesCommand
                       ? (quiet) => run(volumesCommand.id, {}, "List volumes", quiet)
@@ -336,7 +404,8 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
         onOpenChange={(isOpen) => !isOpen && setDeleting(null)}
         onDelete={async (args) => {
           if (!deleteCommandId) return
-          await queue.mutateAsync({ sessionId: actingId, command: deleteCommandId, args })
+          const delPath = typeof args.path === "string" ? args.path : (deleting?.target.path ?? "")
+          await queue.mutateAsync({ sessionId: actingId, command: deleteCommandId, args: withShareArgs(deleteCommandId, delPath, args) })
           toast.success(`Delete: queued on #${actingNumber}`)
         }}
       />
@@ -347,7 +416,12 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
         onOpenChange={(isOpen) => !isOpen && setUploadTo(null)}
         onSubmit={async (args, stream) => {
           if (!uploadCommand) return
-          const data = await queue.mutateAsync({ sessionId: actingId, command: uploadCommand.id, args })
+          const upPath = typeof args.path === "string" ? args.path : (uploadTo?.target.folder ?? "")
+          const data = await queue.mutateAsync({
+            sessionId: actingId,
+            command: uploadCommand.id,
+            args: withShareArgs(uploadCommand.id, upPath, args),
+          })
           if (stream) startStreamUpload(data.queueMinionTask.id, stream)
           toast.success(`Upload: queued on #${actingNumber}`)
         }}
@@ -358,6 +432,24 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
         onOpenChange={setExportOpen}
         sessionId={sessionId}
         currentPath={searching ? null : state.path}
+      />
+      <OpenNetworkShareDialog
+        open={connectShareOpen}
+        onOpenChange={setConnectShareOpen}
+        operationId={own?.operationId ?? ""}
+        credentials={state.credentials}
+        supportsCredential={supportsShareCredential}
+        canListServer={!!refreshCommand && declaresCred(refreshCommand.id)}
+        canListShare={!!refreshCommand}
+        onSubmit={(targetPath, credId, listNow) => {
+          const h = smbHostOf(targetPath)
+          if (h) setHostCredential(h, credId)
+          setQuery("")
+          open(targetPath)
+          if (listNow && refreshCommand) {
+            run(refreshCommand.id, withShareArgs(refreshCommand.id, targetPath, { path: targetPath }, credId), `List ${targetPath}`)
+          }
+        }}
       />
     </div>
   )
@@ -469,7 +561,7 @@ function FolderView({
           </button>
           {way.map((c, i) => (
             <span key={c.path} className="flex shrink-0 items-center">
-              {i > 1 && <ChevronRightIcon className="size-3 text-muted-foreground" />}
+              {(i > 1 || (i === 1 && !way[0].label.endsWith(sep))) && <ChevronRightIcon className="size-3 text-muted-foreground" />}
               {i === way.length - 1 ? (
                 <span className="px-1 py-0.5 font-semibold">{c.label}</span>
               ) : (
@@ -628,6 +720,7 @@ function FolderView({
 function SearchResults({
   sessionId,
   query,
+  host,
   showDeleted,
   running,
   actions,
@@ -635,19 +728,21 @@ function SearchResults({
 }: {
   sessionId: string
   query: string
+  host: string | null
   showDeleted: boolean
   running: readonly InFlight[]
   actions: EntryActions
   onOpenAt: (e: Entry) => void
 }) {
-  const q = useFileBrowserSearch(sessionId, query, showDeleted)
+  const q = useFileBrowserSearch(sessionId, query, showDeleted, host)
   const entries = (q.data?.pages ?? []).flatMap((p) => p.fileBrowserSearch.entries)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-6 items-center gap-2 border-b px-3 py-1 text-xs text-muted-foreground">
         <SearchIcon className="size-3.5" />
         <span>
-          Entries of the machine matching <span className="font-mono text-foreground">{query}</span>: a double click opens its folder at it.
+          Entries of {host ? <span className="font-mono text-foreground">\\{host}</span> : "the machine"} matching{" "}
+          <span className="font-mono text-foreground">{query}</span>: a double click opens its folder at it.
         </span>
         <span className="ml-auto tabular-nums">
           {entries.length.toLocaleString("en-US")}

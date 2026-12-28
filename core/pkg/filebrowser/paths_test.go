@@ -14,8 +14,10 @@ func TestEntryAt(t *testing.T) {
 		{`C:`, `\`, "", `C:\`, `c:\`},
 		{`C:\Users`, `\`, `C:\`, "Users", `c:\users`},
 		{`C:\Users\Bob\`, `\`, `C:\Users`, "Bob", `c:\users\bob`},
-		{`\\srv\share\`, `\`, "", `\\srv\share\`, `\\srv\share\`},
-		{`\\srv\share\docs`, `\`, `\\srv\share\`, "docs", `\\srv\share\docs`},
+		{`\\srv`, `\`, "", `\\srv`, `\\srv`},
+		{`\\srv\`, `\`, "", `\\srv`, `\\srv`},
+		{`\\srv\share\`, `\`, `\\srv`, `share`, `\\srv\share`},
+		{`\\srv\share\docs`, `\`, `\\srv\share`, "docs", `\\srv\share\docs`},
 		// A Windows path typed with /: the same entry as with \.
 		{`C:/Users/Bob/`, `\`, `C:\Users`, "Bob", `c:\users\bob`},
 		{`c:/`, `\`, "", `c:\`, `c:\`},
@@ -43,6 +45,19 @@ func TestSepAndAbsolute(t *testing.T) {
 	}
 	if sepOf("C:/Users") != `\` || entryAt("C:/Users", sepOf("C:/Users")).PathKey != entryAt(`C:\Users`, `\`).PathKey {
 		t.Fatal("C:/Users is not C:\\Users")
+	}
+	if h, ok := SMBHost(`\\FileSrv\Finance\Q4`); !ok || h != "filesrv" {
+		t.Fatalf("SMBHost = (%q, %v)", h, ok)
+	}
+	if h, ok := SMBHost(`\\10.0.0.5`); !ok || h != "10.0.0.5" {
+		t.Fatalf("SMBHost bare = (%q, %v)", h, ok)
+	}
+	if _, ok := SMBHost(`\\?\C:\Windows`); ok {
+		t.Fatal("Win32 device prefix matched SMBHost")
+	}
+	anc := ancestors(entryAt(`\\filesrv\Finance\Q4\report.xlsx`, `\`))
+	if len(anc) != 3 || anc[0].Path != `\\filesrv` || anc[1].Path != `\\filesrv\Finance` || anc[2].Path != `\\filesrv\Finance\Q4` {
+		t.Fatalf("SMB ancestors: %+v", anc)
 	}
 }
 

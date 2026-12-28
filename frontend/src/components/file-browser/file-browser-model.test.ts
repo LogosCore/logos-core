@@ -3,9 +3,12 @@ import {
   byWhom,
   inFlight,
   inFlightAt,
+  isBareSmbRoot,
   listedSays,
+  normalizeNetworkPath,
   parentOf,
   pathsTo,
+  smbHostOf,
   spaceSays,
   takenIn,
   volumeSays,
@@ -46,7 +49,22 @@ describe("paths", () => {
     expect(parentOf("/usr/bin")).toBe("/usr")
     expect(parentOf("/etc")).toBe("/")
     expect(parentOf("/")).toBeNull()
-    expect(parentOf("\\\\srv\\share\\docs")).toBe("\\\\srv\\share\\")
+    expect(parentOf("\\\\srv\\share\\docs")).toBe("\\\\srv\\share")
+    expect(parentOf("\\\\srv\\share")).toBe("\\\\srv")
+    expect(parentOf("\\\\srv")).toBeNull()
+  })
+  it("parses and normalizes SMB network share paths", () => {
+    expect(smbHostOf("\\\\FILESRV\\Finance\\Q4")).toBe("filesrv")
+    expect(smbHostOf("\\\\10.0.0.5")).toBe("10.0.0.5")
+    expect(smbHostOf("\\\\?\\C:\\Windows")).toBeNull()
+    expect(smbHostOf("C:\\Users")).toBeNull()
+    expect(isBareSmbRoot("\\\\filesrv")).toBe(true)
+    expect(isBareSmbRoot("\\\\filesrv\\")).toBe(true)
+    expect(isBareSmbRoot("\\\\filesrv\\Finance")).toBe(false)
+    expect(normalizeNetworkPath("filesrv")).toBe("\\\\filesrv")
+    expect(normalizeNetworkPath("//filesrv/Finance/")).toBe("\\\\filesrv\\Finance")
+    expect(normalizeNetworkPath("\\\\10.0.0.5\\C$\\Temp")).toBe("\\\\10.0.0.5\\C$\\Temp")
+    expect(normalizeNetworkPath("   ")).toBeNull()
   })
   it("says whose a task was", () => {
     expect(byWhom({ number: 46, user: "root" })).toBe("#46 (root)")

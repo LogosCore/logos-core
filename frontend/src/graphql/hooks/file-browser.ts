@@ -21,8 +21,8 @@ export const fileBrowserKeys = {
   machine: (sessionId: string) => [...fileBrowserKeys.session(sessionId), "machine"] as const,
   entries: (sessionId: string, path: string | null, filter: FsEntriesFilter, foldersOnly: boolean) =>
     [...fileBrowserKeys.session(sessionId), "entries", { path, foldersOnly, ...filter }] as const,
-  search: (sessionId: string, query: string, showDeleted: boolean) =>
-    [...fileBrowserKeys.session(sessionId), "search", { query, showDeleted }] as const,
+  search: (sessionId: string, query: string, showDeleted: boolean, host: string | null = null) =>
+    [...fileBrowserKeys.session(sessionId), "search", { query, showDeleted, host }] as const,
 }
 
 /** How a folder's entries are read: by core, a page at a time. */
@@ -75,12 +75,12 @@ export function useFileBrowserEntries(
   })
 }
 
-/** The machine's entries anywhere whose names match query (a part, or a glob). */
-export function useFileBrowserSearch(sessionId: string, query: string, showDeleted: boolean) {
+/** The machine's (or smb:<host>'s) entries anywhere whose names match query (a part, or a glob). */
+export function useFileBrowserSearch(sessionId: string, query: string, showDeleted: boolean, host: string | null = null) {
   return useInfiniteQuery({
-    queryKey: fileBrowserKeys.search(sessionId, query, showDeleted),
+    queryKey: fileBrowserKeys.search(sessionId, query, showDeleted, host),
     queryFn: ({ pageParam }) =>
-      graphqlClient(FileBrowserSearchDocument, { sessionId, query, after: pageParam, first: PAGE, showDeleted }),
+      graphqlClient(FileBrowserSearchDocument, { sessionId, query, host, after: pageParam, first: PAGE, showDeleted }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.fileBrowserSearch.pageInfo.endCursor ?? undefined,
     enabled: sessionId !== "" && query.trim().length >= 2,
@@ -125,6 +125,9 @@ export function useFileBrowserChanged(sessionId: string) {
             queryKey: fileBrowserKeys.session(sessionId),
             predicate: (q) => touches(q.queryKey[2], q.queryKey[3], changed),
           })
+          if (changed.some((f) => f.startsWith("\\\\"))) {
+            void queryClient.invalidateQueries({ queryKey: fileBrowserKeys.machine(sessionId) })
+          }
         }, CHANGE_BATCH_MS)
       },
     },
@@ -143,7 +146,7 @@ export function touches(kind: unknown, vars: unknown, changed: readonly string[]
   const path = (vars as { path?: string | null }).path ?? null
   return changed.some((folder) => {
     const parent = parentPath(folder)
-    if (path === null) return parent === null
+    if (path === null) return parent === null && !folder.startsWith("\\\\")
     return samePath(path, folder) || (parent !== null && samePath(path, parent))
   })
 }

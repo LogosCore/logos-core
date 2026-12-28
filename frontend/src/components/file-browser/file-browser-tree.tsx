@@ -1,4 +1,4 @@
-import { ChevronRightIcon, CopyIcon, FolderDownIcon, FolderIcon, FolderLockIcon, FolderOpenIcon, HardDriveIcon, LoaderIcon } from "lucide-react"
+import { ChevronRightIcon, CopyIcon, FolderDownIcon, FolderIcon, FolderLockIcon, FolderOpenIcon, HardDriveIcon, LoaderIcon, NetworkIcon, PlusIcon } from "lucide-react"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { samePath, useFileBrowserEntries, type FsEntriesFilter } from "@/graphql/hooks/file-browser"
 import type { FsEntryFieldsFragment } from "@/graphql/gql/graphql"
@@ -16,20 +16,24 @@ type Entry = FsEntryFieldsFragment
 
 export function FolderTree({
   sessionId,
+  networkHosts = [],
   showDeleted,
   current,
   expanded,
   onToggle,
   onOpen,
+  onOpenNetworkShare,
   onExportZip,
 }: {
   sessionId: string
+  networkHosts?: readonly string[]
   showDeleted: boolean
   /** The folder shown beside it: marked. */
   current: string | null
   expanded: readonly string[]
   onToggle: (path: string, open: boolean) => void
   onOpen: (path: string) => void
+  onOpenNetworkShare?: () => void
   onExportZip?: (path: string) => void
 }) {
   return (
@@ -48,8 +52,123 @@ export function FolderTree({
           onOpen={onOpen}
           onExportZip={onExportZip}
         />
+        {(networkHosts.length > 0 || onOpenNetworkShare) && (
+          <div className="mt-2 border-t pt-1">
+            <div className="flex items-center justify-between px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              <span>Network shares</span>
+              {onOpenNetworkShare && (
+                <button
+                  type="button"
+                  onClick={onOpenNetworkShare}
+                  title="Open network share (\\host or \\host\share)"
+                  aria-label="Open network share"
+                  className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <PlusIcon className="size-3.5" />
+                </button>
+              )}
+            </div>
+            {networkHosts.map((host) => (
+              <NetworkHostNode
+                key={host}
+                host={host}
+                sessionId={sessionId}
+                showDeleted={showDeleted}
+                current={current}
+                expanded={expanded}
+                onToggle={onToggle}
+                onOpen={onOpen}
+                onExportZip={onExportZip}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </nav>
+  )
+}
+
+function NetworkHostNode({
+  host,
+  sessionId,
+  showDeleted,
+  current,
+  expanded,
+  onToggle,
+  onOpen,
+  onExportZip,
+}: {
+  host: string
+  sessionId: string
+  showDeleted: boolean
+  current: string | null
+  expanded: readonly string[]
+  onToggle: (path: string, open: boolean) => void
+  onOpen: (path: string) => void
+  onExportZip?: (path: string) => void
+}) {
+  const rootPath = `\\\\${host}`
+  const open = expanded.some((p) => samePath(p, rootPath))
+  const here = current !== null && samePath(current, rootPath)
+  return (
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger
+          render={
+            <div
+              className={cn("flex cursor-pointer items-center gap-1 py-0.5 pr-2 hover:bg-muted/60", here && "bg-muted font-medium")}
+              style={{ paddingLeft: 6 }}
+              title={`Network host ${rootPath}`}
+              onClick={() => onOpen(rootPath)}
+            />
+          }
+        >
+          <button
+            type="button"
+            aria-label={open ? `Close ${rootPath}` : `Open ${rootPath}`}
+            className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggle(rootPath, !open)
+            }}
+          >
+            <ChevronRightIcon className={cn("size-3 transition-transform", open && "rotate-90")} />
+          </button>
+          <NetworkIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="font-mono text-xs whitespace-nowrap text-foreground">{rootPath}</span>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem onClick={() => onOpen(rootPath)}>
+            <FolderOpenIcon />
+            Open
+          </ContextMenuItem>
+          {onExportZip && (
+            <ContextMenuItem onClick={() => onExportZip(rootPath)}>
+              <FolderDownIcon />
+              Download collected files (.zip)
+            </ContextMenuItem>
+          )}
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={() => void copyToClipboard(rootPath, "path")}>
+            <CopyIcon />
+            Copy path
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      {open && (
+        <Folders
+          sessionId={sessionId}
+          path={rootPath}
+          depth={1}
+          showDeleted={showDeleted}
+          current={current}
+          expanded={expanded}
+          onToggle={onToggle}
+          onOpen={onOpen}
+          onExportZip={onExportZip}
+        />
+      )}
+    </>
   )
 }
 

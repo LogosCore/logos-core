@@ -93,7 +93,7 @@ func (fc *FileBrowserController) ExportZip(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	machine := models.FsMachineKey(*session)
+	machine := filebrowser.SnapshotKey(*session, folderPath)
 	collected, err := fc.fb.CollectedForMachine(ctx, session.OperationID, machine, folderPath)
 	if err != nil {
 		fc.logger.Error("Failed to query collected files for zip export",

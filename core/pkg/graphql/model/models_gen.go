@@ -1005,8 +1005,10 @@ type FsEntryPage struct {
 }
 
 type FsMachine struct {
-	Key      string              `json:"key"`
-	Sessions []*FsMachineSession `json:"sessions"`
+	Key             string              `json:"key"`
+	Sessions        []*FsMachineSession `json:"sessions"`
+	NetworkHosts    []string            `json:"networkHosts"`
+	NetworkSessions []*FsMachineSession `json:"networkSessions"`
 }
 
 type FsMachineSession struct {

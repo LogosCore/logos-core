@@ -93,7 +93,7 @@ type IMinionTaskResolver interface {
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
 	FileBrowserEntries(ctx context.Context, sessionID string, path, after *string, first *int, search, sort *string,
 		desc, showDeleted, foldersOnly *bool) (*model.FsEntryPage, error)
-	FileBrowserSearch(ctx context.Context, sessionID, query string, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error)
+	FileBrowserSearch(ctx context.Context, sessionID, query string, host, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error)
 	// The registry browser (reg_browser_resolver.go).
 	RegistryBrowser(ctx context.Context, sessionID string) (*model.RegMachine, error)
 	RegistryBrowserKeys(ctx context.Context, sessionID, parentPath string, hkcuScope, after *string, first *int, search *string, showDeleted *bool) (*model.RegKeyPage, error)

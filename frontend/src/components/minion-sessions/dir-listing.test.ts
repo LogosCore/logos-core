@@ -15,9 +15,11 @@ describe("a dir_listing in the console", () => {
       { label: "ann", path: "C:\\Users\\ann" },
     ])
     expect(crumbs("\\\\srv\\share\\docs", "\\")).toEqual([
-      { label: "\\\\srv\\share\\", path: "\\\\srv\\share\\" },
+      { label: "\\\\srv", path: "\\\\srv" },
+      { label: "share", path: "\\\\srv\\share" },
       { label: "docs", path: "\\\\srv\\share\\docs" },
     ])
+    expect(crumbs("\\\\srv\\", "\\")).toEqual([{ label: "\\\\srv", path: "\\\\srv" }])
     // A Unix name may hold a backslash: only the separator given splits.
     expect(crumbs("/tmp/a\\b", "/").map((c) => c.label)).toEqual(["/", "tmp", "a\\b"])
   })

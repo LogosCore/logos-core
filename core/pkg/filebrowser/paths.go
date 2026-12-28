@@ -7,16 +7,43 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
 
-// Paths as hosts write them: "/" and below on Unix; a drive ("C:\") or a
-// share ("\\server\share\") and below on Windows, where case does not tell
-// paths apart.
+// Paths as hosts write them: "/" and below on Unix; a drive ("C:\") and below
+// on Windows; or an SMB network server ("\\server") and its shares
+// ("\\server\share\...") across any platform, where case does not tell paths
+// apart.
 
 var (
-	driveRoot = regexp.MustCompile(`^[A-Za-z]:\\$`)
-	bareDrive = regexp.MustCompile(`^[A-Za-z]:$`)
-	shareRoot = regexp.MustCompile(`^\\\\[^\\]+\\[^\\]+\\$`)
-	bareShare = regexp.MustCompile(`^\\\\[^\\]+\\[^\\]+$`)
+	driveRoot  = regexp.MustCompile(`^[A-Za-z]:\\$`)
+	bareDrive  = regexp.MustCompile(`^[A-Za-z]:$`)
+	serverRoot = regexp.MustCompile(`^\\\\[^\\/?:*<>|"]+$`)
 )
+
+// SMBHost extracts the lowercased server host from a UNC path ("\\server" or
+// "\\server\share\..."). Local Win32 device/extended prefixes ("\\?\" and
+// "\\.\") return false.
+func SMBHost(path string) (string, bool) {
+	p := strings.TrimSpace(path)
+	if !strings.HasPrefix(p, `\\`) {
+		return "", false
+	}
+	rest := strings.ReplaceAll(p[2:], "/", `\`)
+	host, _, _ := strings.Cut(rest, `\`)
+	host = strings.TrimSpace(host)
+	if host == "" || host == "." || host == ".." || host == "?" {
+		return "", false
+	}
+	return strings.ToLower(host), true
+}
+
+// SnapshotKey is the snapshot a path belongs to: an SMB network path feeds the
+// operation-scoped "smb:<host>" snapshot; any local path feeds the session's
+// machine snapshot.
+func SnapshotKey(session models.MinionSession, path string) string {
+	if host, ok := SMBHost(path); ok {
+		return "smb:" + host
+	}
+	return models.FsMachineKey(session)
+}
 
 // sepOf is the separator a path is written with: a Windows one has a drive
 // or is a share's, and uses \.
@@ -34,12 +61,19 @@ func absolute(path string) bool {
 		(len(path) >= 3 && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
 }
 
-// isRoot: a path that is a file system's root.
+// isRoot: a path that is a file system's (or SMB server's) root.
 func isRoot(path, sep string) bool {
 	if sep == "/" {
 		return path == "/"
 	}
-	return driveRoot.MatchString(path) || shareRoot.MatchString(path)
+	if driveRoot.MatchString(path) {
+		return true
+	}
+	if serverRoot.MatchString(path) {
+		_, ok := SMBHost(path)
+		return ok
+	}
+	return false
 }
 
 // clean drops a path's trailing separators, but a root's. A Windows path's
@@ -48,7 +82,7 @@ func isRoot(path, sep string) bool {
 func clean(path, sep string) string {
 	if sep == `\` {
 		path = strings.ReplaceAll(path, "/", `\`)
-		if bareDrive.MatchString(path) || bareShare.MatchString(path) {
+		if bareDrive.MatchString(path) {
 			return path + `\`
 		}
 	}

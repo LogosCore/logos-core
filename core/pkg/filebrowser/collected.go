@@ -86,10 +86,13 @@ func ExportSegments(hostPath, sep string) ([]string, bool) {
 	if sep == `\` {
 		switch {
 		case strings.HasPrefix(p, `\\`):
+			if _, ok := SMBHost(p); !ok {
+				return nil, false
+			}
 			rest := strings.TrimPrefix(p, `\\`)
 			rest = strings.TrimSuffix(rest, `\`)
 			parts := strings.Split(rest, `\`)
-			if len(parts) < 2 || parts[0] == "" || parts[1] == "" {
+			if len(parts) < 1 || parts[0] == "" {
 				return nil, false
 			}
 			raw = append([]string{"UNC"}, parts...)
@@ -138,17 +141,22 @@ func validExportSegment(seg string) bool {
 }
 
 // ExportPath maps a host file path to its archive / WebDAV relative "/" path.
-// File system roots ("/", "C:\", "\\server\share\") are folders, not files,
-// and return ok=false.
+// File system roots ("/", "C:\", "\\server", "\\server\share") are folders,
+// not files, and return ok=false.
 func ExportPath(hostPath, sep string) (string, bool) {
 	if sep == "" {
 		sep = sepOf(hostPath)
 	}
-	if !absolute(hostPath) || isRoot(clean(hostPath, sep), sep) {
+	cleaned := clean(hostPath, sep)
+	if !absolute(hostPath) || isRoot(cleaned, sep) {
 		return "", false
 	}
 	segs, ok := ExportSegments(hostPath, sep)
 	if !ok || len(segs) == 0 {
+		return "", false
+	}
+	if strings.HasPrefix(cleaned, `\\`) && len(segs) < 4 {
+		// ["UNC", "<host>"] and ["UNC", "<host>", "<share>"] are server/share roots, not files.
 		return "", false
 	}
 	return strings.Join(segs, "/"), true
@@ -288,7 +296,13 @@ func (s *Service) CollectedTreeForOperation(ctx context.Context, op uuid.UUID) (
 	for i := range collected {
 		f := collected[i]
 		dir := machineDirs[f.Machine]
-		segs := append([]string{dir}, strings.Split(f.ExportPath, "/")...)
+		relSegs := strings.Split(f.ExportPath, "/")
+		// Network share snapshots ("smb:<host>") expose smb_<host>/<share>/...
+		// directly at the operation WebDAV root without a redundant UNC/<host>/ prefix.
+		if strings.HasPrefix(f.Machine, "smb:") && len(relSegs) >= 3 && relSegs[0] == "UNC" {
+			relSegs = relSegs[2:]
+		}
+		segs := append([]string{dir}, relSegs...)
 		insertCollectedFile(root, segs, f, f.Sep == `\`, 1)
 	}
 	finalizeCollectedTree(root)

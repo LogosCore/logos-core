@@ -62,14 +62,14 @@ export interface Crumb {
 
 /**
  * The directories of a path, from its root: "/usr/bin" is /, usr, bin;
- * "C:\Users\ann" is C:\, Users, ann; "\\srv\share\x" is \\srv\share\, x.
+ * "C:\Users\ann" is C:\, Users, ann; "\\srv\share\x" is \\srv, share, x.
  */
 export function crumbs(path: string, sep: "/" | "\\"): Crumb[] {
   let root: string
   if (sep === "\\" && path.startsWith("\\\\")) {
-    // A share: \\server\share\ is its root.
-    const [server = "", share = ""] = path.slice(2).split("\\")
-    root = `\\\\${server}\\${share}\\`
+    // An SMB server: \\server is its root, its shares folders under it.
+    const [server = ""] = path.slice(2).split("\\")
+    root = `\\\\${server}`
   } else {
     const at = path.indexOf(sep)
     root = at < 0 ? path : path.slice(0, at + 1)

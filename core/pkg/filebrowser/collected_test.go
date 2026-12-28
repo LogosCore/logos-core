@@ -54,6 +54,8 @@ func TestExportPathAndSubtreeRelPath(t *testing.T) {
 		{`C:\Users\alice\loot.kdbx`, `\`, "C/Users/alice/loot.kdbx", true},
 		{`c:/users/alice/notes.txt`, `\`, "C/users/alice/notes.txt", true},
 		{`\\filesrv\share\policies.xml`, `\`, "UNC/filesrv/share/policies.xml", true},
+		{`\\filesrv`, `\`, "", false},
+		{`\\filesrv\share`, `\`, "", false},
 		{"/", "/", "", false},
 		{`C:\`, `\`, "", false},
 		{"relative/file.txt", "/", "", false},
@@ -83,6 +85,14 @@ func TestExportPathAndSubtreeRelPath(t *testing.T) {
 	}
 	if rel, ok := SubtreeRelPath(winEntry, `C:\`); !ok || rel != "Users/Alice/Desktop/loot.kdbx" {
 		t.Errorf("SubtreeRelPath(C:\\) = (%q, %v), want (Users/Alice/Desktop/loot.kdbx, true)", rel, ok)
+	}
+
+	smbEntry := entryAt(`\\filesrv\Finance\Q4\budget.xlsx`, `\`)
+	if rel, ok := SubtreeRelPath(smbEntry, `\\filesrv\Finance`); !ok || rel != "Q4/budget.xlsx" {
+		t.Errorf("SubtreeRelPath(\\\\filesrv\\Finance) = (%q, %v), want (Q4/budget.xlsx, true)", rel, ok)
+	}
+	if rel, ok := SubtreeRelPath(smbEntry, `\\FILESRV`); !ok || rel != "Finance/Q4/budget.xlsx" {
+		t.Errorf("SubtreeRelPath(\\\\FILESRV) = (%q, %v), want (Finance/Q4/budget.xlsx, true)", rel, ok)
 	}
 }
 

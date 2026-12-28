@@ -36,7 +36,7 @@ func (b *browserWorld) FileBrowserEntries(_ context.Context, _ string, path, _ *
 		PageInfo: &pagination.PageInfo{}}, nil
 }
 
-func (b *browserWorld) FileBrowserSearch(_ context.Context, _, query string, _ *string, _ *int, _ *bool) (*model.FsEntryPage, error) {
+func (b *browserWorld) FileBrowserSearch(_ context.Context, _, query string, _, _ *string, _ *int, _ *bool) (*model.FsEntryPage, error) {
 	b.gotQuery = query
 	return &model.FsEntryPage{Nodes: []*model.FsEntry{{Path: "/home/alice/.ssh/id_rsa", Type: "file"}}, PageInfo: &pagination.PageInfo{}}, nil
 }

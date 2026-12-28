@@ -88,7 +88,16 @@ export const FileBrowserQuery = graphql(`
   query FileBrowser($sessionId: ID!) {
     fileBrowser(sessionId: $sessionId) {
       key
+      networkHosts
       sessions {
+        id
+        number
+        host
+        user
+        state
+        lastSeenAt
+      }
+      networkSessions {
         id
         number
         host
@@ -137,8 +146,8 @@ export const FileBrowserEntriesQuery = graphql(`
 `)
 
 export const FileBrowserSearchQuery = graphql(`
-  query FileBrowserSearch($sessionId: ID!, $query: String!, $after: String, $first: Int, $showDeleted: Boolean) {
-    fileBrowserSearch(sessionId: $sessionId, query: $query, after: $after, first: $first, showDeleted: $showDeleted) {
+  query FileBrowserSearch($sessionId: ID!, $query: String!, $host: String, $after: String, $first: Int, $showDeleted: Boolean) {
+    fileBrowserSearch(sessionId: $sessionId, query: $query, host: $host, after: $after, first: $first, showDeleted: $showDeleted) {
       entries: nodes {
         ...FsEntryFields
       }
