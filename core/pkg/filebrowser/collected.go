@@ -233,6 +233,21 @@ func sanitizeDAVFolder(s string) string {
 	return out
 }
 
+// WalkSnapshotFiles streams file entries from the snapshot of machine (and
+// optionally under folderPath) in path order.
+func (s *Service) WalkSnapshotFiles(ctx context.Context, op uuid.UUID, machine, folderPath string, includeDeleted bool, fn func(models.FsEntry) error) error {
+	prefix := ""
+	if p := strings.TrimSpace(folderPath); p != "" {
+		sep := sepOf(p)
+		e := entryAt(p, sep)
+		prefix = e.PathKey
+		if !strings.HasSuffix(prefix, sep) {
+			prefix += sep
+		}
+	}
+	return s.entries.WalkFiles(ctx, op, machine, prefix, includeDeleted, fn)
+}
+
 // CollectedForMachine returns all complete kept downloads of a machine (or
 // under folderPath when non-empty), ordered by RelPath.
 func (s *Service) CollectedForMachine(ctx context.Context, op uuid.UUID, machine, folderPath string) ([]CollectedFile, error) {

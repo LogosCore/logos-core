@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/csv"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -82,6 +85,40 @@ func (s *stubFBEntries) DownloadedInOperation(_ context.Context, op uuid.UUID) (
 		}
 	}
 	return out, nil
+}
+
+func (s *stubFBEntries) WalkFiles(_ context.Context, op uuid.UUID, machine, pathPrefix string, includeDeleted bool, fn func(models.FsEntry) error) error {
+	var matched []models.FsEntry
+	for _, e := range s.entries {
+		if e.OperationID != op || e.Machine != machine || e.Type != "file" {
+			continue
+		}
+		if !includeDeleted && e.GoneAt != nil {
+			continue
+		}
+		pk := e.PathKey
+		if pk == "" {
+			if e.Sep == `\` {
+				pk = strings.ToLower(e.Path)
+			} else {
+				pk = e.Path
+			}
+		}
+		if pathPrefix != "" && !strings.HasPrefix(pk, pathPrefix) {
+			continue
+		}
+		e.PathKey = pk
+		matched = append(matched, e)
+	}
+	slices.SortFunc(matched, func(a, b models.FsEntry) int {
+		return strings.Compare(a.PathKey, b.PathKey)
+	})
+	for _, e := range matched {
+		if err := fn(e); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type stubFBFiles struct {
@@ -314,6 +351,10 @@ func newTestFBFixture(t *testing.T) (
 	})
 	r.GET("/api/v1/sessions/:id/file-browser/export.zip", ctrl.ExportZip)
 	r.HEAD("/api/v1/sessions/:id/file-browser/export.zip", ctrl.ExportZip)
+	r.GET("/api/v1/sessions/:id/file-browser/export.csv", ctrl.ExportList)
+	r.HEAD("/api/v1/sessions/:id/file-browser/export.csv", ctrl.ExportList)
+	r.GET("/api/v1/sessions/:id/file-browser/export.tsv", ctrl.ExportList)
+	r.HEAD("/api/v1/sessions/:id/file-browser/export.tsv", ctrl.ExportList)
 	for _, m := range []string{"OPTIONS", "PROPFIND", "GET", "HEAD", "PUT", "DELETE", "MKCOL"} {
 		r.Handle(m, "/api/v1/sessions/:id/dav", ctrl.SessionDAV)
 		r.Handle(m, "/api/v1/sessions/:id/dav/*path", ctrl.SessionDAV)
@@ -640,5 +681,148 @@ func TestFileBrowserWebDAVReadOnlyAndDelta(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "text/html") || !strings.Contains(w.Body.String(), `vault.kdbx</a>`) {
 		t.Fatalf("HTML dir index got (%d, %q): %s", w.Code, w.Header().Get("Content-Type"), w.Body.String())
+	}
+}
+
+func TestFileBrowserExportList(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	opID := uuid.New()
+	sessionID := uuid.New()
+	viewerID := uuid.New()
+	outsiderID := uuid.New()
+
+	sz1 := int64(1536)            // 1.5 KB
+	sz2 := int64(2 * 1024 * 1024) // 2.0 MB
+	sz3 := int64(512)             // 512 B
+	mod1 := time.Date(2026, 4, 10, 12, 30, 0, 0, time.UTC).Unix()
+	mod2 := time.Date(2026, 4, 11, 8, 0, 0, 0, time.UTC).Unix()
+	goneAt := time.Date(2026, 4, 12, 9, 0, 0, 0, time.UTC)
+
+	entries := &stubFBEntries{entries: []models.FsEntry{
+		{OperationID: opID, Machine: testFBMachine, Path: `C:\Users`, Sep: `\`, Type: "dir"},
+		{OperationID: opID, Machine: testFBMachine, Path: `C:\Users\Alice\notes.txt`, Sep: `\`, Type: "file", Size: &sz1, Modified: &mod1},
+		{OperationID: opID, Machine: testFBMachine, Path: `C:\Users\Alice\deleted.txt`, Sep: `\`, Type: "file", Size: &sz3, GoneAt: &goneAt},
+		{OperationID: opID, Machine: testFBMachine, Path: `D:\Archive\backup.tar`, Sep: `\`, Type: "file", Size: &sz2, Modified: &mod2},
+		{OperationID: opID, Machine: filebrowser.SMBSnapshotKey(testFBMachine, "10.10.10.2"), Path: `\\10.10.10.2\Finance\q1.xlsx`, Sep: `\`, Type: "file", Size: &sz1, Modified: &mod1},
+	}}
+	sess := &models.MinionSession{
+		SessionID:   sessionID,
+		OperationID: opID,
+		Hello:       models.MinionHello{MachineID: testFBMachine},
+	}
+	fb := filebrowser.NewService(entries, nil, nil, nil, nil, nil, zap.NewNop())
+	ctrl := NewFileBrowserController(
+		&stubFBSessions{byID: map[uuid.UUID]*models.MinionSession{sessionID: sess}},
+		fb, nil, nil,
+		&stubFBOps{byID: map[uuid.UUID]models.Operation{
+			opID: {OperationID: opID, Members: []models.OperationMember{{UserID: viewerID, Role: models.OperationRoleViewer}}},
+		}},
+		zap.NewNop(),
+	)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		if uid := c.GetHeader("X-Test-User"); uid != "" {
+			c.Set("userID", uid)
+		}
+		c.Next()
+	})
+	r.GET("/api/v1/sessions/:id/file-browser/export.csv", ctrl.ExportList)
+	r.HEAD("/api/v1/sessions/:id/file-browser/export.csv", ctrl.ExportList)
+	r.GET("/api/v1/sessions/:id/file-browser/export.tsv", ctrl.ExportList)
+	r.HEAD("/api/v1/sessions/:id/file-browser/export.tsv", ctrl.ExportList)
+
+	// 1. Outsider gets 404.
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.csv", nil)
+	req.Header.Set("X-Test-User", outsiderID.String())
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("outsider GET got %d, want 404", w.Code)
+	}
+
+	// 2. Relative path gets 400.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.csv?path=Users/Alice", nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("relative path got %d, want 400", w.Code)
+	}
+
+	// 3. Machine-wide CSV excludes directories and deleted files by default.
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.csv", nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("machine CSV got %d: %s", w.Code, w.Body.String())
+	}
+	if ct := w.Header().Get("Content-Type"); !strings.Contains(ct, "text/csv") {
+		t.Errorf("unexpected Content-Type %q", ct)
+	}
+	rows, err := csv.NewReader(w.Body).ReadAll()
+	if err != nil {
+		t.Fatalf("parse CSV: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("got %d CSV rows, want 3 (header + 2 files): %v", len(rows), rows)
+	}
+	if rows[0][0] != "path" || rows[0][1] != "size" || rows[0][2] != "last_modified" {
+		t.Errorf("unexpected header: %v", rows[0])
+	}
+	if rows[1][0] != `C:\Users\Alice\notes.txt` || rows[1][1] != "1.5 KB" || rows[1][2] != "2026-04-10T12:30:00Z" {
+		t.Errorf("unexpected row 1: %v", rows[1])
+	}
+	if rows[2][0] != `D:\Archive\backup.tar` || rows[2][1] != "2.0 MB" || rows[2][2] != "2026-04-11T08:00:00Z" {
+		t.Errorf("unexpected row 2: %v", rows[2])
+	}
+
+	// 4. Subtree TSV with include_deleted=true includes deleted file.
+	q := url.Values{"path": {`C:\Users\Alice`}, "include_deleted": {"true"}}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.tsv?"+q.Encode(), nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "text/tab-separated-values") {
+		t.Fatalf("subtree TSV got (%d, %q): %s", w.Code, w.Header().Get("Content-Type"), w.Body.String())
+	}
+	tsvR := csv.NewReader(w.Body)
+	tsvR.Comma = '\t'
+	rows, err = tsvR.ReadAll()
+	if err != nil {
+		t.Fatalf("parse TSV: %v", err)
+	}
+	if len(rows) != 3 || rows[1][0] != `C:\Users\Alice\deleted.txt` || rows[1][1] != "512 B" || rows[1][2] != "" {
+		t.Fatalf("unexpected TSV rows: %v", rows)
+	}
+
+	// 5. SMB share root resolves to machine-scoped SMB snapshot.
+	q = url.Values{"path": {`\\10.10.10.2`}}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.csv?"+q.Encode(), nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("SMB CSV got %d: %s", w.Code, w.Body.String())
+	}
+	rows, err = csv.NewReader(w.Body).ReadAll()
+	if err != nil || len(rows) != 2 || rows[1][0] != `\\10.10.10.2\Finance\q1.xlsx` {
+		t.Fatalf("unexpected SMB CSV rows: %v (err=%v)", rows, err)
+	}
+
+	// 6. HEAD returns 200 when files exist, 404 when subtree has no files.
+	req = httptest.NewRequest(http.MethodHead, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.csv?path="+url.QueryEscape(`C:\Users`), nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("HEAD existing got %d, want 200", w.Code)
+	}
+	req = httptest.NewRequest(http.MethodHead, "/api/v1/sessions/"+sessionID.String()+"/file-browser/export.csv?path="+url.QueryEscape(`C:\Empty`), nil)
+	req.Header.Set("X-Test-User", viewerID.String())
+	w = httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("HEAD empty got %d, want 404", w.Code)
 	}
 }

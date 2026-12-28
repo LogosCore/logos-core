@@ -278,6 +278,10 @@ func (a *App) mountBuildRoutes(v1 *gin.RouterGroup, c *controllers) {
 	v1.POST("/minion-files", c.task.UploadFile)
 	v1.GET("/sessions/:id/file-browser/export.zip", c.fileBrowser.ExportZip)
 	v1.HEAD("/sessions/:id/file-browser/export.zip", c.fileBrowser.ExportZip)
+	v1.GET("/sessions/:id/file-browser/export.csv", c.fileBrowser.ExportList)
+	v1.HEAD("/sessions/:id/file-browser/export.csv", c.fileBrowser.ExportList)
+	v1.GET("/sessions/:id/file-browser/export.tsv", c.fileBrowser.ExportList)
+	v1.HEAD("/sessions/:id/file-browser/export.tsv", c.fileBrowser.ExportList)
 }
 
 // mountWikiRoutes registers the wiki REST surface. Every route here authorizes

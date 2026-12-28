@@ -10,6 +10,7 @@ import {
   CopyIcon,
   DownloadIcon,
   FileIcon,
+  FileSpreadsheetIcon,
   FolderDownIcon,
   FolderIcon,
   FolderLockIcon,
@@ -28,7 +29,16 @@ import {
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { useCanBuild } from "@/components/builds/build-access"
 import { Button } from "@/components/ui/button"
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
 import { SearchInput } from "@/components/ui/search-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SortableHeader } from "@/components/ui/sortable-header"
@@ -67,7 +77,7 @@ import { usePaneRow } from "@/components/minion-sessions/pane-text"
 import { FileNameIcon } from "@/components/file-preview/file-type-icon"
 import { DownloadedFileDialog } from "./downloaded-file-dialog"
 import { ExportSyncDialog } from "./export-sync-dialog"
-import { downloadCollectedZip } from "./file-browser-export"
+import { downloadCollectedZip, downloadSnapshotList, type SnapshotListFormat } from "./file-browser-export"
 import { FolderTree } from "./file-browser-tree"
 import {
   byWhom,
@@ -249,6 +259,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
     walkCommands,
     view: (fileTaskId) => setViewing(fileTaskId),
     exportZip: (folderPath) => void downloadCollectedZip(sessionId, folderPath),
+    exportList: (folderPath, format) => void downloadSnapshotList(sessionId, format, folderPath),
   }
 
   const saveShareCredential = (scopePath: string, credentialId: string | null) => {
@@ -349,6 +360,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
             onPickShareCredential={access.canWrite ? (scopePath) => setPickingCredForPath(scopePath) : undefined}
             onClearShareCredential={access.canWrite ? (scopePath) => saveShareCredential(scopePath, null) : undefined}
             onExportZip={(p) => void downloadCollectedZip(sessionId, p)}
+            onExportList={(p, format) => void downloadSnapshotList(sessionId, format, p)}
             walkCommands={walkCommands}
             onWalk={actions.walk}
           />
@@ -509,6 +521,8 @@ interface EntryActions {
   view: (taskId: string) => void
   /** Downloads all kept downloads under a folder subtree as a .zip archive. */
   exportZip: (folderPath: string) => void
+  /** Exports a flat CSV/TSV list of files under a folder subtree from the snapshot. */
+  exportList: (folderPath: string, format: SnapshotListFormat) => void
 }
 
 function FolderView({
@@ -1071,10 +1085,22 @@ function EntryRow({
           </ContextMenuItem>
         )}
         {(isDir || !e.parent) && (
-          <ContextMenuItem onClick={() => actions.exportZip(e.path)}>
-            <FolderDownIcon />
-            Download collected files (.zip)
-          </ContextMenuItem>
+          <>
+            <ContextMenuItem onClick={() => actions.exportZip(e.path)}>
+              <FolderDownIcon />
+              Download collected files (.zip)
+            </ContextMenuItem>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <FileSpreadsheetIcon />
+                Export file list
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                <ContextMenuItem onClick={() => actions.exportList(e.path, "csv")}>CSV (.csv)</ContextMenuItem>
+                <ContextMenuItem onClick={() => actions.exportList(e.path, "tsv")}>TSV (.tsv)</ContextMenuItem>
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          </>
         )}
         {isFile && !gone && (
           <>

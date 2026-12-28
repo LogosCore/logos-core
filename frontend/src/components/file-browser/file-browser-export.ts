@@ -13,6 +13,8 @@ function resolveAbsoluteApiBase(origin?: string): string {
   return `${host}${base.startsWith("/") ? "" : "/"}${base}`
 }
 
+export type SnapshotListFormat = "csv" | "tsv"
+
 /** URL that streams a .zip of kept downloads for a session's machine (or a folder subtree). */
 export function collectedZipUrl(sessionId: string, path?: string | null): string {
   const base = API_URL.replace(/\/+$/, "")
@@ -20,6 +22,23 @@ export function collectedZipUrl(sessionId: string, path?: string | null): string
   const trimmed = path?.trim() ?? ""
   if (!trimmed) return url
   return `${url}?path=${encodeURIComponent(trimmed)}`
+}
+
+/** URL that streams a flat CSV/TSV file list from a session's file browser snapshot. */
+export function snapshotListUrl(
+  sessionId: string,
+  format: SnapshotListFormat,
+  path?: string | null,
+  includeDeleted = false,
+): string {
+  const base = API_URL.replace(/\/+$/, "")
+  const url = `${base}/sessions/${encodeURIComponent(sessionId)}/file-browser/export.${format}`
+  const params = new URLSearchParams()
+  const trimmed = path?.trim() ?? ""
+  if (trimmed) params.set("path", trimmed)
+  if (includeDeleted) params.set("include_deleted", "true")
+  const qs = params.toString()
+  return qs ? `${url}?${qs}` : url
 }
 
 /** Computes a session's snapshot machine key (mirrors backend models.FsMachineKey). */
@@ -88,6 +107,38 @@ export async function downloadCollectedZip(sessionId: string, path?: string | nu
     return true
   } catch {
     toast.error("Could not reach server to export collected files.")
+    return false
+  }
+}
+
+/**
+ * Checks via HEAD that at least one file exists in the snapshot under path,
+ * then triggers a native streaming CSV/TSV download.
+ */
+export async function downloadSnapshotList(
+  sessionId: string,
+  format: SnapshotListFormat,
+  path?: string | null,
+  includeDeleted = false,
+): Promise<boolean> {
+  const url = snapshotListUrl(sessionId, format, path, includeDeleted)
+  try {
+    let res = await fetch(url, { method: "HEAD", credentials: "include" })
+    if (res.status === 401 && (await tryRefresh())) {
+      res = await fetch(url, { method: "HEAD", credentials: "include" })
+    }
+    if (res.status === 404) {
+      toast.info(path ? `No files in snapshot under ${path} yet.` : "No files in this machine's snapshot yet.")
+      return false
+    }
+    if (!res.ok) {
+      toast.error("Could not export file list.")
+      return false
+    }
+    triggerDownload(url, "")
+    return true
+  } catch {
+    toast.error("Could not reach server to export file list.")
     return false
   }
 }

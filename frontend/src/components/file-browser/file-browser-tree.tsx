@@ -1,6 +1,7 @@
 import {
   ChevronRightIcon,
   CopyIcon,
+  FileSpreadsheetIcon,
   FolderDownIcon,
   FolderIcon,
   FolderLockIcon,
@@ -13,7 +14,16 @@ import {
   PlusIcon,
   UserRoundIcon,
 } from "lucide-react"
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
 import { samePath, useFileBrowserEntries, type FsEntriesFilter } from "@/graphql/hooks/file-browser"
 import type { FsEntryFieldsFragment } from "@/graphql/gql/graphql"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
@@ -21,6 +31,7 @@ import { cn } from "@/lib/utils"
 import { VolumeKindIcon } from "@/components/minion-sessions/volume-parts"
 import { volumeKind } from "@/components/minion-sessions/volumes"
 import { ActionItem, type MenuCommand } from "@/components/minion-sessions/action-menu"
+import type { SnapshotListFormat } from "./file-browser-export"
 import {
   LISTED_FOLDER,
   listedSays,
@@ -52,6 +63,7 @@ export function FolderTree({
   onPickShareCredential,
   onClearShareCredential,
   onExportZip,
+  onExportList,
   walkCommands = [],
   onWalk,
 }: {
@@ -68,6 +80,7 @@ export function FolderTree({
   onPickShareCredential?: (scopePath: string) => void
   onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
+  onExportList?: (path: string, format: SnapshotListFormat) => void
   walkCommands?: readonly MenuCommand[]
   onWalk?: (path: string, commandId: string) => void
 }) {
@@ -86,6 +99,7 @@ export function FolderTree({
           onToggle={onToggle}
           onOpen={onOpen}
           onExportZip={onExportZip}
+          onExportList={onExportList}
           walkCommands={walkCommands}
           onWalk={onWalk}
         />
@@ -119,6 +133,7 @@ export function FolderTree({
                 onPickShareCredential={onPickShareCredential}
                 onClearShareCredential={onClearShareCredential}
                 onExportZip={onExportZip}
+                onExportList={onExportList}
                 walkCommands={walkCommands}
                 onWalk={onWalk}
               />
@@ -142,6 +157,7 @@ function NetworkHostNode({
   onPickShareCredential,
   onClearShareCredential,
   onExportZip,
+  onExportList,
   walkCommands = [],
   onWalk,
 }: {
@@ -156,6 +172,7 @@ function NetworkHostNode({
   onPickShareCredential?: (scopePath: string) => void
   onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
+  onExportList?: (path: string, format: SnapshotListFormat) => void
   walkCommands?: readonly MenuCommand[]
   onWalk?: (path: string, commandId: string) => void
 }) {
@@ -227,6 +244,18 @@ function NetworkHostNode({
               Download collected files (.zip)
             </ContextMenuItem>
           )}
+          {onExportList && (
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <FileSpreadsheetIcon />
+                Export file list
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                <ContextMenuItem onClick={() => onExportList(rootPath, "csv")}>CSV (.csv)</ContextMenuItem>
+                <ContextMenuItem onClick={() => onExportList(rootPath, "tsv")}>TSV (.tsv)</ContextMenuItem>
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          )}
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => void copyToClipboard(rootPath, "path")}>
             <CopyIcon />
@@ -248,6 +277,7 @@ function NetworkHostNode({
           onPickShareCredential={onPickShareCredential}
           onClearShareCredential={onClearShareCredential}
           onExportZip={onExportZip}
+          onExportList={onExportList}
           walkCommands={walkCommands}
           onWalk={onWalk}
         />
@@ -269,6 +299,7 @@ function Folders({
   onPickShareCredential,
   onClearShareCredential,
   onExportZip,
+  onExportList,
   walkCommands = [],
   onWalk,
 }: {
@@ -284,6 +315,7 @@ function Folders({
   onPickShareCredential?: (scopePath: string) => void
   onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
+  onExportList?: (path: string, format: SnapshotListFormat) => void
   walkCommands?: readonly MenuCommand[]
   onWalk?: (path: string, commandId: string) => void
 }) {
@@ -322,6 +354,7 @@ function Folders({
           onPickShareCredential={onPickShareCredential}
           onClearShareCredential={onClearShareCredential}
           onExportZip={onExportZip}
+          onExportList={onExportList}
           walkCommands={walkCommands}
           onWalk={onWalk}
         />
@@ -354,6 +387,7 @@ function FolderNode({
   onPickShareCredential,
   onClearShareCredential,
   onExportZip,
+  onExportList,
   walkCommands = [],
   onWalk,
 }: {
@@ -369,6 +403,7 @@ function FolderNode({
   onPickShareCredential?: (scopePath: string) => void
   onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
+  onExportList?: (path: string, format: SnapshotListFormat) => void
   walkCommands?: readonly MenuCommand[]
   onWalk?: (path: string, commandId: string) => void
 }) {
@@ -451,6 +486,18 @@ function FolderNode({
               Download collected files (.zip)
             </ContextMenuItem>
           )}
+          {onExportList && (
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>
+                <FileSpreadsheetIcon />
+                Export file list
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                <ContextMenuItem onClick={() => onExportList(f.path, "csv")}>CSV (.csv)</ContextMenuItem>
+                <ContextMenuItem onClick={() => onExportList(f.path, "tsv")}>TSV (.tsv)</ContextMenuItem>
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          )}
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => void copyToClipboard(f.path, "path")}>
             <CopyIcon />
@@ -469,6 +516,7 @@ function FolderNode({
           onToggle={onToggle}
           onOpen={onOpen}
           onExportZip={onExportZip}
+          onExportList={onExportList}
           walkCommands={walkCommands}
           onWalk={onWalk}
         />

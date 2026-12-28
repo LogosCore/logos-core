@@ -4,14 +4,18 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -36,6 +40,7 @@ type FileBrowserCollectedSource interface {
 	CollectedForMachine(ctx context.Context, op uuid.UUID, machine, folderPath string) ([]filebrowser.CollectedFile, error)
 	CollectedTreeForMachine(ctx context.Context, op uuid.UUID, machine string) (*filebrowser.CollectedNode, error)
 	CollectedTreeForOperation(ctx context.Context, op uuid.UUID) (*filebrowser.CollectedNode, error)
+	WalkSnapshotFiles(ctx context.Context, op uuid.UUID, machine, folderPath string, includeDeleted bool, fn func(models.FsEntry) error) error
 }
 
 // FileBrowserFileOpener opens a kept MinionFile's stream by id (satisfied by
@@ -207,18 +212,146 @@ func zipMethodFor(contentType string) uint16 {
 }
 
 func exportZipFilename(session *models.MinionSession, folderPath string) string {
+	return exportBrowserFilename(session, folderPath, "collected", "zip")
+}
+
+func exportBrowserFilename(session *models.MinionSession, folderPath, defaultSuffix, ext string) string {
 	machine := models.FsMachineKey(*session)
 	base := strings.Trim(unsafeFilename.ReplaceAllString(machine, "_"), "_.")
 	if base == "" {
 		base = "machine"
 	}
-	suffix := "collected"
+	suffix := defaultSuffix
 	if segs, ok := filebrowser.ExportSegments(folderPath, ""); ok && len(segs) > 0 {
 		if last := strings.Trim(unsafeFilename.ReplaceAllString(segs[len(segs)-1], "_"), "_."); last != "" {
 			suffix = last
 		}
 	}
-	return base + "-" + suffix + ".zip"
+	return base + "-" + suffix + "." + ext
+}
+
+var errExportStopWalk = errors.New("stop walk")
+
+// ExportList handles GET/HEAD /api/v1/sessions/:id/file-browser/export.csv
+// and /api/v1/sessions/:id/file-browser/export.tsv.
+// Streams a flat list of files from the session's file browser snapshot
+// (optionally rooted at ?path=...) with columns: path, size, last_modified.
+func (fc *FileBrowserController) ExportList(c *gin.Context) {
+	session, ok := fc.viewableSession(c)
+	if !ok {
+		return
+	}
+	folderPath := strings.TrimSpace(c.Query("path"))
+	if folderPath != "" && !filebrowser.IsAbsolutePath(folderPath) {
+		c.JSON(http.StatusBadRequest, responses.NewErrorResponse("path must be an absolute host path"))
+		return
+	}
+	isTSV := strings.HasSuffix(strings.ToLower(c.Request.URL.Path), ".tsv") ||
+		strings.EqualFold(strings.TrimSpace(c.Query("format")), "tsv")
+	ext := "csv"
+	contentType := "text/csv; charset=utf-8"
+	if isTSV {
+		ext = "tsv"
+		contentType = "text/tab-separated-values; charset=utf-8"
+	}
+	incRaw := strings.TrimSpace(c.Query("include_deleted"))
+	includeDeleted := strings.EqualFold(incRaw, "true") || incRaw == "1"
+
+	ctx := c.Request.Context()
+	machine := filebrowser.SnapshotKey(*session, folderPath)
+	filename := exportBrowserFilename(session, folderPath, "files", ext)
+
+	if c.Request.Method == http.MethodHead {
+		found := false
+		err := fc.fb.WalkSnapshotFiles(ctx, session.OperationID, machine, folderPath, includeDeleted, func(models.FsEntry) error {
+			found = true
+			return errExportStopWalk
+		})
+		if err != nil && !errors.Is(err, errExportStopWalk) {
+			fc.logger.Error("Failed to check snapshot files for list export",
+				zap.String("session_id", session.SessionID.String()), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+			return
+		}
+		if !found {
+			c.JSON(http.StatusNotFound, responses.NewErrorResponse("no files in snapshot under this path"))
+			return
+		}
+		c.Header("Content-Type", contentType)
+		c.Header("Content-Disposition", contentDispositionFor(filename, contentType, false))
+		c.Header("Cache-Control", "private, no-store")
+		c.Status(http.StatusOK)
+		return
+	}
+
+	var w *csv.Writer
+	started := false
+	err := fc.fb.WalkSnapshotFiles(ctx, session.OperationID, machine, folderPath, includeDeleted, func(e models.FsEntry) error {
+		if !started {
+			started = true
+			c.Header("Content-Type", contentType)
+			c.Header("Content-Disposition", contentDispositionFor(filename, contentType, false))
+			c.Header("Cache-Control", "private, no-store")
+			c.Header("X-Content-Type-Options", "nosniff")
+			c.Header("X-Accel-Buffering", "no")
+			c.Status(http.StatusOK)
+			w = csv.NewWriter(c.Writer)
+			if isTSV {
+				w.Comma = '\t'
+			}
+			if err := w.Write([]string{"path", "size", "last_modified"}); err != nil {
+				return err
+			}
+		}
+		return w.Write([]string{e.Path, formatHumanBytes(e.Size), formatUnixUTC(e.Modified)})
+	})
+	if err != nil {
+		if !started {
+			fc.logger.Error("Failed to query snapshot files for list export",
+				zap.String("session_id", session.SessionID.String()), zap.Error(err))
+			c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+			return
+		}
+		fc.logger.Debug("Snapshot file list export aborted while streaming", zap.Error(err))
+		return
+	}
+	if !started {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("no files in snapshot under this path"))
+		return
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		fc.logger.Debug("Snapshot file list export flush failed", zap.Error(err))
+	}
+}
+
+var humanByteUnits = [...]string{"B", "KB", "MB", "GB", "TB"}
+
+func formatHumanBytes(size *int64) string {
+	if size == nil {
+		return ""
+	}
+	b := *size
+	if b <= 0 {
+		return "0 B"
+	}
+	val := float64(b)
+	exp := 0
+	for val >= 1024 && exp < len(humanByteUnits)-1 {
+		val /= 1024
+		exp++
+	}
+	if exp == 0 || val >= 10 {
+		return fmt.Sprintf("%.0f %s", val, humanByteUnits[exp])
+	}
+	return fmt.Sprintf("%.1f %s", val, humanByteUnits[exp])
+}
+
+func formatUnixUTC(ts *int64) string {
+	if ts == nil {
+		return ""
+	}
+	return time.Unix(*ts, 0).UTC().Format(time.RFC3339)
 }
 
 // SessionDAV is the legacy session-addressed alias for MachineDAV.

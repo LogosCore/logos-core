@@ -76,6 +76,11 @@ type IFsEntryRepository interface {
 	// DownloadedInOperation are all entries across the operation that hold at
 	// least one downloaded transfer, ordered by machine and path_key.
 	DownloadedInOperation(ctx context.Context, op uuid.UUID) ([]models.FsEntry, error)
+	// WalkFiles streams file entries (type == "file") of a machine snapshot in
+	// path_key order, optionally restricted to entries under pathPrefix (a
+	// cleaned path_key prefix ending with its separator, or "" for the whole
+	// snapshot). When includeDeleted is false, entries with gone_at are skipped.
+	WalkFiles(ctx context.Context, op uuid.UUID, machine, pathPrefix string, includeDeleted bool, fn func(models.FsEntry) error) error
 	// NetworkHosts are the machine's SMB hosts ("<machine>/smb:<host>" snapshots
 	// and share credential bindings, stripped to "<host>"), sorted alphabetically.
 	NetworkHosts(ctx context.Context, op uuid.UUID, machine string) ([]string, error)
@@ -581,6 +586,42 @@ func (r *fsEntryRepository) DownloadedInOperation(ctx context.Context, op uuid.U
 		"downloaded.0": bson.M{"$exists": true},
 	}).Sort("machine", "path_key").All(&out)
 	return out, err
+}
+
+func (r *fsEntryRepository) WalkFiles(ctx context.Context, op uuid.UUID, machine, pathPrefix string, includeDeleted bool, fn func(models.FsEntry) error) error {
+	c, err := r.raw()
+	if err != nil {
+		return err
+	}
+	filter := bson.M{
+		"operation_id": op,
+		"machine":      machine,
+		"type":         "file",
+	}
+	if pathPrefix != "" {
+		filter["path_key"] = bson.M{"$regex": "^" + regexp.QuoteMeta(pathPrefix)}
+	}
+	if !includeDeleted {
+		filter["gone_at"] = bson.M{"$exists": false}
+	}
+	findOpts := options.Find().
+		SetSort(bson.D{{Key: "path_key", Value: 1}}).
+		SetProjection(bson.M{"path": 1, "size": 1, "modified": 1, "sep": 1, "type": 1})
+	cur, err := c.Find(ctx, filter, findOpts)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = cur.Close(ctx) }()
+	for cur.Next(ctx) {
+		var e models.FsEntry
+		if err := cur.Decode(&e); err != nil {
+			return err
+		}
+		if err := fn(e); err != nil {
+			return err
+		}
+	}
+	return cur.Err()
 }
 
 func (r *fsEntryRepository) NetworkHosts(ctx context.Context, op uuid.UUID, machine string) ([]string, error) {
