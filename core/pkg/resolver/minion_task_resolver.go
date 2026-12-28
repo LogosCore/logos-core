@@ -91,6 +91,7 @@ type IMinionTaskResolver interface {
 	DeleteScreenshot(ctx context.Context, id string) (bool, error)
 	// The file browser (file_browser_resolver.go).
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
+	SetFileBrowserShareCredential(ctx context.Context, sessionID, path string, credentialID *string) (*model.FsShareCredential, error)
 	FileBrowserEntries(ctx context.Context, sessionID string, path, after *string, first *int, search, sort *string,
 		desc, showDeleted, foldersOnly *bool) (*model.FsEntryPage, error)
 	FileBrowserSearch(ctx context.Context, sessionID, query string, host, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error)

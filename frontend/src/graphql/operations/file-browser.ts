@@ -97,14 +97,21 @@ export const FileBrowserQuery = graphql(`
         state
         lastSeenAt
       }
-      networkSessions {
-        id
-        number
-        host
-        user
-        state
-        lastSeenAt
+      shareCredentials {
+        path
+        credentialId
+        credentialName
       }
+    }
+  }
+`)
+
+export const SetFileBrowserShareCredentialMutation = graphql(`
+  mutation SetFileBrowserShareCredential($sessionId: ID!, $path: String!, $credentialId: ID) {
+    setFileBrowserShareCredential(sessionId: $sessionId, path: $path, credentialId: $credentialId) {
+      path
+      credentialId
+      credentialName
     }
   }
 `)

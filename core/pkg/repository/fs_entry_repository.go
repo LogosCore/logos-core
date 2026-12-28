@@ -20,7 +20,10 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-const fsEntryCollection = "fs_entries"
+const (
+	fsEntryCollection           = "fs_entries"
+	fsShareCredentialCollection = "fs_share_credentials"
+)
 
 // IFsEntryRepository keeps the file browser's snapshots (models.FsEntry;
 // docs: contracts/file-browser.md). Every change takes a time, its task's
@@ -67,12 +70,24 @@ type IFsEntryRepository interface {
 	// Downloaded are the machine's entries that hold at least one downloaded
 	// transfer (including entries later marked gone), ordered by path_key.
 	Downloaded(ctx context.Context, op uuid.UUID, machine string) ([]models.FsEntry, error)
+	// DownloadedForMachineTree returns downloaded entries for machine and all
+	// its machine-scoped SMB snapshots ("<machine>/smb:*").
+	DownloadedForMachineTree(ctx context.Context, op uuid.UUID, machine string) ([]models.FsEntry, error)
 	// DownloadedInOperation are all entries across the operation that hold at
 	// least one downloaded transfer, ordered by machine and path_key.
 	DownloadedInOperation(ctx context.Context, op uuid.UUID) ([]models.FsEntry, error)
-	// NetworkHosts are the operation's SMB hosts ("smb:<host>" snapshots, with
-	// the "smb:" prefix stripped), sorted alphabetically.
-	NetworkHosts(ctx context.Context, op uuid.UUID) ([]string, error)
+	// NetworkHosts are the machine's SMB hosts ("<machine>/smb:<host>" snapshots
+	// and share credential bindings, stripped to "<host>"), sorted alphabetically.
+	NetworkHosts(ctx context.Context, op uuid.UUID, machine string) ([]string, error)
+	// ShareCredentials are the machine's SMB host/share credential bindings,
+	// sorted by path_key.
+	ShareCredentials(ctx context.Context, op uuid.UUID, machine string) ([]models.FsShareCredential, error)
+	// SetShareCredential upserts the credential binding for a machine's SMB
+	// host ("\\host") or share ("\\host\share"); nil clears it to session identity.
+	SetShareCredential(ctx context.Context, op uuid.UUID, machine, pathKey, path string, credentialID *uuid.UUID, at time.Time) error
+	// SetShareCredentialIfUnset records a default credential for pathKey only
+	// when no binding exists yet (preserving explicit operator choices).
+	SetShareCredentialIfUnset(ctx context.Context, op uuid.UUID, machine, pathKey, path string, credentialID uuid.UUID, at time.Time) error
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
 
@@ -92,7 +107,8 @@ type FsQuery struct {
 }
 
 type fsEntryRepository struct {
-	coll database.Collection
+	coll       database.Collection
+	shareCreds database.Collection
 }
 
 func NewFsEntryRepository(db database.Database) IFsEntryRepository {
@@ -107,7 +123,21 @@ func NewFsEntryRepository(db database.Database) IFsEntryRepository {
 			IndexOptions: new(options.IndexOptions).SetName("downloaded_entries").SetPartialFilterExpression(bson.M{"downloaded.0": bson.M{"$exists": true}}),
 		},
 	})
-	return &fsEntryRepository{coll: db.Collection(fsEntryCollection)}
+	shareCreds := db.Collection(fsShareCredentialCollection)
+	if raw, err := shareCreds.RawCollection(); err == nil {
+		// Drop the previous operation-wide index if upgrading from an older dev DB.
+		_, _ = raw.Indexes().DropOne(context.Background(), "operation_id_1_path_key_1")
+	}
+	db.EnsureIndexes(context.Background(), fsShareCredentialCollection, []opts.IndexModel{
+		{
+			Key:          []string{"operation_id", "machine", "path_key"},
+			IndexOptions: new(options.IndexOptions).SetName("machine_share_credential").SetUnique(true),
+		},
+	})
+	return &fsEntryRepository{
+		coll:       db.Collection(fsEntryCollection),
+		shareCreds: shareCreds,
+	}
 }
 
 // identity is what an entry is, set when it is made.
@@ -530,6 +560,20 @@ func (r *fsEntryRepository) Downloaded(ctx context.Context, op uuid.UUID, machin
 	return out, err
 }
 
+func (r *fsEntryRepository) DownloadedForMachineTree(ctx context.Context, op uuid.UUID, machine string) ([]models.FsEntry, error) {
+	var out []models.FsEntry
+	prefix := "^" + regexp.QuoteMeta(machine+"/smb:")
+	err := r.coll.Find(ctx, bson.M{
+		"operation_id": op,
+		"downloaded.0": bson.M{"$exists": true},
+		"$or": bson.A{
+			bson.M{"machine": machine},
+			bson.M{"machine": bson.M{"$regex": prefix}},
+		},
+	}).Sort("machine", "path_key").All(&out)
+	return out, err
+}
+
 func (r *fsEntryRepository) DownloadedInOperation(ctx context.Context, op uuid.UUID) ([]models.FsEntry, error) {
 	var out []models.FsEntry
 	err := r.coll.Find(ctx, bson.M{
@@ -539,19 +583,32 @@ func (r *fsEntryRepository) DownloadedInOperation(ctx context.Context, op uuid.U
 	return out, err
 }
 
-func (r *fsEntryRepository) NetworkHosts(ctx context.Context, op uuid.UUID) ([]string, error) {
+func (r *fsEntryRepository) NetworkHosts(ctx context.Context, op uuid.UUID, machine string) ([]string, error) {
+	prefix := machine + "/smb:"
 	var raw []string
 	err := r.coll.Find(ctx, bson.M{
 		"operation_id": op,
-		"machine":      bson.M{"$regex": "^smb:"},
+		"machine":      bson.M{"$regex": "^" + regexp.QuoteMeta(prefix)},
 	}).Distinct("machine", &raw)
 	if err != nil {
 		return nil, err
 	}
+	seen := make(map[string]bool, len(raw))
 	out := make([]string, 0, len(raw))
 	for _, m := range raw {
-		if h := strings.TrimPrefix(m, "smb:"); h != "" && h != m {
+		if h := strings.TrimPrefix(m, prefix); h != "" && h != m && !seen[h] {
+			seen[h] = true
 			out = append(out, h)
+		}
+	}
+	if creds, err := r.ShareCredentials(ctx, op, machine); err == nil {
+		for _, c := range creds {
+			rest := strings.TrimPrefix(c.PathKey, `\\`)
+			host, _, _ := strings.Cut(rest, `\`)
+			if host != "" && !seen[host] {
+				seen[host] = true
+				out = append(out, host)
+			}
 		}
 	}
 	// Distinct order is unspecified in MongoDB: sort deterministically.
@@ -563,7 +620,59 @@ func (r *fsEntryRepository) NetworkHosts(ctx context.Context, op uuid.UUID) ([]s
 	return out, nil
 }
 
+func (r *fsEntryRepository) ShareCredentials(ctx context.Context, op uuid.UUID, machine string) ([]models.FsShareCredential, error) {
+	var out []models.FsShareCredential
+	err := r.shareCreds.Find(ctx, bson.M{"operation_id": op, "machine": machine}).Sort("path_key").All(&out)
+	return out, err
+}
+
+func (r *fsEntryRepository) SetShareCredential(ctx context.Context, op uuid.UUID, machine, pathKey, path string, credentialID *uuid.UUID, at time.Time) error {
+	c, err := r.shareCreds.RawCollection()
+	if err != nil {
+		return err
+	}
+	set := bson.M{
+		"operation_id": op,
+		"machine":      machine,
+		"path_key":     pathKey,
+		"path":         path,
+		"updated_at":   at,
+	}
+	update := bson.M{"$set": set}
+	if credentialID != nil {
+		set["credential_id"] = *credentialID
+	} else {
+		update["$unset"] = bson.M{"credential_id": ""}
+	}
+	_, err = c.UpdateOne(ctx, bson.M{"operation_id": op, "machine": machine, "path_key": pathKey}, update, options.Update().SetUpsert(true))
+	return err
+}
+
+func (r *fsEntryRepository) SetShareCredentialIfUnset(ctx context.Context, op uuid.UUID, machine, pathKey, path string, credentialID uuid.UUID, at time.Time) error {
+	c, err := r.shareCreds.RawCollection()
+	if err != nil {
+		return err
+	}
+	_, err = c.UpdateOne(ctx, bson.M{"operation_id": op, "machine": machine, "path_key": pathKey}, bson.M{
+		"$setOnInsert": bson.M{
+			"operation_id":  op,
+			"machine":       machine,
+			"path_key":      pathKey,
+			"path":          path,
+			"credential_id": credentialID,
+			"updated_at":    at,
+		},
+	}, options.Update().SetUpsert(true))
+	if mongo.IsDuplicateKeyError(err) {
+		return nil
+	}
+	return err
+}
+
 func (r *fsEntryRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {
+	if _, err := r.shareCreds.RemoveAll(ctx, bson.M{"operation_id": operationID}); err != nil {
+		return err
+	}
 	_, err := r.coll.RemoveAll(ctx, bson.M{"operation_id": operationID})
 	return err
 }

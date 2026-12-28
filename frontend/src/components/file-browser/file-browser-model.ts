@@ -98,6 +98,73 @@ export function normalizeNetworkPath(input: string): string | null {
   return smbHostOf(candidate) ? candidate : null
 }
 
+/** Returns "\\host" or "\\host\share" (the scope at which SMB credentials bind), or null for local paths. */
+export function smbScopeOf(path: string | null | undefined): string | null {
+  if (!path || !smbHostOf(path)) return null
+  const parts = path.trim().slice(2).replaceAll("/", "\\").split("\\").filter((s) => s.length > 0)
+  if (parts.length === 0) return null
+  if (parts.length === 1) return `\\\\${parts[0]}`
+  return `\\\\${parts[0]}\\${parts[1]}`
+}
+
+export interface ShareCredentialLike {
+  path: string
+  credentialId?: string | null
+  credentialName?: string | null
+}
+
+export interface ResolvedShareCredential {
+  /** The scope being targeted ("\\host" or "\\host\share"). */
+  scope: string
+  /** Credential ID to send, or null for the acting session's identity. */
+  credentialId: string | null
+  credentialName: string | null
+  /** Non-null when viewing a share whose credential is inherited from "\\host". */
+  inheritedFrom: string | null
+  /** True when an exact binding exists on scope itself (even if explicitly null). */
+  hasExact: boolean
+}
+
+/** Longest-prefix match for an SMB path: checks "\\host\share" first, then "\\host". */
+export function resolveShareCredential(
+  path: string | null | undefined,
+  bindings: readonly ShareCredentialLike[],
+): ResolvedShareCredential | null {
+  const scope = smbScopeOf(path)
+  const host = smbHostOf(path)
+  if (!scope || !host) return null
+  const hostRoot = `\\\\${host}`
+  const exact = bindings.find((b) => b.path.toLowerCase() === scope.toLowerCase())
+  if (exact) {
+    return {
+      scope,
+      credentialId: exact.credentialId ?? null,
+      credentialName: exact.credentialName ?? null,
+      inheritedFrom: null,
+      hasExact: true,
+    }
+  }
+  if (scope.toLowerCase() !== hostRoot) {
+    const parent = bindings.find((b) => b.path.toLowerCase() === hostRoot)
+    if (parent) {
+      return {
+        scope,
+        credentialId: parent.credentialId ?? null,
+        credentialName: parent.credentialName ?? null,
+        inheritedFrom: parent.path,
+        hasExact: false,
+      }
+    }
+  }
+  return {
+    scope,
+    credentialId: null,
+    credentialName: null,
+    inheritedFrom: null,
+    hasExact: false,
+  }
+}
+
 /** The folders on the way to a path, from its root, with it. */
 export function pathsTo(path: string): string[] {
   return crumbs(path, sepOf(path)).map((c) => c.path)

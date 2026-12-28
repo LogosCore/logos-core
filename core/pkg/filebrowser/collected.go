@@ -236,7 +236,15 @@ func sanitizeDAVFolder(s string) string {
 // CollectedForMachine returns all complete kept downloads of a machine (or
 // under folderPath when non-empty), ordered by RelPath.
 func (s *Service) CollectedForMachine(ctx context.Context, op uuid.UUID, machine, folderPath string) ([]CollectedFile, error) {
-	entries, err := s.entries.Downloaded(ctx, op, machine)
+	var (
+		entries []models.FsEntry
+		err     error
+	)
+	if _, smbHost := BaseMachine(machine); smbHost == "" && strings.TrimSpace(folderPath) == "" {
+		entries, err = s.entries.DownloadedForMachineTree(ctx, op, machine)
+	} else {
+		entries, err = s.entries.Downloaded(ctx, op, machine)
+	}
 	if err != nil || len(entries) == 0 {
 		return nil, err
 	}
@@ -295,13 +303,9 @@ func (s *Service) CollectedTreeForOperation(ctx context.Context, op uuid.UUID) (
 	machineDirs := assignMachineDAVNames(collected)
 	for i := range collected {
 		f := collected[i]
-		dir := machineDirs[f.Machine]
+		baseMachine, _ := BaseMachine(f.Machine)
+		dir := machineDirs[baseMachine]
 		relSegs := strings.Split(f.ExportPath, "/")
-		// Network share snapshots ("smb:<host>") expose smb_<host>/<share>/...
-		// directly at the operation WebDAV root without a redundant UNC/<host>/ prefix.
-		if strings.HasPrefix(f.Machine, "smb:") && len(relSegs) >= 3 && relSegs[0] == "UNC" {
-			relSegs = relSegs[2:]
-		}
 		segs := append([]string{dir}, relSegs...)
 		insertCollectedFile(root, segs, f, f.Sep == `\`, 1)
 	}
@@ -313,9 +317,10 @@ func assignMachineDAVNames(files []CollectedFile) map[string]string {
 	var machines []string
 	seen := make(map[string]bool)
 	for _, f := range files {
-		if !seen[f.Machine] {
-			seen[f.Machine] = true
-			machines = append(machines, f.Machine)
+		base, _ := BaseMachine(f.Machine)
+		if !seen[base] {
+			seen[base] = true
+			machines = append(machines, base)
 		}
 	}
 	slices.Sort(machines)

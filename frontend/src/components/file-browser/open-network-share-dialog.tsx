@@ -13,25 +13,36 @@ import {
 import { Input } from "@/components/ui/input"
 import { CredentialPickerDialog } from "@/components/findings/credential-picker-dialog"
 import { useCredentialChip } from "@/graphql/hooks/credentials"
-import { isBareSmbRoot, normalizeNetworkPath, smbHostOf } from "./file-browser-model"
+import {
+  isBareSmbRoot,
+  normalizeNetworkPath,
+  resolveShareCredential,
+  type ShareCredentialLike,
+} from "./file-browser-model"
 
 function credentialDisplayLabel(cred: { name: string; realm: string; username: string }): string {
-  if (cred.name) return cred.name
-  if (cred.realm && cred.username) return `${cred.realm}\\${cred.username}`
-  return cred.username || cred.realm || "Credential"
+  const account = cred.realm && cred.username ? `${cred.realm}\\${cred.username}` : cred.username || cred.realm
+  if (cred.name && account && cred.name.toLowerCase() !== account.toLowerCase()) return `${cred.name} (${account})`
+  return cred.name || account || "Credential"
 }
 
 export function ShareCredentialButton({
   operationId,
-  host,
+  targetPath,
   credentialId,
+  credentialName,
+  inheritedFrom,
   supported,
   disabled,
   onChange,
 }: {
   operationId: string
-  host: string
+  /** "\\host" or "\\host\share" scope that changing this button updates. */
+  targetPath: string
   credentialId: string | null
+  credentialName?: string | null
+  /** Non-null when viewing a share that inherits its credential from "\\host". */
+  inheritedFrom?: string | null
   /** Whether the acting session's file commands declare `credential`. */
   supported: boolean
   disabled?: boolean
@@ -43,12 +54,12 @@ export function ShareCredentialButton({
   const label = credentialId
     ? cred
       ? credentialDisplayLabel(cred)
-      : "Credential…"
+      : credentialName || "Credential…"
     : "Session identity"
 
   return (
     <>
-      <span className="inline-flex items-center rounded border bg-muted/30 text-xs">
+      <span className="inline-flex shrink-0 items-center rounded border bg-muted/40 text-xs">
         <button
           type="button"
           disabled={disabled || !operationId || !supported}
@@ -56,20 +67,23 @@ export function ShareCredentialButton({
           className="inline-flex h-6 cursor-pointer items-center gap-1.5 px-2 text-xs hover:bg-muted disabled:cursor-default disabled:opacity-60"
           title={
             !supported
-              ? `Session commands do not take per-task share credentials: \\\\${host} uses the session's own identity`
+              ? `Session commands do not take per-task share credentials: ${targetPath} uses the session's own identity`
               : credentialId
-                ? `Credential for \\\\${host}: click to change`
-                : `Using the session's identity for \\\\${host}: click to pick a credential`
+                ? inheritedFrom
+                  ? `Credential for ${targetPath} (inherited from ${inheritedFrom}): click to override for ${targetPath}`
+                  : `Credential for ${targetPath}: click to change`
+                : `Using the session's identity for ${targetPath}: click to pick a credential`
           }
         >
-          <KeyIcon className="size-3 text-muted-foreground" />
-          <span className="max-w-44 truncate">{label}</span>
+          <KeyIcon className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span className="max-w-52 truncate">{label}</span>
+          {inheritedFrom && credentialId && <span className="text-[10px] text-muted-foreground">(host)</span>}
         </button>
         {credentialId && !disabled && (
           <button
             type="button"
             aria-label="Use session identity"
-            title="Clear credential (use session identity)"
+            title={`Use session identity for ${targetPath}`}
             onClick={() => onChange(null)}
             className="inline-flex h-6 cursor-pointer items-center border-l px-1 text-muted-foreground hover:bg-muted hover:text-foreground"
           >
@@ -82,11 +96,11 @@ export function ShareCredentialButton({
           open={picking}
           onOpenChange={setPicking}
           operationId={operationId}
-          title={`Credential for \\\\${host}`}
-          description={`Used only on tasks targeting \\\\${host} without changing the session's or host process's identity.`}
-          createDescription={`Create a credential and use it for \\\\${host}.`}
+          title={`Credential for ${targetPath}`}
+          description={`Saved for this machine and used on tasks targeting ${targetPath} without changing the session's or host process's identity.`}
+          createDescription={`Create a credential and use it for ${targetPath}.`}
           createSubmitLabel="Create & use"
-          createIdPrefix={`fb-share-cred-${host}`}
+          createIdPrefix={`fb-share-cred-${targetPath.replace(/[^a-z0-9]/gi, "-")}`}
           onPick={(c) => {
             onChange(c.id)
             setPicking(false)
@@ -101,7 +115,7 @@ export function OpenNetworkShareDialog({
   open,
   onOpenChange,
   operationId,
-  credentials,
+  shareCredentials,
   supportsCredential,
   canListServer,
   canListShare,
@@ -110,7 +124,7 @@ export function OpenNetworkShareDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   operationId: string
-  credentials: Record<string, string>
+  shareCredentials: readonly ShareCredentialLike[]
   supportsCredential: boolean
   canListServer: boolean
   canListShare: boolean
@@ -132,8 +146,8 @@ export function OpenNetworkShareDialog({
   }
 
   const normalized = normalizeNetworkPath(text)
-  const host = smbHostOf(normalized)
-  const effectiveCred = credOverride !== undefined ? credOverride : host ? (credentials[host] ?? null) : null
+  const resolved = resolveShareCredential(normalized, shareCredentials)
+  const effectiveCred = credOverride !== undefined ? credOverride : (resolved?.credentialId ?? null)
   const chipQ = useCredentialChip(effectiveCred ?? "", { enabled: !!effectiveCred })
   const cred = chipQ.data?.credential
   const bare = isBareSmbRoot(normalized)
@@ -243,7 +257,7 @@ export function OpenNetworkShareDialog({
           open={pickingCred}
           onOpenChange={setPickingCred}
           operationId={operationId}
-          title={host ? `Credential for \\\\${host}` : "Share credential"}
+          title={resolved ? `Credential for ${resolved.scope}` : "Share credential"}
           description="Used only for tasks against this network host."
           createDescription="Create a credential and select it for this network share."
           createSubmitLabel="Create & select"

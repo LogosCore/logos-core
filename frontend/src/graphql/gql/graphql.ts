@@ -1241,8 +1241,8 @@ export type FsEntryPage = {
 export type FsMachine = {
   key: Scalars['String']['output'];
   networkHosts: Array<Scalars['String']['output']>;
-  networkSessions: Array<FsMachineSession>;
   sessions: Array<FsMachineSession>;
+  shareCredentials: Array<FsShareCredential>;
 };
 
 export type FsMachineSession = {
@@ -1252,6 +1252,12 @@ export type FsMachineSession = {
   number: Scalars['Int']['output'];
   state: Scalars['String']['output'];
   user?: Maybe<Scalars['String']['output']>;
+};
+
+export type FsShareCredential = {
+  credentialId?: Maybe<Scalars['ID']['output']>;
+  credentialName?: Maybe<Scalars['String']['output']>;
+  path: Scalars['String']['output'];
 };
 
 export type FsTaskRef = {
@@ -2807,6 +2813,7 @@ export type Mutation = {
   sendBuildArtifactsToDistribution: Array<OperationFile>;
   setAgentKeyEnabled: AgentKey;
   setBuildAllowNewSessions: Build;
+  setFileBrowserShareCredential: FsShareCredential;
   setHiddenIdentities: User;
   setMinionFeedbackIgnored: MinionSession;
   setMinionProcessMark?: Maybe<MinionProcessMark>;
@@ -3481,6 +3488,13 @@ export type MutationSetAgentKeyEnabledArgs = {
 export type MutationSetBuildAllowNewSessionsArgs = {
   allow: Scalars['Boolean']['input'];
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationSetFileBrowserShareCredentialArgs = {
+  credentialId?: InputMaybe<Scalars['ID']['input']>;
+  path: Scalars['String']['input'];
+  sessionId: Scalars['ID']['input'];
 };
 
 
@@ -6667,7 +6681,16 @@ export type FileBrowserQueryVariables = Exact<{
 }>;
 
 
-export type FileBrowserQuery = { fileBrowser: { key: string, networkHosts: Array<string>, sessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, state: string, lastSeenAt?: string | null }>, networkSessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, state: string, lastSeenAt?: string | null }> } };
+export type FileBrowserQuery = { fileBrowser: { key: string, networkHosts: Array<string>, sessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, state: string, lastSeenAt?: string | null }>, shareCredentials: Array<{ path: string, credentialId?: string | null, credentialName?: string | null }> } };
+
+export type SetFileBrowserShareCredentialMutationVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+  path: Scalars['String']['input'];
+  credentialId?: InputMaybe<Scalars['ID']['input']>;
+}>;
+
+
+export type SetFileBrowserShareCredentialMutation = { setFileBrowserShareCredential: { path: string, credentialId?: string | null, credentialName?: string | null } };
 
 export type FileBrowserEntriesQueryVariables = Exact<{
   sessionId: Scalars['ID']['input'];
@@ -14353,17 +14376,27 @@ export const FileBrowserDocument = new TypedDocumentString(`
       state
       lastSeenAt
     }
-    networkSessions {
-      id
-      number
-      host
-      user
-      state
-      lastSeenAt
+    shareCredentials {
+      path
+      credentialId
+      credentialName
     }
   }
 }
     `) as unknown as TypedDocumentString<FileBrowserQuery, FileBrowserQueryVariables>;
+export const SetFileBrowserShareCredentialDocument = new TypedDocumentString(`
+    mutation SetFileBrowserShareCredential($sessionId: ID!, $path: String!, $credentialId: ID) {
+  setFileBrowserShareCredential(
+    sessionId: $sessionId
+    path: $path
+    credentialId: $credentialId
+  ) {
+    path
+    credentialId
+    credentialName
+  }
+}
+    `) as unknown as TypedDocumentString<SetFileBrowserShareCredentialMutation, SetFileBrowserShareCredentialMutationVariables>;
 export const FileBrowserEntriesDocument = new TypedDocumentString(`
     query FileBrowserEntries($sessionId: ID!, $path: String, $after: String, $first: Int, $search: String, $sortBy: String, $sortDirection: SortDirection, $showDeleted: Boolean, $foldersOnly: Boolean) {
   fileBrowserEntries(

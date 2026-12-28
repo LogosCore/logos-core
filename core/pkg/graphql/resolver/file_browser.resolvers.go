@@ -13,6 +13,11 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
 
+// SetFileBrowserShareCredential is the resolver for the setFileBrowserShareCredential field.
+func (r *mutationResolver) SetFileBrowserShareCredential(ctx context.Context, sessionID string, path string, credentialID *string) (*model.FsShareCredential, error) {
+	return r.MinionTaskResolver.SetFileBrowserShareCredential(ctx, sessionID, path, credentialID)
+}
+
 // FileBrowser is the resolver for the fileBrowser field.
 func (r *queryResolver) FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error) {
 	return r.MinionTaskResolver.FileBrowser(ctx, sessionID)
@@ -43,10 +48,10 @@ func (r *subscriptionResolver) FileBrowserChanged(ctx context.Context, sessionID
 		return nil, err
 	}
 	// The operation's filter keeps watching the subscriber's membership;
-	// this machine's changes and any SMB network share changes in the operation pass.
+	// this machine's local changes and its machine-scoped SMB share changes pass.
 	filter := func(e eventbus.Event) bool {
 		p, ok := e.Payload.(eventbus.FileBrowserEventPayload)
-		return inOperation(e) && ok && (p.Machine == machine || strings.HasPrefix(p.Machine, "smb:"))
+		return inOperation(e) && ok && (p.Machine == machine || strings.HasPrefix(p.Machine, machine+"/smb:"))
 	}
 	return stream(ctx, r.EventBus, []eventbus.Topic{eventbus.TopicFileBrowserChanged}, filter,
 		func(_ context.Context, e eventbus.Event) *model.FsChange {

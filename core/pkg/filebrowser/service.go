@@ -8,6 +8,7 @@ package filebrowser
 
 import (
 	"context"
+	"errors"
 	"math"
 	"regexp"
 	"strings"
@@ -20,6 +21,10 @@ import (
 	"github.com/logoscore/logos-golang-protocol/protocol"
 	"go.uber.org/zap"
 )
+
+// ErrInvalidSMBPath is returned when a share credential path is not a UNC
+// server ("\\host") or share ("\\host\share").
+var ErrInvalidSMBPath = errors.New("path must be an SMB server (\\\\host) or share (\\\\host\\share)")
 
 // Tasks reads what a task gave.
 type Tasks interface {
@@ -88,6 +93,9 @@ func (s *Service) Listings(ctx context.Context, t *models.MinionTask, session *m
 			continue
 		}
 		if folder != "" {
+			if p.Err == "" {
+				s.recordTaskShareCredential(ctx, t, *session, folder, now)
+			}
 			changed[target{machine: machine, folder: folder}] = true
 		}
 	}
@@ -182,12 +190,17 @@ var removed = regexp.MustCompile(`(?m)^removed (.+) \((?:file|folder|link|other)
 // TaskEnded takes what a task that ended done says of its machine's files.
 // It runs after the minion's exchange, so it neither slows nor fails it.
 func (s *Service) TaskEnded(ctx context.Context, t *models.MinionTask) {
-	if t.State != models.MinionTaskDone || t.DoneAt == nil {
+	if t.DoneAt == nil {
 		return
 	}
-	// A listing is taken as its pieces come (Listings), not here.
+	postprocessedLs := t.NeedsPostprocess() && t.Result == protocol.ResultDirListing
+	if t.State != models.MinionTaskDone && !(postprocessedLs && t.State == models.MinionTaskFailed) {
+		return
+	}
+	// A plain listing is taken as its pieces come (Listings); a postprocessed
+	// listing held its parts back until postprocess finished, so it lands here.
 	switch {
-	case t.Result == protocol.ResultFileDownload, t.Result == protocol.ResultFileStream,
+	case postprocessedLs, t.Result == protocol.ResultFileDownload, t.Result == protocol.ResultFileStream,
 		t.Result == protocol.ResultFileUpload, t.Action == protocol.ActionDeletePath, t.Result == protocol.ResultVolumes:
 	default:
 		return
@@ -207,6 +220,9 @@ func (s *Service) TaskEnded(ctx context.Context, t *models.MinionTask) {
 		var folder string
 		machine, folder, err = s.take(ctx, t, *session, ref, at)
 		if folder != "" {
+			if t.State == models.MinionTaskDone {
+				s.recordTaskShareCredential(ctx, t, *session, folder, at)
+			}
 			folders = []string{folder}
 		}
 	}
@@ -260,6 +276,7 @@ func (s *Service) FileKept(ctx context.Context, f models.MinionFile) {
 		s.logger.Warn("file browser: record kept file", zap.String("file_id", f.FileID.String()), zap.Error(err))
 		return
 	}
+	s.recordTaskShareCredential(ctx, t, *session, f.Name, at)
 	if s.bus != nil {
 		s.bus.Publish(eventbus.NewFileBrowserChangedEvent(eventbus.FileBrowserEventPayload{
 			OperationID: t.OperationID.String(), Machine: machine, Folder: e.Parent}))
@@ -327,6 +344,9 @@ func volumeOf(v protocol.Volume, at time.Time, ref models.FsTaskRef) *models.FsV
 // take applies a task to the snapshot: the snapshot machine and folder it changed, "" for none.
 func (s *Service) take(ctx context.Context, t *models.MinionTask, session models.MinionSession, ref models.FsTaskRef, at time.Time) (string, string, error) {
 	op := t.OperationID
+	if t.Result == protocol.ResultDirListing {
+		return s.takeDirListing(ctx, t, session, ref, at)
+	}
 	if t.Action == protocol.ActionDeletePath {
 		path := ""
 		parts, err := s.tasks.Parts(ctx, t.TaskID)
@@ -410,6 +430,66 @@ func (s *Service) take(ctx context.Context, t *models.MinionTask, session models
 	return "", "", nil
 }
 
+func (s *Service) takeDirListing(ctx context.Context, t *models.MinionTask, session models.MinionSession, ref models.FsTaskRef, at time.Time) (string, string, error) {
+	op := t.OperationID
+	parts, err := s.tasks.Parts(ctx, t.TaskID)
+	if err != nil {
+		return "", "", err
+	}
+	var merged *protocol.DirListing
+	for _, p := range parts {
+		if len(p.DataCBOR) == 0 {
+			continue
+		}
+		d, err := protocol.ReadDirListing(p.Seq, p.DataCBOR)
+		if err != nil {
+			return "", "", err
+		}
+		if merged == nil {
+			merged = d
+		} else {
+			merged.Entries = append(merged.Entries, d.Entries...)
+		}
+	}
+	if merged == nil || merged.Path == "" {
+		if t.State == models.MinionTaskFailed && isDeniedText(t.Err) {
+			if arg, _ := t.Args["path"].(string); absolute(arg) {
+				machine := SnapshotKey(session, arg)
+				folder := entryAt(arg, sepOf(arg))
+				if err := s.entries.Ensure(ctx, op, machine, ancestors(folder)); err != nil {
+					return "", "", err
+				}
+				if err := s.entries.ListingFailed(ctx, op, machine, folder, "permission denied", at, ref); err != nil {
+					return "", "", err
+				}
+				return machine, folder.Path, nil
+			}
+		}
+		return "", "", nil
+	}
+	machine := SnapshotKey(session, merged.Path)
+	folder := entryAt(merged.Path, merged.Sep)
+	if err := s.entries.Ensure(ctx, op, machine, ancestors(folder)); err != nil {
+		return "", "", err
+	}
+	children := make([]models.FsEntry, 0, len(merged.Entries))
+	for _, d := range merged.Entries {
+		children = append(children, describedChild(folder, d))
+	}
+	if _, err := s.entries.ListingPiece(ctx, op, machine, folder, children, at, ref); err != nil {
+		return "", "", err
+	}
+	if err := s.entries.ListingWhole(ctx, op, machine, folder, at, ref); err != nil {
+		return "", "", err
+	}
+	return machine, folder.Path, nil
+}
+
+func isDeniedText(msg string) bool {
+	low := strings.ToLower(msg)
+	return strings.Contains(low, "access denied") || strings.Contains(low, "access is denied") || strings.Contains(low, "permission denied")
+}
+
 // Machine is a session's machine: its key, and the operation's sessions
 // that feed it, newest first.
 func (s *Service) Machine(ctx context.Context, session *models.MinionSession) (string, []models.MinionSession, error) {
@@ -438,10 +518,72 @@ func (s *Service) Roots(ctx context.Context, op uuid.UUID, machine string, showD
 	return out, err
 }
 
-// NetworkHosts are the operation's SMB hosts ("smb:<host>" snapshots, stripped
-// of the prefix), sorted alphabetically.
-func (s *Service) NetworkHosts(ctx context.Context, op uuid.UUID) ([]string, error) {
-	return s.entries.NetworkHosts(ctx, op)
+// NetworkHosts are the machine's SMB hosts ("<machine>/smb:<host>" snapshots,
+// stripped to "<host>"), sorted alphabetically.
+func (s *Service) NetworkHosts(ctx context.Context, op uuid.UUID, machine string) ([]string, error) {
+	return s.entries.NetworkHosts(ctx, op, machine)
+}
+
+// ShareCredentials are the machine's SMB host/share credential bindings.
+func (s *Service) ShareCredentials(ctx context.Context, op uuid.UUID, machine string) ([]models.FsShareCredential, error) {
+	return s.entries.ShareCredentials(ctx, op, machine)
+}
+
+// SetShareCredential persists the machine's default SMB credential for
+// "\\<host>" or "\\<host>\<share>" (nil clears it to session identity) and
+// notifies subscribers of the machine's SMB snapshot.
+func (s *Service) SetShareCredential(ctx context.Context, op uuid.UUID, machine, path string, credentialID *uuid.UUID) (models.FsShareCredential, error) {
+	host, pathKey, canonical, ok := SMBScope(path)
+	if !ok {
+		return models.FsShareCredential{}, ErrInvalidSMBPath
+	}
+	now := time.Now().UTC()
+	if err := s.entries.SetShareCredential(ctx, op, machine, pathKey, canonical, credentialID, now); err != nil {
+		return models.FsShareCredential{}, err
+	}
+	if s.bus != nil {
+		s.bus.Publish(eventbus.NewFileBrowserChangedEvent(eventbus.FileBrowserEventPayload{
+			OperationID: op.String(), Machine: SMBSnapshotKey(machine, host), Folder: canonical,
+		}))
+	}
+	return models.FsShareCredential{
+		OperationID:  op,
+		Machine:      machine,
+		PathKey:      pathKey,
+		Path:         canonical,
+		CredentialID: credentialID,
+		UpdatedAt:    now,
+	}, nil
+}
+
+func (s *Service) recordTaskShareCredential(ctx context.Context, t *models.MinionTask, session models.MinionSession, path string, at time.Time) {
+	if t == nil {
+		return
+	}
+	host, ok := SMBHost(path)
+	if !ok {
+		return
+	}
+	var credID uuid.UUID
+	switch {
+	case t.As != nil && t.As.CredentialID != nil:
+		credID = *t.As.CredentialID
+	default:
+		v, _ := t.Args[protocol.ParamCredential].(string)
+		if v == "" {
+			return
+		}
+		parsed, err := uuid.Parse(v)
+		if err != nil {
+			return
+		}
+		credID = parsed
+	}
+	root := `\\` + host
+	baseMachine := models.FsMachineKey(session)
+	if err := s.entries.SetShareCredentialIfUnset(ctx, t.OperationID, baseMachine, root, root, credID, at); err != nil {
+		s.logger.Warn("file browser: record default share credential", zap.String("machine", baseMachine), zap.String("host", host), zap.Error(err))
+	}
 }
 
 // Children are a folder's entries, a page at a time.

@@ -339,6 +339,9 @@ func keysetFilter(field string, k *MinionSessionKeyset, ascending bool) bson.M {
 
 // sortFields are the Mongo sort for sort, traversed forward or back.
 func sortFields(sort models.MinionSessionSort, forward bool) []string {
+	if _, ok := models.MinionSessionColumns[sort.Column]; !ok {
+		sort = models.DefaultMinionSessionSort
+	}
 	field := models.MinionSessionColumns[sort.Column].SortBy()
 	ascending := !sort.Desc == forward
 	if ascending {

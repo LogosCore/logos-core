@@ -226,7 +226,11 @@ func (r *minionTaskRepository) FinishCommandCtlPrepare(ctx context.Context, task
 }
 
 func (r *minionTaskRepository) FinishPostprocess(ctx context.Context, taskID uuid.UUID, res PostprocessApply) (*models.MinionTask, error) {
-	set := bson.M{"state": models.MinionTaskDone, "done_at": res.At, "ok": res.OK}
+	state := models.MinionTaskDone
+	if !res.OK {
+		state = models.MinionTaskFailed
+	}
+	set := bson.M{"state": state, "done_at": res.At, "ok": res.OK}
 	unset := bson.M{
 		"processing.ctx":           "",
 		"processing.wake_at":       "",

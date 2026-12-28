@@ -63,6 +63,17 @@ func (s *stubFBEntries) Downloaded(_ context.Context, op uuid.UUID, machine stri
 	return out, nil
 }
 
+func (s *stubFBEntries) DownloadedForMachineTree(_ context.Context, op uuid.UUID, machine string) ([]models.FsEntry, error) {
+	var out []models.FsEntry
+	for _, e := range s.entries {
+		base, _ := filebrowser.BaseMachine(e.Machine)
+		if e.OperationID == op && base == machine {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 func (s *stubFBEntries) DownloadedInOperation(_ context.Context, op uuid.UUID) ([]models.FsEntry, error) {
 	var out []models.FsEntry
 	for _, e := range s.entries {

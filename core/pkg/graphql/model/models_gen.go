@@ -1005,10 +1005,10 @@ type FsEntryPage struct {
 }
 
 type FsMachine struct {
-	Key             string              `json:"key"`
-	Sessions        []*FsMachineSession `json:"sessions"`
-	NetworkHosts    []string            `json:"networkHosts"`
-	NetworkSessions []*FsMachineSession `json:"networkSessions"`
+	Key              string               `json:"key"`
+	Sessions         []*FsMachineSession  `json:"sessions"`
+	NetworkHosts     []string             `json:"networkHosts"`
+	ShareCredentials []*FsShareCredential `json:"shareCredentials"`
 }
 
 type FsMachineSession struct {
@@ -1018,6 +1018,12 @@ type FsMachineSession struct {
 	User       *string `json:"user,omitempty"`
 	State      string  `json:"state"`
 	LastSeenAt *string `json:"lastSeenAt,omitempty"`
+}
+
+type FsShareCredential struct {
+	Path           string  `json:"path"`
+	CredentialID   *string `json:"credentialId,omitempty"`
+	CredentialName *string `json:"credentialName,omitempty"`
 }
 
 type FsTaskRef struct {

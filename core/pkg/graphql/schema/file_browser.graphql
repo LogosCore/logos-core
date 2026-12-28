@@ -8,12 +8,20 @@
 type FsMachine {
   key: String!
   sessions: [FsMachineSession!]!
-  # SMB network hosts ("smb:<host>" snapshots, stripped of the prefix) seen in
-  # the operation, sorted alphabetically.
+  # SMB network hosts ("<machine>/smb:<host>" snapshots, stripped to "<host>")
+  # seen from this machine, sorted alphabetically.
   networkHosts: [String!]!
-  # Open sessions of the operation that can act on SMB network shares (sessions
-  # whose file commands declare credential, plus Windows sessions), newest first.
-  networkSessions: [FsMachineSession!]!
+  # Machine-scoped credential bindings for SMB hosts ("\\host") and shares
+  # ("\\host\share"), ordered by path.
+  shareCredentials: [FsShareCredential!]!
+}
+
+type FsShareCredential {
+  # "\\<host>" or "\\<host>\<share>".
+  path: String!
+  # Null when explicitly set to use the acting session's identity.
+  credentialId: ID
+  credentialName: String
 }
 
 type FsMachineSession {
@@ -137,9 +145,17 @@ extend type Query {
     sortDirection: SortDirection, showDeleted: Boolean, foldersOnly: Boolean): FsEntryPage!
     @hasPermission(permission: "operation:member")
 
-  # The machine's (or, when host is given, smb:<host>'s) entries anywhere whose
-  # names match query: a part of the name, or a glob (* and ?), any case; by path.
+  # The machine's (or, when host is given, <machine>/smb:<host>'s) entries
+  # anywhere whose names match query: a part of the name, or a glob (* and ?),
+  # any case; by path.
   fileBrowserSearch(sessionId: ID!, query: String!, host: String, after: String, first: Int, showDeleted: Boolean): FsEntryPage!
+    @hasPermission(permission: "operation:member")
+}
+
+extend type Mutation {
+  # Sets (or clears to session identity when credentialId is null) this
+  # machine's default SMB credential for "\\<host>" or "\\<host>\<share>".
+  setFileBrowserShareCredential(sessionId: ID!, path: String!, credentialId: ID): FsShareCredential!
     @hasPermission(permission: "operation:member")
 }
 

@@ -59,6 +59,18 @@ func TestSepAndAbsolute(t *testing.T) {
 	if len(anc) != 3 || anc[0].Path != `\\filesrv` || anc[1].Path != `\\filesrv\Finance` || anc[2].Path != `\\filesrv\Finance\Q4` {
 		t.Fatalf("SMB ancestors: %+v", anc)
 	}
+	if got := SMBSnapshotKey("win-guid:1", "FileSrv"); got != "win-guid:1/smb:filesrv" {
+		t.Fatalf("SMBSnapshotKey = %q", got)
+	}
+	if base, host := BaseMachine("win-guid:1/smb:10.10.10.2"); base != "win-guid:1" || host != "10.10.10.2" {
+		t.Fatalf("BaseMachine(smb) = (%q, %q)", base, host)
+	}
+	if base, host := BaseMachine("win-guid:1"); base != "win-guid:1" || host != "" {
+		t.Fatalf("BaseMachine(local) = (%q, %q)", base, host)
+	}
+	if host, key, canon, ok := SMBScope(`\\FileSrv\Finance\Q4\a.csv`); !ok || host != "filesrv" || key != `\\filesrv\finance` || canon != `\\FileSrv\Finance` {
+		t.Fatalf("SMBScope = (%q, %q, %q, %v)", host, key, canon, ok)
+	}
 }
 
 func TestPattern(t *testing.T) {

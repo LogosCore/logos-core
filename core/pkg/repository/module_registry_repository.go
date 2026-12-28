@@ -627,6 +627,14 @@ func sessionSchema(built, latest *models.ModuleBuildSchema) *models.ModuleBuildS
 			if out.Commands[idx].Result == protocol.ResultTable && c.Result == protocol.ResultTable {
 				out.Commands[idx].RowActions = slices.Clone(c.RowActions)
 			}
+			// A factory-side postprocess hook whose minion wire contract (no
+			// wire_params, same result/action, not composite) is unchanged runs on
+			// already-deployed sessions of older builds too (contracts/task-processing).
+			if !out.Commands[idx].Composite && !c.Composite &&
+				len(out.Commands[idx].WireParams) == 0 && len(c.WireParams) == 0 &&
+				out.Commands[idx].Result == c.Result && out.Commands[idx].Action == c.Action {
+				out.Commands[idx].Postprocess = c.Postprocess
+			}
 			continue
 		}
 		if c.HasOp() && !slices.ContainsFunc(out.Commands, func(o protocol.BuildCommand) bool { return o.ID == c.ID || o.Op == c.Op }) {

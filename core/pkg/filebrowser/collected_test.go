@@ -21,6 +21,17 @@ func (f *fakeDownloadedEntriesRepo) Downloaded(_ context.Context, _ uuid.UUID, m
 	return f.byMachine[machine], nil
 }
 
+func (f *fakeDownloadedEntriesRepo) DownloadedForMachineTree(_ context.Context, _ uuid.UUID, machine string) ([]models.FsEntry, error) {
+	var out []models.FsEntry
+	for m, list := range f.byMachine {
+		base, _ := BaseMachine(m)
+		if base == machine {
+			out = append(out, list...)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeDownloadedEntriesRepo) DownloadedInOperation(_ context.Context, _ uuid.UUID) ([]models.FsEntry, error) {
 	return f.all, nil
 }
@@ -197,5 +208,60 @@ func TestCollectedTreeNewestCompleteAndDeletedKept(t *testing.T) {
 	}
 	if opTree.Lookup("win-machine-guid_aaaa-bbbb/C/Users/Alice/deleted.kdbx") == nil {
 		t.Errorf("expected windows deleted-on-host file in operation tree")
+	}
+}
+
+func TestCollectedTreeMachineScopedSMBNoCollision(t *testing.T) {
+	ctx := context.Background()
+	op := uuid.New()
+	m1 := "ws01-guid"
+	m2 := "jump02-guid"
+	f1 := uuid.New()
+	f2 := uuid.New()
+	now := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+
+	e1 := entryAt(`\\10.10.10.2\Finance\budget.txt`, `\`)
+	e1.Machine = SMBSnapshotKey(m1, "10.10.10.2")
+	e1.Downloaded = []models.FsTransfer{{TaskID: uuid.New(), FileID: &f1, Size: 12, At: now}}
+
+	e2 := entryAt(`\\10.10.10.2\Backups\manifest.log`, `\`)
+	e2.Machine = SMBSnapshotKey(m2, "10.10.10.2")
+	e2.Downloaded = []models.FsTransfer{{TaskID: uuid.New(), FileID: &f2, Size: 24, At: now}}
+
+	repo := &fakeDownloadedEntriesRepo{
+		byMachine: map[string][]models.FsEntry{
+			e1.Machine: {e1},
+			e2.Machine: {e2},
+		},
+		all: []models.FsEntry{e1, e2},
+	}
+	files := &fakeBatchFiles{
+		byID: map[uuid.UUID]models.MinionFile{
+			f1: {FileID: f1, OperationID: op, Total: 12, State: models.MinionFileComplete, SHA256: []byte{1}},
+			f2: {FileID: f2, OperationID: op, Total: 24, State: models.MinionFileComplete, SHA256: []byte{2}},
+		},
+	}
+	svc := NewService(repo, nil, nil, nil, files, nil, zap.NewNop())
+
+	m1Tree, err := svc.CollectedTreeForMachine(ctx, op, m1)
+	if err != nil {
+		t.Fatalf("CollectedTreeForMachine: %v", err)
+	}
+	if m1Tree.Lookup("UNC/10.10.10.2/Finance/budget.txt") == nil {
+		t.Fatalf("expected machine 1 SMB download in machine WebDAV tree")
+	}
+	if m1Tree.Lookup("UNC/10.10.10.2/Backups/manifest.log") != nil {
+		t.Fatalf("machine 2 SMB download leaked into machine 1 tree")
+	}
+
+	opTree, err := svc.CollectedTreeForOperation(ctx, op)
+	if err != nil {
+		t.Fatalf("CollectedTreeForOperation: %v", err)
+	}
+	if opTree.Lookup("ws01-guid/UNC/10.10.10.2/Finance/budget.txt") == nil {
+		t.Errorf("expected ws01 SMB file in operation WebDAV tree")
+	}
+	if opTree.Lookup("jump02-guid/UNC/10.10.10.2/Backups/manifest.log") == nil {
+		t.Errorf("expected jump02 SMB file in operation WebDAV tree")
 	}
 }

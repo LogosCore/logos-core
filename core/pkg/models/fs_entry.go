@@ -94,6 +94,18 @@ type FsVolume struct {
 	SeenBy   FsTaskRef `bson:"seen_by" json:"seen_by"`
 }
 
+// FsShareCredential binds a machine's SMB server ("\\host") or share
+// ("\\host\share") to the credential used by default in the file browser.
+// CredentialID == nil means explicitly use the acting session's identity.
+type FsShareCredential struct {
+	OperationID  uuid.UUID  `bson:"operation_id" json:"operation_id"`
+	Machine      string     `bson:"machine" json:"machine"`
+	PathKey      string     `bson:"path_key" json:"-"`
+	Path         string     `bson:"path" json:"path"`
+	CredentialID *uuid.UUID `bson:"credential_id,omitempty" json:"credential_id,omitempty"`
+	UpdatedAt    time.Time  `bson:"updated_at" json:"updated_at"`
+}
+
 // FsTaskRef is the task that said something of an entry, and its session.
 type FsTaskRef struct {
 	TaskID    uuid.UUID `bson:"task_id" json:"task_id"`

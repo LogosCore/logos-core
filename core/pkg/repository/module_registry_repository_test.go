@@ -353,7 +353,7 @@ func TestSessionSchema(t *testing.T) {
 	latest := &models.ModuleBuildSchema{BuildSchema: protocol.BuildSchema{
 		DynamicCommands: &protocol.BuildDynamicCommands{Add: true, Remove: true},
 		Commands: []protocol.BuildCommand{
-			{ID: "ls", Op: 4, Params: []protocol.FieldSpec{{Key: "dir", Num: 1}}, DynamicCommands: &protocol.DynamicCommandsOverride{Remove: protocol.Bool(false)}},
+			{ID: "ls", Op: 4, Postprocess: true, Params: []protocol.FieldSpec{{Key: "dir", Num: 1}}, DynamicCommands: &protocol.DynamicCommandsOverride{Remove: protocol.Bool(false)}},
 			{ID: "audio_inputs", Op: 36, Result: protocol.ResultTable, RowActions: []protocol.TableRowAction{{ID: "listen", Label: "Listen", Command: "microphone"}}},
 			{ID: "screen", Op: 39},
 			{ID: "sweep", Composite: true, Uses: []string{"ls"}},
@@ -373,6 +373,9 @@ func TestSessionSchema(t *testing.T) {
 	}
 	if got.Commands[0].Params[0].Key != "path" {
 		t.Errorf("ls is not the minion's: %+v", got.Commands[0])
+	}
+	if !got.Commands[0].Postprocess {
+		t.Errorf("ls postprocess not refreshed from latest: %+v", got.Commands[0])
 	}
 	if got.DynamicCommands == nil || !got.DynamicCommands.Add {
 		t.Errorf("dynamic commands not refreshed: %+v", got.DynamicCommands)

@@ -18,7 +18,6 @@ import {
   HardDriveIcon,
   Link2Icon,
   LoaderIcon,
-  NetworkIcon,
   RadioTowerIcon,
   RefreshCwIcon,
   SearchIcon,
@@ -42,8 +41,10 @@ import {
   useFileBrowserChanged,
   useFileBrowserEntries,
   useFileBrowserSearch,
+  useSetFileBrowserShareCredential,
   type FsEntriesFilter,
 } from "@/graphql/hooks/file-browser"
+import { CredentialPickerDialog } from "@/components/findings/credential-picker-dialog"
 import { useMinionSession, useMinionSessionsLayout } from "@/graphql/hooks/minion-sessions"
 import { DEFAULT_FILES_SPLIT, MIN_SPLIT } from "@/components/minion-sessions/sessions-layout"
 import { useMinionTaskSubscription, useMinionTasks, useQueueMinionTask } from "@/graphql/hooks/minion-tasks"
@@ -78,8 +79,10 @@ import {
   listedSays,
   parentOf,
   pathsTo,
+  resolveShareCredential,
   sepOf,
   smbHostOf,
+  smbScopeOf,
   takenIn,
   spaceSays,
   UNLISTED_FOLDER,
@@ -123,19 +126,19 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
   const workspace = useWorkspaceActions()
 
   // The session actions run through: the tab's. Act as another turns the
-  // tab into that session's (its label and mark), as it is. While viewing an
-  // SMB network share, any SMB-capable session in the operation can act.
+  // tab into that session's (its label and mark), as it is.
   const currentSmbHost = smbHostOf(state.path)
-  const localSessions = machineQ.data?.fileBrowser.sessions ?? []
-  const networkSessions = machineQ.data?.fileBrowser.networkSessions ?? []
+  const sessions = machineQ.data?.fileBrowser.sessions ?? []
+  const shareCredentials = machineQ.data?.fileBrowser.shareCredentials ?? []
+  const currentShareCred = resolveShareCredential(state.path, shareCredentials)
+  const setShareCred = useSetFileBrowserShareCredential(sessionId)
   const networkHosts = useMemo(() => {
     const fromServer = machineQ.data?.fileBrowser.networkHosts ?? []
     if (!currentSmbHost || fromServer.includes(currentSmbHost)) return fromServer
     return [...fromServer, currentSmbHost].sort()
   }, [machineQ.data?.fileBrowser.networkHosts, currentSmbHost])
-  const sessions = currentSmbHost && networkSessions.length > 0 ? networkSessions : localSessions
   const actingId = sessionId
-  const acting = sessions.find((s) => s.id === actingId) ?? localSessions.find((s) => s.id === actingId)
+  const acting = sessions.find((s) => s.id === actingId)
   const actingNumber = acting?.number ?? own?.number
   const closed = (acting?.state ?? own?.state) === "CLOSED"
   const writable = access.canWrite && !closed
@@ -171,8 +174,8 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
     (c) => !!c.action && c.params.some((p) => p.key === "credential"),
   )
   const withShareArgs = (commandId: string, targetPath: string, base: Record<string, unknown>, credOverride?: string | null) => {
-    const h = smbHostOf(targetPath)
-    const cred = credOverride !== undefined ? credOverride : h ? state.credentials[h] : undefined
+    const resolved = resolveShareCredential(targetPath, shareCredentials)
+    const cred = credOverride !== undefined ? credOverride : (resolved?.credentialId ?? null)
     if (cred && declaresCred(commandId)) return { ...base, credential: cred }
     return base
   }
@@ -201,6 +204,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
   const [viewing, setViewing] = useState<string | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
   const [connectShareOpen, setConnectShareOpen] = useState(false)
+  const [pickingCredForPath, setPickingCredForPath] = useState<string | null>(null)
   const [query, setQuery] = useState("")
   // The entry a search opened its folder at: marked.
   const [marked, setMarked] = useState<string | null>(null)
@@ -241,11 +245,15 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
     exportZip: (folderPath) => void downloadCollectedZip(sessionId, folderPath),
   }
 
-  const setHostCredential = (host: string, credentialId: string | null) => {
-    const next = { ...state.credentials }
-    if (credentialId) next[host] = credentialId
-    else delete next[host]
-    set({ credentials: next })
+  const saveShareCredential = (scopePath: string, credentialId: string | null) => {
+    setShareCred.mutate(
+      { path: scopePath, credentialId },
+      {
+        onSuccess: () =>
+          toast.success(credentialId ? `Updated credential for ${scopePath}` : `${scopePath} now uses session identity`),
+        onError: (err) => toast.error(errorMessage(err, `Could not update credential for ${scopePath}`)),
+      },
+    )
   }
   const bareSmb = isBareSmbRoot(state.path)
   const canRefreshCurrentPath =
@@ -288,27 +296,6 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
           className="relative w-56"
           inputClassName={cn("h-6 pl-8 text-xs", query && "pr-7")}
         />
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          className="h-6 text-xs"
-          title="Open an unmounted SMB network share (\\host or \\host\share)"
-          onClick={() => setConnectShareOpen(true)}
-        >
-          <NetworkIcon className="size-3.5" />
-          Share…
-        </Button>
-        {currentSmbHost && (
-          <ShareCredentialButton
-            operationId={own?.operationId ?? ""}
-            host={currentSmbHost}
-            credentialId={state.credentials[currentSmbHost] ?? null}
-            supported={supportsShareCredential}
-            disabled={!access.canWrite}
-            onChange={(credId) => setHostCredential(currentSmbHost, credId)}
-          />
-        )}
         <label className="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
           <Switch size="sm" checked={state.showDeleted} onCheckedChange={(v) => set({ showDeleted: v })} />
           Show deleted
@@ -341,6 +328,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
           <FolderTree
             sessionId={sessionId}
             networkHosts={networkHosts}
+            shareCredentials={shareCredentials}
             showDeleted={state.showDeleted}
             current={searching ? null : state.path}
             expanded={state.expanded}
@@ -352,6 +340,8 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
               open(p)
             }}
             onOpenNetworkShare={() => setConnectShareOpen(true)}
+            onPickShareCredential={access.canWrite ? (scopePath) => setPickingCredForPath(scopePath) : undefined}
+            onClearShareCredential={access.canWrite ? (scopePath) => saveShareCredential(scopePath, null) : undefined}
             onExportZip={(p) => void downloadCollectedZip(sessionId, p)}
           />
         }
@@ -392,6 +382,20 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
                 }
                 autoList={state.autoList}
                 toolsSlot={toolsSlot}
+                pathAddon={
+                  currentShareCred && (
+                    <ShareCredentialButton
+                      operationId={own?.operationId ?? ""}
+                      targetPath={currentShareCred.scope}
+                      credentialId={currentShareCred.credentialId}
+                      credentialName={currentShareCred.credentialName}
+                      inheritedFrom={currentShareCred.inheritedFrom}
+                      supported={supportsShareCredential}
+                      disabled={!access.canWrite || setShareCred.isPending}
+                      onChange={(credId) => saveShareCredential(currentShareCred.scope, credId)}
+                    />
+                  )
+                }
                 onOpenExport={() => setExportOpen(true)}
               />
             )}
@@ -437,13 +441,13 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
         open={connectShareOpen}
         onOpenChange={setConnectShareOpen}
         operationId={own?.operationId ?? ""}
-        credentials={state.credentials}
+        shareCredentials={shareCredentials}
         supportsCredential={supportsShareCredential}
         canListServer={!!refreshCommand && declaresCred(refreshCommand.id)}
         canListShare={!!refreshCommand}
         onSubmit={(targetPath, credId, listNow) => {
-          const h = smbHostOf(targetPath)
-          if (h) setHostCredential(h, credId)
+          const scope = smbScopeOf(targetPath)
+          if (scope) saveShareCredential(scope, credId)
           setQuery("")
           open(targetPath)
           if (listNow && refreshCommand) {
@@ -451,6 +455,22 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
           }
         }}
       />
+      {own?.operationId && pickingCredForPath && (
+        <CredentialPickerDialog
+          open={true}
+          onOpenChange={(isOpen) => !isOpen && setPickingCredForPath(null)}
+          operationId={own.operationId}
+          title={`Credential for ${pickingCredForPath}`}
+          description={`Saved for this machine and used on tasks targeting ${pickingCredForPath} without changing the session's or host process's identity.`}
+          createDescription={`Create a credential and use it for ${pickingCredForPath}.`}
+          createSubmitLabel="Create & use"
+          createIdPrefix={`fb-tree-share-cred-${pickingCredForPath.replace(/[^a-z0-9]/gi, "-")}`}
+          onPick={(c) => {
+            saveShareCredential(pickingCredForPath, c.id)
+            setPickingCredForPath(null)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -494,6 +514,7 @@ function FolderView({
   onRefresh,
   autoList,
   toolsSlot,
+  pathAddon,
   onOpenExport,
 }: {
   sessionId: string
@@ -510,6 +531,8 @@ function FolderView({
   autoList: boolean
   /** Where the status and tools go: the browser's header. */
   toolsSlot: HTMLElement | null
+  /** Optional control shown beside the path breadcrumbs (active SMB credential pill). */
+  pathAddon?: React.ReactNode
   onOpenExport: () => void
 }) {
   const [search, setSearch] = useState("")
@@ -572,6 +595,7 @@ function FolderView({
             </span>
           ))}
         </nav>
+        {pathAddon}
         {toolsSlot &&
           createPortal(
             <>

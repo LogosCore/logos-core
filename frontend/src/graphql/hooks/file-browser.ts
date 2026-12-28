@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
 import { useSubscription } from "@/hooks/use-subscription"
 import { crumbs } from "@/components/minion-sessions/dir-listing"
@@ -9,6 +9,7 @@ import {
   FileBrowserEntriesDocument,
   FileBrowserSearchDocument,
   MinionTaskDocument,
+  SetFileBrowserShareCredentialDocument,
 } from "@/graphql/gql/graphql"
 
 // The file browser's reads (core: file_browser.graphql): a machine's
@@ -43,6 +44,18 @@ export function useFileBrowser(sessionId: string) {
     queryKey: fileBrowserKeys.machine(sessionId),
     queryFn: () => graphqlClient(FileBrowserDocument, { sessionId }),
     enabled: sessionId !== "",
+  })
+}
+
+/** Sets (or clears to session identity when credentialId is null) the operation's SMB credential for "\\host" or "\\host\share". */
+export function useSetFileBrowserShareCredential(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ path, credentialId }: { path: string; credentialId: string | null }) =>
+      graphqlClient(SetFileBrowserShareCredentialDocument, { sessionId, path, credentialId }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: fileBrowserKeys.all })
+    },
   })
 }
 

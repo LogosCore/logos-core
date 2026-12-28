@@ -1,4 +1,17 @@
-import { ChevronRightIcon, CopyIcon, FolderDownIcon, FolderIcon, FolderLockIcon, FolderOpenIcon, HardDriveIcon, LoaderIcon, NetworkIcon, PlusIcon } from "lucide-react"
+import {
+  ChevronRightIcon,
+  CopyIcon,
+  FolderDownIcon,
+  FolderIcon,
+  FolderLockIcon,
+  FolderOpenIcon,
+  HardDriveIcon,
+  KeyIcon,
+  LoaderIcon,
+  NetworkIcon,
+  PlusIcon,
+  UserRoundIcon,
+} from "lucide-react"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { samePath, useFileBrowserEntries, type FsEntriesFilter } from "@/graphql/hooks/file-browser"
 import type { FsEntryFieldsFragment } from "@/graphql/gql/graphql"
@@ -6,7 +19,17 @@ import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { cn } from "@/lib/utils"
 import { VolumeKindIcon } from "@/components/minion-sessions/volume-parts"
 import { volumeKind } from "@/components/minion-sessions/volumes"
-import { LISTED_FOLDER, listedSays, takenIn, UNLISTED_FOLDER, UNREADABLE_FOLDER, volumeSays } from "./file-browser-model"
+import {
+  LISTED_FOLDER,
+  listedSays,
+  resolveShareCredential,
+  smbScopeOf,
+  takenIn,
+  UNLISTED_FOLDER,
+  UNREADABLE_FOLDER,
+  volumeSays,
+  type ShareCredentialLike,
+} from "./file-browser-model"
 
 // The file browser's folder tree: the machine's roots, and each folder's
 // sub-folders as it is opened, read from core (foldersOnly) a page at a
@@ -17,16 +40,20 @@ type Entry = FsEntryFieldsFragment
 export function FolderTree({
   sessionId,
   networkHosts = [],
+  shareCredentials = [],
   showDeleted,
   current,
   expanded,
   onToggle,
   onOpen,
   onOpenNetworkShare,
+  onPickShareCredential,
+  onClearShareCredential,
   onExportZip,
 }: {
   sessionId: string
   networkHosts?: readonly string[]
+  shareCredentials?: readonly ShareCredentialLike[]
   showDeleted: boolean
   /** The folder shown beside it: marked. */
   current: string | null
@@ -34,6 +61,8 @@ export function FolderTree({
   onToggle: (path: string, open: boolean) => void
   onOpen: (path: string) => void
   onOpenNetworkShare?: () => void
+  onPickShareCredential?: (scopePath: string) => void
+  onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
 }) {
   return (
@@ -73,11 +102,14 @@ export function FolderTree({
                 key={host}
                 host={host}
                 sessionId={sessionId}
+                shareCredentials={shareCredentials}
                 showDeleted={showDeleted}
                 current={current}
                 expanded={expanded}
                 onToggle={onToggle}
                 onOpen={onOpen}
+                onPickShareCredential={onPickShareCredential}
+                onClearShareCredential={onClearShareCredential}
                 onExportZip={onExportZip}
               />
             ))}
@@ -91,25 +123,33 @@ export function FolderTree({
 function NetworkHostNode({
   host,
   sessionId,
+  shareCredentials,
   showDeleted,
   current,
   expanded,
   onToggle,
   onOpen,
+  onPickShareCredential,
+  onClearShareCredential,
   onExportZip,
 }: {
   host: string
   sessionId: string
+  shareCredentials: readonly ShareCredentialLike[]
   showDeleted: boolean
   current: string | null
   expanded: readonly string[]
   onToggle: (path: string, open: boolean) => void
   onOpen: (path: string) => void
+  onPickShareCredential?: (scopePath: string) => void
+  onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
 }) {
   const rootPath = `\\\\${host}`
   const open = expanded.some((p) => samePath(p, rootPath))
   const here = current !== null && samePath(current, rootPath)
+  const resolved = resolveShareCredential(rootPath, shareCredentials)
+  const credBadge = resolved?.credentialId ? (resolved.credentialName || "Credential") : null
   return (
     <>
       <ContextMenu>
@@ -118,7 +158,11 @@ function NetworkHostNode({
             <div
               className={cn("flex cursor-pointer items-center gap-1 py-0.5 pr-2 hover:bg-muted/60", here && "bg-muted font-medium")}
               style={{ paddingLeft: 6 }}
-              title={`Network host ${rootPath}`}
+              title={
+                credBadge
+                  ? `Network host ${rootPath} — credential: ${credBadge} (right-click to change)`
+                  : `Network host ${rootPath} — using session identity (right-click to set credential)`
+              }
               onClick={() => onOpen(rootPath)}
             />
           }
@@ -136,12 +180,30 @@ function NetworkHostNode({
           </button>
           <NetworkIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="font-mono text-xs whitespace-nowrap text-foreground">{rootPath}</span>
+          {credBadge && (
+            <span className="ml-1 inline-flex shrink-0 items-center gap-0.5 rounded bg-muted px-1 py-0 text-[10px] text-muted-foreground">
+              <KeyIcon className="size-2.5 text-amber-600 dark:text-amber-400" />
+              <span className="max-w-24 truncate">{credBadge}</span>
+            </span>
+          )}
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem onClick={() => onOpen(rootPath)}>
             <FolderOpenIcon />
             Open
           </ContextMenuItem>
+          {onPickShareCredential && (
+            <ContextMenuItem onClick={() => onPickShareCredential(rootPath)}>
+              <KeyIcon />
+              {credBadge ? "Change credential…" : "Set credential…"}
+            </ContextMenuItem>
+          )}
+          {onClearShareCredential && resolved?.credentialId && (
+            <ContextMenuItem onClick={() => onClearShareCredential(rootPath)}>
+              <UserRoundIcon />
+              Use session identity
+            </ContextMenuItem>
+          )}
           {onExportZip && (
             <ContextMenuItem onClick={() => onExportZip(rootPath)}>
               <FolderDownIcon />
@@ -160,11 +222,14 @@ function NetworkHostNode({
           sessionId={sessionId}
           path={rootPath}
           depth={1}
+          shareCredentials={shareCredentials}
           showDeleted={showDeleted}
           current={current}
           expanded={expanded}
           onToggle={onToggle}
           onOpen={onOpen}
+          onPickShareCredential={onPickShareCredential}
+          onClearShareCredential={onClearShareCredential}
           onExportZip={onExportZip}
         />
       )}
@@ -176,21 +241,27 @@ function Folders({
   sessionId,
   path,
   depth,
+  shareCredentials = [],
   showDeleted,
   current,
   expanded,
   onToggle,
   onOpen,
+  onPickShareCredential,
+  onClearShareCredential,
   onExportZip,
 }: {
   sessionId: string
   path: string | null
   depth: number
+  shareCredentials?: readonly ShareCredentialLike[]
   showDeleted: boolean
   current: string | null
   expanded: readonly string[]
   onToggle: (path: string, open: boolean) => void
   onOpen: (path: string) => void
+  onPickShareCredential?: (scopePath: string) => void
+  onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
 }) {
   const filter: FsEntriesFilter = { sort: "name", desc: false, search: "", showDeleted }
@@ -219,11 +290,14 @@ function Folders({
           folder={f}
           sessionId={sessionId}
           depth={depth}
+          shareCredentials={shareCredentials}
           showDeleted={showDeleted}
           current={current}
           expanded={expanded}
           onToggle={onToggle}
           onOpen={onOpen}
+          onPickShareCredential={onPickShareCredential}
+          onClearShareCredential={onClearShareCredential}
           onExportZip={onExportZip}
         />
       ))}
@@ -246,27 +320,40 @@ function FolderNode({
   folder: f,
   sessionId,
   depth,
+  shareCredentials = [],
   showDeleted,
   current,
   expanded,
   onToggle,
   onOpen,
+  onPickShareCredential,
+  onClearShareCredential,
   onExportZip,
 }: {
   folder: Entry
   sessionId: string
   depth: number
+  shareCredentials?: readonly ShareCredentialLike[]
   showDeleted: boolean
   current: string | null
   expanded: readonly string[]
   onToggle: (path: string, open: boolean) => void
   onOpen: (path: string) => void
+  onPickShareCredential?: (scopePath: string) => void
+  onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
 }) {
   const open = expanded.some((p) => samePath(p, f.path))
   const here = current !== null && samePath(current, f.path)
   const Icon = !f.parent ? HardDriveIcon : f.listErr ? FolderLockIcon : FolderIcon
   const iconClass = !f.parent ? "text-muted-foreground" : f.listErr ? UNREADABLE_FOLDER : f.listedAt ? LISTED_FOLDER : UNLISTED_FOLDER
+  const shareScope = depth === 1 ? smbScopeOf(f.path) : null
+  const shareCred = shareScope ? resolveShareCredential(shareScope, shareCredentials) : null
+  const shareOverrideBadge = shareCred?.hasExact
+    ? shareCred.credentialId
+      ? shareCred.credentialName || "Credential"
+      : "Session"
+    : null
   return (
     <>
       <ContextMenu>
@@ -302,12 +389,30 @@ function FolderNode({
             <Icon className={cn("size-3.5 shrink-0", iconClass)} />
           )}
           <span className={cn("whitespace-nowrap", !f.goneAt && takenIn(f) ? "text-foreground" : "text-muted-foreground")}>{f.name}</span>
+          {shareOverrideBadge && (
+            <span className="ml-1 inline-flex shrink-0 items-center gap-0.5 rounded bg-muted px-1 py-0 text-[10px] text-muted-foreground">
+              <KeyIcon className="size-2.5 text-amber-600 dark:text-amber-400" />
+              <span className="max-w-20 truncate">{shareOverrideBadge}</span>
+            </span>
+          )}
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem onClick={() => onOpen(f.path)}>
             <FolderOpenIcon />
             Open
           </ContextMenuItem>
+          {shareScope && onPickShareCredential && (
+            <ContextMenuItem onClick={() => onPickShareCredential(shareScope)}>
+              <KeyIcon />
+              {shareCred?.hasExact ? "Change share credential…" : "Override share credential…"}
+            </ContextMenuItem>
+          )}
+          {shareScope && onClearShareCredential && shareCred?.credentialId && (
+            <ContextMenuItem onClick={() => onClearShareCredential(shareScope)}>
+              <UserRoundIcon />
+              Use session identity
+            </ContextMenuItem>
+          )}
           {onExportZip && (
             <ContextMenuItem onClick={() => onExportZip(f.path)}>
               <FolderDownIcon />

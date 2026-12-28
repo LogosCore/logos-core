@@ -16,8 +16,6 @@ export interface FileBrowserState {
   desc: boolean
   /** The tree's open folders. */
   expanded: string[]
-  /** Optional credential ID selected per SMB host (lowercased host -> credential ID). */
-  credentials: Record<string, string>
 }
 
 export const DEFAULT_STATE: FileBrowserState = {
@@ -27,7 +25,6 @@ export const DEFAULT_STATE: FileBrowserState = {
   sort: "name",
   desc: false,
   expanded: [],
-  credentials: {},
 }
 
 const SORTS = new Set(["name", "size", "modified"])
@@ -37,12 +34,6 @@ const key = (tabId: string) => `logos.fileBrowser.${tabId}`
 export function readState(stored: unknown): FileBrowserState {
   if (typeof stored !== "object" || stored === null) return DEFAULT_STATE
   const s = stored as Record<string, unknown>
-  const creds: Record<string, string> = {}
-  if (typeof s.credentials === "object" && s.credentials !== null && !Array.isArray(s.credentials)) {
-    for (const [k, v] of Object.entries(s.credentials as Record<string, unknown>)) {
-      if (typeof v === "string" && v !== "" && k !== "") creds[k.toLowerCase()] = v
-    }
-  }
   return {
     path: typeof s.path === "string" && s.path !== "" ? s.path : null,
     showDeleted: typeof s.showDeleted === "boolean" ? s.showDeleted : DEFAULT_STATE.showDeleted,
@@ -50,7 +41,6 @@ export function readState(stored: unknown): FileBrowserState {
     sort: typeof s.sort === "string" && SORTS.has(s.sort) ? (s.sort as FileBrowserState["sort"]) : DEFAULT_STATE.sort,
     desc: s.desc === true,
     expanded: Array.isArray(s.expanded) ? s.expanded.filter((p): p is string => typeof p === "string").slice(0, 500) : [],
-    credentials: creds,
   }
 }
 

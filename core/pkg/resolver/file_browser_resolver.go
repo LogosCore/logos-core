@@ -3,8 +3,8 @@ package resolver
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -23,7 +23,9 @@ import (
 // TaskFileBrowser reads the snapshots (filebrowser.Service).
 type TaskFileBrowser interface {
 	Machine(ctx context.Context, session *models.MinionSession) (string, []models.MinionSession, error)
-	NetworkHosts(ctx context.Context, op uuid.UUID) ([]string, error)
+	NetworkHosts(ctx context.Context, op uuid.UUID, machine string) ([]string, error)
+	ShareCredentials(ctx context.Context, op uuid.UUID, machine string) ([]models.FsShareCredential, error)
+	SetShareCredential(ctx context.Context, op uuid.UUID, machine, path string, credentialID *uuid.UUID) (models.FsShareCredential, error)
 	Folder(ctx context.Context, op uuid.UUID, machine, path string) (*models.FsEntry, error)
 	Children(ctx context.Context, op uuid.UUID, machine, path string, q repository.FsQuery) ([]models.FsEntry, string, error)
 	Search(ctx context.Context, op uuid.UUID, machine, query string, showDeleted bool, after string, first int64) ([]models.FsEntry, string, error)
@@ -60,32 +62,6 @@ func toFsMachineSession(s *models.MinionSession, now time.Time) *model.FsMachine
 	}
 }
 
-func (r *minionTaskResolver) canActOnSMB(ctx context.Context, s *models.MinionSession, byBuild map[uuid.UUID]bool) bool {
-	if strings.EqualFold(s.Hello.OS, "windows") {
-		return true
-	}
-	if ok, seen := byBuild[s.BuildID]; seen {
-		return ok
-	}
-	_, cmds, err := r.commandsOf(ctx, s)
-	if err != nil {
-		byBuild[s.BuildID] = false
-		return false
-	}
-	capable := false
-	for _, c := range cmds {
-		if c.Legacy || c.Action == "" {
-			continue
-		}
-		if slices.ContainsFunc(c.Params, func(p protocol.FieldSpec) bool { return p.Key == protocol.ParamCredential }) {
-			capable = true
-			break
-		}
-	}
-	byBuild[s.BuildID] = capable
-	return capable
-}
-
 func (r *minionTaskResolver) FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error) {
 	own, key, sessions, err := r.machineOf(ctx, sessionID)
 	if err != nil {
@@ -93,40 +69,72 @@ func (r *minionTaskResolver) FileBrowser(ctx context.Context, sessionID string) 
 	}
 	now := time.Now().UTC()
 	out := &model.FsMachine{
-		Key:             key,
-		Sessions:        make([]*model.FsMachineSession, 0, len(sessions)),
-		NetworkHosts:    []string{},
-		NetworkSessions: []*model.FsMachineSession{},
+		Key:              key,
+		Sessions:         make([]*model.FsMachineSession, 0, len(sessions)),
+		NetworkHosts:     []string{},
+		ShareCredentials: []*model.FsShareCredential{},
 	}
 	for i := range sessions {
 		out.Sessions = append(out.Sessions, toFsMachineSession(&sessions[i], now))
 	}
-	if hosts, err := r.fileBrowser.NetworkHosts(ctx, own.OperationID); err == nil && hosts != nil {
+	if hosts, err := r.fileBrowser.NetworkHosts(ctx, own.OperationID, key); err == nil && hosts != nil {
 		out.NetworkHosts = hosts
 	}
-	if r.sessions != nil {
-		opSessions, err := r.sessions.FindByOperationIDWithCursor(ctx, own.OperationID, repository.MinionSessionQuery{}, nil, 200, false)
-		if err == nil {
-			byBuild := map[uuid.UUID]bool{}
-			seenOwn := false
-			for i := range opSessions {
-				cand := &opSessions[i]
-				if cand.SessionID == own.SessionID {
-					seenOwn = true
-					out.NetworkSessions = append(out.NetworkSessions, toFsMachineSession(cand, now))
-					continue
-				}
-				if cand.Closed(now) || !r.canActOnSMB(ctx, cand, byBuild) {
-					continue
-				}
-				out.NetworkSessions = append(out.NetworkSessions, toFsMachineSession(cand, now))
-			}
-			if !seenOwn {
-				out.NetworkSessions = append([]*model.FsMachineSession{toFsMachineSession(own, now)}, out.NetworkSessions...)
-			}
+	if creds, err := r.fileBrowser.ShareCredentials(ctx, own.OperationID, key); err == nil {
+		for _, c := range creds {
+			out.ShareCredentials = append(out.ShareCredentials, r.toFsShareCredential(ctx, own.OperationID, c))
 		}
 	}
 	return out, nil
+}
+
+func (r *minionTaskResolver) toFsShareCredential(ctx context.Context, op uuid.UUID, c models.FsShareCredential) *model.FsShareCredential {
+	m := &model.FsShareCredential{Path: c.Path}
+	if c.CredentialID != nil {
+		idStr := c.CredentialID.String()
+		m.CredentialID = &idStr
+		if r.creds != nil {
+			if name, problem, err := r.creds.Named(ctx, op, *c.CredentialID, nil); err == nil && problem == "" && name != "" {
+				m.CredentialName = &name
+			}
+		}
+	}
+	return m
+}
+
+func (r *minionTaskResolver) SetFileBrowserShareCredential(ctx context.Context, sessionID, path string, credentialID *string) (*model.FsShareCredential, error) {
+	if r.fileBrowser == nil {
+		return nil, fmt.Errorf("the file browser is not running")
+	}
+	s, err := r.session(ctx, sessionID, models.OperationRoleOperator)
+	if err != nil {
+		return nil, err
+	}
+	var parsedID *uuid.UUID
+	if credentialID != nil && strings.TrimSpace(*credentialID) != "" {
+		id, err := uuid.Parse(strings.TrimSpace(*credentialID))
+		if err != nil {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, "credentialId must be a valid UUID")
+		}
+		if r.creds != nil {
+			_, problem, err := r.creds.Named(ctx, s.OperationID, id, []string{protocol.CredentialTypePlaintext, protocol.CredentialTypeHash})
+			if err != nil {
+				return nil, fmt.Errorf("check share credential: %w", err)
+			}
+			if problem != "" {
+				return nil, moduleGQLError(ctx, errCodeBadUserInput, problem)
+			}
+		}
+		parsedID = &id
+	}
+	saved, err := r.fileBrowser.SetShareCredential(ctx, s.OperationID, models.FsMachineKey(*s), path, parsedID)
+	if err != nil {
+		if errors.Is(err, filebrowser.ErrInvalidSMBPath) {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+		}
+		return nil, err
+	}
+	return r.toFsShareCredential(ctx, s.OperationID, saved), nil
 }
 
 func (r *minionTaskResolver) FileBrowserEntries(ctx context.Context, sessionID string, path, after *string, first *int, search, sort *string,
@@ -142,7 +150,7 @@ func (r *minionTaskResolver) FileBrowserEntries(ctx context.Context, sessionID s
 	}
 	p := deref(path)
 	if smbHost, ok := filebrowser.SMBHost(p); ok {
-		key = "smb:" + smbHost
+		key = filebrowser.SMBSnapshotKey(key, smbHost)
 	}
 	entries, next, err := r.fileBrowser.Children(ctx, s.OperationID, key, p, q)
 	if err != nil {
@@ -168,7 +176,7 @@ func (r *minionTaskResolver) FileBrowserSearch(ctx context.Context, sessionID, q
 	}
 	if h := strings.TrimSpace(deref(host)); h != "" {
 		if smbHost, ok := filebrowser.SMBHost(`\\` + strings.TrimPrefix(h, `\\`)); ok {
-			key = "smb:" + smbHost
+			key = filebrowser.SMBSnapshotKey(key, smbHost)
 		}
 	}
 	if len(query) < 2 {

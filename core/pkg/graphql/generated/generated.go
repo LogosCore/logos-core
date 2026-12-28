@@ -899,10 +899,10 @@ type ComplexityRoot struct {
 	}
 
 	FsMachine struct {
-		Key             func(childComplexity int) int
-		NetworkHosts    func(childComplexity int) int
-		NetworkSessions func(childComplexity int) int
-		Sessions        func(childComplexity int) int
+		Key              func(childComplexity int) int
+		NetworkHosts     func(childComplexity int) int
+		Sessions         func(childComplexity int) int
+		ShareCredentials func(childComplexity int) int
 	}
 
 	FsMachineSession struct {
@@ -912,6 +912,12 @@ type ComplexityRoot struct {
 		Number     func(childComplexity int) int
 		State      func(childComplexity int) int
 		User       func(childComplexity int) int
+	}
+
+	FsShareCredential struct {
+		CredentialID   func(childComplexity int) int
+		CredentialName func(childComplexity int) int
+		Path           func(childComplexity int) int
 	}
 
 	FsTaskRef struct {
@@ -2218,6 +2224,7 @@ type ComplexityRoot struct {
 		SendBuildArtifactsToDistribution func(childComplexity int, operationID string, items []*model.SendBuildArtifactInput, groupID *string, groupName *string) int
 		SetAgentKeyEnabled               func(childComplexity int, id string, enabled bool) int
 		SetBuildAllowNewSessions         func(childComplexity int, id string, allow bool) int
+		SetFileBrowserShareCredential    func(childComplexity int, sessionID string, path string, credentialID *string) int
 		SetHiddenIdentities              func(childComplexity int, names []string) int
 		SetMinionFeedbackIgnored         func(childComplexity int, id string, ignored bool) int
 		SetMinionProcessMark             func(childComplexity int, name string, mark *model.MinionSessionMarkInput) int
@@ -3614,6 +3621,7 @@ type MutationResolver interface {
 	AddDistributionStrategyFiles(ctx context.Context, id string, fileIds []string) (*model.DistributionStrategy, error)
 	RemoveDistributionStrategyFiles(ctx context.Context, id string, fileIds []string) (*model.DistributionStrategy, error)
 	DeleteDistributionStrategy(ctx context.Context, id string) (bool, error)
+	SetFileBrowserShareCredential(ctx context.Context, sessionID string, path string, credentialID *string) (*model.FsShareCredential, error)
 	PublishOperatorFocus(ctx context.Context, input model.OperatorFocusInput) (bool, error)
 	CreateHash(ctx context.Context, operationID string, input model.CreateHashInput) (*models.Hash, error)
 	UpdateHash(ctx context.Context, id string, input model.UpdateHashInput) (*models.Hash, error)
@@ -7524,18 +7532,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FsMachine.NetworkHosts(childComplexity), true
-	case "FsMachine.networkSessions":
-		if e.ComplexityRoot.FsMachine.NetworkSessions == nil {
-			break
-		}
-
-		return e.ComplexityRoot.FsMachine.NetworkSessions(childComplexity), true
 	case "FsMachine.sessions":
 		if e.ComplexityRoot.FsMachine.Sessions == nil {
 			break
 		}
 
 		return e.ComplexityRoot.FsMachine.Sessions(childComplexity), true
+	case "FsMachine.shareCredentials":
+		if e.ComplexityRoot.FsMachine.ShareCredentials == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsMachine.ShareCredentials(childComplexity), true
 
 	case "FsMachineSession.host":
 		if e.ComplexityRoot.FsMachineSession.Host == nil {
@@ -7573,6 +7581,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FsMachineSession.User(childComplexity), true
+
+	case "FsShareCredential.credentialId":
+		if e.ComplexityRoot.FsShareCredential.CredentialID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsShareCredential.CredentialID(childComplexity), true
+	case "FsShareCredential.credentialName":
+		if e.ComplexityRoot.FsShareCredential.CredentialName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsShareCredential.CredentialName(childComplexity), true
+	case "FsShareCredential.path":
+		if e.ComplexityRoot.FsShareCredential.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsShareCredential.Path(childComplexity), true
 
 	case "FsTaskRef.number":
 		if e.ComplexityRoot.FsTaskRef.Number == nil {
@@ -14111,6 +14138,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetBuildAllowNewSessions(childComplexity, args["id"].(string), args["allow"].(bool)), true
+	case "Mutation.setFileBrowserShareCredential":
+		if e.ComplexityRoot.Mutation.SetFileBrowserShareCredential == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setFileBrowserShareCredential_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetFileBrowserShareCredential(childComplexity, args["sessionId"].(string), args["path"].(string), args["credentialId"].(*string)), true
 	case "Mutation.setHiddenIdentities":
 		if e.ComplexityRoot.Mutation.SetHiddenIdentities == nil {
 			break
@@ -22957,12 +22995,20 @@ extend type Mutation {
 type FsMachine {
   key: String!
   sessions: [FsMachineSession!]!
-  # SMB network hosts ("smb:<host>" snapshots, stripped of the prefix) seen in
-  # the operation, sorted alphabetically.
+  # SMB network hosts ("<machine>/smb:<host>" snapshots, stripped to "<host>")
+  # seen from this machine, sorted alphabetically.
   networkHosts: [String!]!
-  # Open sessions of the operation that can act on SMB network shares (sessions
-  # whose file commands declare credential, plus Windows sessions), newest first.
-  networkSessions: [FsMachineSession!]!
+  # Machine-scoped credential bindings for SMB hosts ("\\host") and shares
+  # ("\\host\share"), ordered by path.
+  shareCredentials: [FsShareCredential!]!
+}
+
+type FsShareCredential {
+  # "\\<host>" or "\\<host>\<share>".
+  path: String!
+  # Null when explicitly set to use the acting session's identity.
+  credentialId: ID
+  credentialName: String
 }
 
 type FsMachineSession {
@@ -23086,9 +23132,17 @@ extend type Query {
     sortDirection: SortDirection, showDeleted: Boolean, foldersOnly: Boolean): FsEntryPage!
     @hasPermission(permission: "operation:member")
 
-  # The machine's (or, when host is given, smb:<host>'s) entries anywhere whose
-  # names match query: a part of the name, or a glob (* and ?), any case; by path.
+  # The machine's (or, when host is given, <machine>/smb:<host>'s) entries
+  # anywhere whose names match query: a part of the name, or a glob (* and ?),
+  # any case; by path.
   fileBrowserSearch(sessionId: ID!, query: String!, host: String, after: String, first: Int, showDeleted: Boolean): FsEntryPage!
+    @hasPermission(permission: "operation:member")
+}
+
+extend type Mutation {
+  # Sets (or clears to session identity when credentialId is null) this
+  # machine's default SMB credential for "\\<host>" or "\\<host>\<share>".
+  setFileBrowserShareCredential(sessionId: ID!, path: String!, credentialId: ID): FsShareCredential!
     @hasPermission(permission: "operation:member")
 }
 
@@ -30861,6 +30915,27 @@ func (ec *executionContext) field_Mutation_setBuildAllowNewSessions_args(ctx con
 		return nil, err
 	}
 	args["allow"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setFileBrowserShareCredential_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "path", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["path"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "credentialId", ec.unmarshalOID2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["credentialId"] = arg2
 	return args, nil
 }
 
@@ -54327,23 +54402,23 @@ func (ec *executionContext) fieldContext_FsMachine_networkHosts(_ context.Contex
 	return fc, nil
 }
 
-func (ec *executionContext) _FsMachine_networkSessions(ctx context.Context, field graphql.CollectedField, obj *model.FsMachine) (ret graphql.Marshaler) {
+func (ec *executionContext) _FsMachine_shareCredentials(ctx context.Context, field graphql.CollectedField, obj *model.FsMachine) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_FsMachine_networkSessions,
+		ec.fieldContext_FsMachine_shareCredentials,
 		func(ctx context.Context) (any, error) {
-			return obj.NetworkSessions, nil
+			return obj.ShareCredentials, nil
 		},
 		nil,
-		ec.marshalNFsMachineSession2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsMachineSessionᚄ,
+		ec.marshalNFsShareCredential2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsShareCredentialᚄ,
 		true,
 		true,
 	)
 }
 
-func (ec *executionContext) fieldContext_FsMachine_networkSessions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_FsMachine_shareCredentials(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "FsMachine",
 		Field:      field,
@@ -54351,20 +54426,14 @@ func (ec *executionContext) fieldContext_FsMachine_networkSessions(_ context.Con
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			switch field.Name {
-			case "id":
-				return ec.fieldContext_FsMachineSession_id(ctx, field)
-			case "number":
-				return ec.fieldContext_FsMachineSession_number(ctx, field)
-			case "host":
-				return ec.fieldContext_FsMachineSession_host(ctx, field)
-			case "user":
-				return ec.fieldContext_FsMachineSession_user(ctx, field)
-			case "state":
-				return ec.fieldContext_FsMachineSession_state(ctx, field)
-			case "lastSeenAt":
-				return ec.fieldContext_FsMachineSession_lastSeenAt(ctx, field)
+			case "path":
+				return ec.fieldContext_FsShareCredential_path(ctx, field)
+			case "credentialId":
+				return ec.fieldContext_FsShareCredential_credentialId(ctx, field)
+			case "credentialName":
+				return ec.fieldContext_FsShareCredential_credentialName(ctx, field)
 			}
-			return nil, fmt.Errorf("no field named %q was found under type FsMachineSession", field.Name)
+			return nil, fmt.Errorf("no field named %q was found under type FsShareCredential", field.Name)
 		},
 	}
 	return fc, nil
@@ -54539,6 +54608,93 @@ func (ec *executionContext) fieldContext_FsMachineSession_lastSeenAt(_ context.C
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsShareCredential_path(ctx context.Context, field graphql.CollectedField, obj *model.FsShareCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsShareCredential_path,
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsShareCredential_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsShareCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsShareCredential_credentialId(ctx context.Context, field graphql.CollectedField, obj *model.FsShareCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsShareCredential_credentialId,
+		func(ctx context.Context) (any, error) {
+			return obj.CredentialID, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsShareCredential_credentialId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsShareCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsShareCredential_credentialName(ctx context.Context, field graphql.CollectedField, obj *model.FsShareCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsShareCredential_credentialName,
+		func(ctx context.Context) (any, error) {
+			return obj.CredentialName, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsShareCredential_credentialName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsShareCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -88612,6 +88768,73 @@ func (ec *executionContext) fieldContext_Mutation_deleteDistributionStrategy(ctx
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setFileBrowserShareCredential(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_setFileBrowserShareCredential,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetFileBrowserShareCredential(ctx, fc.Args["sessionId"].(string), fc.Args["path"].(string), fc.Args["credentialId"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.FsShareCredential
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.FsShareCredential
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNFsShareCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsShareCredential,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_setFileBrowserShareCredential(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "path":
+				return ec.fieldContext_FsShareCredential_path(ctx, field)
+			case "credentialId":
+				return ec.fieldContext_FsShareCredential_credentialId(ctx, field)
+			case "credentialName":
+				return ec.fieldContext_FsShareCredential_credentialName(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsShareCredential", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setFileBrowserShareCredential_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_publishOperatorFocus(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -106937,8 +107160,8 @@ func (ec *executionContext) fieldContext_Query_fileBrowser(ctx context.Context, 
 				return ec.fieldContext_FsMachine_sessions(ctx, field)
 			case "networkHosts":
 				return ec.fieldContext_FsMachine_networkHosts(ctx, field)
-			case "networkSessions":
-				return ec.fieldContext_FsMachine_networkSessions(ctx, field)
+			case "shareCredentials":
+				return ec.fieldContext_FsMachine_shareCredentials(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type FsMachine", field.Name)
 		},
@@ -145591,8 +145814,8 @@ func (ec *executionContext) _FsMachine(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "networkSessions":
-			out.Values[i] = ec._FsMachine_networkSessions(ctx, field, obj)
+		case "shareCredentials":
+			out.Values[i] = ec._FsMachine_shareCredentials(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -145651,6 +145874,49 @@ func (ec *executionContext) _FsMachineSession(ctx context.Context, sel ast.Selec
 			}
 		case "lastSeenAt":
 			out.Values[i] = ec._FsMachineSession_lastSeenAt(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var fsShareCredentialImplementors = []string{"FsShareCredential"}
+
+func (ec *executionContext) _FsShareCredential(ctx context.Context, sel ast.SelectionSet, obj *model.FsShareCredential) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, fsShareCredentialImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("FsShareCredential")
+		case "path":
+			out.Values[i] = ec._FsShareCredential_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "credentialId":
+			out.Values[i] = ec._FsShareCredential_credentialId(ctx, field, obj)
+		case "credentialName":
+			out.Values[i] = ec._FsShareCredential_credentialName(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -154763,6 +155029,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "deleteDistributionStrategy":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteDistributionStrategy(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setFileBrowserShareCredential":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setFileBrowserShareCredential(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -170132,6 +170405,36 @@ func (ec *executionContext) marshalNFsMachineSession2ᚖgithubᚗcomᚋlogoscore
 		return graphql.Null
 	}
 	return ec._FsMachineSession(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNFsShareCredential2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsShareCredential(ctx context.Context, sel ast.SelectionSet, v model.FsShareCredential) graphql.Marshaler {
+	return ec._FsShareCredential(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNFsShareCredential2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsShareCredentialᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.FsShareCredential) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNFsShareCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsShareCredential(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNFsShareCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsShareCredential(ctx context.Context, sel ast.SelectionSet, v *model.FsShareCredential) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._FsShareCredential(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNFsTaskRef2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsTaskRef(ctx context.Context, sel ast.SelectionSet, v *model.FsTaskRef) graphql.Marshaler {

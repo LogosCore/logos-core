@@ -8,7 +8,9 @@ import {
   normalizeNetworkPath,
   parentOf,
   pathsTo,
+  resolveShareCredential,
   smbHostOf,
+  smbScopeOf,
   spaceSays,
   takenIn,
   volumeSays,
@@ -65,6 +67,33 @@ describe("paths", () => {
     expect(normalizeNetworkPath("//filesrv/Finance/")).toBe("\\\\filesrv\\Finance")
     expect(normalizeNetworkPath("\\\\10.0.0.5\\C$\\Temp")).toBe("\\\\10.0.0.5\\C$\\Temp")
     expect(normalizeNetworkPath("   ")).toBeNull()
+    expect(smbScopeOf("\\\\filesrv")).toBe("\\\\filesrv")
+    expect(smbScopeOf("\\\\filesrv\\Finance\\Q4\\a.csv")).toBe("\\\\filesrv\\Finance")
+    const bindings = [
+      { path: "\\\\10.10.10.2", credentialId: "host-cred", credentialName: "smb-test" },
+      { path: "\\\\10.10.10.2\\ADMIN$", credentialId: "admin-cred", credentialName: "da" },
+    ]
+    expect(resolveShareCredential("\\\\10.10.10.2", bindings)).toEqual({
+      scope: "\\\\10.10.10.2",
+      credentialId: "host-cred",
+      credentialName: "smb-test",
+      inheritedFrom: null,
+      hasExact: true,
+    })
+    expect(resolveShareCredential("\\\\10.10.10.2\\Finance\\Q4", bindings)).toEqual({
+      scope: "\\\\10.10.10.2\\Finance",
+      credentialId: "host-cred",
+      credentialName: "smb-test",
+      inheritedFrom: "\\\\10.10.10.2",
+      hasExact: false,
+    })
+    expect(resolveShareCredential("\\\\10.10.10.2\\admin$\\System32", bindings)).toEqual({
+      scope: "\\\\10.10.10.2\\admin$",
+      credentialId: "admin-cred",
+      credentialName: "da",
+      inheritedFrom: null,
+      hasExact: true,
+    })
   })
   it("says whose a task was", () => {
     expect(byWhom({ number: 46, user: "root" })).toBe("#46 (root)")

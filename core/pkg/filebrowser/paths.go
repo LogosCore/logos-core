@@ -35,14 +35,56 @@ func SMBHost(path string) (string, bool) {
 	return strings.ToLower(host), true
 }
 
-// SnapshotKey is the snapshot a path belongs to: an SMB network path feeds the
-// operation-scoped "smb:<host>" snapshot; any local path feeds the session's
-// machine snapshot.
-func SnapshotKey(session models.MinionSession, path string) string {
-	if host, ok := SMBHost(path); ok {
-		return "smb:" + host
+// SMBScope normalizes a UNC path to either "\\<host>" or "\\<host>\<share>"
+// for operation-level credential binding. Returns the lowercased host,
+// lowercased pathKey, canonical path, and ok.
+func SMBScope(path string) (host, pathKey, canonical string, ok bool) {
+	h, valid := SMBHost(path)
+	if !valid {
+		return "", "", "", false
 	}
-	return models.FsMachineKey(session)
+	rest := strings.ReplaceAll(strings.TrimSpace(path)[2:], "/", `\`)
+	var parts []string
+	for _, seg := range strings.Split(rest, `\`) {
+		if seg != "" {
+			parts = append(parts, seg)
+		}
+	}
+	if len(parts) == 0 {
+		return "", "", "", false
+	}
+	if len(parts) == 1 {
+		canonical = `\\` + parts[0]
+		return h, `\\` + h, canonical, true
+	}
+	canonical = `\\` + parts[0] + `\` + parts[1]
+	return h, strings.ToLower(canonical), canonical, true
+}
+
+const smbMachineSep = "/smb:"
+
+// SMBSnapshotKey returns the machine-scoped snapshot key for an SMB host.
+func SMBSnapshotKey(baseMachine, host string) string {
+	return baseMachine + smbMachineSep + strings.ToLower(strings.TrimSpace(host))
+}
+
+// BaseMachine strips any "/smb:<host>" suffix from a snapshot key, returning
+// the underlying machine key and the SMB host ("" when local).
+func BaseMachine(snapshotKey string) (baseMachine, smbHost string) {
+	if base, host, ok := strings.Cut(snapshotKey, smbMachineSep); ok && base != "" && host != "" {
+		return base, host
+	}
+	return snapshotKey, ""
+}
+
+// SnapshotKey is the snapshot a path belongs to: an SMB network path feeds
+// "<machine>/smb:<host>"; any local path feeds "<machine>".
+func SnapshotKey(session models.MinionSession, path string) string {
+	base := models.FsMachineKey(session)
+	if host, ok := SMBHost(path); ok {
+		return SMBSnapshotKey(base, host)
+	}
+	return base
 }
 
 // sepOf is the separator a path is written with: a Windows one has a drive
