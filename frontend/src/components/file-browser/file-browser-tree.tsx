@@ -5,6 +5,7 @@ import {
   FolderIcon,
   FolderLockIcon,
   FolderOpenIcon,
+  FootprintsIcon,
   HardDriveIcon,
   KeyIcon,
   LoaderIcon,
@@ -19,6 +20,7 @@ import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { cn } from "@/lib/utils"
 import { VolumeKindIcon } from "@/components/minion-sessions/volume-parts"
 import { volumeKind } from "@/components/minion-sessions/volumes"
+import { ActionItem, type MenuCommand } from "@/components/minion-sessions/action-menu"
 import {
   LISTED_FOLDER,
   listedSays,
@@ -50,6 +52,8 @@ export function FolderTree({
   onPickShareCredential,
   onClearShareCredential,
   onExportZip,
+  walkCommands = [],
+  onWalk,
 }: {
   sessionId: string
   networkHosts?: readonly string[]
@@ -64,6 +68,8 @@ export function FolderTree({
   onPickShareCredential?: (scopePath: string) => void
   onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
+  walkCommands?: readonly MenuCommand[]
+  onWalk?: (path: string, commandId: string) => void
 }) {
   return (
     <nav aria-label="Folders" className="min-h-0 flex-1 overflow-auto py-1 text-sm [scrollbar-width:thin]">
@@ -80,6 +86,8 @@ export function FolderTree({
           onToggle={onToggle}
           onOpen={onOpen}
           onExportZip={onExportZip}
+          walkCommands={walkCommands}
+          onWalk={onWalk}
         />
         {(networkHosts.length > 0 || onOpenNetworkShare) && (
           <div className="mt-2 border-t pt-1">
@@ -111,6 +119,8 @@ export function FolderTree({
                 onPickShareCredential={onPickShareCredential}
                 onClearShareCredential={onClearShareCredential}
                 onExportZip={onExportZip}
+                walkCommands={walkCommands}
+                onWalk={onWalk}
               />
             ))}
           </div>
@@ -132,6 +142,8 @@ function NetworkHostNode({
   onPickShareCredential,
   onClearShareCredential,
   onExportZip,
+  walkCommands = [],
+  onWalk,
 }: {
   host: string
   sessionId: string
@@ -144,6 +156,8 @@ function NetworkHostNode({
   onPickShareCredential?: (scopePath: string) => void
   onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
+  walkCommands?: readonly MenuCommand[]
+  onWalk?: (path: string, commandId: string) => void
 }) {
   const rootPath = `\\\\${host}`
   const open = expanded.some((p) => samePath(p, rootPath))
@@ -192,6 +206,9 @@ function NetworkHostNode({
             <FolderOpenIcon />
             Open
           </ContextMenuItem>
+          {onWalk && walkCommands.length > 0 && (
+            <ActionItem label="Walk from here" icon={<FootprintsIcon />} commands={walkCommands} onRun={(id) => onWalk(rootPath, id)} />
+          )}
           {onPickShareCredential && (
             <ContextMenuItem onClick={() => onPickShareCredential(rootPath)}>
               <KeyIcon />
@@ -231,6 +248,8 @@ function NetworkHostNode({
           onPickShareCredential={onPickShareCredential}
           onClearShareCredential={onClearShareCredential}
           onExportZip={onExportZip}
+          walkCommands={walkCommands}
+          onWalk={onWalk}
         />
       )}
     </>
@@ -250,6 +269,8 @@ function Folders({
   onPickShareCredential,
   onClearShareCredential,
   onExportZip,
+  walkCommands = [],
+  onWalk,
 }: {
   sessionId: string
   path: string | null
@@ -263,6 +284,8 @@ function Folders({
   onPickShareCredential?: (scopePath: string) => void
   onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
+  walkCommands?: readonly MenuCommand[]
+  onWalk?: (path: string, commandId: string) => void
 }) {
   const filter: FsEntriesFilter = { sort: "name", desc: false, search: "", showDeleted }
   const q = useFileBrowserEntries(sessionId, path, filter, { foldersOnly: true })
@@ -299,6 +322,8 @@ function Folders({
           onPickShareCredential={onPickShareCredential}
           onClearShareCredential={onClearShareCredential}
           onExportZip={onExportZip}
+          walkCommands={walkCommands}
+          onWalk={onWalk}
         />
       ))}
       {q.hasNextPage && (
@@ -329,6 +354,8 @@ function FolderNode({
   onPickShareCredential,
   onClearShareCredential,
   onExportZip,
+  walkCommands = [],
+  onWalk,
 }: {
   folder: Entry
   sessionId: string
@@ -342,6 +369,8 @@ function FolderNode({
   onPickShareCredential?: (scopePath: string) => void
   onClearShareCredential?: (scopePath: string) => void
   onExportZip?: (path: string) => void
+  walkCommands?: readonly MenuCommand[]
+  onWalk?: (path: string, commandId: string) => void
 }) {
   const open = expanded.some((p) => samePath(p, f.path))
   const here = current !== null && samePath(current, f.path)
@@ -401,6 +430,9 @@ function FolderNode({
             <FolderOpenIcon />
             Open
           </ContextMenuItem>
+          {!f.goneAt && onWalk && walkCommands.length > 0 && (
+            <ActionItem label="Walk from here" icon={<FootprintsIcon />} commands={walkCommands} onRun={(id) => onWalk(f.path, id)} />
+          )}
           {shareScope && onPickShareCredential && (
             <ContextMenuItem onClick={() => onPickShareCredential(shareScope)}>
               <KeyIcon />
@@ -437,6 +469,8 @@ function FolderNode({
           onToggle={onToggle}
           onOpen={onOpen}
           onExportZip={onExportZip}
+          walkCommands={walkCommands}
+          onWalk={onWalk}
         />
       )}
     </>

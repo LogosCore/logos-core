@@ -239,7 +239,13 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
     uploadCommands,
     remove: (e, id) => setDeleting({ target: { path: e.path, name: e.name, type: e.type }, commandId: id }),
     deleteCommands,
-    walk: (path, id) => run(id, withShareArgs(id, path, { path }), `Walk ${path}`),
+    walk: (path, id) => {
+      if (isBareSmbRoot(path) && !declaresCred(id)) {
+        toast.error("This session's build walks share folders (\\\\host\\share), not bare \\\\host")
+        return
+      }
+      run(id, withShareArgs(id, path, { path }), `Walk ${path}`)
+    },
     walkCommands,
     view: (fileTaskId) => setViewing(fileTaskId),
     exportZip: (folderPath) => void downloadCollectedZip(sessionId, folderPath),
@@ -343,6 +349,8 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
             onPickShareCredential={access.canWrite ? (scopePath) => setPickingCredForPath(scopePath) : undefined}
             onClearShareCredential={access.canWrite ? (scopePath) => saveShareCredential(scopePath, null) : undefined}
             onExportZip={(p) => void downloadCollectedZip(sessionId, p)}
+            walkCommands={walkCommands}
+            onWalk={actions.walk}
           />
         }
         second={
