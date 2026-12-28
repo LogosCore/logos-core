@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { dayHeadings, taskTree, type TreeTask } from "./task-tree"
+import {
+  advanceVirtualWindow,
+  dayGroups,
+  dayHeadings,
+  TASK_LIST_FIRST_INDEX,
+  taskTree,
+  type TreeTask,
+} from "./task-tree"
 
 // a, a composite task, its subtasks a1 and a2 queued after it; b, a plain
 // task queued meanwhile, between them; c after them all.
@@ -42,5 +49,46 @@ describe("dayHeadings", () => {
   it("heads a hooked subtask as a task of its day", () => {
     // a1, a2 (a not listed), b, c.
     expect(dayHeadings(taskTree(tasks.slice(1)), dayOf)).toEqual(["Mon", null, "Tue", null])
+  })
+})
+
+describe("dayGroups", () => {
+  const days: Record<string, string> = { a: "Mon", a1: "Mon", b: "Tue", a2: "Tue", c: "Tue" }
+  const dayOf = (t: TreeTask) => ({ key: days[t.id], label: days[t.id] })
+
+  it("counts rows per day group without splitting a composite task from its subtasks", () => {
+    expect(dayGroups(taskTree(tasks), dayOf)).toEqual([
+      { label: "Mon", count: 3 },
+      { label: "Tue", count: 2 },
+    ])
+  })
+
+  it("returns empty for no rows", () => {
+    expect(dayGroups([], dayOf)).toEqual([])
+  })
+})
+
+describe("advanceVirtualWindow", () => {
+  const initial = { key: "k1", firstId: null, firstItemIndex: TASK_LIST_FIRST_INDEX }
+
+  it("anchors on the first row without changing firstItemIndex when new rows append at the bottom", () => {
+    const w1 = advanceVirtualWindow(initial, "k1", taskTree([{ id: "t1" }, { id: "t2" }]))
+    expect(w1).toEqual({ key: "k1", firstId: "t1", firstItemIndex: TASK_LIST_FIRST_INDEX })
+
+    const w2 = advanceVirtualWindow(w1, "k1", taskTree([{ id: "t1" }, { id: "t2" }, { id: "t3" }]))
+    expect(w2).toBe(w1)
+  })
+
+  it("decreases firstItemIndex by the exact number of prepended rows when older pages load", () => {
+    const w1 = advanceVirtualWindow(initial, "k1", taskTree([{ id: "t3" }, { id: "t4" }]))
+    const w2 = advanceVirtualWindow(w1, "k1", taskTree([{ id: "t1" }, { id: "t2" }, { id: "t3" }, { id: "t4" }]))
+    expect(w2).toEqual({ key: "k1", firstId: "t1", firstItemIndex: TASK_LIST_FIRST_INDEX - 2 })
+  })
+
+  it("resets firstItemIndex when the list key changes", () => {
+    const w1 = advanceVirtualWindow(initial, "k1", taskTree([{ id: "t3" }, { id: "t4" }]))
+    const w2 = advanceVirtualWindow(w1, "k1", taskTree([{ id: "t1" }, { id: "t2" }, { id: "t3" }, { id: "t4" }]))
+    const w3 = advanceVirtualWindow(w2, "k2", taskTree([{ id: "t2" }, { id: "t4" }]))
+    expect(w3).toEqual({ key: "k2", firstId: "t2", firstItemIndex: TASK_LIST_FIRST_INDEX })
   })
 })

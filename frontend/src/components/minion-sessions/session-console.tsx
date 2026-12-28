@@ -94,6 +94,7 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
   // The selection is the list's it was made in: another filter's carries
   // the task picked over while the list holds it (carriedSelection).
   const [picked, setPicked] = useState<{ key: string; sel: ConsoleSelection }>(() => ({ key: filterKey, sel: FOLLOWING }))
+  const [followTrigger, setFollowTrigger] = useState(0)
   const selection = picked.key === filterKey ? picked.sel : carriedSelection(tasks, picked.sel)
   const setSelection = (sel: ConsoleSelection) => setPicked({ key: filterKey, sel })
   const selected = selectedTask(tasks, selection)
@@ -104,7 +105,10 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
   const moved = newestMoved(tasks, selection)
   // A task the operator runs is the newest: shown, and followed, in the
   // whole list.
-  const follow = () => setSelection(FOLLOWING)
+  const follow = () => {
+    setSelection(FOLLOWING)
+    setFollowTrigger((n) => n + 1)
+  }
   const ran = () => {
     setSearchText("")
     setImportant(false)
@@ -218,8 +222,9 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
             <TaskList
               rows={rows}
               loading={tasksQ.isLoading}
+              listKey={`${sessionId}:${filterKey}`}
               selectedId={selected?.id ?? null}
-              following={selection.pinned === null}
+              followTrigger={followTrigger}
               onSelect={(id) => setSelection(selectTask(tasks, id))}
               onStep={(by) => setSelection(stepTask(tasks, selection, by, rows.map((r) => r.task)))}
               onQueued={ran}

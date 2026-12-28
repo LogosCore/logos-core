@@ -84,3 +84,76 @@ export function dayHeadings<T extends TreeTask>(
     return day.label
   })
 }
+
+/** A day's group of consecutive rows, for GroupedVirtuoso. */
+export interface DayGroup {
+  label: string
+  count: number
+}
+
+/**
+ * Groups rows (taskTree) by their day headings: each heading starts a group,
+ * and subtasks stay in their composite task's group.
+ */
+export function dayGroups<T extends TreeTask>(
+  rows: readonly TaskTreeRow<T>[],
+  dayOf: (t: T) => { key: string; label: string },
+): DayGroup[] {
+  const headings = dayHeadings(rows, dayOf)
+  const groups: DayGroup[] = []
+  for (const label of headings) {
+    if (label !== null) {
+      groups.push({ label, count: 1 })
+    } else if (groups.length > 0) {
+      groups[groups.length - 1].count++
+    }
+  }
+  return groups
+}
+
+/** Where a bottom-anchored virtual list starts counting, so prepended older pages keep every shown row's index. */
+export const TASK_LIST_FIRST_INDEX = 1_000_000_000
+
+/** Tracks the top anchor of a virtualized task list across prepends, appends, and filter resets. */
+export interface VirtualWindow {
+  key: string
+  firstId: string | null
+  firstItemIndex: number
+}
+
+/**
+ * Advances the virtual window for a newest-last task list:
+ * - Filter/session change (key changed): resets to TASK_LIST_FIRST_INDEX.
+ * - Older tasks prepended at the top: decreases firstItemIndex by how many rows shifted before the previous first row.
+ * - Newer tasks appended at the bottom or updated in place: leaves firstItemIndex untouched.
+ */
+export function advanceVirtualWindow<T extends TreeTask>(
+  prev: VirtualWindow,
+  key: string,
+  rows: readonly TaskTreeRow<T>[],
+): VirtualWindow {
+  const firstId = rows[0]?.task.id ?? null
+  if (prev.key !== key) {
+    return { key, firstId, firstItemIndex: TASK_LIST_FIRST_INDEX }
+  }
+  if (firstId === null) {
+    return prev.firstId === null && prev.firstItemIndex === TASK_LIST_FIRST_INDEX
+      ? prev
+      : { key, firstId: null, firstItemIndex: TASK_LIST_FIRST_INDEX }
+  }
+  if (prev.firstId === null) {
+    return { key, firstId, firstItemIndex: TASK_LIST_FIRST_INDEX }
+  }
+  if (prev.firstId === firstId) {
+    return prev
+  }
+  const movedTo = rows.findIndex((r) => r.task.id === prev.firstId)
+  if (movedTo > 0) {
+    return {
+      key,
+      firstId,
+      firstItemIndex: Math.max(0, prev.firstItemIndex - movedTo),
+    }
+  }
+  return { key, firstId, firstItemIndex: prev.firstItemIndex }
+}

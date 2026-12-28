@@ -1,10 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { GroupedVirtuoso, type Components, type GroupedVirtuosoHandle } from "react-virtuoso"
 import {
   ArrowDownIcon,
   CheckIcon,
   CopyIcon,
   CornerLeftUpIcon,
   ListTreeIcon,
+  LoaderIcon,
   PlayIcon,
   RotateCcwIcon,
   SearchIcon,
@@ -37,7 +39,14 @@ import { feedbackSummary } from "./feedback-values"
 import { useTaskWaiting } from "@/components/targets/use-task-waiting"
 import { TaskAs } from "./task-as"
 import { subtaskText } from "./composite-values"
-import { dayHeadings, type TaskTreePlace, type TaskTreeRow } from "./task-tree"
+import {
+  advanceVirtualWindow,
+  dayGroups,
+  TASK_LIST_FIRST_INDEX,
+  type TaskTreePlace,
+  type TaskTreeRow,
+  type VirtualWindow,
+} from "./task-tree"
 import { issuerOf } from "./task-issuer"
 
 // The left of a session's console: its tasks, a row each, oldest at the
@@ -54,11 +63,45 @@ import { issuerOf } from "./task-issuer"
 // (a chip says so, and goes back to every task); a subtask's row says what
 // its composite's factory named it.
 
+interface TaskListContext {
+  loadingOlder: boolean
+}
+
+const virtuosoComponents: Components<unknown, TaskListContext> = {
+  // As wide as the widest line, every row with it: long lines scroll
+  // sideways, not cut. What is centered stays in view (InView).
+  List: ({ style, children, ref, "data-testid": testId }) => (
+    <div ref={ref} style={style} data-testid={testId} className="w-max min-w-full">
+      {children}
+    </div>
+  ),
+  Header: ({ context }) =>
+    context?.loadingOlder ? (
+      <div className="py-2">
+        <InView>
+          <LoaderIcon className="size-4 animate-spin text-muted-foreground" />
+        </InView>
+      </div>
+    ) : null,
+}
+
+/**
+ * key as it was when the shown data was read: while a new key's data is
+ * still coming (pending), the list keeps showing the last key's, and must
+ * not start over until it changes.
+ */
+function useShownKey(key: string, pending: boolean): string {
+  const [shown, setShown] = useState(key)
+  if (!pending && shown !== key) setShown(key)
+  return shown
+}
+
 export function TaskList({
   rows,
   loading,
+  listKey,
   selectedId,
-  following,
+  followTrigger,
   onSelect,
   onStep,
   onQueued,
@@ -85,9 +128,11 @@ export function TaskList({
   rows: readonly TaskTreeRow<Task>[]
   /** The first page is still coming. */
   loading: boolean
+  /** Identifies the session + filter so a new list opens at the bottom. */
+  listKey: string
   selectedId: string | null
-  /** Whether the newest is followed: the list then stays at the bottom. */
-  following: boolean
+  /** Incremented when the user explicitly jumps to / queues the newest task. */
+  followTrigger: number
   onSelect: (id: string) => void
   onStep: (by: -1 | 1) => void
   /** A task run again from a row's menu. */
@@ -121,39 +166,78 @@ export function TaskList({
   /** Whether the caller marks tasks important: an operator, whatever the session's state. */
   canMark: boolean
 }) {
-  const list = useRef<HTMLDivElement>(null)
+  const virtuosoRef = useRef<GroupedVirtuosoHandle>(null)
+  const scrollerRef = useRef<HTMLElement | null>(null)
   const search = useRef<HTMLInputElement>(null)
+  const revealSelectedRef = useRef(false)
   const marks = useToggleImportant()
   const [stopTarget, setStopTarget] = useState<Task | null>(null)
   // Today and Yesterday move on at midnight.
-  const now = new Date(useNow(60_000))
+  const nowMs = useNow(60_000)
 
-  // Following, the list stays at the bottom as tasks come, the newest in
-  // view (a subtask, under its composite task, may be above later ones);
-  // otherwise the picked one is kept in view.
-  useLayoutEffect(() => {
-    const el = list.current
-    if (!el || !following) return
-    el.scrollTop = el.scrollHeight
-    keepInView(el, selectedId)
-  }, [following, rows.length, selectedId])
+  const shownKey = useShownKey(listKey, stale)
+  const [windowState, setWindowState] = useState<VirtualWindow>(() => ({
+    key: shownKey,
+    firstId: rows[0]?.task.id ?? null,
+    firstItemIndex: TASK_LIST_FIRST_INDEX,
+  }))
+  const nextWindow = advanceVirtualWindow(windowState, shownKey, rows)
+  if (nextWindow !== windowState) setWindowState(nextWindow)
+  const firstItemIndex = nextWindow.firstItemIndex
+
+  const [atBottomState, setAtBottomState] = useState<{ key: string; atBottom: boolean }>({
+    key: shownKey,
+    atBottom: true,
+  })
+  const atBottom = atBottomState.key === shownKey ? atBottomState.atBottom : true
+
+  // Scroll to the newest task only when the user explicitly requests it
+  // (runs a command, presses End, clicks Latest / New task banner).
+  const lastFollowTrigger = useRef(followTrigger)
   useEffect(() => {
-    const el = list.current
-    if (el && !following) keepInView(el, selectedId)
-  }, [following, selectedId])
+    if (followTrigger === lastFollowTrigger.current) return
+    lastFollowTrigger.current = followTrigger
+    if (rows.length > 0) {
+      virtuosoRef.current?.scrollToIndex({ index: "LAST", align: "end" })
+    }
+  }, [followTrigger, rows.length])
+
+  // Reveal the selected task when the user steps with ↑ / ↓.
+  useEffect(() => {
+    if (!revealSelectedRef.current || !selectedId) return
+    revealSelectedRef.current = false
+    const idx = rows.findIndex((r) => r.task.id === selectedId)
+    if (idx >= 0) {
+      virtuosoRef.current?.scrollIntoView({ index: idx, behavior: "auto" })
+    }
+  }, [selectedId, rows])
 
   const selected = selectedId ? rows.find((r) => r.task.id === selectedId)?.task : undefined
-  const headings = dayHeadings(rows, (t) => dayGroup(t.queuedAt, now))
+  const groups = useMemo(() => {
+    const now = new Date(nowMs)
+    return dayGroups(rows, (t) => dayGroup(t.queuedAt, now))
+  }, [rows, nowMs])
+  const groupCounts = useMemo(() => groups.map((g) => g.count), [groups])
+  const virtuosoContext = useMemo<TaskListContext>(() => ({ loadingOlder }), [loadingOlder])
+
+  const jumpToLatest = () => {
+    onFollow()
+    if (rows.length > 0) {
+      virtuosoRef.current?.scrollToIndex({ index: "LAST", align: "end" })
+    }
+  }
+
   // The list's keys: not those of a row's menu, a popup opened from it
   // (its arrows move in the menu, S is no star there).
   const onKeyDown = (e: KeyboardEvent) => {
     if (!fromWithin(e)) return
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       e.preventDefault()
+      revealSelectedRef.current = true
       onStep(e.key === "ArrowUp" ? -1 : 1)
     } else if (e.key === "End") {
       e.preventDefault()
-      onFollow()
+      jumpToLatest()
     } else if (e.key.toLowerCase() === "s" && !e.ctrlKey && !e.metaKey && !e.altKey && canMark && selected) {
       e.preventDefault()
       marks.toggle(selected)
@@ -186,7 +270,7 @@ export function TaskList({
                 onSearchText("")
               } else if (e.key === "ArrowDown") {
                 e.preventDefault()
-                list.current?.focus()
+                scrollerRef.current?.focus()
               }
             }}
             placeholder="Search commands"
@@ -239,36 +323,32 @@ export function TaskList({
           </button>
         </div>
       )}
-      <div
-        ref={list}
-        role="listbox"
-        aria-label="Tasks"
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        aria-busy={stale || undefined}
-        className={cn(
-          "min-h-0 flex-1 overflow-auto pb-1 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-          stale && "opacity-60",
-        )}
-      >
-        {/* As wide as the widest line, every row with it: long lines scroll
-            sideways, not cut. What is centered stays in view (InView). */}
-        <div className="w-max min-w-full">
-        {hasOlder && (
-          <div className="py-1">
-            <InView>
-              <Button variant="ghost" size="xs" disabled={loadingOlder} onClick={onLoadOlder}>
-                {loadingOlder ? "Loading…" : "Older tasks"}
-              </Button>
-            </InView>
-          </div>
-        )}
-        {rows.length === 0 && !loading && <p className="sticky left-0 px-3 py-2 text-sm text-muted-foreground">{emptyListText(filter)}</p>}
-        {rows.map((r, i) => {
-          const t = r.task
-          return (
-            <Fragment key={t.id}>
-              {headings[i] && <DaySeparator label={headings[i]} />}
+      {rows.length > 0 ? (
+        <GroupedVirtuoso
+          key={shownKey}
+          ref={virtuosoRef}
+          scrollerRef={(el) => {
+            scrollerRef.current = el instanceof HTMLElement ? el : null
+          }}
+          context={virtuosoContext}
+          components={virtuosoComponents}
+          groupCounts={groupCounts}
+          firstItemIndex={firstItemIndex}
+          initialTopMostItemIndex={{ index: "LAST", align: "end" }}
+          startReached={() => {
+            if (hasOlder && !loadingOlder && !stale) onLoadOlder()
+          }}
+          followOutput={(isAtBottom) => (isAtBottom ? "auto" : false)}
+          atBottomStateChange={(bottom) => setAtBottomState({ key: shownKey, atBottom: bottom })}
+          atBottomThreshold={24}
+          overscan={200}
+          defaultItemHeight={24}
+          groupContent={(groupIndex) => <DaySeparator label={groups[groupIndex]?.label ?? ""} />}
+          itemContent={(index) => {
+            const r = rows[index - firstItemIndex]
+            if (!r) return null
+            const t = r.task
+            return (
               <TaskRow
                 task={t}
                 place={r}
@@ -285,22 +365,59 @@ export function TaskList({
                   setStopTarget(task)
                 }}
               />
-            </Fragment>
-          )
-        })}
+            )
+          }}
+          role="listbox"
+          aria-label="Tasks"
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          aria-busy={stale || undefined}
+          className={cn(
+            "min-h-0 flex-1 overflow-auto pb-1 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            stale && "opacity-60",
+          )}
+        />
+      ) : (
+        <div
+          ref={(el) => {
+            scrollerRef.current = el
+          }}
+          role="listbox"
+          aria-label="Tasks"
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          aria-busy={stale || undefined}
+          className={cn(
+            "min-h-0 flex-1 overflow-auto pb-1 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            stale && "opacity-60",
+          )}
+        >
+          {!loading && <p className="px-3 py-2 text-sm text-muted-foreground">{emptyListText(filter)}</p>}
         </div>
-      </div>
+      )}
       {moved && (
         <button
           type="button"
-          onClick={onFollow}
+          onClick={jumpToLatest}
           title="Show the newest task, and follow it"
-          className="absolute inset-x-2 bottom-2 flex cursor-pointer items-center gap-1.5 rounded-md border bg-popover px-2 py-1 text-left text-xs shadow-md hover:bg-muted"
+          className="absolute inset-x-2 bottom-2 z-20 flex cursor-pointer items-center gap-1.5 rounded-md border bg-popover px-2 py-1 text-left text-xs shadow-md hover:bg-muted"
         >
           <ArrowDownIcon className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
           <span className="shrink-0 text-muted-foreground">{moved.isNew ? "New task:" : "New output:"}</span>
           <code className="min-w-0 truncate font-mono">{lineOf(moved.task.command, moved.task.args as Record<string, unknown> | null)}</code>
         </button>
+      )}
+      {!moved && !atBottom && rows.length > 0 && (
+        <Button
+          size="xs"
+          variant="secondary"
+          className="absolute right-4 bottom-2 z-20 shadow-md"
+          onClick={jumpToLatest}
+          title="Scroll to the newest task"
+        >
+          <ArrowDownIcon />
+          Latest
+        </Button>
       )}
       <LazyScheduleStopDialog open={stopTarget !== null} onClose={() => setStopTarget(null)} task={stopTarget} />
     </div>
@@ -310,7 +427,7 @@ export function TaskList({
 /** Where a day's tasks start, as in a messenger: it stays at the top while its day scrolls by. */
 function DaySeparator({ label }: { label: string }) {
   return (
-    <div role="presentation" className="sticky top-0 z-10 bg-background/90 py-1 backdrop-blur-sm">
+    <div role="presentation" className="bg-background/90 py-1 backdrop-blur-sm">
       <InView>
         <span className="text-xs font-medium text-muted-foreground tabular-nums">{label}</span>
       </InView>
@@ -321,20 +438,6 @@ function DaySeparator({ label }: { label: string }) {
 /** Centered in the list's view, wherever it is scrolled sideways. */
 function InView({ children }: { children: ReactNode }) {
   return <span className="sticky left-1/2 inline-block -translate-x-1/2">{children}</span>
-}
-
-/**
- * Scrolls list el as little as it takes to show the row of task id, below
- * the sticky day heading over its top. The list alone scrolls:
- * scrollIntoView would move the page too.
- */
-function keepInView(el: HTMLElement, id: string | null) {
-  const row = id ? el.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(id)}"]`) : null
-  if (!row) return
-  const top = row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
-  const heading = 24 // the sticky day heading over the list's top
-  if (top - heading < el.scrollTop) el.scrollTop = top - heading
-  else if (top + row.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = top + row.offsetHeight - el.clientHeight
 }
 
 /** How far a subtask's line is in from its composite task's. */
