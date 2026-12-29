@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"testing"
@@ -208,6 +209,31 @@ func TestMySessions_HistoryDecoratesFromRedis(t *testing.T) {
 	}
 	if conn.TotalCount != 4 || active != 1 {
 		t.Errorf("got total=%d active=%d, want 4 rows with 1 active", conn.TotalCount, active)
+	}
+}
+
+type fakeSessionUserRepo struct {
+	repository.IUserRepository
+	err error
+}
+
+func (f *fakeSessionUserRepo) FindByID(_ context.Context, _ uuid.UUID) (models.User, error) {
+	return models.User{}, f.err
+}
+
+func TestSessionUser_DeletedUserReturnsNil(t *testing.T) {
+	r := &sessionResolver{userRepo: &fakeSessionUserRepo{err: repository.ErrNotFound}}
+	u, err := r.User(context.Background(), &models.Session{UserID: uuid.New()})
+	if err != nil {
+		t.Fatalf("User() error = %v, want nil for deleted user", err)
+	}
+	if u != nil {
+		t.Fatalf("User() = %+v, want nil", u)
+	}
+
+	rErr := &sessionResolver{userRepo: &fakeSessionUserRepo{err: errors.New("mongo down")}}
+	if _, err := rErr.User(context.Background(), &models.Session{UserID: uuid.New()}); err == nil {
+		t.Fatal("User() error = nil, want non-nil on backend error")
 	}
 }
 

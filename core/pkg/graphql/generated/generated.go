@@ -27377,7 +27377,7 @@ enum SessionStatus {
 type Session {
   id: ID!                # Session UUID
   userId: ID!            # Owning user's UUID
-  user: User!            # The owning user (resolved from userId)
+  user: User             # The owning user (resolved from userId; null if deleted)
   ipAddress: String!     # IP address at login time
   userAgent: String!     # Raw User-Agent header
   browser: String!       # Parsed browser name + version (e.g. "Chrome 120")
@@ -118327,9 +118327,9 @@ func (ec *executionContext) _Session_user(ctx context.Context, field graphql.Col
 			return ec.Resolvers.Session().User(ctx, obj)
 		},
 		nil,
-		ec.marshalNUser2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐUser,
+		ec.marshalOUser2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐUser,
 		true,
-		true,
+		false,
 	)
 }
 
@@ -161303,16 +161303,13 @@ func (ec *executionContext) _Session(ctx context.Context, sel ast.SelectionSet, 
 		case "user":
 			field := field
 
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
 				defer func() {
 					if r := recover(); r != nil {
 						ec.Error(ctx, ec.Recover(ctx, r))
 					}
 				}()
 				res = ec._Session_user(ctx, field, obj)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
 				return res
 			}
 

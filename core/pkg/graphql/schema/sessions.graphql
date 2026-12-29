@@ -31,7 +31,7 @@ enum SessionStatus {
 type Session {
   id: ID!                # Session UUID
   userId: ID!            # Owning user's UUID
-  user: User!            # The owning user (resolved from userId)
+  user: User             # The owning user (resolved from userId; null if deleted)
   ipAddress: String!     # IP address at login time
   userAgent: String!     # Raw User-Agent header
   browser: String!       # Parsed browser name + version (e.g. "Chrome 120")

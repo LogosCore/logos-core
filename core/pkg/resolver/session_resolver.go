@@ -388,11 +388,7 @@ func (r *sessionResolver) UserID(_ context.Context, obj *models.Session) (string
 }
 
 func (r *sessionResolver) User(ctx context.Context, obj *models.Session) (*models.User, error) {
-	user, err := gqlctx.LoadUser(ctx, r.userRepo, obj.UserID)
-	if err != nil {
-		return nil, fmt.Errorf("session user not found: %w", err)
-	}
-	return &user, nil
+	return loadNullableUser(ctx, r.userRepo, obj.UserID, "session user")
 }
 
 func (r *sessionResolver) Status(_ context.Context, obj *models.Session) (models.SessionStatus, error) {
