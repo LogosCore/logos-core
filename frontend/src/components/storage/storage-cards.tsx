@@ -3,6 +3,7 @@ import { CircleAlertIcon, EraserIcon, InfoIcon, PencilIcon, PlusIcon, TriangleAl
 import { Button } from "@/components/ui/button"
 import { InfoCard, LabelRow, NoteRow } from "@/components/ui/info-card"
 import { Input } from "@/components/ui/input"
+import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { StorageRetentionFieldsFragment } from "@/graphql/gql/graphql"
 import { useNow } from "@/hooks/use-now"
@@ -117,9 +118,12 @@ export function DiskCard({ disk, store }: { disk: StorageDisk; store: number }) 
         <span className="tabular-nums">
           {formatBytes(disk.used)} of {formatBytes(disk.total)} ({Math.round(used * 100)}%)
         </span>
-        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-          <span className={cn("block h-full rounded-full", used >= 0.9 ? "bg-amber-500" : "bg-sky-500/70")} style={{ width: `${used * 100}%` }} />
-        </span>
+        <Progress
+          value={used * 100}
+          aria-hidden
+          className="mt-1"
+          indicatorClassName={used >= 0.9 ? "bg-amber-500" : "bg-sky-500/70"}
+        />
       </LabelRow>
       <LabelRow label="Free">
         <span className="tabular-nums">{formatBytes(disk.free)}</span>

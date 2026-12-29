@@ -89,10 +89,7 @@ export function AgentFormSheet({ rows }: { rows: AgentRow[] }) {
         if (!next) closeForm()
       }}
     >
-      {/* Important, not just a wider utility: SheetContent's own width is set
-          behind a data-side selector, which outranks a plain sm:max-w-* on
-          specificity and would silently keep the narrow default. */}
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg!">
+      <SheetContent size="lg" className="w-full overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{editing ? "Edit agent" : "New agent"}</SheetTitle>
           <SheetDescription>

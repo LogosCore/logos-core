@@ -27,9 +27,7 @@ export function ConnectAgentSheet() {
         <PlugIcon className="size-4" />
         Connect an agent
       </SheetTrigger>
-      {/* See agent-form-sheet: the default width is set behind a data-side
-          selector, so a plain sm:max-w-* loses to it. */}
-      <SheetContent className="w-full overflow-y-auto sm:max-w-lg!">
+      <SheetContent size="lg" className="w-full overflow-y-auto">
         <SheetHeader>
           <SheetTitle>Connect an agent</SheetTitle>
           <SheetDescription>

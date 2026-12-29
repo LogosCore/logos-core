@@ -1,8 +1,8 @@
 import { LoaderIcon, RotateCcwIcon, XIcon } from "lucide-react"
 import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
 import { Button } from "@/components/ui/button"
+import { Progress } from "@/components/ui/progress"
 import { formatBytes } from "@/lib/format-bytes"
-import { cn } from "@/lib/utils"
 import { uploadsSummary, type UploadItem } from "./upload-queue"
 
 /**
@@ -46,16 +46,12 @@ export function UploadPanel({
               </span>
             ) : (
               <div className="flex items-center gap-2">
-                <div
-                  className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
-                  role="progressbar"
+                <Progress
+                  value={u.sent * 100}
                   aria-label={`${u.name} uploaded`}
-                  aria-valuenow={Math.floor(u.sent * 100)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <div className={cn("h-full transition-[width]", u.state === "uploading" ? "bg-sky-500" : "bg-transparent")} style={{ width: `${u.sent * 100}%` }} />
-                </div>
+                  className="flex-1"
+                  indicatorClassName={u.state === "uploading" ? "bg-sky-500" : "bg-transparent"}
+                />
                 <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
                   {u.state === "queued" ? "queued" : `${Math.floor(u.sent * 100)}%`}
                 </span>

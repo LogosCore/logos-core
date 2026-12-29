@@ -2,6 +2,7 @@
 // a progress line for a running job, and the collapsible skipped/warned
 // lists a finished job's report carries.
 
+import { Progress } from "@/components/ui/progress"
 import type { SkipRecord } from "@/lib/wiki-transfer"
 
 interface TransferProgressProps {
@@ -18,15 +19,7 @@ export function TransferProgress({ label, done, total }: TransferProgressProps) 
         {label}
         {total > 0 ? ` — ${done} of ${total} pages` : "…"}
       </p>
-      <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-      >
-        <div className="h-full bg-primary transition-[width]" style={{ width: `${pct}%` }} />
-      </div>
+      <Progress value={pct} />
       <p className="text-xs text-muted-foreground">
         You can close this window; the job keeps running.
       </p>

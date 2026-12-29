@@ -16,6 +16,7 @@ import { FileHexView } from "./file-hex-view"
 import { FileStringsView } from "./file-strings-view"
 import { LiveTextPane } from "./live-text-pane"
 import { hexPlaceOf, type HexPlace } from "./hex"
+import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { savedName } from "./verify-commands"
 import { VerifyHashCard } from "./verify-hash-card"
@@ -264,9 +265,7 @@ function FileOverview({
             )}
           </div>
           {coming && (
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full bg-sky-500 transition-[width]" style={{ width: `${pct}%` }} />
-            </div>
+            <Progress value={pct} indicatorClassName="bg-sky-500" />
           )}
           {f.err && <p className="text-xs text-red-600 dark:text-red-400">{f.err}</p>}
           {coming && (

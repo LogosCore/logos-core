@@ -1,5 +1,6 @@
 import { DiscIcon, HardDriveIcon, LayersIcon, MemoryStickIcon, NetworkIcon, UsbIcon, type LucideIcon } from "lucide-react"
 import { formatBytes } from "@/lib/format-bytes"
+import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { KIND_LABELS, usedShare, type Volume, type VolumeKind } from "./volumes"
 
@@ -29,19 +30,13 @@ export function VolumeUsage({ volume: v, className }: { volume: Pick<Volume, "si
   }
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
-      <span
-        className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-muted"
+      <Progress
         role="meter"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(used * 100)}
+        value={Math.max(used * 100, 2)}
         aria-label="Used"
-      >
-        <span
-          className={cn("block h-full rounded-full", used >= 0.9 ? "bg-red-500" : "bg-sky-500")}
-          style={{ width: `${Math.max(used * 100, 2)}%` }}
-        />
-      </span>
+        className="w-16 shrink-0"
+        indicatorClassName={used >= 0.9 ? "bg-red-500" : "bg-sky-500"}
+      />
       <span className="whitespace-nowrap text-muted-foreground tabular-nums">
         {formatBytes(v.free!)} free of {formatBytes(v.size!)}
       </span>

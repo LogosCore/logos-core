@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
 import { formatBytes } from "@/lib/format-bytes"
+import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 
 // The parts a file task's view is made of, as a file_download's Overview
@@ -75,9 +76,7 @@ export function FileProgress({
         {detail && <span className="text-xs text-muted-foreground tabular-nums">{detail}</span>}
       </div>
       {pct != null && (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div className={cn("h-full transition-[width]", barClassName)} style={{ width: `${pct}%` }} />
-        </div>
+        <Progress value={pct} indicatorClassName={barClassName} />
       )}
       {problem && <p className="text-xs text-red-600 dark:text-red-400">{problem}</p>}
       {children}

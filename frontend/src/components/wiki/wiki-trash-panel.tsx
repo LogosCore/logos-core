@@ -154,7 +154,7 @@ export function WikiTrashPanel({ operationId }: WikiTrashPanelProps) {
   return (
     <>
       <Sheet open={trashPanelOpen} onOpenChange={(open) => !open && closeTrashPanel()}>
-        <SheetContent side="right" className="w-full gap-0 sm:max-w-md">
+        <SheetContent side="right" size="md" className="w-full gap-0">
           <SheetHeader className="gap-0 p-3">
             <div className="flex items-center gap-2">
               <TrashIcon className="size-4 text-muted-foreground" />

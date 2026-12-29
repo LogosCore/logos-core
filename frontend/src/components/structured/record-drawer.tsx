@@ -26,12 +26,11 @@ export function RecordDrawer({
 }) {
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      {/* Important: SheetContent's own width sits behind a data-side
-          selector, which outranks a plain sm:max-w-* (agent-form-sheet.tsx). */}
       <SheetContent
         side="right"
+        size="xl"
         showCloseButton={false}
-        className="w-full gap-0 p-0 sm:max-w-xl!"
+        className="w-full gap-0 p-0"
         onKeyDown={(e) => {
           if (!onStep || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return
           // Keys in a field, or a scroll of the pane's own text, stay theirs.
