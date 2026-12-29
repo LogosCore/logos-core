@@ -1,7 +1,7 @@
-import { useMemo, useRef, type KeyboardEvent } from "react"
+import { useMemo } from "react"
 import { LazyJsonEditor } from "@/components/ui/lazy-json-editor"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatJson, indentJsonText } from "@/lib/json-edit"
-import { cn } from "@/lib/utils"
 import { useBuildRequest } from "@/graphql/hooks/builds"
 import { buildRecordJson, sentNote, type BuildRecord } from "@/components/builds/build-record"
 
@@ -82,46 +82,15 @@ function noChange() {}
 
 /** Build | Sent to factory, as one segmented control (arrow keys move between them). */
 function ViewPicker({ value, onChange }: { value: BuildJsonView; onChange: (view: BuildJsonView) => void }) {
-  const buttons = useRef(new Map<BuildJsonView, HTMLButtonElement>())
-  function onKeyDown(e: KeyboardEvent) {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0
-    if (step === 0) return
-    e.preventDefault()
-    const at = VIEWS.findIndex((v) => v.id === value)
-    const next = VIEWS[(at + step + VIEWS.length) % VIEWS.length].id
-    onChange(next)
-    buttons.current.get(next)?.focus()
-  }
   return (
-    <div
-      role="radiogroup"
-      aria-label="Show"
-      className="flex gap-0.5 rounded-lg border bg-muted/40 p-0.5"
-      onKeyDown={onKeyDown}
-    >
-      {VIEWS.map((v) => {
-        const on = v.id === value
-        return (
-          <button
-            key={v.id}
-            ref={(el) => {
-              if (el) buttons.current.set(v.id, el)
-              else buttons.current.delete(v.id)
-            }}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            tabIndex={on ? 0 : -1}
-            onClick={() => !on && onChange(v.id)}
-            className={cn(
-              "h-6.5 rounded-md px-3 text-sm transition-colors",
-              on ? "bg-card shadow-sm ring-1 ring-border" : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
-            )}
-          >
+    <Tabs value={value} onValueChange={(v) => onChange(v as BuildJsonView)} className="gap-0">
+      <TabsList aria-label="Show">
+        {VIEWS.map((v) => (
+          <TabsTrigger key={v.id} value={v.id}>
             {v.label}
-          </button>
-        )
-      })}
-    </div>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   )
 }

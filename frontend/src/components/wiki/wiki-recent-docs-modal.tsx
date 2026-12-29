@@ -191,11 +191,11 @@ function ModalBody({ operationId, isOpen, onClose }: ModalBodyProps) {
           onValueChange={(v) => setRecentDocsSort(v as WikiDocumentSortField)}
           className="ml-2"
         >
-          <TabsList className="h-7 p-0.5">
-            <TabsTrigger value="CREATED_AT" className="h-6 px-2 text-xs">
+          <TabsList size="sm">
+            <TabsTrigger value="CREATED_AT">
               Created
             </TabsTrigger>
-            <TabsTrigger value="UPDATED_AT" className="h-6 px-2 text-xs">
+            <TabsTrigger value="UPDATED_AT">
               Updated
             </TabsTrigger>
           </TabsList>

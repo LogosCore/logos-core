@@ -49,7 +49,7 @@ import {
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { HiddenIdentitiesPanel } from "@/components/findings/topology/hidden-identities-panel"
 import { TopologyLegend } from "@/components/findings/topology/topology-legend"
-import { Button } from "@/components/ui/button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   FloatingEdge,
@@ -612,22 +612,16 @@ function RelationPicker({
   onChange: (relation: TopologyRelation) => void
 }) {
   return (
-    <div className="flex overflow-hidden rounded-md border bg-card/90 shadow-sm backdrop-blur">
-      {relationOptions.map(({ value, label, Icon, title }) => (
-        <Button
-          key={value}
-          variant={relation === value ? "secondary" : "ghost"}
-          size="sm"
-          className="h-7 gap-1.5 rounded-none text-xs"
-          onClick={() => onChange(value)}
-          aria-pressed={relation === value}
-          title={title}
-        >
-          <Icon className="size-3.5" />
-          {label}
-        </Button>
-      ))}
-    </div>
+    <Tabs value={relation} onValueChange={(v) => onChange(v as TopologyRelation)} className="gap-0">
+      <TabsList size="sm" aria-label="Topology relation" className="border bg-card/90 shadow-sm backdrop-blur">
+        {relationOptions.map(({ value, label, Icon, title }) => (
+          <TabsTrigger key={value} value={value} title={title}>
+            <Icon className="size-3.5" />
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   )
 }
 

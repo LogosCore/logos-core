@@ -24,6 +24,7 @@ import type { ExcalidrawImperativeAPI, LibraryItem, LibraryItems } from "@excali
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types"
 import { ChevronDown, Shapes } from "lucide-react"
 import { SearchInput } from "@/components/ui/search-input"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import { cn } from "@/lib/utils"
 import { BUILTIN_SHAPES, SHAPE_CATEGORIES, matchesShape, type RefKind } from "./drawing-catalogue"
@@ -120,24 +121,23 @@ export function ShapesSidebar({ api, personal, dark, onAddRecord }: ShapesSideba
           title=""
         />
 
-        <div role="radiogroup" aria-label="Style" className="grid grid-cols-2 rounded-md border p-0.5 text-xs">
-          {(["sketch", "clean"] as const).map((style) => (
-            <button
-              key={style}
-              type="button"
-              role="radio"
-              aria-checked={prefs.style === style}
-              onClick={() => update({ style })}
-              className={cn(
-                "rounded px-2 py-1 font-medium transition-colors",
-                prefs.style === style ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-              title={style === "sketch" ? "Hand-drawn, for working diagrams" : "Straight lines, for reports"}
-            >
-              {style === "sketch" ? "Sketch" : "Clean"}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          value={prefs.style}
+          onValueChange={(style) => update({ style: style as "sketch" | "clean" })}
+          className="gap-0"
+        >
+          <TabsList size="sm" aria-label="Style" className="grid w-full grid-cols-2">
+            {(["sketch", "clean"] as const).map((style) => (
+              <TabsTrigger
+                key={style}
+                value={style}
+                title={style === "sketch" ? "Hand-drawn, for working diagrams" : "Straight lines, for reports"}
+              >
+                {style === "sketch" ? "Sketch" : "Clean"}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
 
         <div className="-mx-3 min-h-0 flex-1 overflow-y-auto px-3">
           {nothing && <p className="py-8 text-center text-sm text-muted-foreground">No shapes match “{query}”.</p>}

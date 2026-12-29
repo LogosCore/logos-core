@@ -1,6 +1,7 @@
-import { useRef, useState, type KeyboardEvent } from "react"
+import { useState } from "react"
 import { ChevronRightIcon } from "lucide-react"
 import { SettingRow } from "@/components/ui/settings-rows"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import { ConnectionKindDiagram } from "./connection-kind-diagram"
 import { KIND_FLOWS } from "./connection-kind-flows"
@@ -42,19 +43,9 @@ export function ConnectionKindPicker({
   const reason = (k: string) =>
     !carried.includes(k) ? `The ${channel.name} channel no longer carries it` : usable.includes(k) ? undefined : (why?.(k) ?? "Not usable here")
   const id = `${idPrefix}-kind`
-  const buttons = useRef(new Map<string, HTMLButtonElement>())
   const [explained, setExplained] = useState(false)
   const [step, setStep] = useState<number | null>(null)
   const flow = KIND_FLOWS[value]
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(e.key) || usable.length === 0) return
-    e.preventDefault()
-    const i = usable.indexOf(value)
-    const next = usable[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : usable.length - 1)) % usable.length]
-    if (next !== value) onChange(next)
-    buttons.current.get(next)?.focus()
-  }
 
   return (
     <SettingRow
@@ -102,41 +93,31 @@ export function ConnectionKindPicker({
         )
       }
     >
-      <div
-        id={id}
-        role="radiogroup"
-        aria-label="Kind"
-        className="flex flex-wrap gap-0.5 self-start rounded-lg border bg-muted/40 p-0.5"
-        onKeyDown={onKeyDown}
+      <Tabs
+        value={value}
+        onValueChange={(v) => {
+          const next = String(v)
+          if (next !== value) onChange(next)
+        }}
+        className="gap-0 self-start"
       >
-        {options.map((k) => {
-          const on = k === value
-          const off = reason(k) !== undefined
-          return (
-            <button
-              key={k}
-              ref={(el) => {
-                if (el) buttons.current.set(k, el)
-                else buttons.current.delete(k)
-              }}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              tabIndex={on ? 0 : -1}
-              disabled={disabled || off}
-              title={reason(k) ?? kindNotes[k] ?? k}
-              onClick={() => !on && onChange(k)}
-              className={cn(
-                "h-6.5 rounded-md px-3 text-sm transition-colors disabled:cursor-not-allowed",
-                on ? "bg-card shadow-sm ring-1 ring-border" : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
-                off && "opacity-40",
-              )}
-            >
-              {k}
-            </button>
-          )
-        })}
-      </div>
+        <TabsList id={id} aria-label="Kind" className="h-auto flex-wrap gap-0.5">
+          {options.map((k) => {
+            const off = reason(k) !== undefined
+            return (
+              <TabsTrigger
+                key={k}
+                value={k}
+                disabled={disabled || off}
+                title={reason(k) ?? kindNotes[k] ?? k}
+                className={cn("h-7", off && "opacity-40")}
+              >
+                {k}
+              </TabsTrigger>
+            )
+          })}
+        </TabsList>
+      </Tabs>
     </SettingRow>
   )
 }

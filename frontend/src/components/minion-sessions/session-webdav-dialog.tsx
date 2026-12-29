@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { MinionSessionFieldsFragment } from "@/graphql/gql/graphql"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
-import { TabButton } from "./tab-button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export function SessionWebDavDialog({
   session,
@@ -43,16 +43,12 @@ function SessionWebDavBody({ session }: { session: MinionSessionFieldsFragment }
       </DialogHeader>
 
       <div className="flex min-w-0 flex-col gap-3 text-sm">
-        <div className="flex items-center gap-1">
-          <TabButton active={activeScope === "machine"} onClick={() => setScope("machine")}>
-            This machine
-          </TabButton>
-          {opUrl && (
-            <TabButton active={activeScope === "operation"} onClick={() => setScope("operation")}>
-              Whole operation
-            </TabButton>
-          )}
-        </div>
+        <Tabs value={activeScope} onValueChange={(v) => setScope(v as "machine" | "operation")} className="gap-0">
+          <TabsList size="sm">
+            <TabsTrigger value="machine">This machine</TabsTrigger>
+            {opUrl && <TabsTrigger value="operation">Whole operation</TabsTrigger>}
+          </TabsList>
+        </Tabs>
 
         <div className="flex min-w-0 flex-col gap-3">
           <CommandBlock

@@ -40,7 +40,7 @@ import { DeleteScreenshotButton, DeleteScreenshotDialog } from "./delete-screens
 import { RecordingBrowser } from "./recordings-view"
 import { mediaSessionLabel, type MediaSession } from "./session-media-label"
 import { emptySelection, selectLoaded, selectedIds, selectionIn, toggleSelected, type SessionSelection } from "./session-selection"
-import { TabButton } from "./tab-button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import { ErrorBanner } from "@/components/ui/error-banner"
 const API_URL = import.meta.env.VITE_API_URL as string
@@ -101,19 +101,19 @@ export function SessionMedia({ sessionId }: { sessionId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {sessions.filter((s) => s.id !== sessionId).map((s) => <SessionTaskSubscription key={s.id} sessionId={s.id} />)}
-      <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
-        <TabButton active={section === "recordings"} onClick={() => setSection("recordings")}>
-          <span className="inline-flex items-center gap-1.5">
-            Recordings
-            {recordingsCount != null && <span className="text-muted-foreground tabular-nums">{recordingsCount}</span>}
-          </span>
-        </TabButton>
-        <TabButton active={section === "screenshots"} onClick={() => setSection("screenshots")}>
-          <span className="inline-flex items-center gap-1.5">
-            Screenshots
-            {screenshotsCount != null && <span className="text-muted-foreground tabular-nums">{screenshotsCount}</span>}
-          </span>
-        </TabButton>
+      <div className="flex shrink-0 items-center gap-2 border-b px-2 py-1">
+        <Tabs value={section} onValueChange={(v) => setSection(v as "recordings" | "screenshots")} className="gap-0">
+          <TabsList size="sm">
+            <TabsTrigger value="recordings">
+              Recordings
+              {recordingsCount != null && <span className="text-muted-foreground tabular-nums">{recordingsCount}</span>}
+            </TabsTrigger>
+            <TabsTrigger value="screenshots">
+              Screenshots
+              {screenshotsCount != null && <span className="text-muted-foreground tabular-nums">{screenshotsCount}</span>}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
         <div className="ml-auto">
           <Select value={sessionFilter} onValueChange={(value) => setSessionFilter(value ?? ALL_SESSIONS)}>
             <SelectTrigger size="sm" className="h-6 min-w-40 text-xs" aria-label="Filter media by session">

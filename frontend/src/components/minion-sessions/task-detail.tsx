@@ -60,7 +60,7 @@ import { DelegateView } from "./delegate-view"
 import { FRONT_FORWARD, FRONT_TERMINAL, FRONT_VPN } from "./tunnel-values"
 import type { DeleteTarget } from "./delete-dialog"
 import type { UploadTarget } from "./upload-target"
-import { TabButton } from "./tab-button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { MenuCommand } from "./action-menu"
 import { findMatches, MAX_MATCHES, segments } from "./output-find"
 import { FINISHED, markedBy, useTaskActions, type Task } from "./task-actions"
@@ -360,62 +360,56 @@ export function TaskDetail({
       {/* One line: the tabs, where it stands, what can be done. The command
           itself is the list's picked row. */}
       <div className="flex items-center gap-2 border-b px-2 py-1">
-        <div className="flex shrink-0 items-center gap-1">
-          <TabButton active={shown === "output"} onClick={() => setTab("output")}>
-            {helpView ? "Commands" : "Output"}
-          </TabButton>
-          {hasData && (
-            <TabButton active={shown === "data"} onClick={() => setTab("data")}>
-              {isDelegate ? "Delegate" : isFile ? "File" : isUpload ? "Upload" : isStream ? "Stream" : isTunnel ? (t.tunnel?.front === FRONT_FORWARD ? "Forward" : t.tunnel?.front === FRONT_TERMINAL ? "Terminal" : t.tunnel?.front === FRONT_VPN ? "VPN" : t.tunnel && isDesktopFront(t.tunnel.front) ? desktopName(t.tunnel.front) : "Proxy") : isMedia ? "Live" : "Data"}
-            </TabButton>
-          )}
-          {files.length > 0 && (
-            <TabButton active={shown === "files"} onClick={() => setTab("files")} title="The files kept with the task">
-              <span className="inline-flex items-center gap-1.5">
+        <Tabs value={shown} onValueChange={(v) => setTab(v as typeof shown)} className="shrink-0 gap-0">
+          <TabsList size="sm">
+            <TabsTrigger value="output">
+              {helpView ? "Commands" : "Output"}
+            </TabsTrigger>
+            {hasData && (
+              <TabsTrigger value="data">
+                {isDelegate ? "Delegate" : isFile ? "File" : isUpload ? "Upload" : isStream ? "Stream" : isTunnel ? (t.tunnel?.front === FRONT_FORWARD ? "Forward" : t.tunnel?.front === FRONT_TERMINAL ? "Terminal" : t.tunnel?.front === FRONT_VPN ? "VPN" : t.tunnel && isDesktopFront(t.tunnel.front) ? desktopName(t.tunnel.front) : "Proxy") : isMedia ? "Live" : "Data"}
+              </TabsTrigger>
+            )}
+            {files.length > 0 && (
+              <TabsTrigger value="files" title="The files kept with the task">
                 Files
                 <span className="text-muted-foreground tabular-nums">{files.length}</span>
-              </span>
-            </TabButton>
-          )}
-          {recorded && (
-            <TabButton
-              active={shown === "recordings"}
-              onClick={() => setTab("recordings")}
-              title={
-                isMedia
-                  ? "The stream, recorded: it plays here once it ended, a video"
-                  : isDesktop
-                    ? "Each desktop opened here, recorded: they play here"
-                    : "Each terminal session, recorded: they play here"
-              }
-            >
-              <span className="inline-flex items-center gap-1.5">
+              </TabsTrigger>
+            )}
+            {recorded && (
+              <TabsTrigger
+                value="recordings"
+                title={
+                  isMedia
+                    ? "The stream, recorded: it plays here once it ended, a video"
+                    : isDesktop
+                      ? "Each desktop opened here, recorded: they play here"
+                      : "Each terminal session, recorded: they play here"
+                }
+              >
                 Recordings
                 {t.recordings > 0 && <span className="text-muted-foreground tabular-nums">{t.recordings}</span>}
-              </span>
-            </TabButton>
-          )}
-          {isComposite && (
-            <TabButton
-              active={shown === "composite"}
-              onClick={() => setTab("composite")}
-              title="What its factory's code decided: its status, its own op, its subtasks"
-            >
-              Composite
-            </TabButton>
-          )}
-          {hasFeedback && (
-            <TabButton active={shown === "feedback"} onClick={() => setTab("feedback")} title={feedbackTitle}>
-              <span className="inline-flex items-center gap-1.5">
+              </TabsTrigger>
+            )}
+            {isComposite && (
+              <TabsTrigger
+                value="composite"
+                title="What its factory's code decided: its status, its own op, its subtasks"
+              >
+                Composite
+              </TabsTrigger>
+            )}
+            {hasFeedback && (
+              <TabsTrigger value="feedback" title={feedbackTitle}>
                 Feedback
                 <FeedbackCounts errors={counts.errors} warnings={counts.warnings} infos={counts.infos} className="gap-1.5" title={feedbackTitle} />
-              </span>
-            </TabButton>
-          )}
-          <TabButton active={shown === "json"} onClick={() => setTab("json")} title="The task as core keeps it: for debugging">
-            JSON
-          </TabButton>
-        </div>
+              </TabsTrigger>
+            )}
+            <TabsTrigger value="json" title="The task as core keeps it: for debugging">
+              JSON
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 border-l pl-2">
           <StateLabel t={t} held={held} />
           {t.composite?.status && <StatusLine status={t.composite.status} />}

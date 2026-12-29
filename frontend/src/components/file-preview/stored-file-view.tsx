@@ -6,7 +6,7 @@ import { isPreviewOversized } from "@/components/file-preview/source"
 import { fileTypeName } from "@/components/file-preview/type-name"
 import { FileHexView } from "@/components/minion-sessions/file-hex-view"
 import type { HexPlace } from "@/components/minion-sessions/hex"
-import { TabButton } from "@/components/minion-sessions/tab-button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useByteBlocks } from "@/components/minion-sessions/use-byte-blocks"
 import { VerifyHashCard } from "@/components/minion-sessions/verify-hash-card"
 import { Button } from "@/components/ui/button"
@@ -54,13 +54,15 @@ export function StoredFileView({
   const LABEL: Record<View, string> = { preview: "Preview", overview: "Overview", hex: "Hex" }
   const toolbar = (tools: ReactNode) => (
     <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1">
-      <div className="flex shrink-0 items-center gap-1">
-        {views.map((v) => (
-          <TabButton key={v} active={view === v} onClick={() => setPicked(v)}>
-            {LABEL[v]}
-          </TabButton>
-        ))}
-      </div>
+      <Tabs value={view} onValueChange={(v) => setPicked(v as View)} className="shrink-0 gap-0">
+        <TabsList size="sm">
+          {views.map((v) => (
+            <TabsTrigger key={v} value={v}>
+              {LABEL[v]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5 px-1" title={name}>
         <span className="truncate text-sm font-medium">{name}</span>
         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatBytes(size)}</span>

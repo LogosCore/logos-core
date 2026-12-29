@@ -49,7 +49,7 @@ export function WikiTreeModeToggle({
       }}
       className="gap-0"
     >
-      <TabsList className="h-7 gap-0.5 p-0.5">
+      <TabsList size="sm" className="gap-0.5">
         {hasRealScope && (
           <Tooltip>
             <TooltipTrigger

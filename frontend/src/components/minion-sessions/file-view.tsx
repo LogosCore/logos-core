@@ -16,7 +16,7 @@ import { FileHexView } from "./file-hex-view"
 import { FileStringsView } from "./file-strings-view"
 import { LiveTextPane } from "./live-text-pane"
 import { hexPlaceOf, type HexPlace } from "./hex"
-import { TabButton } from "./tab-button"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { savedName } from "./verify-commands"
 import { VerifyHashCard } from "./verify-hash-card"
 import { useByteBlocks } from "./use-byte-blocks"
@@ -100,13 +100,15 @@ export function FileView({
   const toolbar = (tools: ReactNode) => (
     <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 border-b px-2 py-1">
       {start}
-      <div className="flex shrink-0 items-center gap-1">
-        {views.map((v) => (
-          <TabButton key={v} active={view === v} onClick={() => setPicked(v)}>
-            {LABEL[v]}
-          </TabButton>
-        ))}
-      </div>
+      <Tabs value={view} onValueChange={(v) => setPicked(v as View)} className="shrink-0 gap-0">
+        <TabsList size="sm">
+          {views.map((v) => (
+            <TabsTrigger key={v} value={v}>
+              {LABEL[v]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5 px-1" title={f.name}>
         <FileTypeIcon contentType={contentType} filename={name} className="size-3.5 shrink-0 self-center text-muted-foreground" />
         <span className="truncate font-mono text-xs font-medium">{name}</span>
