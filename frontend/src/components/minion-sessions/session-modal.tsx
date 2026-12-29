@@ -466,7 +466,7 @@ function PeersCard({ s }: { s: Session }) {
             id: p.address,
             content: (
               <span>
-                last seen <When at={p.lastSeen} now={now} /> · {p.count}×
+                last seen <When at={p.lastSeen} now={now} />
                 {p.address === s.peerAddress && <span className="text-muted-foreground"> · current</span>}
                 <div className="text-xs text-muted-foreground">
                   first seen <FormattedDateTimeText date={p.firstSeen} />

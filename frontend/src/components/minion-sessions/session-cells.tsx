@@ -111,13 +111,13 @@ function connNote(s: MinionSessionFieldsFragment, now: number): string[] {
   return lines
 }
 
-/** When an external address was last seen, and how many messages came from it. */
-function PeerSeen({ lastSeen, count }: { lastSeen: string; count: number }) {
+/** When an external address was last seen. */
+function PeerSeen({ lastSeen }: { lastSeen: string }) {
   // Each check-in through it moves it.
   const hover = useSteadyTitle(`Last seen ${formatAbsolute(lastSeen)}`)
   return (
     <span {...hover}>
-      <TimeAgo at={lastSeen} /> · {count}×
+      <TimeAgo at={lastSeen} />
     </span>
   )
 }
@@ -212,7 +212,7 @@ export function SessionCell({ id, session: s, ctx }: { id: SessionColumnId; sess
           noun="external addresses"
           detail={(address) => {
             const p = s.peers.find((x) => x.address === address)
-            return p && <PeerSeen lastSeen={p.lastSeen} count={p.count} />
+            return p && <PeerSeen lastSeen={p.lastSeen} />
           }}
         />
       )
