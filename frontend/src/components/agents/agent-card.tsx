@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Switch } from "@/components/ui/switch"
-import { ConfirmDialog } from "@/components/keys/confirm-dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   useDeleteAgentKey,
   useRegenerateAgentKey,
@@ -186,20 +186,22 @@ export function AgentCard({ row }: { row: AgentRow }) {
         open={confirmRegen}
         title={`Regenerate "${row.name}"?`}
         description="The current token stops working immediately. Any agent using it will need the new one."
-        confirmLabel={regenerate.isPending ? "Regenerating…" : "Regenerate"}
+        confirmLabel="Regenerate"
+        pendingLabel="Regenerating…"
+        pending={regenerate.isPending}
         onCancel={() => setConfirmRegen(false)}
         onConfirm={handleRegenerate}
-        disabled={regenerate.isPending}
         destructive
       />
       <ConfirmDialog
         open={confirmDelete}
         title={`Delete "${row.name}"?`}
         description="The token stops working immediately and the key cannot be recovered. Everything the agent already did stays on the timeline."
-        confirmLabel={remove.isPending ? "Deleting…" : "Delete"}
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
+        pending={remove.isPending}
         onCancel={() => setConfirmDelete(false)}
         onConfirm={handleDelete}
-        disabled={remove.isPending}
         destructive
       />
     </div>

@@ -20,7 +20,7 @@ import { Permissions } from "@/constants/permissions"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import type { UsersQuery } from "@/graphql/gql/graphql"
 import { useAdminDeleteAPIKey, useAdminSetAPIKeyEnabled } from "@/graphql/hooks/api-keys"
-import { ConfirmDialog } from "@/components/keys/confirm-dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { roleLabel } from "./roles"
 
 type UserRow = UsersQuery["users"]["edges"][number]["node"]
@@ -212,10 +212,11 @@ export function UsersTable({
       open={keyToDelete !== null}
       title="Delete API key?"
       description={`${keyToDelete?.username ?? ""}'s API key stops working at once. They can generate a new one.`}
-      confirmLabel={deleteKey.isPending ? "Deleting..." : "Delete"}
+      confirmLabel="Delete"
+      pendingLabel="Deleting…"
+      pending={deleteKey.isPending}
       onCancel={() => setKeyToDelete(null)}
       onConfirm={confirmDeleteKey}
-      disabled={deleteKey.isPending}
       destructive
     />
     </>

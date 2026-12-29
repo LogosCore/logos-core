@@ -1,18 +1,9 @@
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useCredentialStore } from "@/stores/credentials"
-import { useCredentialUsage } from "@/graphql/hooks/credentials"
+import { useCredentialUsage, useDeleteCredential } from "@/graphql/hooks/credentials"
 import { UsageWarning } from "@/components/findings/credential-usage"
 import { liveUses, usesText } from "@/components/findings/credential-usage-text"
-import { useDeleteCredential } from "@/graphql/hooks/credentials"
 
 export function DeleteCredentialDialog() {
   const deleteDialogOpen = useCredentialStore((s) => s.deleteDialogOpen)
@@ -34,50 +25,33 @@ export function DeleteCredentialDialog() {
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={deleteDialogOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          setError(null)
-          closeDeleteDialog()
-        }
+      onCancel={() => {
+        setError(null)
+        closeDeleteDialog()
       }}
+      onConfirm={handleDelete}
+      title="Delete credential"
+      description={
+        <>
+          Are you sure you want to delete{" "}
+          <span className="font-medium text-foreground">{selected?.name}</span>?
+          This will remove all of its comments as well. This action cannot be undone.
+        </>
+      }
+      error={error}
+      confirmLabel="Delete"
+      pendingLabel="Deleting…"
+      pending={deleteCredential.isPending}
+      destructive
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete credential</DialogTitle>
-          <DialogDescription>
-            Are you sure you want to delete{" "}
-            <span className="font-medium text-foreground">
-              {selected?.name}
-            </span>
-            ? This will remove all of its comments as well. This action cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        {usage && liveUses(usage) > 0 && (
-          <UsageWarning>
-            Used by {usesText(usage)}: their channel gets nothing to log in with until they are given
-            another.
-          </UsageWarning>
-        )}
-        {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={closeDeleteDialog}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleDelete}
-            disabled={deleteCredential.isPending}
-          >
-            {deleteCredential.isPending ? "Deleting..." : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      {usage && liveUses(usage) > 0 && (
+        <UsageWarning>
+          Used by {usesText(usage)}: their channel gets nothing to log in with until they are given
+          another.
+        </UsageWarning>
+      )}
+    </ConfirmDialog>
   )
 }

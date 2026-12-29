@@ -1,9 +1,9 @@
 import { useState } from "react"
-import { Loader2Icon, Trash2Icon } from "lucide-react"
+import { Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import type { MinionTaskFieldsFragment } from "@/graphql/gql/graphql"
 import { useDeleteScreenshots } from "@/graphql/hooks/minion-tasks"
 import { formatBytes } from "@/lib/format-bytes"
@@ -36,83 +36,65 @@ export function DeleteScreenshotDialog({
   const single = files.length === 1 ? files[0] : null
   const totalBytes = files.reduce((sum, f) => sum + f.size, 0)
 
+  function handleConfirm() {
+    setFailure(null)
+    setProgress(files.length > 1 ? { done: 0, total: files.length } : null)
+    del.mutate(
+      {
+        files,
+        onProgress: files.length > 1 ? (done, total) => setProgress({ done, total }) : undefined,
+      },
+      {
+        onSuccess: ({ deleted, failed }) => {
+          setProgress(null)
+          const deletedIds = deleted.map((d) => d.id)
+          if (deletedIds.length > 0) onDeleted?.(deletedIds)
+          if (failed.length === 0) {
+            toast.success(deleted.length === 1 ? "Screenshot deleted" : `${deleted.length} screenshots deleted`)
+            onOpenChange(false)
+            return
+          }
+          const firstErr = errorMessage(failed[0].error, "Could not delete the screenshot")
+          if (deleted.length > 0) {
+            toast.warning(`${deleted.length} deleted, ${failed.length} failed`)
+            setFailure(`${failed.length} of ${files.length} could not be deleted: ${firstErr}`)
+          } else {
+            setFailure(firstErr)
+          }
+        },
+        onError: (err) => {
+          setProgress(null)
+          setFailure(errorMessage(err, "Could not delete the screenshot"))
+        },
+      },
+    )
+  }
+
   return (
-    <Dialog
+    <ConfirmDialog
       open={open}
+      asForm
       onOpenChange={(next) => {
-        if (!next && del.isPending) return
         if (!next) {
           setFailure(null)
           setProgress(null)
         }
         onOpenChange(next)
       }}
-    >
-      <DialogContent className="sm:max-w-md">
-        {open && (
-          <form
-            className="flex min-w-0 flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              setFailure(null)
-              setProgress(files.length > 1 ? { done: 0, total: files.length } : null)
-              del.mutate(
-                {
-                  files,
-                  onProgress: files.length > 1 ? (done, total) => setProgress({ done, total }) : undefined,
-                },
-                {
-                  onSuccess: ({ deleted, failed }) => {
-                    setProgress(null)
-                    const deletedIds = deleted.map((d) => d.id)
-                    if (deletedIds.length > 0) onDeleted?.(deletedIds)
-                    if (failed.length === 0) {
-                      toast.success(deleted.length === 1 ? "Screenshot deleted" : `${deleted.length} screenshots deleted`)
-                      onOpenChange(false)
-                      return
-                    }
-                    const firstErr = errorMessage(failed[0].error, "Could not delete the screenshot")
-                    if (deleted.length > 0) {
-                      toast.warning(`${deleted.length} deleted, ${failed.length} failed`)
-                      setFailure(`${failed.length} of ${files.length} could not be deleted: ${firstErr}`)
-                    } else {
-                      setFailure(firstErr)
-                    }
-                  },
-                  onError: (err) => {
-                    setProgress(null)
-                    setFailure(errorMessage(err, "Could not delete the screenshot"))
-                  },
-                },
-              )
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>{single ? "Delete screenshot?" : `Delete ${files.length} screenshots?`}</DialogTitle>
-              <DialogDescription>
-                {single
-                  ? `${single.name} (${formatBytes(single.size)}): its picture, thumbnail and record will be deleted. Its task and result stay. This cannot be undone.`
-                  : `${files.length} screenshots (${formatBytes(totalBytes)}): their pictures, thumbnails and records will be deleted. Their tasks and results stay. This cannot be undone.`}
-              </DialogDescription>
-            </DialogHeader>
-            {failure && <p className="text-sm text-destructive">{failure}</p>}
-            <DialogFooter>
-              <Button type="button" variant="outline" disabled={del.isPending} onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="destructive" disabled={del.isPending}>
-                {del.isPending ? <Loader2Icon className="animate-spin" /> : <Trash2Icon />}
-                {del.isPending && progress
-                  ? `Deleting ${progress.done}/${progress.total}…`
-                  : single
-                    ? "Delete"
-                    : `Delete ${files.length}`}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+      onConfirm={handleConfirm}
+      title={single ? "Delete screenshot?" : `Delete ${files.length} screenshots?`}
+      description={
+        single
+          ? `${single.name} (${formatBytes(single.size)}): its picture, thumbnail and record will be deleted. Its task and result stay. This cannot be undone.`
+          : `${files.length} screenshots (${formatBytes(totalBytes)}): their pictures, thumbnails and records will be deleted. Their tasks and results stay. This cannot be undone.`
+      }
+      error={failure}
+      confirmLabel={single ? "Delete" : `Delete ${files.length}`}
+      pendingLabel={progress ? `Deleting ${progress.done}/${progress.total}…` : undefined}
+      confirmIcon={<Trash2Icon />}
+      pending={del.isPending}
+      destructive
+    />
   )
 }
 

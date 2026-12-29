@@ -1,14 +1,6 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import { isUnfinished, useDeleteBuild } from "@/graphql/hooks/builds"
 
@@ -51,40 +43,34 @@ export function DeleteBuildDialog({
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={build !== null}
-      onOpenChange={(o) => {
-        if (!o && !del.isPending) {
-          setError(null)
-          onClose()
-        }
+      onCancel={() => {
+        setError(null)
+        onClose()
       }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            Delete the build of{" "}
-            <span className="font-mono">
-              {build?.moduleName} · {build?.target}
-            </span>
-            ?
-          </DialogTitle>
-          <DialogDescription>
-            {build && isUnfinished(build.state) && "It is still running and is cancelled first. "}
-            The build record, its artifact and its minion are removed for good. Open sessions keep running; an unopened
-            minion of this build can no longer open a new session.
-          </DialogDescription>
-        </DialogHeader>
-        {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={del.isPending}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={confirm} disabled={del.isPending}>
-            {del.isPending ? "Deleting..." : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      onConfirm={confirm}
+      title={
+        <>
+          Delete the build of{" "}
+          <span className="font-mono">
+            {build?.moduleName} · {build?.target}
+          </span>
+          ?
+        </>
+      }
+      description={
+        <>
+          {build && isUnfinished(build.state) && "It is still running and is cancelled first. "}
+          The build record, its artifact and its minion are removed for good. Open sessions keep running; an unopened
+          minion of this build can no longer open a new session.
+        </>
+      }
+      error={error}
+      confirmLabel="Delete"
+      pendingLabel="Deleting…"
+      pending={del.isPending}
+      destructive
+    />
   )
 }

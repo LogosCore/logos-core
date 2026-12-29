@@ -1,13 +1,5 @@
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useHostStore } from "@/stores/hosts"
 import { useDeleteHost } from "@/graphql/hooks/hosts"
 
@@ -32,40 +24,24 @@ export function DeleteHostDialog() {
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={deleteDialogOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          setError(null)
-          closeDeleteDialog()
-        }
+      onCancel={() => {
+        setError(null)
+        closeDeleteDialog()
       }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Delete host</DialogTitle>
-          <DialogDescription>
-            Delete <strong>{selected.hostname}</strong>? This cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={closeDeleteDialog}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleDelete}
-            disabled={deleteHost.isPending}
-          >
-            {deleteHost.isPending ? "Deleting..." : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      onConfirm={handleDelete}
+      title="Delete host"
+      description={
+        <>
+          Delete <strong>{selected.hostname}</strong>? This cannot be undone.
+        </>
+      }
+      error={error}
+      confirmLabel="Delete"
+      pendingLabel="Deleting…"
+      pending={deleteHost.isPending}
+      destructive
+    />
   )
 }

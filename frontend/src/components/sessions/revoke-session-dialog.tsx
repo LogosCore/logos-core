@@ -1,13 +1,5 @@
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useSessionStore } from "@/stores/sessions"
 import { useRevokeSession, useAdminRevokeSession } from "@/graphql/hooks/sessions"
 
@@ -35,41 +27,20 @@ export function RevokeSessionDialog() {
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={revokeDialogOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          closeRevokeDialog()
-          setError(null)
-        }
+      onCancel={() => {
+        closeRevokeDialog()
+        setError(null)
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Revoke Session</DialogTitle>
-          <DialogDescription>
-            Are you sure you want to revoke this session? The user will be
-            logged out on that device.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={closeRevokeDialog}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleRevoke}
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Revoking..." : "Revoke"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      onConfirm={handleRevoke}
+      title="Revoke Session"
+      description="Are you sure you want to revoke this session? The user will be logged out on that device."
+      error={error}
+      confirmLabel="Revoke"
+      pendingLabel="Revoking…"
+      pending={mutation.isPending}
+      destructive
+    />
   )
 }

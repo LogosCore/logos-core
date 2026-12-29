@@ -1,14 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "react-router"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useWikiStore } from "@/stores/wiki"
 import { useDeleteWikiDocument } from "@/graphql/hooks/wiki"
 
@@ -42,44 +34,28 @@ export function DeleteWikiDocumentDialog({ documentId }: DeleteWikiDocumentDialo
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={deleteDialogOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          closeDeleteDialog()
-          setError(null)
-        }
+      onCancel={() => {
+        closeDeleteDialog()
+        setError(null)
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete Document</DialogTitle>
-          <DialogDescription>
-            Are you sure you want to delete{" "}
-            <span className="font-medium text-foreground">
-              {deleteTarget?.title}
-            </span>
-            ? This moves the document and its children to trash.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={closeDeleteDialog}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleDelete}
-            disabled={deleteDocument.isPending}
-          >
-            {deleteDocument.isPending ? "Deleting..." : "Move to Trash"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      onConfirm={handleDelete}
+      title="Delete Document"
+      description={
+        <>
+          Are you sure you want to delete{" "}
+          <span className="font-medium text-foreground">
+            {deleteTarget?.title}
+          </span>
+          ? This moves the document and its children to trash.
+        </>
+      }
+      error={error}
+      confirmLabel="Move to Trash"
+      pendingLabel="Deleting…"
+      pending={deleteDocument.isPending}
+      destructive
+    />
   )
 }

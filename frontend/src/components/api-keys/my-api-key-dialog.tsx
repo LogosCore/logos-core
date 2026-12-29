@@ -16,7 +16,7 @@ import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { ConfirmDialog } from "@/components/keys/confirm-dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { FreshTokenBanner } from "@/components/keys/fresh-token-banner"
 import { useAPIKeyStore } from "@/stores/api-keys"
 import {
@@ -218,10 +218,11 @@ function APIKeyDialogBody() {
         open={confirmRegen}
         title="Regenerate API key?"
         description="Your existing token will stop working immediately. Any scripts using it will need to be updated with the new token. The new key is as set here."
-        confirmLabel={regenerate.isPending ? "Regenerating..." : "Regenerate"}
+        confirmLabel="Regenerate"
+        pendingLabel="Regenerating…"
+        pending={regenerate.isPending}
         onCancel={() => setConfirmRegen(false)}
         onConfirm={handleRegenerate}
-        disabled={regenerate.isPending}
         destructive
       >
         <KeySettings readOnly={readOnly} onReadOnly={setReadOnly} expires={expires} onExpires={setExpires} />
@@ -250,10 +251,11 @@ function APIKeyDialogBody() {
         open={confirmDelete}
         title="Delete API key?"
         description="Your token will stop working immediately. You can generate a new one anytime."
-        confirmLabel={deleteKey.isPending ? "Deleting..." : "Delete"}
+        confirmLabel="Delete"
+        pendingLabel="Deleting…"
+        pending={deleteKey.isPending}
         onCancel={() => setConfirmDelete(false)}
         onConfirm={handleDelete}
-        disabled={deleteKey.isPending}
         destructive
       />
     </>

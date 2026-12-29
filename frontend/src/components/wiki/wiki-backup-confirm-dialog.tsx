@@ -1,14 +1,6 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useWikiStore, type BackupConfirmTarget } from "@/stores/wiki"
 import {
   useRestoreWikiDocumentBackup,
@@ -61,47 +53,31 @@ export function WikiBackupConfirmDialog() {
   }
 
   return (
-    <Dialog open={!!target} onOpenChange={(open) => !open && close()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{isRestore ? "Restore from Backup" : "Delete Backup"}</DialogTitle>
-          <DialogDescription>
-            {isRestore
-              ? "Replace the current content with the snapshot from"
-              : "Permanently remove the snapshot from"}{" "}
-            <BackupLabel target={target} />?
-          </DialogDescription>
-          <p className="text-xs text-muted-foreground">
-            {isRestore
-              ? "A safety snapshot of the current content will be created automatically before the restore, so you can roll back."
-              : "This cannot be undone."}
-          </p>
-        </DialogHeader>
-        {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={close} disabled={pending}>
-            Cancel
-          </Button>
-          <Button
-            variant={isRestore ? "default" : "destructive"}
-            onClick={handleConfirm}
-            disabled={pending}
-          >
-            {pending
-              ? isRestore
-                ? "Restoring..."
-                : "Deleting..."
-              : isRestore
-                ? "Restore"
-                : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={!!target}
+      onCancel={close}
+      onConfirm={handleConfirm}
+      title={isRestore ? "Restore from Backup" : "Delete Backup"}
+      description={
+        <>
+          {isRestore
+            ? "Replace the current content with the snapshot from"
+            : "Permanently remove the snapshot from"}{" "}
+          <BackupLabel target={target} />?
+        </>
+      }
+      error={error}
+      confirmLabel={isRestore ? "Restore" : "Delete"}
+      pendingLabel={isRestore ? "Restoring…" : "Deleting…"}
+      pending={pending}
+      destructive={!isRestore}
+    >
+      <p className="text-xs text-muted-foreground">
+        {isRestore
+          ? "A safety snapshot of the current content will be created automatically before the restore, so you can roll back."
+          : "This cannot be undone."}
+      </p>
+    </ConfirmDialog>
   )
 }
 

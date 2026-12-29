@@ -1,13 +1,5 @@
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useTaskStore } from "@/stores/tasks"
 import { useDeleteTask } from "@/graphql/hooks/tasks"
 
@@ -35,48 +27,24 @@ export function DeleteTaskDialog() {
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={deleteDialogOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          setError(null)
-          closeDeleteDialog()
-        }
+      onCancel={() => {
+        setError(null)
+        closeDeleteDialog()
       }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Delete task</DialogTitle>
-          <DialogDescription>
-            {selected
-              ? `“${selected.name}” will move to the trash. You can restore it later.`
-              : "This task will move to the trash."}
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => closeDeleteDialog()}
-            disabled={deleteTask.isPending}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={handleConfirm}
-            disabled={deleteTask.isPending}
-          >
-            {deleteTask.isPending ? "Deleting…" : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      onConfirm={handleConfirm}
+      title="Delete task"
+      description={
+        selected
+          ? `“${selected.name}” will move to the trash. You can restore it later.`
+          : "This task will move to the trash."
+      }
+      error={error}
+      confirmLabel="Delete"
+      pendingLabel="Deleting…"
+      pending={deleteTask.isPending}
+      destructive
+    />
   )
 }

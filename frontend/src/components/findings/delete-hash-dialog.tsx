@@ -1,13 +1,5 @@
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useHashStore } from "@/stores/hashes"
 import { useDeleteHash } from "@/graphql/hooks/hashes"
 
@@ -32,41 +24,25 @@ export function DeleteHashDialog() {
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={deleteDialogOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          setError(null)
-          closeDeleteDialog()
-        }
+      onCancel={() => {
+        setError(null)
+        closeDeleteDialog()
       }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Delete hash</DialogTitle>
-          <DialogDescription>
-            Delete <strong>{selected.label}</strong>? This cannot be undone. Any
-            wiki references to it will become inert.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={closeDeleteDialog}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleDelete}
-            disabled={deleteHash.isPending}
-          >
-            {deleteHash.isPending ? "Deleting..." : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      onConfirm={handleDelete}
+      title="Delete hash"
+      description={
+        <>
+          Delete <strong>{selected.label}</strong>? This cannot be undone. Any
+          wiki references to it will become inert.
+        </>
+      }
+      error={error}
+      confirmLabel="Delete"
+      pendingLabel="Deleting…"
+      pending={deleteHash.isPending}
+      destructive
+    />
   )
 }

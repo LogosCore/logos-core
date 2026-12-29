@@ -1,13 +1,5 @@
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useOperationStore } from "@/stores/operations"
 import { useDeleteOperation } from "@/graphql/hooks/operations"
 
@@ -31,44 +23,28 @@ export function DeleteOperationDialog() {
   }
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={deleteDialogOpen}
-      onOpenChange={(open) => {
-        if (!open) {
-          closeDialogs()
-          setError(null)
-        }
+      onCancel={() => {
+        closeDialogs()
+        setError(null)
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete Operation</DialogTitle>
-          <DialogDescription>
-            Are you sure you want to delete{" "}
-            <span className="font-medium text-foreground">
-              {selectedOperation?.name}
-            </span>
-            ? This will remove all members and associated data. This action cannot be undone.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={closeDialogs}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={handleDelete}
-            disabled={deleteOperation.isPending}
-          >
-            {deleteOperation.isPending ? "Deleting..." : "Delete"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      onConfirm={handleDelete}
+      title="Delete Operation"
+      description={
+        <>
+          Are you sure you want to delete{" "}
+          <span className="font-medium text-foreground">
+            {selectedOperation?.name}
+          </span>
+          ? This will remove all members and associated data. This action cannot be undone.
+        </>
+      }
+      error={error}
+      confirmLabel="Delete"
+      pendingLabel="Deleting…"
+      pending={deleteOperation.isPending}
+      destructive
+    />
   )
 }
