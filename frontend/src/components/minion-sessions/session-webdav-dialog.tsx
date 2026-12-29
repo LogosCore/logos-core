@@ -1,10 +1,8 @@
 import { useState } from "react"
-import { CopyIcon } from "lucide-react"
 import { desktopDavUrl, fsMachineKey, machineDavUrl, operationDavUrl, rcloneCopyCommand, sessionDavUrl } from "@/components/file-browser/file-browser-export"
-import { Button } from "@/components/ui/button"
+import { CopyButton } from "@/components/ui/copy-button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { MinionSessionFieldsFragment } from "@/graphql/gql/graphql"
-import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export function SessionWebDavDialog({
@@ -85,16 +83,15 @@ function CommandBlock({ label, text, what }: { label: string; text: string; what
         <pre className="min-w-0 flex-1 overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap">
           {text}
         </pre>
-        <Button
+        <CopyButton
+          value={text}
+          label={what}
           variant="outline"
           size="icon-sm"
           className="shrink-0"
           title={`Copy the ${what}`}
           aria-label={`Copy the ${what}`}
-          onClick={() => void copyToClipboard(text, what)}
-        >
-          <CopyIcon />
-        </Button>
+        />
       </div>
     </div>
   )

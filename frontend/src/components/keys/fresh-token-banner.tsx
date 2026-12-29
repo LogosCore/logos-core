@@ -1,7 +1,7 @@
 import { useState } from "react"
-import { toast } from "sonner"
-import { AlertTriangleIcon, CheckIcon, CopyIcon, EyeIcon, EyeOffIcon } from "lucide-react"
+import { AlertTriangleIcon, EyeIcon, EyeOffIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { CopyButton } from "@/components/ui/copy-button"
 
 /**
  * Shows a freshly-minted credential exactly once. Shared by the API key and
@@ -20,17 +20,6 @@ export function FreshTokenBanner({
   onDismiss: () => void
 }) {
   const [revealed, setRevealed] = useState(false)
-  const [copied, setCopied] = useState(false)
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(token)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch {
-      toast.error("Failed to copy to clipboard")
-    }
-  }
 
   return (
     <div className="min-w-0 rounded-md border border-yellow-500/50 bg-yellow-500/10 p-3 space-y-2">
@@ -53,9 +42,14 @@ export function FreshTokenBanner({
         >
           {revealed ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
         </Button>
-        <Button size="icon-sm" variant="outline" onClick={handleCopy} title="Copy">
-          {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
-        </Button>
+        <CopyButton
+          value={token}
+          label="token"
+          showToast={false}
+          variant="outline"
+          size="icon-sm"
+          iconClassName="size-4"
+        />
       </div>
       <div className="flex justify-end">
         <Button size="sm" variant="ghost" onClick={onDismiss}>

@@ -1,9 +1,7 @@
 import { type FormEvent, useState } from "react"
-import { toast } from "sonner"
 import {
   ArrowRightLeftIcon,
   CheckIcon,
-  CopyIcon,
   KeyIcon,
   LinkIcon,
   PencilIcon,
@@ -23,6 +21,7 @@ import {
 } from "@/lib/credential-fields"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { CopyButton, useCopyFeedback } from "@/components/ui/copy-button"
 import {
   Dialog,
   DialogContent,
@@ -232,7 +231,7 @@ export function CredentialDetailsDialog() {
                                 </span>
                               )}
                             </span>
-                            <CopyIconButton
+                            <CopyButton
                               value={k.content}
                               label={copyLabel}
                             />
@@ -266,7 +265,7 @@ export function CredentialDetailsDialog() {
                         </span>
                         <div className="justify-self-end">
                           {p.value ? (
-                            <CopyIconButton value={p.value} label={p.name} />
+                            <CopyButton value={p.value} label={p.name} />
                           ) : null}
                         </div>
                       </div>
@@ -325,7 +324,7 @@ function BlobRow({ label, value }: { label: string; value: string }) {
         <span className="flex-1 text-xs uppercase text-muted-foreground">
           {label}
         </span>
-        <CopyIconButton value={value} label={label.toLowerCase()} />
+        <CopyButton value={value} label={label.toLowerCase()} />
       </div>
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 font-mono text-xs">
         {value}
@@ -393,14 +392,12 @@ function FieldRow({
       </div>
       <div className="justify-self-end">
         {copyValue ? (
-          <CopyIconButton value={copyValue} label={copyLabel ?? label} />
+          <CopyButton value={copyValue} label={copyLabel ?? label} />
         ) : null}
       </div>
     </div>
   )
 }
-
-const COPIED_RESET_MS = 1500
 
 // Copies a shareable deep-link URL to the credential. Pairs with the
 // `?credential=<id>` consumer in `pages/findings.tsx`.
@@ -411,25 +408,14 @@ function CopyShareLinkButton({
   credentialId: string
   className?: string
 }) {
-  const [copied, setCopied] = useState(false)
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(buildCredentialShareUrl(credentialId))
-      setCopied(true)
-      toast.success("Link copied")
-      setTimeout(() => setCopied(false), COPIED_RESET_MS)
-    } catch {
-      toast.error("Failed to copy link")
-    }
-  }
+  const { copied, copy } = useCopyFeedback({ label: "link", showToast: true })
 
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon-sm"
-      onClick={handleCopy}
+      onClick={() => void copy(buildCredentialShareUrl(credentialId))}
       aria-label="Copy link to this credential"
       title="Copy link to this credential"
       className={className}
@@ -438,40 +424,6 @@ function CopyShareLinkButton({
         <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
       ) : (
         <LinkIcon className="size-3.5" />
-      )}
-    </Button>
-  )
-}
-
-// Tiny inline copy-to-clipboard button. Shows a check icon on success and
-// resets after a short delay; surfaces clipboard errors via sonner.
-function CopyIconButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false)
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-      toast.success(`Copied ${label}`)
-      setTimeout(() => setCopied(false), COPIED_RESET_MS)
-    } catch {
-      toast.error(`Failed to copy ${label}`)
-    }
-  }
-
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      onClick={handleCopy}
-      aria-label={`Copy ${label}`}
-      title={`Copy ${label}`}
-    >
-      {copied ? (
-        <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-      ) : (
-        <CopyIcon className="size-3.5" />
       )}
     </Button>
   )

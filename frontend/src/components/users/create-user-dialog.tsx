@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/password-input"
 import { Switch } from "@/components/ui/switch"
 import { useUserStore } from "@/stores/users"
 import { useCreateUser } from "@/graphql/hooks/users"
@@ -84,10 +85,9 @@ export function CreateUserDialog() {
             </Field>
             <Field>
               <FieldLabel htmlFor="create-password">Password</FieldLabel>
-              <Input
+              <PasswordInput
                 id="create-password"
                 name="password"
-                type="password"
                 minLength={12}
                 placeholder="12 characters at least"
                 required

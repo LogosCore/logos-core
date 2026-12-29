@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { useCopyFeedback } from "@/components/ui/copy-button"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
@@ -376,21 +377,8 @@ function ControlButton({
 // Copy-to-clipboard control at the start of the command-hint line. Renders
 // nothing when there's no command to copy. Briefly swaps to a check on success.
 function HintCopyButton({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useCopyFeedback({ silentError: true, resetMs: 1200 })
   if (!value) return null
-
-  const copy = () => {
-    if (!navigator.clipboard) return
-    navigator.clipboard
-      .writeText(value)
-      .then(() => {
-        setCopied(true)
-        window.setTimeout(() => setCopied(false), 1200)
-      })
-      .catch(() => {
-        // Clipboard blocked (insecure context / permissions) — no-op.
-      })
-  }
 
   return (
     <button
@@ -399,7 +387,7 @@ function HintCopyButton({ value }: { value: string }) {
       title={copied ? "Copied" : "Copy command"}
       aria-label="Copy command"
       onMouseDown={(e) => e.preventDefault()}
-      onClick={copy}
+      onClick={() => void copy(value)}
     >
       {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
     </button>

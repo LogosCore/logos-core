@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/password-input"
 import { Switch } from "@/components/ui/switch"
 import { useUserStore } from "@/stores/users"
 import { useUser, useUpdateUser } from "@/graphql/hooks/users"
@@ -110,10 +111,9 @@ export function EditUserDialog() {
                   <FieldLabel htmlFor="edit-password">
                     Password
                   </FieldLabel>
-                  <Input
+                  <PasswordInput
                     id="edit-password"
                     name="password"
-                    type="password"
                     minLength={12}
                     placeholder="Blank keeps it; 12 characters at least"
                   />
