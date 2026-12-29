@@ -83,6 +83,11 @@ const virtuosoComponents: Components<unknown, TaskListContext> = {
         </InView>
       </div>
     ) : null,
+  // Keeps the newest row above the horizontal scrollbar: react-virtuoso sizes
+  // its viewport with offsetHeight/getBoundingClientRect().height (which include
+  // the horizontal scrollbar), so scrolling to "LAST" stops short by the bar's
+  // height unless the list has footer room of its own.
+  Footer: () => <div aria-hidden className="h-4" />,
 }
 
 /**
@@ -208,7 +213,16 @@ export function TaskList({
     revealSelectedRef.current = false
     const idx = rows.findIndex((r) => r.task.id === selectedId)
     if (idx >= 0) {
-      virtuosoRef.current?.scrollIntoView({ index: idx, behavior: "auto" })
+      virtuosoRef.current?.scrollIntoView({
+        index: idx,
+        behavior: "auto",
+        calculateViewLocation: ({ itemTop, itemBottom, viewportTop, viewportBottom, locationParams }) => {
+          const sb = scrollerRef.current ? scrollerRef.current.offsetHeight - scrollerRef.current.clientHeight : 0
+          if (itemTop < viewportTop) return { ...locationParams, align: "start" }
+          if (itemBottom > viewportBottom - sb) return { ...locationParams, align: "end", offset: sb }
+          return null
+        },
+      })
     }
   }, [selectedId, rows])
 
@@ -373,7 +387,7 @@ export function TaskList({
           onKeyDown={onKeyDown}
           aria-busy={stale || undefined}
           className={cn(
-            "min-h-0 flex-1 overflow-auto pb-1 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            "no-vertical-scrollbar min-h-0 flex-1 overflow-auto outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             stale && "opacity-60",
           )}
         />
@@ -388,7 +402,7 @@ export function TaskList({
           onKeyDown={onKeyDown}
           aria-busy={stale || undefined}
           className={cn(
-            "min-h-0 flex-1 overflow-auto pb-1 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            "no-vertical-scrollbar min-h-0 flex-1 overflow-auto pb-1 outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
             stale && "opacity-60",
           )}
         >
