@@ -48,6 +48,7 @@ import {
   type VirtualWindow,
 } from "./task-tree"
 import { issuerOf } from "./task-issuer"
+import "./task-list.css"
 
 // The left of a session's console: its tasks, a row each, oldest at the
 // top and the newest at the bottom by the command line, under a heading
