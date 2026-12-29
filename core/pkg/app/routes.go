@@ -263,6 +263,7 @@ func (a *App) mountBuildRoutes(v1 *gin.RouterGroup, c *controllers) {
 	v1.GET("/minion-tasks/:id/output", c.task.DownloadOutput)
 	v1.GET("/minion-tasks/:id/data", c.task.DownloadData)
 	v1.GET("/minion-tasks/:id/table.csv", c.task.DownloadTable)
+	v1.GET("/minion-tasks/:id/progress.txt", c.task.DownloadProgress)
 	// A terminal task's web terminal: a WebSocket, for an operator.
 	v1.GET("/minion-tasks/:id/terminal", c.terminal.Terminal)
 	// A media stream task's frames, live: a WebSocket, for a member.

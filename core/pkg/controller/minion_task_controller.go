@@ -170,6 +170,10 @@ type minionFileFinder interface {
 	FileByID(ctx context.Context, fileID uuid.UUID) (*models.MinionFile, error)
 }
 
+type minionTaskFilesLister interface {
+	FilesOfTask(ctx context.Context, taskID uuid.UUID) ([]models.MinionFile, error)
+}
+
 func (mc *MinionTaskController) DownloadFile(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -484,6 +488,58 @@ func (mc *MinionTaskController) DownloadTable(c *gin.Context) {
 		return
 	}
 	mc.attach(c, t, ".csv", "text/csv; charset=utf-8", b.Bytes())
+}
+
+// DownloadProgress handles GET /api/v1/minion-tasks/{id}/progress.txt.
+//
+// Plain-text list (one remote path per line) of every file successfully
+// downloaded and kept by a mass_file_download task. Intended to be fed back
+// into a subsequent mass_download task's progress_file parameter to resume an
+// interrupted collection without re-downloading already-fetched files.
+//
+//	@Summary		Download a mass_file_download task's completed file paths
+//	@Tags			Minion tasks
+//	@Produce		text/plain
+//	@Security		BearerAuth
+//	@Param			id	path	string	true	"Task ID"
+//	@Failure		404	{object}	responses.ErrorResponse	"no such task, or its result is not mass_file_download"
+//	@Router			/minion-tasks/{id}/progress.txt [get]
+func (mc *MinionTaskController) DownloadProgress(c *gin.Context) {
+	t, ok := mc.viewableTask(c)
+	if !ok {
+		return
+	}
+	if t.Result != protocol.ResultMassFileDownload {
+		c.JSON(http.StatusNotFound, responses.NewErrorResponse("the task's result is not mass_file_download"))
+		return
+	}
+	lister, ok := mc.files.(minionTaskFilesLister)
+	if !ok {
+		mc.logger.Error("MinionFiles implementation does not support FilesOfTask")
+		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+		return
+	}
+	files, err := lister.FilesOfTask(c.Request.Context(), t.TaskID)
+	if err != nil {
+		mc.logger.Error("Failed to list a mass_file_download task's files", zap.String("task_id", t.TaskID.String()), zap.Error(err))
+		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
+		return
+	}
+	var b bytes.Buffer
+	seen := make(map[string]bool, len(files))
+	for _, f := range files {
+		if f.State != models.MinionFileComplete || f.Kind != "" {
+			continue
+		}
+		name := strings.TrimSpace(f.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		b.WriteString(name)
+		b.WriteByte('\n')
+	}
+	mc.attach(c, t, "-progress.txt", "text/plain; charset=utf-8", b.Bytes())
 }
 
 // taskParts is the task the request names, and its parts in seq order,

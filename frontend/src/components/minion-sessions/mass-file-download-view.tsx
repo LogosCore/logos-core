@@ -1,4 +1,4 @@
-import { FolderTreeIcon, LoaderIcon } from "lucide-react"
+import { DownloadIcon, FolderTreeIcon, LoaderIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { InfoCard, LabelRow } from "@/components/ui/info-card"
 import type { MinionTaskFieldsFragment } from "@/graphql/gql/graphql"
@@ -6,6 +6,8 @@ import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
 import type { MassFileDownload } from "./mass-file-download"
 import { FINISHED } from "./task-actions"
+
+const API_URL = import.meta.env.VITE_API_URL as string
 
 // A mass_file_download task's view: where the collection stands, as the
 // minion last said. Its kept files live in the task's Files tab and in the
@@ -22,17 +24,30 @@ export function MassFileDownloadView({
   onOpenInFileBrowser?: (path: string) => void
 }) {
   const running = !FINISHED.has(t.state)
+  const canDownloadProgress = !running && m.downloaded > 0
   const n = (v: number) => v.toLocaleString("en-US")
   const hasWalk = m.root !== undefined || m.folders > 0 || m.entries > 0 || m.unread > 0
   return (
     <div className="flex min-h-0 flex-1 items-start overflow-auto">
       <div className="flex w-full max-w-3xl flex-col gap-4 p-4">
-        {m.root && onOpenInFileBrowser && (
+        {((m.root && onOpenInFileBrowser) || canDownloadProgress) && (
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => onOpenInFileBrowser(m.root!)}>
-              <FolderTreeIcon />
-              Open in File Browser
-            </Button>
+            {m.root && onOpenInFileBrowser && (
+              <Button onClick={() => onOpenInFileBrowser(m.root!)}>
+                <FolderTreeIcon />
+                Open in File Browser
+              </Button>
+            )}
+            {canDownloadProgress && (
+              <Button
+                variant="outline"
+                title="Download the list of successfully downloaded file paths to resume an interrupted mass_download"
+                render={<a href={`${API_URL}/minion-tasks/${encodeURIComponent(t.id)}/progress.txt`} download />}
+              >
+                <DownloadIcon />
+                Download progress
+              </Button>
+            )}
           </div>
         )}
         <InfoCard labelWidth="w-32">
