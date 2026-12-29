@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import type { FactoryKind } from "./build-values"
 import { RECIPE_EXPORT_FORMAT, parseRecipeImport, type RecipeImport } from "./recipe-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * Import a build recipe from its JSON export (Copy / Download as JSON): pasted
  * or chosen from a file. A valid export opens in the Recipe Editor as an
@@ -101,7 +102,7 @@ function ImportRecipeBody({
           Choose file
         </Button>
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Cancel

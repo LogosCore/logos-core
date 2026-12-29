@@ -17,6 +17,7 @@ import { loginNotice } from "@/lib/login-notice"
 import { recallLoginMethod, rememberLoginMethod } from "@/lib/login-method"
 import { cn } from "@/lib/utils"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 const SHAKE_DURATION_MS = 400
 
 export function LoginPage() {
@@ -139,12 +140,9 @@ export function LoginPage() {
           ) : (
             <FieldGroup>
               {error && (
-                <div
-                  role="alert"
-                  className="rounded-md bg-destructive/15 p-3 text-sm text-destructive"
-                >
+                <ErrorBanner>
                   {error}
-                </div>
+                </ErrorBanner>
               )}
 
               {showSso && (

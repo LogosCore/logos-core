@@ -20,6 +20,7 @@ import {
 } from "@/components/tasks/use-task-stage-transition"
 import type { TaskStatus } from "@/graphql/gql/graphql"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // StatusRequiredDialog appears when a kanban drop lands a task in DONE
 // without a terminal status. The board posts the pending change to the
 // store; this dialog reads it, asks the operator for SUCCESS or FAIL,
@@ -90,9 +91,9 @@ export function StatusRequiredDialog() {
         </DialogHeader>
 
         {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner>
             {error}
-          </div>
+          </ErrorBanner>
         )}
 
         {/* Two-button picker is enough for a binary terminal status — a

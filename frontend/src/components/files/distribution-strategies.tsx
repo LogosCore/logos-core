@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { CopyIcon, PencilIcon, PlusIcon, PowerIcon, PowerOffIcon, Trash2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -79,6 +80,7 @@ import {
 import { StrategyFilesField, type StrategyFileDraft } from "./strategy-files-field"
 import { StrategyRulesField } from "./strategy-rules-field"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type Strategy = DistributionStrategyFieldsFragment
 type Channel = DistributionChannelFieldsFragment
 
@@ -272,19 +274,22 @@ export function DistributionStrategies({
           is its last row. */}
       <div className="flex w-full flex-col">
         {error ? (
-          <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+          <ErrorBanner className="m-3">{error.message}</ErrorBanner>
         ) : isLoading ? (
           <Skeleton className="m-3 h-24" />
         ) : strategies.length === 0 ? (
-          <div className="m-3 flex flex-col items-center gap-3 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            No distribution strategies.
+          <EmptyState
+            size="sm"
+            description="No distribution strategies."
+            className="m-3 gap-3 p-6"
+          >
             {canWrite && (
               <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
                 <PlusIcon />
                 Add strategy
               </Button>
             )}
-          </div>
+          </EmptyState>
         ) : (
           <div className="overflow-x-auto">
             <div className="min-w-[46rem]">
@@ -679,7 +684,7 @@ function StrategyFormLoader({
 }) {
   const { data, isLoading, error } = useDistributionChannels()
   if (isLoading) return <Skeleton className="h-64 w-full" />
-  if (error) return <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+  if (error) return <ErrorBanner>{error.message}</ErrorBanner>
   return <StrategyForm groupId={groupId} pickedFile={pickedFile} strategy={strategy} channels={data?.distributionChannels ?? []} onClose={onClose} />
 }
 
@@ -863,9 +868,11 @@ function StrategyForm({
         <div className="flex flex-col gap-2">
           <Label htmlFor="strategy-channel">Channel</Label>
           {channels.length === 0 && !gone ? (
-            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              No channel distributes files yet: a channel instance declares it when it registers.
-            </p>
+            <EmptyState
+              size="sm"
+              description="No channel distributes files yet: a channel instance declares it when it registers."
+              className="items-start p-3 text-left"
+            />
           ) : (
             <Select value={channel} onValueChange={(v) => pick(String(v ?? ""))} disabled={pending}>
               <SelectTrigger id="strategy-channel" className="w-full" aria-invalid={channel !== "" && !picked}>
@@ -938,7 +945,7 @@ function StrategyForm({
           <p className={cn("text-xs", untilWrong ? "text-destructive" : "text-muted-foreground")}>{untilWrong ?? "Empty: it does not end."}</p>
         </div>
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
           Cancel
@@ -985,7 +992,7 @@ function DeleteStrategyDialog({ strategy, onClose }: { strategy: Strategy | null
             {strategy?.channel ? `${strategy.channel} stops handing out by it; ` : ""}its downloads, switch and end go. Its files stay.
           </DialogDescription>
         </DialogHeader>
-        {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+        {error && <ErrorBanner>{error}</ErrorBanner>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={del.isPending}>
             Cancel

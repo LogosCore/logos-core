@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // A process list's Kill (docs: contracts/task-results-and-actions.md,
 // kill_process): always confirmed, naming the process. The minion ends it
 // only if the process with its pid started when the list said (a pid reused
@@ -113,7 +114,7 @@ function KillForm({
           </span>
         </span>
       </label>
-      {failure && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{failure}</p>}
+      {failure && <ErrorBanner>{failure}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel

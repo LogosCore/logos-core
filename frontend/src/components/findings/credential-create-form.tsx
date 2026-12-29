@@ -18,6 +18,7 @@ import {
 } from "@/components/findings/credential-form-values"
 import { useCredentialTypeSpecs } from "@/components/findings/credential-type-utils"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * Inline "create credential" form shared by every picker that offers a
  * "Create new credential" path (wiki insert, mark-hash-cracked, task relations).
@@ -92,9 +93,9 @@ export function CredentialCreateForm({
       className="flex flex-col gap-4"
     >
       {error && (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+        <ErrorBanner>
           {error}
-        </div>
+        </ErrorBanner>
       )}
       <CredentialFormFields
         idPrefix={idPrefix}

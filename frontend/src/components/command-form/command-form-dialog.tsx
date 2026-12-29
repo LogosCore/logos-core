@@ -8,6 +8,7 @@ import { evaluateParams, initialParamDrafts, type Draft, type FieldDef } from "@
 import { cn } from "@/lib/utils"
 import { fromWithin } from "@/lib/portal-events"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // The app's one form for running something with typed params: a session's
 // command (the console's Shift+Enter, or its form button), a module's
 // action. It is the fields, checked as they change, and a Run: what is
@@ -144,7 +145,7 @@ function CommandForm({
         )}
         {after?.(valid ? values : null)}
       </div>
-      {failure && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{failure}</p>}
+      {failure && <ErrorBanner>{failure}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
           Cancel

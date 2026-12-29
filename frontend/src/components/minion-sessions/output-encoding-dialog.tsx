@@ -8,6 +8,7 @@ import { errorMessage } from "@/components/modules/management/api-errors"
 import { cn } from "@/lib/utils"
 import { firstLine, groupDecodings, UTF8, visibleText, type DecodingGroup } from "./output-encoding-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // The Encodings table, as CyberChef's Text Encoding Brute Force has it: a
 // piece of a task's output (from the line where it stops being ASCII) read
 // in every encoding core knows, the likely ones first. A row picked shows
@@ -140,7 +141,7 @@ function Table({
           </pre>
         </div>
       )}
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Close

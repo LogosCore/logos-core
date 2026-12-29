@@ -60,6 +60,7 @@ import type {
   CredentialType,
 } from "@/graphql/gql/graphql"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export function CredentialDetailsDialog() {
   const detailsPanelOpen = useCredentialStore((s) => s.detailsPanelOpen)
   const selected = useCredentialStore((s) => s.selected)
@@ -522,9 +523,9 @@ function CommentsSection({ credentialId, comments, canModerate }: CommentsSectio
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
         {error && (
-          <div className="rounded-md bg-destructive/15 p-2 text-sm text-destructive">
+          <ErrorBanner>
             {error}
-          </div>
+          </ErrorBanner>
         )}
         <Textarea
           rows={2}
@@ -625,9 +626,9 @@ function CommentRow({ credentialId, comment, isOwn, canModerate }: CommentRowPro
         )}
       </div>
       {error && (
-        <div className="mb-1 rounded-md bg-destructive/15 p-1.5 text-xs text-destructive">
+        <ErrorBanner size="sm" className="mb-1">
           {error}
-        </div>
+        </ErrorBanner>
       )}
       {editing ? (
         <div className="flex flex-col gap-2">

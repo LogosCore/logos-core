@@ -18,6 +18,7 @@ import { TargetDialog, type BindConnection } from "./target-dialog"
 import { TargetsTable } from "./targets-table"
 import { TARGET_STATE_LABEL, type Target } from "./target-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * A build's targets (its modal's Targets tab): where its pages are, and
  * what calling them came to. Shown for builds with a bind connection.
@@ -106,7 +107,7 @@ export function BuildTargets({
         )}
       </div>
       {error ? (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+        <ErrorBanner>{error.message}</ErrorBanner>
       ) : (
         <TargetsTable
           targets={targets}

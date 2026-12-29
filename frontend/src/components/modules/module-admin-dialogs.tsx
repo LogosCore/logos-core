@@ -17,6 +17,7 @@ import { useBlockModule, useDeleteModule } from "@/graphql/hooks/modules"
 import { errorMessage } from "./management/api-errors"
 import { useUnblockWithToast } from "./use-unblock"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * Block (with the confirmation of ModuleAdminDialogs, rendered alongside) or
  * Unblock for one instance, where it is shown on its own page.
@@ -96,7 +97,7 @@ function BlockBody({ instance, onDone }: { instance: string; onDone: () => void 
           placeholder="Shown with the block"
         />
       </Field>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button variant="outline" onClick={onDone} disabled={block.isPending}>
           Cancel
@@ -133,7 +134,7 @@ function DeleteBody({ instance, onDone }: { instance: string; onDone: () => void
           back with them.
         </DialogDescription>
       </DialogHeader>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button variant="outline" onClick={onDone} disabled={del.isPending}>
           Cancel

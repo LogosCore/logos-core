@@ -22,6 +22,7 @@ import {
 } from "@/components/findings/host-drafts"
 import type { HostFieldsFragment } from "@/graphql/gql/graphql"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface HostFormDialogProps {
   operationId: string
 }
@@ -183,9 +184,9 @@ function HostForm({
           inset + padding keeps focus rings from being clipped by overflow. */}
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         {error && (
-          <div className="mb-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner className="mb-3">
             {error}
-          </div>
+          </ErrorBanner>
         )}
         {/* Shortcut past manual entry: paste `ip a` / `ip ro` output and let
             the importer fill the interfaces/routes editors below. The trigger

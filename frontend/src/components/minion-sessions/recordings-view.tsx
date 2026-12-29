@@ -46,6 +46,7 @@ import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
 import { issuerOf } from "./task-issuer"
 import { RecordingPreviewCell, AudioRowBackground } from "./recording-preview-cell"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // A task's or a whole machine's recordings (docs:
 // contracts/tunnel-fronts.md, Recordings): desktops, terminal sessions and
 // media streams, the latest first, read a page at a time from core, and
@@ -220,7 +221,7 @@ export function RecordingBrowser({
       {header && <div className="shrink-0 border-b px-4 py-2">{header}</div>}
       <div className="flex min-h-72 flex-1 flex-col">
         {error ? (
-          <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>
+          <ErrorBanner className="m-3">{error}</ErrorBanner>
         ) : (
           <VirtualizedDataTable
             bare

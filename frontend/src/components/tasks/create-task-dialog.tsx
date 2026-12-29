@@ -22,6 +22,7 @@ import {
   type TaskRelationsValues,
 } from "@/components/tasks/task-relations"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface CreateTaskDialogProps {
   // The Tasks page is always operation-scoped (it renders nothing
   // meaningful without one), so we take the target operation id as a
@@ -104,9 +105,9 @@ export function CreateTaskDialog({ operationId }: CreateTaskDialogProps) {
         </DialogHeader>
         <form onSubmit={handleSubmit} autoComplete="off">
           {error && (
-            <div className="mb-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+            <ErrorBanner className="mb-3">
               {error}
-            </div>
+            </ErrorBanner>
           )}
           <div className="grid gap-6">
             <TaskFormFields

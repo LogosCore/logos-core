@@ -26,6 +26,7 @@ import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
 import { plainFilenameError } from "./build-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type Group = OperationFileGroupFieldsFragment
 
 export interface SendableBuild {
@@ -313,7 +314,7 @@ function SendForm({
         <span>Open distribution group after sending</span>
       </label>
 
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={send.isPending}>

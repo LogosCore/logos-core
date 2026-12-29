@@ -96,6 +96,7 @@ import {
 import { deliverRecipeJson } from "./recipe-export"
 import { RecipeFlowNode, type RecipeFlowNodeType } from "./recipe-canvas-nodes"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 const LazyImportRecipeDialog = lazy(() =>
   import("./import-recipe-dialog").then((m) => ({ default: m.ImportRecipeDialog })),
 )
@@ -768,7 +769,7 @@ function RecipeEditorCanvasInner({
       </div>
 
       {saveError && (
-        <div className="border-b bg-destructive/15 px-4 py-2 text-xs text-destructive">{saveError}</div>
+        <ErrorBanner size="sm" className="border-b px-4 py-2">{saveError}</ErrorBanner>
       )}
       {notes.length > 0 && (
         <div className="flex items-start justify-between gap-3 border-b bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">

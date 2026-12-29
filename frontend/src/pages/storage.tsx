@@ -59,6 +59,7 @@ import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
 import { useAuthStore } from "@/stores/auth"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 const TABS = ["overview", "consumers", "retention", "activity"] as const
 type Tab = (typeof TABS)[number]
 
@@ -273,7 +274,7 @@ export function StoragePage() {
 
         <TabsContent value="overview" className="flex flex-none flex-col gap-4">
           {statusQ.error ? (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{statusQ.error.message}</div>
+            <ErrorBanner>{statusQ.error.message}</ErrorBanner>
           ) : !status ? (
             <div className="flex flex-col gap-3">
               <Skeleton className="h-10 w-full" />
@@ -373,7 +374,7 @@ export function StoragePage() {
             </button>
           </div>
           {activeRetentionQ.error ? (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{activeRetentionQ.error.message}</div>
+            <ErrorBanner>{activeRetentionQ.error.message}</ErrorBanner>
           ) : !activeRetention ? (
             <Skeleton className="h-48 w-full" />
           ) : (
@@ -402,7 +403,7 @@ export function StoragePage() {
           )}
           {canManage &&
             (activePreviewQ.error ? (
-              <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{activePreviewQ.error.message}</div>
+              <ErrorBanner>{activePreviewQ.error.message}</ErrorBanner>
             ) : (
               <div className="flex h-[28rem] flex-none flex-col">
                 <CleanupTable

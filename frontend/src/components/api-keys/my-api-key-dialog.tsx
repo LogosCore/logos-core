@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { EmptyState } from "@/components/ui/empty-state"
 import { FreshTokenBanner } from "@/components/keys/fresh-token-banner"
 import { useAPIKeyStore } from "@/stores/api-keys"
 import {
@@ -123,10 +124,12 @@ function APIKeyDialogBody() {
   if (!apiKey) {
     return (
       <>
-        <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-          <KeyIcon className="mx-auto mb-2 size-5" />
-          You don&apos;t have an API key yet.
-        </div>
+        <EmptyState
+          size="sm"
+          icon={<KeyIcon className="size-5" />}
+          description="You don't have an API key yet."
+          className="py-6"
+        />
         {freshToken ? (
           <FreshTokenBanner token={freshToken} onDismiss={() => setFreshToken(null)} />
         ) : (

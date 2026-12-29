@@ -14,6 +14,7 @@ import { useHashStore } from "@/stores/hashes"
 import { useBulkImportHashes, useHashTags } from "@/graphql/hooks/hashes"
 import { TagComboboxInput } from "@/components/findings/tag-combobox-input"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface BulkImportDialogProps {
   operationId: string
 }
@@ -90,9 +91,9 @@ export function BulkImportHashesDialog({ operationId }: BulkImportDialogProps) {
         </DialogHeader>
         <form onSubmit={handleSubmit} autoComplete="off" className="space-y-3">
           {error && (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+            <ErrorBanner>
               {error}
-            </div>
+            </ErrorBanner>
           )}
           {result && (
             <div className="rounded-md bg-emerald-100 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">

@@ -30,6 +30,7 @@ import {
   type OperationSinglePickerValue,
 } from "@/components/findings/operation-single-select";
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface CreateCredentialDialogProps {
   // Scoped mode: the parent fixes the target operation. The dialog hides its
   // op picker and submits straight against this id.
@@ -127,9 +128,9 @@ export function CreateCredentialDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit} autoComplete="off">
           {error && (
-            <div className="mb-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+            <ErrorBanner className="mb-3">
               {error}
-            </div>
+            </ErrorBanner>
           )}
           {isGlobalMode && (
             <div className="mb-4 grid gap-1.5">

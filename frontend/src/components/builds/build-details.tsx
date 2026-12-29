@@ -92,6 +92,7 @@ import {
 import { BuildTargets } from "@/components/targets/build-targets"
 import { useBindConnections } from "@/graphql/hooks/minion-targets"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 const LazySendToDistributionDialog = lazy(() =>
   import("@/components/builds/send-to-distribution-dialog").then((m) => ({
     default: m.SendToDistributionDialog,
@@ -579,7 +580,7 @@ function DeleteArtifactDialog({ build, onClose }: { build: Build | null; onClose
               : "Its bytes are removed and cannot be downloaded again; the build record and the minion stay. A minion already deployed keeps working."}
           </DialogDescription>
         </DialogHeader>
-        {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+        {error && <ErrorBanner>{error}</ErrorBanner>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={del.isPending}>
             Cancel

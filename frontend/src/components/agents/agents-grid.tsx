@@ -1,5 +1,6 @@
 import { SearchXIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AgentCard } from "@/components/agents/agent-card"
 import type { AgentRow } from "@/lib/agent-rows"
@@ -32,13 +33,14 @@ export function AgentsGrid({
   // all, so nothing here means the filters excluded everything.
   if (rows.length === 0 && filtered) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-md border border-dashed p-10 text-center">
-        <SearchXIcon className="size-6 text-muted-foreground/60" />
-        <p className="text-sm text-muted-foreground">No agents match.</p>
+      <EmptyState
+        icon={<SearchXIcon className="size-6" />}
+        title="No agents match."
+      >
         <Button size="sm" variant="outline" onClick={onClearFilters}>
           Clear filters
         </Button>
-      </div>
+      </EmptyState>
     )
   }
 

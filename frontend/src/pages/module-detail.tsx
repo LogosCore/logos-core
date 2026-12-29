@@ -3,6 +3,8 @@ import { ArrowLeftIcon, BlocksIcon, PackageOpenIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { EmptyState } from "@/components/ui/empty-state"
+import { ErrorBanner } from "@/components/ui/error-banner"
 import { CardColumns } from "@/components/ui/card-columns"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useAuthStore } from "@/stores/auth"
@@ -107,9 +109,9 @@ export function ModuleDetailPage() {
           <Skeleton className="h-64 w-full" />
         </div>
       ) : error ? (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+        <ErrorBanner>
           {error.message}
-        </div>
+        </ErrorBanner>
       ) : !module ? (
         <div className="flex flex-col items-center gap-2 py-16 text-muted-foreground">
           <BlocksIcon className="size-8 opacity-50" />
@@ -121,16 +123,11 @@ export function ModuleDetailPage() {
         <>
           {!management ? (
             <div className="flex flex-col gap-4">
-              <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-10 text-center text-muted-foreground">
-                <PackageOpenIcon className="size-8 opacity-50" />
-                <p className="text-sm">
-                  This module doesn't declare any management capabilities.
-                </p>
-                <p className="max-w-md text-xs">
-                  Modules that send a management manifest at registration get
-                  configuration, actions and status here.
-                </p>
-              </div>
+              <EmptyState
+                icon={<PackageOpenIcon className="size-8" />}
+                title="This module doesn't declare any management capabilities."
+                description="Modules that send a management manifest at registration get configuration, actions and status here."
+              />
               <CardColumns>
                 <ModuleIdentity module={module} />
                 {connection && <ConnectionSchema connection={connection} />}

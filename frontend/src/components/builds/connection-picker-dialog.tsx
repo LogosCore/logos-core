@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode, type RefObject } from "react"
 import { SearchIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ModuleIcon } from "@/components/modules/module-icon"
@@ -140,10 +141,11 @@ function PickerBody({
 
   if (kinds.length === 0 || connectionKinds.length === 0 || (!isLoading && debounced === "" && total === 0)) {
     return (
-      <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-        No {kinds.join(" or ")} endpoints in this operation yet. {blank ? "Start a blank connection below, or make" : "Make"}{" "}
-        endpoints on the Endpoints page to reuse their settings.
-      </p>
+      <EmptyState
+        size="sm"
+        description={`No ${kinds.join(" or ")} endpoints in this operation yet. ${blank ? "Start a blank connection below, or make" : "Make"} endpoints on the Endpoints page to reuse their settings.`}
+        className="py-6"
+      />
     )
   }
 

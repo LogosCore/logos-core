@@ -33,6 +33,7 @@ import { openTab } from "@/components/work-pane/work-pane-tabs"
 import { fileBrowserTabId, mediaTabId, regBrowserTabId, workspaceTab } from "@/components/minion-sessions/workspace-tabs"
 import { setPaneSession } from "@/lib/open-session"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * The scoped operation's minion sessions, live: a minion's hello opens one,
  * and its check-ins update it.
@@ -156,7 +157,7 @@ function MinionSessionsPageInner({ operationId, operationName }: { operationId: 
         first={
           <div className="flex min-h-0 flex-1 flex-col">
             {error ? (
-              <div className="m-2 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+              <ErrorBanner className="m-2">{error.message}</ErrorBanner>
             ) : (
               <>
               <SessionFolderTabs

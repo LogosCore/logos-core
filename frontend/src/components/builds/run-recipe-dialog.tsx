@@ -78,6 +78,7 @@ import {
   type RecipeNodeDraft,
 } from "./recipe-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export interface RunRecipeRequest {
   operationId: string
   graph: RecipeGraphSource
@@ -588,7 +589,7 @@ function RunRecipeDialogInner({
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <div className="@container/settings flex flex-col gap-6">
               {submitError && (
-                <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{submitError}</div>
+                <ErrorBanner>{submitError}</ErrorBanner>
               )}
 
               <SettingsSection id={sectionId("Run details")} title="Run details">

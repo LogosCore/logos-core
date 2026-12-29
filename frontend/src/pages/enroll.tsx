@@ -10,6 +10,7 @@ import { useAuthStore } from "@/stores/auth"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { authService } from "@/services/auth"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export function EnrollPage() {
   usePageMetadata({ title: "Enroll", icon: { kind: "static" } })
 
@@ -58,12 +59,9 @@ export function EnrollPage() {
           <form onSubmit={handleSubmit}>
             <FieldGroup>
               {error && (
-                <div
-                  role="alert"
-                  className="rounded-md bg-destructive/15 p-3 text-sm text-destructive"
-                >
+                <ErrorBanner>
                   {error}
-                </div>
+                </ErrorBanner>
               )}
               <Field>
                 <FieldLabel htmlFor="username">Username</FieldLabel>

@@ -17,6 +17,7 @@ import { TaskFilesProvider } from "./task-files"
 import { joinPath, samePathOn, type UploadTarget } from "./upload-target"
 import { initialSpeed, speedField, speedOf, type Speed } from "./upload-speed"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // A listing's Upload here (docs: contracts/task-results-and-actions.md,
 // dir_listing View): the upload_file action's params as a form. The file is
 // picked and uploaded to core at once; its destination starts as the
@@ -183,7 +184,7 @@ function UploadForm({
           The folder already has {path.trim().slice(path.trim().lastIndexOf(target.sep) + 1)}: the upload fails unless Overwrite is ticked.
         </p>
       )}
-      {failure && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{failure}</p>}
+      {failure && <ErrorBanner>{failure}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel

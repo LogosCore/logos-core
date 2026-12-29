@@ -30,6 +30,7 @@ import {
 } from "@/graphql/hooks/operations"
 import type { OperationRole } from "@/graphql/gql/graphql"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 const ROLE_OPTIONS: { value: OperationRole; label: string }[] = [
   { value: "ADMIN", label: "Admin" },
   { value: "OPERATOR", label: "Operator" },
@@ -189,9 +190,9 @@ export function MembersDialog() {
         </DialogHeader>
 
         {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner>
             {error}
-          </div>
+          </ErrorBanner>
         )}
 
         {isLoading ? (

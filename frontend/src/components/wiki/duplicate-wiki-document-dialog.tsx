@@ -11,6 +11,7 @@ import {
 import { useWikiStore } from "@/stores/wiki"
 import { useDuplicateWikiDocument } from "@/graphql/hooks/wiki"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // Asks whether the user wants a shallow copy (document only) or a deep copy
 // (document + all descendants). Only mounted for documents with children;
 // leaf duplicates fire the mutation directly from the tree row without ever
@@ -68,9 +69,9 @@ export function DuplicateWikiDocumentDialog() {
           </DialogDescription>
         </DialogHeader>
         {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner>
             {error}
-          </div>
+          </ErrorBanner>
         )}
         <DialogFooter className="gap-2">
           <Button

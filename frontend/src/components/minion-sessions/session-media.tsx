@@ -42,6 +42,7 @@ import { mediaSessionLabel, type MediaSession } from "./session-media-label"
 import { emptySelection, selectLoaded, selectedIds, selectionIn, toggleSelected, type SessionSelection } from "./session-selection"
 import { TabButton } from "./tab-button"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 const API_URL = import.meta.env.VITE_API_URL as string
 const ALL_SESSIONS = "all"
 const SCREENSHOT_GRID = "grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3 px-3"
@@ -94,7 +95,7 @@ export function SessionMedia({ sessionId }: { sessionId: string }) {
     )
   }
   if (machineQ.error) {
-    return <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{machineQ.error.message}</div>
+    return <ErrorBanner className="m-3">{machineQ.error.message}</ErrorBanner>
   }
 
   return (
@@ -361,7 +362,7 @@ function MachineScreenshots({
   }
 
   if (q.error) {
-    return <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{q.error.message}</div>
+    return <ErrorBanner className="m-3">{q.error.message}</ErrorBanner>
   }
   if (q.isLoading) {
     return (

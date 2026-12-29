@@ -26,6 +26,7 @@ import { formatBytes } from "@/lib/format-bytes"
 import { cn } from "@/lib/utils"
 import { GroupIcon } from "./groups-table"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type FileRow = Pick<OperationFileFieldsFragment, "id" | "name" | "size" | "groupId">
 type Group = OperationFileGroupFieldsFragment
 
@@ -89,7 +90,7 @@ function RenameForm({ file, onClose }: { file: FileRow; onClose: () => void }) {
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={rename.isPending}>
           Cancel
@@ -156,7 +157,7 @@ export function DeleteFileDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+        {error && <ErrorBanner>{error}</ErrorBanner>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={del.isPending}>
             Cancel
@@ -287,7 +288,7 @@ function MoveForm({
           )}
         />
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={move.isPending}>
           Cancel

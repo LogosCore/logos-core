@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { useOperationStore } from "@/stores/operations"
 import { useCreateOperation } from "@/graphql/hooks/operations"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface CreatedOperation {
   id: string
   name: string
@@ -67,9 +68,9 @@ export function CreateOperationDialog({
         <form onSubmit={handleSubmit} autoComplete="off">
           <FieldGroup>
             {error && (
-              <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+              <ErrorBanner>
                 {error}
-              </div>
+              </ErrorBanner>
             )}
             <Field>
               <FieldLabel htmlFor="create-op-name">Name</FieldLabel>

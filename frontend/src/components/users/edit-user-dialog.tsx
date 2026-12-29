@@ -17,6 +17,7 @@ import { useUser, useUpdateUser } from "@/graphql/hooks/users"
 import type { UpdateUserInput } from "@/graphql/gql/graphql"
 import { APP_ROLES, rolesChecked } from "./roles"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export function EditUserDialog() {
   const editDialogOpen = useUserStore((s) => s.editDialogOpen)
   const selectedUser = useUserStore((s) => s.selectedUser)
@@ -88,9 +89,9 @@ export function EditUserDialog() {
           <form onSubmit={handleSubmit} key={user.id}>
             <FieldGroup>
               {error && (
-                <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+                <ErrorBanner>
                   {error}
-                </div>
+                </ErrorBanner>
               )}
               <Field>
                 <FieldLabel htmlFor="edit-username">Username</FieldLabel>

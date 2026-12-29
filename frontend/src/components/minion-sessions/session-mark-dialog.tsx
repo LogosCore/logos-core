@@ -17,6 +17,7 @@ import {
   markColorVars,
 } from "./session-mark-colors"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // An operator's mark on sessions: a color that tints the row and an icon (or
 // emoji) beside the number. Marks are the operator's own; nobody else sees
 // them. One dialog marks one session or many alike (or a process name). Each
@@ -201,7 +202,7 @@ function Editor({ target, onClose }: { target: SessionMarkTarget; onClose: () =>
           </Button>
         )}
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         {(hadMark || resetTo) && (
           <div className="flex gap-2 sm:mr-auto">

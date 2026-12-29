@@ -36,6 +36,7 @@ import { buildTaskShareUrl } from "@/components/tasks/task-share-link";
 import { relativeTime } from "@/lib/relative-time";
 import type { TaskStage, TaskStatus } from "@/graphql/gql/graphql";
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // Autosave dialog. Each field commits on its own trigger:
 //   - Text inputs: on blur (focus loss)
 //   - Score swatches: immediately on click
@@ -300,9 +301,9 @@ export function EditTaskDialog() {
             child shrink below its content height so it can actually scroll. */}
         <div className="-mx-4 flex-1 min-h-0 overflow-y-auto px-4">
           {error && (
-            <div className="mb-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+            <ErrorBanner className="mb-3">
               {error}
-            </div>
+            </ErrorBanner>
           )}
           <div className="grid gap-6">
             {task && (

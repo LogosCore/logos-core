@@ -73,6 +73,7 @@ import {
 } from "@/components/builds/recipe-values"
 import type { BuildRecipeFieldsFragment, BuildState } from "@/graphql/gql/graphql"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * Minion builds and multi-step build recipes of the scoped operation, live
  * while builds run.
@@ -341,7 +342,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
 
       {view === "builds" ? (
         error ? (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+          <ErrorBanner>{error.message}</ErrorBanner>
         ) : (
           <BuildsTable
             builds={builds}
@@ -399,7 +400,7 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
           />
         )
       ) : recipesQuery.error ? (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{recipesQuery.error.message}</div>
+        <ErrorBanner>{recipesQuery.error.message}</ErrorBanner>
       ) : (
         <RecipesTable
           recipes={visibleRecipes}

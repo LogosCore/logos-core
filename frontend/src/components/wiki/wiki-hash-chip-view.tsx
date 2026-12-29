@@ -24,6 +24,7 @@ import {
 import { cn } from "@/lib/utils"
 import type { HashChipFieldsFragment } from "@/graphql/gql/graphql"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface WikiHashChipViewProps {
   id: string
   // HashChipFields: what the chip and its row menu read (value, status,
@@ -205,10 +206,10 @@ function SwapToCredentialDialog({
             to the credential it was cracked into.
           </DialogDescription>
         </DialogHeader>
-        <div className="rounded-md bg-destructive/10 p-3 text-sm font-medium text-destructive">
+        <ErrorBanner className="font-medium">
           This can&apos;t be undone — the hash reference will be removed from
           this document. The hash itself stays in Findings.
-        </div>
+        </ErrorBanner>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel

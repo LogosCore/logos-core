@@ -22,6 +22,7 @@ import {
 } from "@/components/findings/operation-single-select"
 import { TagComboboxInput } from "@/components/findings/tag-combobox-input"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface CreateHashDialogProps {
   // Scoped mode: parent fixes the target operation. Global mode: omit so the
   // dialog renders an op picker (same pattern as CreateCredentialDialog).
@@ -114,9 +115,9 @@ export function CreateHashDialog({ operationId }: CreateHashDialogProps) {
         </DialogHeader>
         <form onSubmit={handleSubmit} autoComplete="off" className="space-y-3">
           {error && (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+            <ErrorBanner>
               {error}
-            </div>
+            </ErrorBanner>
           )}
           {isGlobalMode && (
             <div className="grid gap-1.5">

@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils"
 import { useFieldHighlightsStore } from "@/stores/field-highlights"
 import { channelOptions, fileOptions, outcomeDetail, outcomeText } from "./distribution-record-text"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /** A record with its details flattened once, for its row and its pane. */
 interface RecordRow {
   record: DistributionRecordFieldsFragment
@@ -160,7 +161,7 @@ export function DistributionRecords({ groupId }: { groupId: string }) {
         </div>
       </div>
       {query.error ? (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{query.error.message}</div>
+        <ErrorBanner>{query.error.message}</ErrorBanner>
       ) : (
         // The list at its whole width; the record picked in a drawer (as the Logs tab's).
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">

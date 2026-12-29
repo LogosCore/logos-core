@@ -27,6 +27,7 @@ import {
   parseCustomEventIcon,
 } from "./event-summary"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // Default glyph for a new annotation: a Lucide pin in the inherited color.
 // Pin mirrors the long-standing custom-event identity (subjectKindIcon maps
 // custom_event → PinIcon) so the picker's trigger shows a pin rather than the
@@ -190,9 +191,9 @@ function CustomEventForm({ operationId, timezone, event, onSaved }: FormProps) {
     <form onSubmit={handleSubmit} autoComplete="off">
       <FieldGroup>
         {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner>
             {error}
-          </div>
+          </ErrorBanner>
         )}
         <Field>
           <FieldLabel htmlFor="custom-event-name">Name</FieldLabel>

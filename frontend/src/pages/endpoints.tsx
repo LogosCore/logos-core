@@ -28,6 +28,7 @@ import { ImportEndpointDialog } from "@/components/endpoints/import-endpoint-dia
 import { KindName } from "@/components/modules/module-icon"
 import { kindsByName, type Kind } from "@/components/endpoints/endpoint-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type Endpoint = ChannelEndpointFieldsFragment
 
 /**
@@ -110,7 +111,7 @@ function EndpointsPageInner({ operationId }: { operationId: string }) {
       </div>
 
       {error ? (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+        <ErrorBanner>{error.message}</ErrorBanner>
       ) : (
         <EndpointsTable
           endpoints={endpoints}

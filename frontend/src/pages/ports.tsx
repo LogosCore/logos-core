@@ -12,6 +12,7 @@ import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * The ports in use of the scoped operation, or with none scoped of every
  * operation the user is a member of, each row saying its operation (as
@@ -90,7 +91,7 @@ function PortsPageInner({ operationId }: { operationId: string | null }) {
 
         <TabsContent value="core" className="flex min-h-0 flex-col">
           {portsQ.error ? (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{portsQ.error.message}</div>
+            <ErrorBanner>{portsQ.error.message}</ErrorBanner>
           ) : (
             <PortsTable
               ports={ports}
@@ -118,7 +119,7 @@ function PortsPageInner({ operationId }: { operationId: string | null }) {
         </TabsContent>
         <TabsContent value="minions" className="flex min-h-0 flex-col">
           {listenersQ.error ? (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{listenersQ.error.message}</div>
+            <ErrorBanner>{listenersQ.error.message}</ErrorBanner>
           ) : (
             <ListenersTable
               listeners={listeners}
@@ -146,7 +147,7 @@ function PortsPageInner({ operationId }: { operationId: string | null }) {
         </TabsContent>
         <TabsContent value="vpns" className="flex min-h-0 flex-col">
           {vpnsQ.error ? (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{vpnsQ.error.message}</div>
+            <ErrorBanner>{vpnsQ.error.message}</ErrorBanner>
           ) : (
             <VPNTunnelsTable
               tunnels={vpns}

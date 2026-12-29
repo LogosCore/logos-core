@@ -15,6 +15,7 @@ import {
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { eventFields, eventTimeText, eventTSV, pickerMs, type EventType, type SequenceEvent } from "./event-sequence"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // An event sequence task's view (docs: contracts/task-results-and-actions.md,
 // event_sequence): one timeline of its events, every type's, read as a chat:
 // the newest at the bottom, where it opens; older pages load as it scrolls
@@ -40,7 +41,7 @@ export function EventSequenceView({ task }: { task: EventTask }) {
     seq && seq.droppedByMinion > 0 ? `${seq.droppedByMinion.toLocaleString("en-US")} by the minion` : null,
   ].filter(Boolean)
 
-  if (q.error) return <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{q.error.message}</div>
+  if (q.error) return <ErrorBanner className="m-3">{q.error.message}</ErrorBanner>
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-1 text-xs">
@@ -133,7 +134,7 @@ function TimelineView({ task, types, version }: { task: EventTask; types: EventT
         </span>
       </div>
       {q.error ? (
-        <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{q.error.message}</div>
+        <ErrorBanner className="m-3">{q.error.message}</ErrorBanner>
       ) : (
         <VirtualizedDataTable
           bare

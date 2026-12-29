@@ -26,6 +26,7 @@ import {
 } from "@/lib/wiki-transfer"
 import { TransferProgress, TransferSkipList } from "@/components/wiki/transfer-status"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface ExportWikiDialogProps {
   operationId: string
 }
@@ -113,7 +114,7 @@ export function ExportWikiDialog({ operationId }: ExportWikiDialogProps) {
         </DialogHeader>
 
         {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>
+          <ErrorBanner>{error}</ErrorBanner>
         )}
 
         {jobId === null ? (
@@ -144,10 +145,10 @@ export function ExportWikiDialog({ operationId }: ExportWikiDialogProps) {
         ) : job === undefined ? (
           <p className="text-sm text-muted-foreground">Starting…</p>
         ) : job.status === "failed" ? (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner>
             <p className="font-medium">Export failed.</p>
             <p className="mt-1">{job.error ?? "Unknown error"}</p>
-          </div>
+          </ErrorBanner>
         ) : job.status === "done" ? (
           <div className="flex flex-col gap-3">
             <div className="rounded-md bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">

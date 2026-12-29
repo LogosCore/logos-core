@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { CalendarOffIcon, Loader2Icon, XIcon } from "lucide-react"
+import { EmptyState } from "@/components/ui/empty-state"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { useTimelineEventsByDay } from "@/graphql/hooks/timeline"
 import type {
@@ -43,13 +44,11 @@ export function TimelineDayPanel({
 }: Props) {
   if (!bucketStart) {
     return (
-      <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-card/40 p-6 text-center text-sm text-muted-foreground">
-        <CalendarOffIcon className="size-5 opacity-60" />
-        <div>
-          Click any {granularityNoun(granularity)} on the timeline above to see
-          its events here.
-        </div>
-      </div>
+      <EmptyState
+        icon={<CalendarOffIcon className="size-5" />}
+        description={`Click any ${granularityNoun(granularity)} on the timeline above to see its events here.`}
+        className="flex-1 min-h-0 bg-card/40 p-6"
+      />
     )
   }
 

@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import { useOperationStore } from "@/stores/operations"
 import { useOperation, useUpdateOperation } from "@/graphql/hooks/operations"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export function EditOperationDialog() {
   const editDialogOpen = useOperationStore((s) => s.editDialogOpen)
   const selectedOperation = useOperationStore((s) => s.selectedOperation)
@@ -68,9 +69,9 @@ export function EditOperationDialog() {
           <form onSubmit={handleSubmit} key={operation.id}>
             <FieldGroup>
               {error && (
-                <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+                <ErrorBanner>
                   {error}
-                </div>
+                </ErrorBanner>
               )}
               <Field>
                 <FieldLabel htmlFor="edit-op-name">Name</FieldLabel>

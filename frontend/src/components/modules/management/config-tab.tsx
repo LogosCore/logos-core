@@ -29,6 +29,7 @@ import {
 } from "./field-values"
 import { sourceLabel } from "./labels"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type Management = NonNullable<ModuleDetailFieldsFragment["management"]>
 type Property = Management["properties"][number]
 
@@ -372,7 +373,7 @@ function ConfirmSaveDialog({
           ))}
         </ul>
         {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>
+          <ErrorBanner>{error}</ErrorBanner>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>

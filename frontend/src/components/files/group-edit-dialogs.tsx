@@ -17,6 +17,7 @@ import { useDeleteOperationFileGroup, useRenameOperationFileGroup } from "@/grap
 import { formatBytes } from "@/lib/format-bytes"
 import { groupNameProblem } from "./dropped-files"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type Group = Pick<OperationFileGroupFieldsFragment, "id" | "name" | "files" | "size">
 
 /** Files picked or dropped for a new group, and the name it is offered (the first file's, or a dropped folder's). */
@@ -164,7 +165,7 @@ function RenameGroupForm({ group, onClose }: { group: Group; onClose: () => void
         />
         {problem !== null && name !== "" && <p className="text-xs text-destructive">{problem}</p>}
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={rename.isPending}>
           Cancel
@@ -213,7 +214,7 @@ export function DeleteGroupDialog({ group, onClose, onDeleted }: { group: Group 
             {group ? formatBytes(group.size) : ""} removed from the operation for good, for the whole team.
           </DialogDescription>
         </DialogHeader>
-        {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+        {error && <ErrorBanner>{error}</ErrorBanner>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={del.isPending}>
             Cancel

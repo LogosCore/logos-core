@@ -25,6 +25,7 @@ import {
 } from "./table-row-actions"
 import { useSessionConnectionChoices } from "./use-connection-choices"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // A table task's view (docs: contracts/task-results-and-actions.md, table):
 // rows under the columns its data names, read from core a page at a time,
 // searched and sorted there. A column's header sorts by it, as its type
@@ -156,7 +157,7 @@ export function TableResultView({
         </Button>
       </div>
       {q.error ? (
-        <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{q.error.message}</div>
+        <ErrorBanner className="m-3">{q.error.message}</ErrorBanner>
       ) : (
         <VirtualizedDataTable
           bare

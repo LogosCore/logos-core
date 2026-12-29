@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import { BlocksIcon, LoaderIcon, MinusIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SearchInput } from "@/components/ui/search-input"
@@ -422,10 +423,12 @@ export function SessionCommandsView({
           )}
 
           {totalAvailable === 0 && !needle && (
-            <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-5 text-xs text-muted-foreground">
-              <BlocksIcon className="size-4 opacity-60" />
-              Every command of this target is already active on the minion.
-            </div>
+            <EmptyState
+              size="sm"
+              icon={<BlocksIcon className="size-4" />}
+              description="Every command of this target is already active on the minion."
+              className="flex-row gap-2 py-5"
+            />
           )}
         </div>
       </div>

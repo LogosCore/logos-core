@@ -3,6 +3,7 @@ import { CredentialPickerDialog } from "@/components/findings/credential-picker-
 import { useHashStore } from "@/stores/hashes"
 import { useHash, useMarkHashCracked } from "@/graphql/hooks/hashes"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export function MarkHashCrackedDialog() {
   const markCrackedDialogOpen = useHashStore((s) => s.markCrackedDialogOpen)
   const closeMarkCrackedDialog = useHashStore((s) => s.closeMarkCrackedDialog)
@@ -55,9 +56,9 @@ export function MarkHashCrackedDialog() {
       onPick={(c) => void linkCredential(c.id)}
       banner={
         error ? (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner>
             {error}
-          </div>
+          </ErrorBanner>
         ) : null
       }
     />

@@ -16,6 +16,7 @@ import { useUserStore } from "@/stores/users"
 import { useCreateUser } from "@/graphql/hooks/users"
 import { APP_ROLES, rolesChecked } from "./roles"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export function CreateUserDialog() {
   const createDialogOpen = useUserStore((s) => s.createDialogOpen)
   const closeDialogs = useUserStore((s) => s.closeDialogs)
@@ -67,9 +68,9 @@ export function CreateUserDialog() {
         <form onSubmit={handleSubmit} autoComplete="off">
           <FieldGroup>
             {error && (
-              <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+              <ErrorBanner>
                 {error}
-              </div>
+              </ErrorBanner>
             )}
             <Field>
               <FieldLabel htmlFor="create-username">Username</FieldLabel>

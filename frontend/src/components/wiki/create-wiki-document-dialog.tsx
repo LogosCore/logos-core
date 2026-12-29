@@ -30,6 +30,7 @@ import {
   isPublicOperation,
 } from "@/lib/public-operation"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface CreateWikiDocumentDialogProps {
   operationId: string
 }
@@ -266,9 +267,9 @@ export function CreateWikiDocumentDialog({ operationId }: CreateWikiDocumentDial
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {error && (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+            <ErrorBanner>
               {error}
-            </div>
+            </ErrorBanner>
           )}
 
           {mode === "regular" || mode === "drawing" ? (

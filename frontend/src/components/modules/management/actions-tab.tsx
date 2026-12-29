@@ -36,6 +36,7 @@ import { errorMessage, graphqlErrorCode } from "./api-errors"
 import { durationMs, formatElapsed, prettyJson } from "./field-values"
 import { actorLabel } from "./labels"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type Management = NonNullable<ModuleDetailFieldsFragment["management"]>
 type Action = Management["actions"][number]
 type Invocation = ModuleActionInvocationFieldsFragment
@@ -156,7 +157,7 @@ export function ActionsTab({ module, management, canInvoke, canInvokeHigh }: Act
 function RunResult({ run }: { run: Exclude<RunState, { state: "running" }> }) {
   if (run.state === "error") {
     return (
-      <div className="rounded-md bg-destructive/15 p-2 text-sm text-destructive">{run.message}</div>
+      <ErrorBanner>{run.message}</ErrorBanner>
     )
   }
   const inv = run.invocation
@@ -170,7 +171,7 @@ function RunResult({ run }: { run: Exclude<RunState, { state: "running" }> }) {
         })()}
       </div>
       {inv.error && (
-        <div className="rounded-md bg-destructive/15 p-2 text-sm text-destructive">{inv.error}</div>
+        <ErrorBanner>{inv.error}</ErrorBanner>
       )}
       {inv.result !== null && inv.result !== undefined && <JsonBlock value={inv.result} />}
     </div>
@@ -347,7 +348,7 @@ export function InvocationDetails({ invocation: inv }: { invocation: Invocation 
           {inv.error ? "Error" : "Result"}
         </span>
         {inv.error ? (
-          <div className="rounded-md bg-destructive/15 p-2 text-sm text-destructive">{inv.error}</div>
+          <ErrorBanner>{inv.error}</ErrorBanner>
         ) : inv.result === null || inv.result === undefined ? (
           <span className="text-sm text-muted-foreground">—</span>
         ) : (

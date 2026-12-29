@@ -6,6 +6,7 @@ import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { AdminSessionsTable } from "./admin-sessions-table"
 import { RevokeSessionDialog } from "./revoke-session-dialog"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface AdminSessionsViewProps {
   search: string
   activeOnly: boolean
@@ -33,9 +34,9 @@ export function AdminSessionsView({ search, activeOnly }: AdminSessionsViewProps
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {isError && (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+        <ErrorBanner>
           {error instanceof Error ? error.message : "Failed to load sessions"}
-        </div>
+        </ErrorBanner>
       )}
       <AdminSessionsTable
         sessions={sessions}

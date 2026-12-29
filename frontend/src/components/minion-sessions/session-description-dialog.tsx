@@ -6,6 +6,7 @@ import type { MinionSessionFieldsFragment } from "@/graphql/gql/graphql"
 import { useSetMinionSessionDescription } from "@/graphql/hooks/minion-sessions"
 import { errorMessage } from "@/components/modules/management/api-errors"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // A session's description, edited: what the session is for, the operators'
 // note. It starts as the build's description; empty clears it.
 
@@ -76,7 +77,7 @@ function Editor({ session, onClose }: { session: MinionSessionFieldsFragment; on
           {length} / {MAX}
         </span>
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel

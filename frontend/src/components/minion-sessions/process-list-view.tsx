@@ -46,6 +46,7 @@ import { MARK_TONE_CLASSES, isMarkColor, markColorVars, markRowClass } from "./s
 import type { SessionMarkTarget } from "./session-mark-dialog"
 import { cpuTimeText, folderOf, processNotes, startedSeconds, toggled, treeLines, userText, type ProcessRow } from "./process-list"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // A process_list task's view (docs: contracts/task-results-and-actions.md,
 // process_list): the host's processes, read from core a page at a time,
 // ordered and searched there: a tree at first, each process under its
@@ -307,7 +308,7 @@ export function ProcessListView({
         )}
       </div>
       {q.error ? (
-        <div className="m-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">{q.error.message}</div>
+        <ErrorBanner className="m-3">{q.error.message}</ErrorBanner>
       ) : (
         <VirtualizedDataTable
           bare

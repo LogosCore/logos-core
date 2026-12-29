@@ -11,6 +11,7 @@ import {
 import { useTaskStore } from "@/stores/tasks"
 import { useChangeTaskStage } from "@/graphql/hooks/tasks"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // ReopenTaskDialog confirms re-opening a task that was previously closed
 // with a terminal outcome (SUCCESS / FAIL). Dropping a "done & succeeded"
 // card back into In Process implicitly invalidates that outcome, so we
@@ -62,9 +63,9 @@ export function ReopenTaskDialog() {
         </DialogHeader>
 
         {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner>
             {error}
-          </div>
+          </ErrorBanner>
         )}
 
         <DialogFooter>

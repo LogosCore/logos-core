@@ -42,6 +42,7 @@ import type {
   CredentialType,
 } from "@/graphql/gql/graphql"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export function EditCredentialDialog() {
   const editDialogOpen = useCredentialStore((s) => s.editDialogOpen)
   const selected = useCredentialStore((s) => s.selected)
@@ -168,9 +169,9 @@ function EditCredentialForm({
           inset + padding keeps focus rings from being clipped by overflow. */}
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
         {error && (
-          <div className="mb-3 rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner className="mb-3">
             {error}
-          </div>
+          </ErrorBanner>
         )}
         {refusing.length > 0 && (
           <div className="mb-3">

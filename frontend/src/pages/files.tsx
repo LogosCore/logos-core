@@ -34,6 +34,7 @@ import { formatBytes } from "@/lib/format-bytes"
 import { SplitPane } from "@/components/ui/split-pane"
 import { DEFAULT_GROUP_SPLIT, useFilesLayout } from "@/stores/files-layout"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type Group = OperationFileGroupFieldsFragment
 
 const into = (g: Pick<Group, "id" | "name">): UploadTarget => ({ kind: "group", groupId: g.id, name: g.name })
@@ -126,7 +127,7 @@ export function FilesPage() {
       </div>
       <UploadPanel items={uploads.items} onCancel={uploads.cancel} onRetry={uploads.retry} />
       {error ? (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error.message}</div>
+        <ErrorBanner>{error.message}</ErrorBanner>
       ) : (
         <GroupsTable
           groups={groups}
@@ -235,7 +236,7 @@ function GroupPage({ groupId }: { groupId: string }) {
         {groupQuery.isLoading ? (
           <Skeleton className="h-8 w-64" />
         ) : groupQuery.error ? (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{groupQuery.error.message}</div>
+          <ErrorBanner>{groupQuery.error.message}</ErrorBanner>
         ) : (
           <div className="flex flex-col items-center gap-2 py-16 text-center text-muted-foreground">
             <TruckIcon className="size-8 opacity-50" />

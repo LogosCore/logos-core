@@ -89,6 +89,7 @@ import {
 } from "./tunnel-values";
 import { ChangeRoutes, ConnectMachine, VPNClients } from "./vpn-parts";
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 // A tunnel task's proxy (docs: contracts/minion-messages/tunnels.md, What
 // core keeps and shows): what core puts in front of one of its operational
 // ports while the task runs (its front: SOCKS, HTTP, a forward, a terminal:
@@ -597,9 +598,9 @@ export function TunnelView({
 
         <div className="flex min-h-72 flex-1 flex-col">
           {streamsQ.error ? (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+            <ErrorBanner>
               {streamsQ.error.message}
-            </div>
+            </ErrorBanner>
           ) : (
             <VirtualizedDataTable
               items={streams}

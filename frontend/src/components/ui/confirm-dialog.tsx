@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { Loader2Icon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { ErrorBanner } from "@/components/ui/error-banner"
 import {
   Dialog,
   DialogContent,
@@ -77,14 +78,7 @@ export function ConfirmDialog({
         {description != null && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
       {children}
-      {error && (
-        <div
-          role="alert"
-          className="rounded-md bg-destructive/15 p-3 text-sm text-destructive"
-        >
-          {error}
-        </div>
-      )}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button
           type="button"

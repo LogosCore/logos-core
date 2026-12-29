@@ -24,6 +24,7 @@ import {
   renderEventSummary,
 } from "./event-summary"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -208,9 +209,9 @@ export function EventDetailsDialog({
         {showEditControls && (
           <DialogFooter className="mt-2 flex-row !justify-start gap-2 sm:!justify-end">
             {deleteError && (
-              <div className="mr-auto rounded-md bg-destructive/15 px-2 py-1 text-xs text-destructive">
+              <ErrorBanner size="sm" className="mr-auto">
                 {deleteError}
-              </div>
+              </ErrorBanner>
             )}
             {confirmDelete ? (
               <>

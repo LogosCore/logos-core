@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { FileTextIcon, FolderIcon, PencilIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,7 @@ import { DocumentIcon } from "@/components/wiki/document-icon"
 import { sortByOrder } from "@/components/wiki/wiki-tree-helpers"
 import { openWikiDocumentPicker } from "@/components/wiki/wiki-palette-store"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface MoveWikiDocumentDialogProps {
   operationId: string
 }
@@ -171,9 +173,11 @@ export function MoveWikiDocumentDialog({
           {destination ? (
             <DestinationCard choice={destination} onChange={openPicker} />
           ) : (
-            <div className="rounded-md border border-dashed border-border bg-muted/30 px-3 py-3 text-sm text-muted-foreground">
-              No destination chosen.
-            </div>
+            <EmptyState
+              size="sm"
+              description="No destination chosen."
+              className="items-start bg-muted/30 px-3 py-3 text-left"
+            />
           )}
           <div className="flex flex-wrap gap-2">
             <Button
@@ -202,9 +206,9 @@ export function MoveWikiDocumentDialog({
         </div>
 
         {error && (
-          <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+          <ErrorBanner>
             {error}
-          </div>
+          </ErrorBanner>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={handleClose}>

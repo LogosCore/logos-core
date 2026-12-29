@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { ENDPOINT_EXPORT_FORMAT, parseEndpointImport, type EndpointImportState, type Kind } from "./endpoint-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * Import an endpoint from its JSON export (Copy / Download as JSON): pasted or
  * from a file. A good one opens the New endpoint form filled in from it, to
@@ -95,7 +96,7 @@ function ImportBody({ kinds, onClose }: { kinds: ReadonlyMap<string, Kind>; onCl
           Choose file
         </Button>
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Cancel

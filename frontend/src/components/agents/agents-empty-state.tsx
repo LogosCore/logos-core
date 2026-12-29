@@ -1,5 +1,6 @@
 import { BotIcon, PlusIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
 import {
   SkillDownloadButton,
   AllSkillsLink,
@@ -20,19 +21,18 @@ export function AgentsEmptyState() {
   const openCreateForm = useAgentStore((s) => s.openCreateForm)
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 rounded-md border border-dashed p-8 text-center sm:p-12">
-      <div className="space-y-2">
-        <BotIcon className="mx-auto size-7 text-muted-foreground/70" />
-        <h2 className="font-heading text-base font-medium">
-          Put an AI agent to work alongside you
-        </h2>
-        <p className="mx-auto max-w-prose text-sm text-muted-foreground">
+    <EmptyState
+      icon={<BotIcon className="size-7" />}
+      title={<span className="font-heading text-base font-medium text-foreground">Put an AI agent to work alongside you</span>}
+      description={
+        <span className="max-w-prose text-sm">
           An agent reaches this operation through a key you mint. It acts on your
           behalf under a ceiling you set, is revocable on its own, and everything
           it does is attributed to it — not to you — on the timeline and here.
-        </p>
-      </div>
-
+        </span>
+      }
+      className="mx-auto w-full max-w-2xl gap-6 p-8 sm:p-12"
+    >
       <ol className="w-full space-y-3 text-left">
         <Step
           n={1}
@@ -60,7 +60,7 @@ export function AgentsEmptyState() {
           <ConnectAgentSheet />
         </Step>
       </ol>
-    </div>
+    </EmptyState>
   )
 }
 

@@ -18,6 +18,7 @@ import {
 } from "./build-values"
 import type { ModuleIconSvgs } from "@/components/modules/module-icon-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 /**
  * Saves a connection's settings as a new endpoint of the operation, to fill
  * connections from later. Nothing links the two afterwards. It stays on the
@@ -178,7 +179,7 @@ function SaveBody({ operationId, factory, channel, channelIcon, connection, conn
           disabled={blocked}
         />
       </div>
-      {error && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>}
+      {error && <ErrorBanner>{error}</ErrorBanner>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel

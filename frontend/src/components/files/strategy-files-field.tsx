@@ -1,6 +1,7 @@
 import { useDeferredValue, useState } from "react"
 import { ArrowDownIcon, ArrowUpIcon, LoaderIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -40,9 +41,11 @@ export function StrategyFilesField({
         <AddFiles groupId={groupId} value={value} onChange={onChange} disabled={disabled} />
       </div>
       {value.length === 0 ? (
-        <p className={cn("rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground", error && "border-destructive/60")}>
-          No files yet: add some of the group's.
-        </p>
+        <EmptyState
+          size="sm"
+          description="No files yet: add some of the group's."
+          className={cn(error && "border-destructive/60")}
+        />
       ) : (
         <ol className="max-h-56 divide-y overflow-y-auto rounded-md border" aria-label="The strategy's files, in order">
           {value.map((f, i) => (

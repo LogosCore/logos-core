@@ -60,6 +60,7 @@ import {
   readEndpointJson,
 } from "@/components/endpoints/endpoint-json"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 type Endpoint = ChannelEndpointFieldsFragment
 
 /** What a new endpoint starts from: a duplicate, or an import. */
@@ -386,7 +387,7 @@ function EndpointEditor({
         <div className="@container/settings min-w-0">
         <div className="flex flex-col gap-8">
           {saveError && (
-            <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{saveError}</div>
+            <ErrorBanner>{saveError}</ErrorBanner>
           )}
           {source && source.notes.length > 0 && (
             <div className="rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
@@ -453,7 +454,7 @@ function EndpointEditor({
       </TabsContent>
 
       <TabsContent value="json" className="flex min-h-0 flex-col gap-3 px-4 py-4">
-        {saveError && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{saveError}</div>}
+        {saveError && <ErrorBanner>{saveError}</ErrorBanner>}
         {source && source.notes.length > 0 && (
           <div className="rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
             {source.notes.map((n) => (

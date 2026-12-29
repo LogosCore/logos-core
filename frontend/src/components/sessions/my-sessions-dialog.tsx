@@ -21,6 +21,7 @@ import {
 import { SessionItem } from "./session-item"
 import { RevokeSessionDialog } from "./revoke-session-dialog"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 export function MySessionsDialog() {
   const mySessionsDialogOpen = useSessionStore((s) => s.mySessionsDialogOpen)
   const securityWarning = useSessionStore((s) => s.securityWarning)
@@ -142,9 +143,9 @@ function MySessionsDialogBody({
       </div>
 
       {error && (
-        <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+        <ErrorBanner>
           {error}
-        </div>
+        </ErrorBanner>
       )}
 
       {/* Session list */}

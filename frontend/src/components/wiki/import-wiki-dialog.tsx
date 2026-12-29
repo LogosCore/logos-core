@@ -26,6 +26,7 @@ import {
 import { openWikiDocumentPicker } from "@/components/wiki/wiki-palette-store"
 import { TransferProgress, TransferSkipList } from "@/components/wiki/transfer-status"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 interface ImportWikiDialogProps {
   operationId: string
 }
@@ -140,10 +141,10 @@ export function ImportWikiDialog({ operationId }: ImportWikiDialogProps) {
             {job === undefined ? (
               <p className="text-sm text-muted-foreground">Starting…</p>
             ) : job.status === "failed" ? (
-              <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">
+              <ErrorBanner>
                 <p className="font-medium">Import failed.</p>
                 <p className="mt-1">{job.error ?? "Unknown error"}</p>
-              </div>
+              </ErrorBanner>
             ) : job.status === "done" ? (
               <>
                 <div className="rounded-md bg-emerald-50 p-3 text-sm dark:bg-emerald-950/30">
@@ -196,7 +197,7 @@ export function ImportWikiDialog({ operationId }: ImportWikiDialogProps) {
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             {error && (
-              <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{error}</div>
+              <ErrorBanner>{error}</ErrorBanner>
             )}
 
             <input

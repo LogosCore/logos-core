@@ -38,6 +38,7 @@ import {
   summarizeRecipeChain,
 } from "./recipe-values"
 
+import { ErrorBanner } from "@/components/ui/error-banner"
 const RECIPE_GRID_COLS =
   "grid-cols-[minmax(0,1.4fr)_minmax(0,2fr)_minmax(0,0.7fr)_minmax(0,0.8fr)_minmax(0,1fr)_48px]"
 
@@ -251,7 +252,7 @@ export function RecipesTable({
               own snapshot and artifact.
             </DialogDescription>
           </DialogHeader>
-          {deleteError && <div className="rounded-md bg-destructive/15 p-3 text-sm text-destructive">{deleteError}</div>}
+          {deleteError && <ErrorBanner>{deleteError}</ErrorBanner>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleting(null)} disabled={del.isPending}>
               Cancel
