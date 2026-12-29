@@ -186,17 +186,17 @@ function JsonBlock({ value }: { value: unknown }) {
   )
 }
 
-const STATUS_BADGE: Record<ModuleActionStatus, { label: string; className: string }> = {
-  RUNNING: { label: "Running", className: "border-blue-600/40 text-blue-700 dark:text-blue-400" },
-  SUCCEEDED: { label: "Succeeded", className: "border-green-600/40 text-green-700 dark:text-green-400" },
-  FAILED: { label: "Failed", className: "border-red-600/40 text-red-700 dark:text-red-400" },
-  TIMED_OUT: { label: "Timed out", className: "border-amber-600/40 text-amber-700 dark:text-amber-400" },
+const STATUS_BADGE: Record<ModuleActionStatus, { label: string; variant: "info" | "success" | "danger" | "warning" }> = {
+  RUNNING: { label: "Running", variant: "info" },
+  SUCCEEDED: { label: "Succeeded", variant: "success" },
+  FAILED: { label: "Failed", variant: "danger" },
+  TIMED_OUT: { label: "Timed out", variant: "warning" },
 }
 
 export function InvocationStatusBadge({ status }: { status: ModuleActionStatus }) {
   const s = STATUS_BADGE[status] ?? STATUS_BADGE.FAILED
   return (
-    <Badge variant="outline" className={s.className}>
+    <Badge variant={s.variant}>
       {status === "RUNNING" && <Loader2Icon className="animate-spin" />}
       {s.label}
     </Badge>

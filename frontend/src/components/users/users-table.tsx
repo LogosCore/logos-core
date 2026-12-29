@@ -2,6 +2,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { EllipsisIcon, KeyIcon, PencilIcon, TrashIcon, UsersIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { StatusDot } from "@/components/ui/status-dot"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -139,10 +140,9 @@ export function UsersTable({
             ))}
           </div>
           <div>
-            <span className={`inline-flex items-center gap-1.5 text-sm ${user.active ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
-              <span className={`size-2 rounded-full ${user.active ? "bg-green-600 dark:bg-green-400" : "bg-red-600 dark:bg-red-400"}`} />
+            <StatusDot tone={user.active ? "success" : "danger"}>
               {user.active ? "Active" : "Inactive"}
-            </span>
+            </StatusDot>
           </div>
           <div className="min-w-0 text-sm">
             <APIKeyState apiKey={user.apiKey} />

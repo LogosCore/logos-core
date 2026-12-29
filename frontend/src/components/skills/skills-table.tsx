@@ -8,6 +8,7 @@ import {
   UploadIcon,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { StatusDot } from "@/components/ui/status-dot"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -214,20 +215,10 @@ export function SkillsTable({
 // never installed and so are not behind on.
 function InstalledCell({ skill }: { skill: SkillRow }) {
   if (skill.outdated) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400">
-        <span className="size-2 rounded-full bg-amber-600 dark:bg-amber-400" />
-        v{skill.installedVersion} · update
-      </span>
-    )
+    return <StatusDot tone="warning">v{skill.installedVersion} · update</StatusDot>
   }
   if (skill.installedVersion != null) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-sm text-green-600 dark:text-green-400">
-        <span className="size-2 rounded-full bg-green-600 dark:bg-green-400" />
-        v{skill.installedVersion}
-      </span>
-    )
+    return <StatusDot tone="success">v{skill.installedVersion}</StatusDot>
   }
   return <span className="text-sm text-muted-foreground">—</span>
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from "react"
+import { useEffect, useMemo } from "react"
 import { MonitorDotIcon, SquareTerminalIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CardColumns } from "@/components/ui/card-columns"
@@ -14,6 +14,7 @@ import {
   RecordModalMessage,
   RecordModalTitle,
 } from "@/components/ui/record-modal"
+import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { platformLabel } from "@/components/builds/build-values"
 import { KindName, ModuleIcon } from "@/components/modules/module-icon"
@@ -238,20 +239,16 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
 /** The JSON tab only shows the session: nothing it could change. */
 function noChange() {}
 
-function Badge({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn("rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground", className)}>{children}</span>
-}
-
 /** The process's user as the session shows it: domain\user where the domain is apart. */
 function userOf(s: Session): string | null {
   return s.user ? (s.domain && !s.user.includes("\\") ? `${s.domain}\\${s.user}` : s.user) : null
 }
 
 /** How a session stands, as the badge by its last seen says it. */
-const STANDING: Record<string, { label: string; className: string }> = {
-  live: { label: "Live", className: "border-emerald-600/40 text-emerald-600 dark:text-emerald-400" },
-  late: { label: "Late", className: "border-amber-600/40 text-amber-600 dark:text-amber-400" },
-  lost: { label: "Lost", className: "border-muted-foreground/40 text-muted-foreground" },
+const STANDING: Record<string, { label: string; variant: "success" | "warning" | "muted" }> = {
+  live: { label: "Live", variant: "success" },
+  late: { label: "Late", variant: "warning" },
+  lost: { label: "Lost", variant: "muted" },
 }
 
 /**
@@ -270,13 +267,13 @@ function SessionHeadline({ s }: { s: Session }) {
     <div className="flex min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
       <span className="truncate">{where}</span>
       {s.state === "CLOSED" ? (
-        <Badge>Closed</Badge>
+        <Badge variant="muted">Closed</Badge>
       ) : s.state === "RESERVED" ? (
-        <Badge>Reserved</Badge>
+        <Badge variant="muted">Reserved</Badge>
       ) : (
-        standing && <Badge className={STANDING[standing].className}>{STANDING[standing].label}</Badge>
+        standing && <Badge variant={STANDING[standing].variant}>{STANDING[standing].label}</Badge>
       )}
-      {s.archived && <Badge>Archived</Badge>}
+      {s.archived && <Badge variant="muted">Archived</Badge>}
       <span className="shrink-0 tabular-nums" {...seenHover}>
         {s.connected ? "connected" : s.lastSeenAt ? `seen ${ago ?? formatAbsolute(s.lastSeenAt)}` : "not seen yet"}
       </span>

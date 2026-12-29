@@ -4,6 +4,7 @@ import {
   dataTableRowClass,
 } from "@/components/ui/virtualized-data-table"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
+import { StatusDot } from "@/components/ui/status-dot"
 import { useSessionStore } from "@/stores/sessions"
 import type { SessionFieldsFragment } from "@/graphql/gql/graphql"
 
@@ -67,17 +68,9 @@ export function AdminSessionsTable({
             <div className="text-muted-foreground truncate">{session.ipAddress}</div>
             <div className="text-muted-foreground">{session.device}</div>
             <div>
-              {isActive ? (
-                <span className="inline-flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
-                  <span className="size-1.5 rounded-full bg-green-600 dark:bg-green-400" />
-                  Active
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <span className="size-1.5 rounded-full bg-muted-foreground/50" />
-                  Inactive
-                </span>
-              )}
+              <StatusDot size="sm" tone={isActive ? "success" : "muted"}>
+                {isActive ? "Active" : "Inactive"}
+              </StatusDot>
             </div>
             <div className="text-xs text-muted-foreground">
               {session.lastActivityAt ? (

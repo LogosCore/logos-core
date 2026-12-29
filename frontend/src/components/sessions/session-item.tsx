@@ -6,6 +6,7 @@ import {
   XIcon,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { StatusDot } from "@/components/ui/status-dot"
 import { Button } from "@/components/ui/button"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import type { SessionFieldsFragment } from "@/graphql/gql/graphql"
@@ -65,17 +66,9 @@ export function SessionItem({ session, onRevoke, showUser, username }: SessionIt
               This device
             </Badge>
           )}
-          {isActive ? (
-            <span className="inline-flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
-              <span className="size-1.5 rounded-full bg-green-600 dark:bg-green-400" />
-              Active
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-muted-foreground/50" />
-              Inactive
-            </span>
-          )}
+          <StatusDot size="sm" tone={isActive ? "success" : "muted"}>
+            {isActive ? "Active" : "Inactive"}
+          </StatusDot>
         </div>
         <div className="text-xs text-muted-foreground space-y-0.5">
           {showUser && username && (
