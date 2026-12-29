@@ -10,9 +10,7 @@ import { useTheme } from "next-themes";
 import {
   BanIcon,
   FolderIcon,
-  SearchIcon,
   SparklesIcon,
-  XIcon,
 } from "lucide-react";
 import {
   Popover,
@@ -21,7 +19,7 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   ADAPTIVE_ICON_NAME,
   ICON_CATALOG,
@@ -347,26 +345,15 @@ function IconGrid({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          autoFocus
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search icons…"
-          className="h-8 px-7 text-sm"
-        />
-        {search && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setSearch("")}
-            className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-          >
-            <XIcon className="size-3.5" />
-          </button>
-        )}
-      </div>
+      <SearchInput
+        debounceMs={0}
+        autoFocus
+        value={search}
+        onValueChange={setSearch}
+        placeholder="Search icons…"
+        className="relative w-full"
+        title=""
+      />
       {/* p-1 = 4px breathing room so the selected button's ring-1 isn't
           clipped by overflow on the leftmost / rightmost / first / last
           tiles, and so the scrollbar gutter doesn't crowd the right column. */}

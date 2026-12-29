@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConnectionNodes } from "@/hooks/use-connection-nodes";
 import { useRecentOperations } from "@/hooks/use-picker-history";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
-import { CheckIcon, SwordsIcon, LoaderIcon, SearchIcon, XIcon } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { CheckIcon, SwordsIcon, LoaderIcon, XIcon } from "lucide-react";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   Tooltip,
   TooltipContent,
@@ -128,17 +128,15 @@ export default function OperationSwitcherPanel({
   return (
     <>
       {/* Search input */}
-      <div className="relative">
-        <SearchIcon className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          ref={inputCallbackRef}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Search operations..."
-          className="h-7 pl-7 text-xs"
-        />
-      </div>
+      <SearchInput
+        size="sm"
+        debounceMs={0}
+        inputRef={inputCallbackRef}
+        value={search}
+        onValueChange={setSearch}
+        onKeyDown={handleKeyDown}
+        placeholder="Search operations..."
+      />
 
       {/* Leaving the operation: the pages that can then show every
           operation's (Findings, Ports) do, the others ask for one. */}

@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from "react"
-import { CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react"
+import { useMemo, useState, type ReactNode } from "react"
+import { CheckIcon, ChevronDownIcon } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { SearchInput } from "@/components/ui/search-input"
 import { cn } from "@/lib/utils"
 import { filterLabel, matchingOptions, togglePicked, type FilterNoun, type FilterOption } from "./filter-multi-select-state"
 
@@ -25,6 +25,8 @@ export function FilterMultiSelect({
   value,
   onChange,
   loading = false,
+  align = "end",
+  emptyMessage,
   className,
 }: {
   icon?: ReactNode
@@ -34,13 +36,26 @@ export function FilterMultiSelect({
   value: readonly string[]
   onChange: (next: string[]) => void
   loading?: boolean
+  align?: "start" | "end"
+  emptyMessage?: string
   className?: string
 }) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
-  const shown = matchingOptions(options, search)
-  const picked = new Set(value)
+  const picked = useMemo(() => new Set(value), [value])
   const all = value.length === 0
+  const searchable = options.length > SEARCH_FROM
+  const shown = useMemo(() => {
+    const matched = matchingOptions(options, search)
+    if (!searchable || all) return matched
+    // Float picked options to the top in long lists so active filters stay visible.
+    return [...matched].sort((a, b) => {
+      const aPicked = picked.has(a.value)
+      const bPicked = picked.has(b.value)
+      if (aPicked === bPicked) return 0
+      return aPicked ? -1 : 1
+    })
+  }, [options, search, searchable, all, picked])
 
   return (
     <Popover
@@ -67,18 +82,17 @@ export function FilterMultiSelect({
         <span className="min-w-0 truncate">{filterLabel(value, options, noun)}</span>
         <ChevronDownIcon className="ml-auto size-4 text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent className="w-80 overflow-hidden p-1.5" side="bottom" align="end" sideOffset={4}>
-        {options.length > SEARCH_FROM && (
-          <div className="relative mb-1.5">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              autoFocus
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={`Search ${noun.many}...`}
-              className="h-7 pl-7 text-xs"
-            />
-          </div>
+      <PopoverContent className="w-80 overflow-hidden p-1.5" side="bottom" align={align} sideOffset={4}>
+        {searchable && (
+          <SearchInput
+            size="sm"
+            debounceMs={0}
+            autoFocus
+            value={search}
+            onValueChange={setSearch}
+            placeholder={`Search ${noun.many}...`}
+            className="relative mb-1.5 w-full"
+          />
         )}
         <button
           type="button"
@@ -96,7 +110,9 @@ export function FilterMultiSelect({
           {loading && options.length === 0 ? (
             <p className="py-3 text-center text-sm text-muted-foreground">Loading...</p>
           ) : shown.length === 0 ? (
-            <p className="py-3 text-center text-sm text-muted-foreground">{options.length === 0 ? `No ${noun.many} yet` : `No ${noun.one} matches`}</p>
+            <p className="py-3 text-center text-sm text-muted-foreground">
+              {options.length === 0 ? (emptyMessage ?? `No ${noun.many} yet`) : `No ${noun.one} matches`}
+            </p>
           ) : (
             shown.map((o) => (
               // The row owns the toggle; the Checkbox only shows it (readOnly,

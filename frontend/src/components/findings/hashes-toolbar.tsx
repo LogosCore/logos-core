@@ -2,13 +2,13 @@ import { useMemo } from "react"
 import {
   PlusIcon,
   FilterIcon,
+  TagIcon,
   UploadIcon,
   DownloadIcon,
   Loader2Icon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { Checkbox } from "@/components/ui/checkbox"
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select"
 import {
   Select,
   SelectContent,
@@ -17,18 +17,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SearchInput } from "@/components/ui/search-input"
-import { TagFilterPanel } from "@/components/findings/tag-filter-panel"
 import { useHashStore } from "@/stores/hashes"
 import { useHashExport } from "@/hooks/use-hash-export"
 import { useHashTags, useMyHashTags } from "@/graphql/hooks/hashes"
@@ -36,6 +30,7 @@ import {
   HASH_STATUSES,
   hashStatusLabel,
 } from "@/components/findings/hash-status-utils"
+import type { HashStatus } from "@/graphql/gql/graphql"
 import type { FindingsMode } from "@/components/findings/findings-mode"
 import { OperationMultiSelect } from "@/components/findings/operation-multi-select"
 import { useFindingsOpsParam } from "@/hooks/use-findings-ops-param"
@@ -61,7 +56,6 @@ export function HashesToolbar({ mode }: HashesToolbarProps) {
   const setSearch = useHashStore((s) => s.setSearch)
   const setStatuses = useHashStore((s) => s.setStatuses)
   const setHasCredential = useHashStore((s) => s.setHasCredential)
-  const toggleTag = useHashStore((s) => s.toggleTag)
   const setTags = useHashStore((s) => s.setTags)
   const openCreate = useHashStore((s) => s.openCreateDialog)
   const openBulk = useHashStore((s) => s.openBulkImportDialog)
@@ -91,8 +85,17 @@ export function HashesToolbar({ mode }: HashesToolbarProps) {
     else setHasCredential(null)
   }
 
+  const statusOptions = useMemo(
+    () => HASH_STATUSES.map((s) => ({ value: s, label: hashStatusLabel(s) })),
+    [],
+  )
+  const tagOptions = useMemo(
+    () => availableTags.map((t) => ({ value: t, label: t })),
+    [availableTags],
+  )
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2">
       {mode.kind === "global" && <GlobalOperationPicker />}
       <SearchInput
         value={filters.search}
@@ -101,60 +104,14 @@ export function HashesToolbar({ mode }: HashesToolbarProps) {
         className="relative w-full max-w-md"
       />
 
-      <Popover>
-        <PopoverTrigger
-          render={
-            <Button variant="outline" size="sm">
-              <FilterIcon className="size-4" />
-              Status
-              {filters.statuses.length > 0 && (
-                <Badge variant="secondary" className="ml-1">
-                  {filters.statuses.length}
-                </Badge>
-              )}
-            </Button>
-          }
-        />
-        <PopoverContent align="start" className="w-56 p-1">
-          {HASH_STATUSES.map((s) => {
-            const active = filters.statuses.includes(s)
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setStatuses(
-                    active
-                      ? filters.statuses.filter((x) => x !== s)
-                      : [...filters.statuses, s],
-                  )
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
-              >
-                <Checkbox
-                  checked={active}
-                  tabIndex={-1}
-                  aria-hidden
-                  className="pointer-events-none"
-                />
-                <span>{hashStatusLabel(s)}</span>
-              </button>
-            )
-          })}
-          {filters.statuses.length > 0 && (
-            <div className="border-t pt-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setStatuses([])}
-                className="w-full justify-start text-xs"
-              >
-                Clear
-              </Button>
-            </div>
-          )}
-        </PopoverContent>
-      </Popover>
+      <FilterMultiSelect
+        icon={<FilterIcon className="size-4" />}
+        noun={{ one: "status", many: "statuses" }}
+        options={statusOptions}
+        value={filters.statuses}
+        onChange={(next) => setStatuses(next as HashStatus[])}
+        align="start"
+      />
 
       <Select value={hasCredValue} onValueChange={onHasCredChange}>
         <SelectTrigger className="min-w-[12rem]">
@@ -167,30 +124,15 @@ export function HashesToolbar({ mode }: HashesToolbarProps) {
         </SelectContent>
       </Select>
 
-      <Popover>
-        <PopoverTrigger
-          render={
-            <Button variant="outline" size="sm">
-              <FilterIcon className="size-4" />
-              Tags
-              {filters.tags.length > 0 && (
-                <Badge variant="secondary" className="ml-1">
-                  {filters.tags.length}
-                </Badge>
-              )}
-            </Button>
-          }
-        />
-        <PopoverContent align="start" className="w-72 p-0">
-          <TagFilterPanel
-            availableTags={availableTags}
-            selectedTags={filters.tags}
-            onToggle={toggleTag}
-            onClear={() => setTags([])}
-            itemNoun="hashes"
-          />
-        </PopoverContent>
-      </Popover>
+      <FilterMultiSelect
+        icon={<TagIcon className="size-4" />}
+        noun={{ one: "tag", many: "tags" }}
+        options={tagOptions}
+        value={filters.tags}
+        onChange={setTags}
+        align="start"
+        emptyMessage="No tags yet. Add tags to hashes to filter by them."
+      />
 
       <div className="ms-auto flex items-center gap-2">
         {/* Bulk import only makes sense once a target operation is fixed.

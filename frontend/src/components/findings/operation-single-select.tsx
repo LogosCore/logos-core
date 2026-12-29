@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { Virtuoso } from "react-virtuoso"
-import { CheckIcon, LoaderIcon, SearchIcon, SwordsIcon } from "lucide-react"
+import { CheckIcon, LoaderIcon, SwordsIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import {
   Popover,
   PopoverContent,
@@ -92,16 +92,14 @@ export function OperationSinglePicker({
         align="start"
         sideOffset={4}
       >
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={inputCallbackRef}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search operations..."
-            className="h-7 pl-7 text-xs"
-          />
-        </div>
+        <SearchInput
+          size="sm"
+          debounceMs={0}
+          inputRef={inputCallbackRef}
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search operations..."
+        />
 
         {isLoading && (
           <div className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">

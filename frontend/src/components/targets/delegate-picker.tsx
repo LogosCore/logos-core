@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Virtuoso } from "react-virtuoso"
-import { LoaderIcon, SearchIcon } from "lucide-react"
+import { LoaderIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useInfiniteDelegateSessions } from "@/graphql/hooks/minion-targets"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
@@ -90,16 +90,14 @@ export function DelegatePicker({
         }
       />
       <PopoverContent className="w-(--anchor-width)! min-w-72 overflow-hidden p-1.5" side="bottom" align="start">
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={focus}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search sessions..."
-            className="h-7 pl-7 text-xs"
-          />
-        </div>
+        <SearchInput
+          size="sm"
+          debounceMs={0}
+          inputRef={focus}
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search sessions..."
+        />
         {!required && (
           <button
             type="button"

@@ -2,6 +2,7 @@ import { useMemo } from "react"
 import {
   PlusIcon,
   FilterIcon,
+  TagIcon,
   DownloadIcon,
   Loader2Icon,
   SlidersHorizontalIcon,
@@ -9,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select"
 import {
   Select,
   SelectContent,
@@ -28,7 +30,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SearchInput } from "@/components/ui/search-input"
-import { TagFilterPanel } from "@/components/findings/tag-filter-panel"
 import { CredentialValidityIcon } from "@/components/findings/credential-validity-utils"
 import { CREDENTIAL_VALIDITIES, credentialValidity } from "@/components/findings/credential-validity-values"
 import {
@@ -73,7 +74,6 @@ export function CredentialsToolbar({ mode }: CredentialsToolbarProps) {
   const setSearch = useCredentialStore((s) => s.setSearch)
   const setSearchFields = useCredentialStore((s) => s.setSearchFields)
   const setType = useCredentialStore((s) => s.setType)
-  const toggleTag = useCredentialStore((s) => s.toggleTag)
   const setTags = useCredentialStore((s) => s.setTags)
   const setValidity = useCredentialStore((s) => s.setValidity)
   const openCreate = useCredentialStore((s) => s.openCreateDialog)
@@ -116,8 +116,13 @@ export function CredentialsToolbar({ mode }: CredentialsToolbarProps) {
     )
   }
 
+  const tagOptions = useMemo(
+    () => availableTags.map((t) => ({ value: t, label: t })),
+    [availableTags],
+  )
+
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2">
       {mode.kind === "global" && <GlobalOperationPicker />}
       <div className="flex w-full max-w-md items-center gap-1.5">
         <SearchInput
@@ -158,30 +163,15 @@ export function CredentialsToolbar({ mode }: CredentialsToolbarProps) {
         </SelectContent>
       </Select>
 
-      <Popover>
-        <PopoverTrigger
-          render={
-            <Button variant="outline" size="sm">
-              <FilterIcon className="size-4" />
-              Tags
-              {filters.tags.length > 0 && (
-                <Badge variant="secondary" className="ml-1">
-                  {filters.tags.length}
-                </Badge>
-              )}
-            </Button>
-          }
-        />
-        <PopoverContent align="start" className="w-72 p-0">
-          <TagFilterPanel
-            availableTags={availableTags}
-            selectedTags={filters.tags}
-            onToggle={toggleTag}
-            onClear={() => setTags([])}
-            itemNoun="credentials"
-          />
-        </PopoverContent>
-      </Popover>
+      <FilterMultiSelect
+        icon={<TagIcon className="size-4" />}
+        noun={{ one: "tag", many: "tags" }}
+        options={tagOptions}
+        value={filters.tags}
+        onChange={setTags}
+        align="start"
+        emptyMessage="No tags yet. Add tags to credentials to filter by them."
+      />
 
       <ValidityFilter selected={filters.validity} onChange={setValidity} />
 
@@ -222,7 +212,7 @@ function ValidityFilter({
     <Popover>
       <PopoverTrigger
         render={
-          <Button variant="outline" size="sm">
+          <Button variant="outline">
             <FilterIcon className="size-4" />
             Validity
             {narrowed && (
@@ -305,7 +295,6 @@ function SearchFieldsPicker({
         render={
           <Button
             variant="outline"
-            size="sm"
             className="shrink-0"
             title="Choose which fields the search matches"
             aria-label="Search fields"

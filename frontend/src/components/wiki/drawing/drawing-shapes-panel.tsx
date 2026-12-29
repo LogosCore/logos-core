@@ -22,7 +22,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { MIME_TYPES, Sidebar, exportToSvg, serializeLibraryAsJSON } from "@excalidraw/excalidraw"
 import type { ExcalidrawImperativeAPI, LibraryItem, LibraryItems } from "@excalidraw/excalidraw/types"
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types"
-import { ChevronDown, Search, Shapes, X } from "lucide-react"
+import { ChevronDown, Shapes } from "lucide-react"
+import { SearchInput } from "@/components/ui/search-input"
 
 import { cn } from "@/lib/utils"
 import { BUILTIN_SHAPES, SHAPE_CATEGORIES, matchesShape, type RefKind } from "./drawing-catalogue"
@@ -109,27 +110,15 @@ export function ShapesSidebar({ api, personal, dark, onAddRecord }: ShapesSideba
         <span className="text-sm font-semibold">Shapes</span>
       </Sidebar.Header>
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search shapes…"
-            aria-label="Search shapes"
-            className="h-8 w-full rounded-md border bg-background pl-8 pr-8 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          debounceMs={0}
+          value={query}
+          onValueChange={setQuery}
+          placeholder="Search shapes…"
+          aria-label="Search shapes"
+          className="relative w-full"
+          title=""
+        />
 
         <div role="radiogroup" aria-label="Style" className="grid grid-cols-2 rounded-md border p-0.5 text-xs">
           {(["sketch", "clean"] as const).map((style) => (

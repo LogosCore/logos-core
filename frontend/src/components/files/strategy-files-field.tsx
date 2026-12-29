@@ -1,9 +1,9 @@
 import { useDeferredValue, useState } from "react"
-import { ArrowDownIcon, ArrowUpIcon, LoaderIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, LoaderIcon, PlusIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
@@ -136,16 +136,15 @@ function AddFiles({
         Add files
       </PopoverTrigger>
       <PopoverContent className="w-80 overflow-hidden p-1.5" side="bottom" align="end" sideOffset={4}>
-        <div className="relative mb-1.5">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            autoFocus
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search the group's files..."
-            className="h-7 pl-7 text-xs"
-          />
-        </div>
+        <SearchInput
+          size="sm"
+          debounceMs={0}
+          autoFocus
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search the group's files..."
+          className="relative mb-1.5 w-full"
+        />
         <div className="max-h-64 overflow-y-auto" role="listbox" aria-multiselectable aria-label="The group's files">
           {q.isLoading ? (
             <p className="py-3 text-center text-sm text-muted-foreground">Loading...</p>

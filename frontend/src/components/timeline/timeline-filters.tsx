@@ -2,8 +2,8 @@ import { useState } from "react"
 import { CalendarIcon, FilterIcon, UsersIcon, XIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { DatePicker } from "@/components/ui/date-picker"
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select"
 import {
   Popover,
   PopoverContent,
@@ -26,75 +26,19 @@ interface TypesFilterProps {
   onChange: (next: string[]) => void
 }
 
-// TypesFilter is a popover with one checkbox per supported subject kind.
+// TypesFilter is a multi-select popover over supported subject kinds.
 // Empty selection == "no filter" — the backend treats an empty list the
 // same as a missing argument.
 export function TypesFilter({ value, onChange }: TypesFilterProps) {
-  const allOff = value.length === 0
-  const label = allOff
-    ? "All types"
-    : value.length === SUBJECT_KIND_OPTIONS.length
-      ? "All types"
-      : value.length === 1
-        ? SUBJECT_KIND_OPTIONS.find((o) => o.value === value[0])?.label ??
-          "1 type"
-        : `${value.length} types`
-
-  function toggle(opt: string) {
-    if (value.includes(opt)) {
-      onChange(value.filter((v) => v !== opt))
-    } else {
-      onChange([...value, opt])
-    }
-  }
-
   return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <Button variant="outline" size="sm" className="gap-1.5">
-            <FilterIcon className="size-3.5" />
-            <span className="text-xs">Types</span>
-            <Badge
-              variant={allOff ? "outline" : "secondary"}
-              className="ml-0.5 h-4 px-1.5 text-[10px]"
-            >
-              {label}
-            </Badge>
-          </Button>
-        }
-      />
-      <PopoverContent align="start" className="w-56">
-        <div className="text-xs font-medium text-muted-foreground">Show</div>
-        <div className="flex flex-col gap-1.5">
-          {SUBJECT_KIND_OPTIONS.map((opt) => {
-            const checked = value.includes(opt.value)
-            return (
-              <label
-                key={opt.value}
-                className="flex items-center gap-2 cursor-pointer text-sm py-1"
-              >
-                <Checkbox
-                  checked={checked}
-                  onCheckedChange={() => toggle(opt.value)}
-                />
-                {opt.label}
-              </label>
-            )
-          })}
-        </div>
-        {value.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-1 h-7 text-xs"
-            onClick={() => onChange([])}
-          >
-            Clear
-          </Button>
-        )}
-      </PopoverContent>
-    </Popover>
+    <FilterMultiSelect
+      icon={<FilterIcon className="size-4" />}
+      noun={{ one: "type", many: "types" }}
+      options={SUBJECT_KIND_OPTIONS}
+      value={value}
+      onChange={onChange}
+      align="start"
+    />
   )
 }
 

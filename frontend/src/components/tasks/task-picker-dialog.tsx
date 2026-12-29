@@ -8,7 +8,7 @@ import {
   useState,
 } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { ClipboardListIcon, LoaderIcon, SearchIcon } from "lucide-react"
+import { ClipboardListIcon, LoaderIcon } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import { useDebounced } from "@/hooks/use-debounced"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { useInfiniteTasks } from "@/graphql/hooks/tasks"
@@ -197,17 +197,16 @@ function PickerBody() {
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="relative min-w-0">
-        <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          autoFocus
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="Search tasks by name or description…"
-          className="pl-8"
-        />
-      </div>
+      <SearchInput
+        debounceMs={0}
+        autoFocus
+        value={search}
+        onValueChange={setSearch}
+        onKeyDown={onKeyDown}
+        placeholder="Search tasks by name or description…"
+        className="relative min-w-0 w-full"
+        title=""
+      />
       <div
         ref={scrollRef}
         className="max-h-72 min-w-0 overflow-x-hidden overflow-y-auto rounded-md border bg-card"

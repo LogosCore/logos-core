@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
-import { SearchIcon } from "lucide-react"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import { HostIcon } from "@/components/findings/host-icon"
 import { hostAddresses } from "@/components/findings/host-address-utils"
 import { useInfiniteHosts } from "@/graphql/hooks/hosts"
@@ -71,17 +70,16 @@ export function HostPickerList({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative">
-        <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          autoFocus
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="Search hosts by name…"
-          className="pl-8"
-        />
-      </div>
+      <SearchInput
+        debounceMs={0}
+        autoFocus
+        value={search}
+        onValueChange={onSearchChange}
+        onKeyDown={onKeyDown}
+        placeholder="Search hosts by name…"
+        className="relative w-full"
+        title=""
+      />
       <div
         className="max-h-72 overflow-y-auto rounded-md border bg-card"
         onScroll={(e) => {

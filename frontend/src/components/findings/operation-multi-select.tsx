@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { Virtuoso } from "react-virtuoso"
-import { CheckIcon, LoaderIcon, SearchIcon, SwordsIcon } from "lucide-react"
+import { CheckIcon, LoaderIcon, SwordsIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
+import { SearchInput } from "@/components/ui/search-input"
 import {
   Popover,
   PopoverContent,
@@ -103,7 +103,7 @@ export function OperationMultiSelect({ value, onChange }: OperationMultiSelectPr
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
-          <Button variant="outline" size="sm" className="gap-2">
+          <Button variant="outline" className="gap-2">
             <SwordsIcon className="size-4" />
             <span className="truncate max-w-[16rem]">{triggerLabel}</span>
             {!isAll && selectedSet.size > 0 && (
@@ -122,16 +122,14 @@ export function OperationMultiSelect({ value, onChange }: OperationMultiSelectPr
         sideOffset={4}
       >
         {/* Search */}
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={inputCallbackRef}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search operations..."
-            className="h-7 pl-7 text-xs"
-          />
-        </div>
+        <SearchInput
+          size="sm"
+          debounceMs={0}
+          inputRef={inputCallbackRef}
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search operations..."
+        />
 
         {/* All / Clear header row */}
         <div className="mt-1.5 flex items-center justify-between gap-1 px-1.5">

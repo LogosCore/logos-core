@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { KeyIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { KeyIcon, PlusIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
 import { useInfiniteCredentials } from "@/graphql/hooks/credentials";
 import { flattenConnection } from "@/lib/connection";
 import {
@@ -131,17 +131,16 @@ export function CredentialPickerList({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative">
-        <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          autoFocus
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="Search by name, account, or secret…"
-          className="pl-8"
-        />
-      </div>
+      <SearchInput
+        debounceMs={0}
+        autoFocus
+        value={search}
+        onValueChange={onSearchChange}
+        onKeyDown={onKeyDown}
+        placeholder="Search by name, account, or secret…"
+        className="relative w-full"
+        title=""
+      />
       <div
         className="max-h-72 overflow-y-auto rounded-md border bg-card"
         onScroll={(e) => {
