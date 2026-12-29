@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react"
-import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { HashIcon } from "lucide-react"
+import { useConnectionNodes } from "@/hooks/use-connection-nodes"
+import { useDebounced } from "@/hooks/use-debounced"
 import { Badge } from "@/components/ui/badge"
-import { SearchInput } from "@/components/ui/search-input"
+import { InfinitePickerList } from "@/components/ui/infinite-picker-list"
 import { useInfiniteHashes } from "@/graphql/hooks/hashes"
 import {
   hashStatusBadgeClass,
@@ -29,25 +29,7 @@ export function HashPickerList({
   onSearchChange,
   onPick,
 }: HashPickerListProps) {
-  const [debounced, setDebounced] = useState(search.trim())
-  const [activeIndex, setActiveIndex] = useState(0)
-  const activeItemRef = useRef<HTMLButtonElement | null>(null)
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(search.trim()), 180)
-    return () => clearTimeout(t)
-  }, [search])
-
-  useEffect(() => {
-    activeItemRef.current?.scrollIntoView({ block: "nearest" })
-  }, [activeIndex])
-
-  const [lastDebounced, setLastDebounced] = useState(debounced)
-  if (lastDebounced !== debounced) {
-    setLastDebounced(debounced)
-    setActiveIndex(0)
-  }
-
+  const debounced = useDebounced(search.trim(), 180)
   const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useInfiniteHashes({
       operationId,
@@ -57,97 +39,41 @@ export function HashPickerList({
 
   const hashes = useConnectionNodes(data, (p) => p.hashes)
 
-  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown") {
-      e.preventDefault()
-      setActiveIndex((i) => Math.min(i + 1, Math.max(hashes.length - 1, 0)))
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault()
-      setActiveIndex((i) => Math.max(i - 1, 0))
-    } else if (e.key === "Enter") {
-      e.preventDefault()
-      const h = hashes[activeIndex]
-      if (h) onPick(h.id)
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-2">
-      <SearchInput
-        debounceMs={0}
-        autoFocus
-        value={search}
-        onValueChange={onSearchChange}
-        onKeyDown={onKeyDown}
-        placeholder="Search hashes by value…"
-        className="relative w-full"
-        title=""
-      />
-      <div
-        className="max-h-72 overflow-y-auto rounded-md border bg-card"
-        onScroll={(e) => {
-          const el = e.currentTarget
-          if (
-            hasNextPage &&
-            !isFetchingNextPage &&
-            el.scrollTop + el.clientHeight >= el.scrollHeight - 32
-          ) {
-            void fetchNextPage()
-          }
-        }}
-      >
-        {isLoading && hashes.length === 0 ? (
-          <div className="p-3 text-sm text-muted-foreground">Loading…</div>
-        ) : hashes.length === 0 ? (
-          <div className="p-3 text-sm text-muted-foreground">
-            {debounced
-              ? "No hashes match this search."
-              : "No hashes in this operation yet."}
-          </div>
-        ) : (
-          hashes.map((h, i) => {
-            const isActive = i === activeIndex
-            return (
-              <button
-                key={h.id}
-                ref={(el) => {
-                  if (isActive) activeItemRef.current = el
-                }}
-                type="button"
-                onMouseEnter={() => setActiveIndex(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onPick(h.id)}
-                aria-selected={isActive}
-                className={cn(
-                  "flex w-full items-center gap-2 border-b px-3 py-2 text-left text-sm outline-hidden last:border-b-0",
-                  isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "hover:bg-accent/60",
-                )}
-              >
-                <HashIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                <span
-                  className="min-w-0 flex-1 truncate font-mono text-xs"
-                  title={h.value}
-                >
-                  {truncateHashValue(h.value)}
-                </span>
-                <Badge
-                  variant="outline"
-                  className={cn("shrink-0", hashStatusBadgeClass(h.status))}
-                >
-                  {hashStatusLabel(h.status)}
-                </Badge>
-              </button>
-            )
-          })
-        )}
-        {isFetchingNextPage && (
-          <div className="p-2 text-center text-xs text-muted-foreground">
-            Loading more…
-          </div>
-        )}
-      </div>
-    </div>
+    <InfinitePickerList
+      items={hashes}
+      getKey={(h) => h.id}
+      onPick={(h) => onPick(h.id)}
+      search={search}
+      onSearchChange={onSearchChange}
+      resetKey={debounced}
+      placeholder="Search hashes by value…"
+      isLoading={isLoading}
+      hasNextPage={hasNextPage}
+      isFetchingNextPage={isFetchingNextPage}
+      fetchNextPage={fetchNextPage}
+      emptyMessage={
+        debounced
+          ? "No hashes match this search."
+          : "No hashes in this operation yet."
+      }
+      renderItem={(h) => (
+        <>
+          <HashIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span
+            className="min-w-0 flex-1 truncate font-mono text-xs"
+            title={h.value}
+          >
+            {truncateHashValue(h.value)}
+          </span>
+          <Badge
+            variant="outline"
+            className={cn("shrink-0", hashStatusBadgeClass(h.status))}
+          >
+            {hashStatusLabel(h.status)}
+          </Badge>
+        </>
+      )}
+    />
   )
 }

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { KeyIcon, PlusIcon } from "lucide-react";
+import { useDebounced } from "@/hooks/use-debounced";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { SearchInput } from "@/components/ui/search-input";
+import { InfinitePickerList } from "@/components/ui/infinite-picker-list";
 import { useInfiniteCredentials } from "@/graphql/hooks/credentials";
 import { flattenConnection } from "@/lib/connection";
 import {
@@ -15,7 +16,6 @@ import {
   filledCredentialFields,
 } from "@/lib/credential-fields";
 import type { CredentialFieldsFragment, CredentialType } from "@/graphql/gql/graphql";
-import { cn } from "@/lib/utils";
 
 /**
  * Searchable credential list with keyboard navigation and infinite scroll.
@@ -61,24 +61,7 @@ export function CredentialPickerList({
   footer,
   types,
 }: CredentialPickerListProps) {
-  const [debounced, setDebounced] = useState(search.trim());
-  const [activeIndex, setActiveIndex] = useState(0);
-  const activeItemRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(search.trim()), 180);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  useEffect(() => {
-    activeItemRef.current?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex]);
-
-  const [lastDebounced, setLastDebounced] = useState(debounced);
-  if (lastDebounced !== debounced) {
-    setLastDebounced(debounced);
-    setActiveIndex(0);
-  }
+  const debounced = useDebounced(search.trim(), 180);
 
   const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useInfiniteCredentials({
@@ -93,22 +76,6 @@ export function CredentialPickerList({
     const all = flattenConnection(data, (p) => p.credentials);
     return excludeIds ? all.filter((c) => !excludeIds.has(c.id)) : all;
   }, [data, excludeIds]);
-
-  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveIndex((i) =>
-        Math.min(i + 1, Math.max(credentials.length - 1, 0)),
-      );
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIndex((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const cred = credentials[activeIndex];
-      if (cred) onPick(cred);
-    }
-  }
 
   const resolvedFooter =
     footer ??
@@ -130,79 +97,38 @@ export function CredentialPickerList({
     ) : null);
 
   return (
-    <div className="flex flex-col gap-2">
-      <SearchInput
-        debounceMs={0}
-        autoFocus
-        value={search}
-        onValueChange={onSearchChange}
-        onKeyDown={onKeyDown}
-        placeholder="Search by name, account, or secret…"
-        className="relative w-full"
-        title=""
-      />
-      <div
-        className="max-h-72 overflow-y-auto rounded-md border bg-card"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          if (
-            hasNextPage &&
-            !isFetchingNextPage &&
-            el.scrollTop + el.clientHeight >= el.scrollHeight - 32
-          ) {
-            void fetchNextPage();
-          }
-        }}
-      >
-        {isLoading && credentials.length === 0 ? (
-          <div className="p-3 text-sm text-muted-foreground">Loading…</div>
-        ) : credentials.length === 0 ? (
-          <div className="p-3 text-sm text-muted-foreground">
-            {debounced
-              ? "No credentials match this search."
-              : "No credentials in this operation yet."}
-          </div>
-        ) : (
-          credentials.map((c, i) => {
-            const isActive = i === activeIndex;
-            return (
-              <button
-                key={c.id}
-                ref={(el) => {
-                  if (isActive) activeItemRef.current = el;
-                }}
-                type="button"
-                onMouseEnter={() => setActiveIndex(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onPick(c)}
-                aria-selected={isActive}
-                className={cn(
-                  "flex w-full items-start gap-2 border-b px-3 py-2 text-left text-sm outline-hidden last:border-b-0",
-                  isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "hover:bg-accent/60",
-                )}
-              >
-                <KeyIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 break-words font-medium">
-                  {c.name}
-                </span>
-                <Badge variant="outline" className="shrink-0">
-                  {credentialTypeLabel(c.type)}
-                </Badge>
-                <CredentialMeta credential={c} />
-              </button>
-            );
-          })
-        )}
-        {isFetchingNextPage && (
-          <div className="p-2 text-center text-xs text-muted-foreground">
-            Loading more…
-          </div>
-        )}
-      </div>
-      {resolvedFooter}
-    </div>
+    <InfinitePickerList
+      items={credentials}
+      getKey={(c) => c.id}
+      onPick={onPick}
+      search={search}
+      onSearchChange={onSearchChange}
+      resetKey={debounced}
+      placeholder="Search by name, account, or secret…"
+      isLoading={isLoading}
+      hasNextPage={hasNextPage}
+      isFetchingNextPage={isFetchingNextPage}
+      fetchNextPage={fetchNextPage}
+      emptyMessage={
+        debounced
+          ? "No credentials match this search."
+          : "No credentials in this operation yet."
+      }
+      footer={resolvedFooter}
+      rowClassName="items-start"
+      renderItem={(c) => (
+        <>
+          <KeyIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 break-words font-medium">
+            {c.name}
+          </span>
+          <Badge variant="outline" className="shrink-0">
+            {credentialTypeLabel(c.type)}
+          </Badge>
+          <CredentialMeta credential={c} />
+        </>
+      )}
+    />
   );
 }
 

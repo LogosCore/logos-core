@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
-import { SearchInput } from "@/components/ui/search-input"
+import { useDebounced } from "@/hooks/use-debounced"
+import { InfinitePickerList } from "@/components/ui/infinite-picker-list"
 import { HostIcon } from "@/components/findings/host-icon"
 import { hostAddresses } from "@/components/findings/host-address-utils"
 import { useInfiniteHosts } from "@/graphql/hooks/hosts"
-import { cn } from "@/lib/utils"
 
 /**
  * Searchable host list with keyboard navigation and infinite scroll. Mirrors
@@ -26,25 +25,7 @@ export function HostPickerList({
   onSearchChange,
   onPick,
 }: HostPickerListProps) {
-  const [debounced, setDebounced] = useState(search.trim())
-  const [activeIndex, setActiveIndex] = useState(0)
-  const activeItemRef = useRef<HTMLButtonElement | null>(null)
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(search.trim()), 180)
-    return () => clearTimeout(t)
-  }, [search])
-
-  useEffect(() => {
-    activeItemRef.current?.scrollIntoView({ block: "nearest" })
-  }, [activeIndex])
-
-  const [lastDebounced, setLastDebounced] = useState(debounced)
-  if (lastDebounced !== debounced) {
-    setLastDebounced(debounced)
-    setActiveIndex(0)
-  }
-
+  const debounced = useDebounced(search.trim(), 180)
   const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } =
     useInfiniteHosts({
       operationId,
@@ -54,104 +35,50 @@ export function HostPickerList({
 
   const hosts = useConnectionNodes(data, (p) => p.hosts)
 
-  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "ArrowDown") {
-      e.preventDefault()
-      setActiveIndex((i) => Math.min(i + 1, Math.max(hosts.length - 1, 0)))
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault()
-      setActiveIndex((i) => Math.max(i - 1, 0))
-    } else if (e.key === "Enter") {
-      e.preventDefault()
-      const h = hosts[activeIndex]
-      if (h) onPick(h.id)
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-2">
-      <SearchInput
-        debounceMs={0}
-        autoFocus
-        value={search}
-        onValueChange={onSearchChange}
-        onKeyDown={onKeyDown}
-        placeholder="Search hosts by name…"
-        className="relative w-full"
-        title=""
-      />
-      <div
-        className="max-h-72 overflow-y-auto rounded-md border bg-card"
-        onScroll={(e) => {
-          const el = e.currentTarget
-          if (
-            hasNextPage &&
-            !isFetchingNextPage &&
-            el.scrollTop + el.clientHeight >= el.scrollHeight - 32
-          ) {
-            void fetchNextPage()
-          }
-        }}
-      >
-        {isLoading && hosts.length === 0 ? (
-          <div className="p-3 text-sm text-muted-foreground">Loading…</div>
-        ) : hosts.length === 0 ? (
-          <div className="p-3 text-sm text-muted-foreground">
-            {debounced
-              ? "No hosts match this search."
-              : "No hosts in this operation yet."}
-          </div>
-        ) : (
-          hosts.map((h, i) => {
-            const isActive = i === activeIndex
-            const addr = hostAddresses(h)[0]
-            return (
-              <button
-                key={h.id}
-                ref={(el) => {
-                  if (isActive) activeItemRef.current = el
-                }}
-                type="button"
-                onMouseEnter={() => setActiveIndex(i)}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onPick(h.id)}
-                aria-selected={isActive}
-                className={cn(
-                  "flex w-full items-center gap-2 border-b px-3 py-2 text-left text-sm outline-hidden last:border-b-0",
-                  isActive
-                    ? "bg-accent text-accent-foreground"
-                    : "hover:bg-accent/60",
-                )}
-              >
-                <HostIcon
-                  emoji={h.emoji}
-                  icon={h.icon}
-                  color={h.color}
-                  os={h.os}
-                  size={14}
-                  className="shrink-0 text-muted-foreground"
-                />
-                <span
-                  className="min-w-0 flex-1 truncate font-mono text-xs"
-                  title={h.hostname}
-                >
-                  {h.hostname || "Unnamed host"}
-                </span>
-                {addr && (
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                    {addr}
-                  </span>
-                )}
-              </button>
-            )
-          })
-        )}
-        {isFetchingNextPage && (
-          <div className="p-2 text-center text-xs text-muted-foreground">
-            Loading more…
-          </div>
-        )}
-      </div>
-    </div>
+    <InfinitePickerList
+      items={hosts}
+      getKey={(h) => h.id}
+      onPick={(h) => onPick(h.id)}
+      search={search}
+      onSearchChange={onSearchChange}
+      resetKey={debounced}
+      placeholder="Search hosts by name…"
+      isLoading={isLoading}
+      hasNextPage={hasNextPage}
+      isFetchingNextPage={isFetchingNextPage}
+      fetchNextPage={fetchNextPage}
+      emptyMessage={
+        debounced
+          ? "No hosts match this search."
+          : "No hosts in this operation yet."
+      }
+      renderItem={(h) => {
+        const addr = hostAddresses(h)[0]
+        return (
+          <>
+            <HostIcon
+              emoji={h.emoji}
+              icon={h.icon}
+              color={h.color}
+              os={h.os}
+              size={14}
+              className="shrink-0 text-muted-foreground"
+            />
+            <span
+              className="min-w-0 flex-1 truncate font-mono text-xs"
+              title={h.hostname}
+            >
+              {h.hostname || "Unnamed host"}
+            </span>
+            {addr && (
+              <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                {addr}
+              </span>
+            )}
+          </>
+        )
+      }}
+    />
   )
 }
