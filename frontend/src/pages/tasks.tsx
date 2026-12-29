@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useTaskStore } from "@/stores/tasks"
@@ -17,7 +18,6 @@ import { CredentialDetailsDialog } from "@/components/findings/credential-detail
 import { EditCredentialDialog } from "@/components/findings/edit-credential-dialog"
 import { DeleteCredentialDialog } from "@/components/findings/delete-credential-dialog"
 import { GettingStartedPanel } from "@/components/onboarding/getting-started-panel"
-import { cn } from "@/lib/utils"
 
 export function TasksPage() {
   const scopedOperation = useScopedOperation()
@@ -62,35 +62,45 @@ function TasksPageInner({ operationId }: { operationId: string }) {
 
   return (
     <div className="flex flex-1 flex-col gap-2 p-2 min-h-0">
-      <header className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <SearchInput
-            value={search}
-            onValueChange={setSearch}
-            placeholder="Search tasks…"
-            className="relative w-64"
-          />
-          <ViewToggle
-            mode={viewMode}
-            onChange={setViewMode}
-          />
-          {viewMode === "matrix" && (
-            <div className="flex items-center gap-2 pl-1">
-              <Switch
-                id="matrix-include-backlog"
-                checked={matrixIncludeBacklog}
-                onCheckedChange={setMatrixIncludeBacklog}
-              />
-              <Label
-                htmlFor="matrix-include-backlog"
-                className="text-xs text-muted-foreground"
-              >
-                Include backlog
-              </Label>
-            </div>
-          )}
-        </div>
-        <Button size="sm" onClick={() => openCreateDialog()}>
+      <header className="flex flex-wrap items-center gap-2">
+        <Tabs
+          value={viewMode}
+          onValueChange={(v) => setViewMode(v as "kanban" | "matrix")}
+          className="gap-0"
+        >
+          <TabsList aria-label="Tasks view">
+            <TabsTrigger value="kanban">
+              <KanbanSquareIcon className="size-3.5" />
+              Kanban
+            </TabsTrigger>
+            <TabsTrigger value="matrix">
+              <LayoutGridIcon className="size-3.5" />
+              Matrix
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <SearchInput
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search tasks…"
+          className="relative w-64"
+        />
+        {viewMode === "matrix" && (
+          <div className="flex items-center gap-2 pl-1">
+            <Switch
+              id="matrix-include-backlog"
+              checked={matrixIncludeBacklog}
+              onCheckedChange={setMatrixIncludeBacklog}
+            />
+            <Label
+              htmlFor="matrix-include-backlog"
+              className="text-xs text-muted-foreground"
+            >
+              Include backlog
+            </Label>
+          </div>
+        )}
+        <Button className="ml-auto" onClick={() => openCreateDialog()}>
           <PlusIcon className="size-4" />
           New task
         </Button>
@@ -120,45 +130,6 @@ function TasksPageInner({ operationId }: { operationId: string }) {
       <CredentialDetailsDialog />
       <EditCredentialDialog />
       <DeleteCredentialDialog />
-    </div>
-  )
-}
-
-function ViewToggle({
-  mode,
-  onChange,
-}: {
-  mode: "kanban" | "matrix"
-  onChange: (mode: "kanban" | "matrix") => void
-}) {
-  return (
-    <div className="flex items-center gap-1 rounded-md border bg-card p-0.5">
-      <button
-        type="button"
-        onClick={() => onChange("kanban")}
-        className={cn(
-          "flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors",
-          mode === "kanban"
-            ? "bg-muted text-foreground"
-            : "text-muted-foreground hover:text-foreground",
-        )}
-      >
-        <KanbanSquareIcon className="size-3.5" />
-        Kanban
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange("matrix")}
-        className={cn(
-          "flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors",
-          mode === "matrix"
-            ? "bg-muted text-foreground"
-            : "text-muted-foreground hover:text-foreground",
-        )}
-      >
-        <LayoutGridIcon className="size-3.5" />
-        Matrix
-      </button>
     </div>
   )
 }

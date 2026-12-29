@@ -13,7 +13,6 @@ import { SkillDownloadButton } from "@/components/agents/skill-download-button"
 import { useAgentStore } from "@/stores/agents"
 import type { DataTableSort } from "@/lib/data-table-sort"
 import type {
-  AgentCounts,
   AgentSortField,
   AgentStatusFilter,
 } from "@/lib/agent-rows"
@@ -47,11 +46,7 @@ const SORT_OPTIONS: {
   },
 ]
 
-interface AgentsToolbarProps {
-  counts: AgentCounts
-}
-
-export function AgentsToolbar({ counts }: AgentsToolbarProps) {
+export function AgentsToolbar() {
   const search = useAgentStore((s) => s.search)
   const setSearch = useAgentStore((s) => s.setSearch)
   const statusFilter = useAgentStore((s) => s.statusFilter)
@@ -66,78 +61,58 @@ export function AgentsToolbar({ counts }: AgentsToolbarProps) {
     )?.value ?? "recent"
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <SearchInput
-          value={search}
-          onValueChange={setSearch}
-          placeholder="Search agents..."
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={statusFilter ?? "all"}
-            onValueChange={(value) =>
-              setStatusFilter(value === "all" ? null : (value as AgentStatusFilter))
-            }
-          >
-            <SelectTrigger className="w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUS_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+    <>
+      <SearchInput
+        value={search}
+        onValueChange={setSearch}
+        placeholder="Search agents..."
+        className="relative w-64"
+      />
+      <Select
+        value={statusFilter ?? "all"}
+        onValueChange={(value) =>
+          setStatusFilter(value === "all" ? null : (value as AgentStatusFilter))
+        }
+      >
+        <SelectTrigger className="w-36" aria-label="Status">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {STATUS_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-          <Select
-            value={sortValue}
-            onValueChange={(value) => {
-              const option = SORT_OPTIONS.find((o) => o.value === value)
-              if (option) setSort(option.sort)
-            }}
-          >
-            <SelectTrigger className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORT_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <Select
+        value={sortValue}
+        onValueChange={(value) => {
+          const option = SORT_OPTIONS.find((o) => o.value === value)
+          if (option) setSort(option.sort)
+        }}
+      >
+        <SelectTrigger className="w-40" aria-label="Sort">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {SORT_OPTIONS.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
-          <SkillDownloadButton />
-          <ConnectAgentSheet />
-          <Button onClick={openCreateForm}>
-            <PlusIcon className="size-4" />
-            New agent
-          </Button>
-        </div>
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        <SkillDownloadButton />
+        <ConnectAgentSheet />
+        <Button onClick={openCreateForm}>
+          <PlusIcon className="size-4" />
+          New agent
+        </Button>
       </div>
-
-      <StateCounts counts={counts} />
-    </div>
-  )
-}
-
-/**
- * The states worth acting on, as text rather than as another row of controls.
- * Paused and never-used are the two an operator running many agents wants
- * pointed out, and both are already filterable above.
- */
-function StateCounts({ counts }: AgentsToolbarProps) {
-  if (counts.total === 0) return null
-
-  return (
-    <div className="text-xs text-muted-foreground">
-      {counts.total} {counts.total === 1 ? "agent" : "agents"}
-      {counts.paused > 0 && ` · ${counts.paused} paused`}
-      {counts.unused > 0 && ` · ${counts.unused} never used`}
-    </div>
+    </>
   )
 }

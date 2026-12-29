@@ -4,6 +4,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -499,41 +500,21 @@ function ViewSwitch({
   recipeCount: number
 }) {
   return (
-    <div role="radiogroup" aria-label="Builds view" className="flex h-8 items-center rounded-lg border bg-muted/40 p-0.5">
-      <button
-        type="button"
-        role="radio"
-        aria-checked={view === "builds"}
-        onClick={() => onChange("builds")}
-        className={
-          view === "builds"
-            ? "inline-flex h-full items-center gap-1.5 rounded-md bg-background px-2.5 text-xs font-medium text-foreground shadow-xs"
-            : "inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        }
-      >
-        <HammerIcon className="size-3.5" />
-        Builds
-      </button>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={view === "recipes"}
-        onClick={() => onChange("recipes")}
-        className={
-          view === "recipes"
-            ? "inline-flex h-full items-center gap-1.5 rounded-md bg-background px-2.5 text-xs font-medium text-foreground shadow-xs"
-            : "inline-flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        }
-      >
-        <WorkflowIcon className="size-3.5" />
-        Recipes
-        {recipeCount > 0 && (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
-            {recipeCount}
-          </span>
-        )}
-      </button>
-    </div>
+    <Tabs value={view} onValueChange={(v) => onChange(v as BuildsPageView)} className="gap-0">
+      <TabsList aria-label="Builds view">
+        <TabsTrigger value="builds">
+          <HammerIcon className="size-3.5" />
+          Builds
+        </TabsTrigger>
+        <TabsTrigger value="recipes">
+          <WorkflowIcon className="size-3.5" />
+          Recipes
+          {recipeCount > 0 && (
+            <span className="text-muted-foreground tabular-nums">{recipeCount}</span>
+          )}
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
   )
 }
 

@@ -1,4 +1,6 @@
-import { UsersIcon } from "lucide-react"
+import { useState } from "react"
+import { MonitorIcon, UsersIcon } from "lucide-react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useInfiniteUsers, useUserChangedSubscription } from "@/graphql/hooks/users"
 import { useConnectionNodes } from "@/hooks/use-connection-nodes"
 import { useUserStore } from "@/stores/users"
@@ -11,6 +13,7 @@ import { CreateUserDialog } from "@/components/users/create-user-dialog"
 import { EditUserDialog } from "@/components/users/edit-user-dialog"
 import { DeleteUserDialog } from "@/components/users/delete-user-dialog"
 import { AdminSessionsView } from "@/components/sessions/admin-sessions-view"
+import { AdminSessionsToolbar } from "@/components/sessions/admin-sessions-toolbar"
 
 export function UsersPage() {
   usePageMetadata({
@@ -22,6 +25,9 @@ export function UsersPage() {
   const canViewSessions = hasPermission(Permissions.SESSION_READ)
   const activeTab = useUserStore((s) => s.activeTab)
   const setActiveTab = useUserStore((s) => s.setActiveTab)
+
+  const [sessionsSearch, setSessionsSearch] = useState("")
+  const [sessionsActiveOnly, setSessionsActiveOnly] = useState(false)
 
   // Subscribe to real-time user changes via SSE.
   // When another admin creates/updates/deletes a user, the query cache is
@@ -44,38 +50,41 @@ export function UsersPage() {
   })
 
   const users = useConnectionNodes(data, (p) => p.users)
+  const effectiveTab = canViewSessions ? activeTab : "users"
 
   return (
-    <div className="flex flex-1 flex-col gap-2 p-2">
-      {/* Tab switcher (only show if admin has session:read permission) */}
-      {canViewSessions && (
-        <div className="flex gap-1 border-b pb-1">
-          <button
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              activeTab === "users"
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-            onClick={() => setActiveTab("users")}
-          >
-            Users
-          </button>
-          <button
-            className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-              activeTab === "sessions"
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-            onClick={() => setActiveTab("sessions")}
-          >
-            Sessions
-          </button>
+    <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+      <Tabs
+        value={effectiveTab}
+        onValueChange={(value) => setActiveTab(value as "users" | "sessions")}
+        className="flex min-h-0 flex-1 flex-col gap-2"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {canViewSessions && (
+            <TabsList>
+              <TabsTrigger value="users">
+                <UsersIcon className="size-3.5" />
+                Users
+              </TabsTrigger>
+              <TabsTrigger value="sessions">
+                <MonitorIcon className="size-3.5" />
+                Sessions
+              </TabsTrigger>
+            </TabsList>
+          )}
+          {effectiveTab === "users" ? (
+            <UsersToolbar />
+          ) : (
+            <AdminSessionsToolbar
+              search={sessionsSearch}
+              onSearchChange={setSessionsSearch}
+              activeOnly={sessionsActiveOnly}
+              onActiveOnlyChange={setSessionsActiveOnly}
+            />
+          )}
         </div>
-      )}
 
-      {activeTab === "users" && (
-        <>
-          <UsersToolbar />
+        <TabsContent value="users" className="flex min-h-0 flex-col">
           <UsersTable
             users={users}
             isLoading={isLoading}
@@ -88,12 +97,19 @@ export function UsersPage() {
           <CreateUserDialog />
           <EditUserDialog />
           <DeleteUserDialog />
-        </>
-      )}
+        </TabsContent>
 
-      {activeTab === "sessions" && canViewSessions && (
-        <AdminSessionsView />
-      )}
+        {canViewSessions && (
+          <TabsContent value="sessions" className="flex min-h-0 flex-col">
+            {effectiveTab === "sessions" && (
+              <AdminSessionsView
+                search={sessionsSearch}
+                activeOnly={sessionsActiveOnly}
+              />
+            )}
+          </TabsContent>
+        )}
+      </Tabs>
     </div>
   )
 }

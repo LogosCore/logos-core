@@ -16,7 +16,7 @@ export function AdminSessionsToolbar({
   onActiveOnlyChange,
 }: AdminSessionsToolbarProps) {
   return (
-    <div className="flex items-center gap-2">
+    <>
       <SearchInput
         value={search}
         onValueChange={onSearchChange}
@@ -32,6 +32,6 @@ export function AdminSessionsToolbar({
           Active only
         </Label>
       </div>
-    </div>
+    </>
   )
 }

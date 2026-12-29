@@ -1,10 +1,11 @@
-import { GemIcon } from "lucide-react"
+import { GemIcon, HashIcon, KeyRoundIcon, ServerIcon } from "lucide-react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
 import { useCredentialDeepLink } from "@/hooks/use-credential-deep-link"
 import { useHashDeepLink } from "@/hooks/use-hash-deep-link"
 import { useHostDeepLink } from "@/hooks/use-host-deep-link"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
-import { useFindingsStore } from "@/stores/findings"
+import { useFindingsStore, type FindingsPageTab } from "@/stores/findings"
 import { CredentialDetailsDialog } from "@/components/findings/credential-details-dialog"
 import { CredentialsTab } from "@/components/findings/credentials-tab"
 import { HashesTab } from "@/components/findings/hashes-tab"
@@ -51,63 +52,46 @@ function FindingsPageInner({ mode }: { mode: FindingsMode }) {
     activeTab === "hosts" && mode.kind === "global" ? "credentials" : activeTab
 
   return (
-    <div className="flex flex-1 flex-col gap-2 p-2">
-      <div className="flex gap-1 border-b pb-1">
-        <TabButton
-          active={effectiveTab === "credentials"}
-          onClick={() => setActiveTab("credentials")}
-        >
-          Credentials
-        </TabButton>
-        <TabButton
-          active={effectiveTab === "hashes"}
-          onClick={() => setActiveTab("hashes")}
-        >
-          Hashes
-        </TabButton>
-        {mode.kind === "scoped" && (
-          <TabButton
-            active={effectiveTab === "hosts"}
-            onClick={() => setActiveTab("hosts")}
-          >
-            Hosts
-          </TabButton>
-        )}
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+      <Tabs
+        value={effectiveTab}
+        onValueChange={(value) => setActiveTab(value as FindingsPageTab)}
+        className="flex min-h-0 flex-1 flex-col gap-2"
+      >
+        <TabsList>
+          <TabsTrigger value="credentials">
+            <KeyRoundIcon className="size-3.5" />
+            Credentials
+          </TabsTrigger>
+          <TabsTrigger value="hashes">
+            <HashIcon className="size-3.5" />
+            Hashes
+          </TabsTrigger>
+          {mode.kind === "scoped" && (
+            <TabsTrigger value="hosts">
+              <ServerIcon className="size-3.5" />
+              Hosts
+            </TabsTrigger>
+          )}
+        </TabsList>
 
-      {effectiveTab === "credentials" && <CredentialsTab mode={mode} />}
-      {effectiveTab === "hashes" && <HashesTab mode={mode} />}
-      {effectiveTab === "hosts" && mode.kind === "scoped" && (
-        <HostsTab operationId={mode.operationId} />
-      )}
+        <TabsContent value="credentials" className="flex min-h-0 flex-col">
+          {effectiveTab === "credentials" && <CredentialsTab mode={mode} />}
+        </TabsContent>
+        <TabsContent value="hashes" className="flex min-h-0 flex-col">
+          {effectiveTab === "hashes" && <HashesTab mode={mode} />}
+        </TabsContent>
+        {mode.kind === "scoped" && (
+          <TabsContent value="hosts" className="flex min-h-0 flex-col">
+            {effectiveTab === "hosts" && <HostsTab operationId={mode.operationId} />}
+          </TabsContent>
+        )}
+      </Tabs>
 
       {/* Mounted at the page level so the credential details modal opens
           regardless of the active tab — e.g. clicking a linked credential
           chip from inside the hash details dialog. */}
       <CredentialDetailsDialog />
     </div>
-  )
-}
-
-function TabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-        active
-          ? "bg-muted text-foreground"
-          : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-      }`}
-      onClick={onClick}
-    >
-      {children}
-    </button>
   )
 }

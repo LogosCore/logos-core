@@ -12,18 +12,18 @@ export function UsersToolbar() {
   const openCreateDialog = useUserStore((s) => s.openCreateDialog)
 
   return (
-    <div className="flex items-center justify-between gap-3">
+    <>
       <SearchInput
         value={search}
         onValueChange={setSearch}
         placeholder="Search users..."
       />
       {hasPermission(Permissions.USER_CREATE) && (
-        <Button onClick={openCreateDialog}>
+        <Button className="ml-auto" onClick={openCreateDialog}>
           <PlusIcon className="size-4" />
           Create User
         </Button>
       )}
-    </div>
+    </>
   )
 }

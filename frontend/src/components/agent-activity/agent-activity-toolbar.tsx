@@ -52,9 +52,9 @@ export function AgentActivityToolbar({
         "this agent"
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       {agentName && (
-        <Button size="sm" variant="secondary" onClick={() => setAgentKeyId(null)}>
+        <Button variant="secondary" onClick={() => setAgentKeyId(null)}>
           <BotIcon className="size-3.5" />
           <span className="max-w-48 truncate">{agentName}</span>
           <XIcon className="size-3.5" />
@@ -62,7 +62,6 @@ export function AgentActivityToolbar({
       )}
 
       <Button
-        size="sm"
         variant={filters.writesOnly ? "default" : "outline"}
         onClick={toggleWritesOnly}
       >
@@ -70,7 +69,6 @@ export function AgentActivityToolbar({
         Changes only
       </Button>
       <Button
-        size="sm"
         variant={filters.refusedOnly ? "default" : "outline"}
         onClick={toggleRefusedOnly}
       >
@@ -82,7 +80,6 @@ export function AgentActivityToolbar({
         operations.map((op) => (
           <Button
             key={op.id}
-            size="sm"
             variant={filters.operationId === op.id ? "default" : "outline"}
             className="max-w-48 truncate"
             onClick={() =>
@@ -94,14 +91,14 @@ export function AgentActivityToolbar({
         ))}
 
       {filtered && (
-        <Button size="sm" variant="ghost" onClick={clearFilters}>
+        <Button variant="ghost" onClick={clearFilters}>
           Clear
         </Button>
       )}
 
-      <span className="ml-auto text-xs text-muted-foreground">
+      <span className="ml-auto text-xs tabular-nums text-muted-foreground">
         {totalCount} {totalCount === 1 ? "call" : "calls"}
       </span>
-    </div>
+    </>
   )
 }

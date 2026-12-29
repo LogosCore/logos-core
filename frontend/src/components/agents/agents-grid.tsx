@@ -22,7 +22,7 @@ export function AgentsGrid({
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-44 w-full" />
+          <Skeleton key={i} className="h-36 w-full rounded-lg" />
         ))}
       </div>
     )

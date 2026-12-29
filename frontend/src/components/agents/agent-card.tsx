@@ -17,7 +17,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { ConfirmDialog } from "@/components/keys/confirm-dialog"
 import {
@@ -81,7 +80,7 @@ export function AgentCard({ row }: { row: AgentRow }) {
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 rounded-md border p-3.5 transition-opacity",
+        "flex flex-col gap-3 rounded-lg border bg-card p-3.5 transition-opacity",
         // A paused agent is still configuration worth reading, so it stays
         // legible — just visibly not running.
         !row.enabled && "opacity-70",
@@ -96,12 +95,15 @@ export function AgentCard({ row }: { row: AgentRow }) {
             lga_{row.keyId}_…
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {row.enabled ? (
-            <Badge variant="default">Enabled</Badge>
-          ) : (
-            <Badge variant="outline">Paused</Badge>
-          )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Switch
+            id={`agent-enabled-${row.id}`}
+            aria-label={row.enabled ? `Pause ${row.name}` : `Enable ${row.name}`}
+            title={row.enabled ? "Active — click to pause" : "Paused — click to enable"}
+            checked={row.enabled}
+            onCheckedChange={handleToggle}
+            disabled={setEnabled.isPending}
+          />
           <AgentMenu
             onEdit={() => openEditForm(row.id)}
             onRegenerate={() => setConfirmRegen(true)}
@@ -156,41 +158,28 @@ export function AgentCard({ row }: { row: AgentRow }) {
         <ScopeBadges scopes={row.operationScopes} />
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t pt-3 text-xs">
-        <ActivitySummary row={row} />
+      <div className="mt-auto flex items-center justify-between gap-2 border-t pt-2.5 text-xs">
+        <div className="flex min-w-0 items-center gap-1.5 truncate">
+          <ActivitySummary row={row} />
+          <span
+            className="shrink-0 text-muted-foreground/70"
+            title={formatAbsolute(row.createdAt)}
+          >
+            · created {relativeTime(row.createdAt)}
+          </span>
+        </div>
         {/* Only when there is something to look at: a link into an empty feed
             is a dead end. A styled Link rather than a Button rendering one —
             Base UI's button expects a native <button>. */}
         {row.actions > 0 && (
           <Link
             to={agentActivityPath(row.id)}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
+            className={cn(buttonVariants({ variant: "ghost", size: "xs" }), "shrink-0")}
           >
             <ActivityIcon className="size-3.5" />
             Activity
           </Link>
         )}
-      </div>
-
-      <div className="flex items-center gap-2 border-t pt-3">
-        <Switch
-          id={`agent-enabled-${row.id}`}
-          checked={row.enabled}
-          onCheckedChange={handleToggle}
-          disabled={setEnabled.isPending}
-        />
-        <Label
-          htmlFor={`agent-enabled-${row.id}`}
-          className="text-xs text-muted-foreground"
-        >
-          {row.enabled ? "Active" : "Paused"}
-        </Label>
-        <span
-          className="ml-auto text-xs text-muted-foreground/70"
-          title={formatAbsolute(row.createdAt)}
-        >
-          created {relativeTime(row.createdAt)}
-        </span>
       </div>
 
       <ConfirmDialog

@@ -1,7 +1,7 @@
 import { NetworkIcon, PlusIcon, TableIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/ui/search-input"
-import { cn } from "@/lib/utils"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   useInfiniteHosts,
   useHostChangedSubscription,
@@ -48,9 +48,20 @@ export function HostsTab({ operationId }: HostsTabProps) {
   const hosts = useConnectionNodes(data, (p) => p.hosts)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <ViewToggle view={view} onChange={setView} />
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs value={view} onValueChange={(v) => setView(v as HostView)} className="gap-0">
+          <TabsList>
+            <TabsTrigger value="table">
+              <TableIcon className="size-3.5" />
+              Table
+            </TabsTrigger>
+            <TabsTrigger value="topology">
+              <NetworkIcon className="size-3.5" />
+              Topology
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
         {/* Search filters the table; the topology always derives from the whole
             operation (a filtered subset would produce false phantom nodes). */}
         {view === "table" && (
@@ -87,56 +98,5 @@ export function HostsTab({ operationId }: HostsTabProps) {
       <HostFormDialog operationId={operationId} />
       <DeleteHostDialog />
     </div>
-  )
-}
-
-// Small segmented control. A pair of buttons is plenty for two views — the
-// Tabs primitive is for routed panels, not a Zustand-backed view switch.
-function ViewToggle({
-  view,
-  onChange,
-}: {
-  view: HostView
-  onChange: (v: HostView) => void
-}) {
-  return (
-    <div className="inline-flex items-center rounded-md border bg-muted/40 p-0.5">
-      <ToggleButton active={view === "table"} onClick={() => onChange("table")}>
-        <TableIcon className="size-4" />
-        Table
-      </ToggleButton>
-      <ToggleButton
-        active={view === "topology"}
-        onClick={() => onChange("topology")}
-      >
-        <NetworkIcon className="size-4" />
-        Topology
-      </ToggleButton>
-    </div>
-  )
-}
-
-function ToggleButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-sm px-3 py-1 text-sm font-medium transition-colors",
-        active
-          ? "bg-background text-foreground shadow-sm"
-          : "text-muted-foreground hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
   )
 }
