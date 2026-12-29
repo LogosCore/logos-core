@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/channellink"
+	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -207,17 +208,25 @@ func (s *Service) ask(ctx context.Context, dt *delegateTask, d protocol.Delegate
 	}
 	dt.steps[d.N] = st
 	session := dt.session
+	p, ok := s.markDelegateChangedLocked(dt)
 	s.dlg.mu.Unlock()
+	s.publishDelegateProgress(p, ok)
 	s.wake(session)
 	select {
 	case a := <-st.answer:
 		return a
 	case <-ctx.Done():
 		s.dlg.mu.Lock()
+		var (
+			p  eventbus.MinionTaskEventPayload
+			ok bool
+		)
 		if dt.steps[d.N] == st {
 			delete(dt.steps, d.N)
+			p, ok = s.markDelegateChangedLocked(dt)
 		}
 		s.dlg.mu.Unlock()
+		s.publishDelegateProgress(p, ok)
 		return failed("core gave up on it")
 	}
 }

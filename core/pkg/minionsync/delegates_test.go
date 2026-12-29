@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/logoscore/logos-core/core/pkg/eventbus"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-core/core/pkg/repository"
 	"github.com/logoscore/logos-golang-protocol/protocol"
@@ -646,5 +647,65 @@ func TestLegacyDelegateCommand(t *testing.T) {
 	why, _ := d.svc.CheckDelegate(context.Background(), d.bSession, d.build.OperationID, "tcp", protocol.KindBindPersistent, 1)
 	if !strings.Contains(why, "serves no tcp") {
 		t.Fatalf("a legacy delegate command checked: %q", why)
+	}
+}
+
+// Traffic and connection changes through a delegate publish throttled
+// Progress task-changed events so live views update without a page reload.
+func TestDelegateProgressEvents(t *testing.T) {
+	d := newDelegateRig(t, endpoint(protocol.KindReversePersistent, "http"), 0)
+	now := time.Date(2026, 12, 29, 15, 0, 0, 0, time.UTC)
+	d.svc.now = func() time.Time { return now }
+
+	countProgress := func() int {
+		n := 0
+		for _, e := range d.bus.published() {
+			if e.Topic != eventbus.TopicMinionTaskChanged {
+				continue
+			}
+			p, ok := e.Payload.(eventbus.MinionTaskEventPayload)
+			if ok && p.TaskID == d.rev.String() && p.Progress {
+				n++
+			}
+		}
+		return n
+	}
+
+	first := framed(item(d.rev, protocol.DelegateFrame, 1), d.build.BuildID, sealedMinionMessage(t, d.keys, d.build.BuildID, nil, hello("a")))
+	first.Serve = 1
+	items, _ := d.fromB(t, first)
+	a := sessionID(t, openCore(t, d.keys, d.build.BuildID, step(t, items, protocol.DelegateFrame).Frame))
+	if got := countProgress(); got != 1 {
+		t.Fatalf("expected 1 immediate progress event on first delegate frame, got %d", got)
+	}
+
+	// Second frame within delegateTell is throttled, not dropped.
+	now = now.Add(200 * time.Millisecond)
+	second := framed(item(d.rev, protocol.DelegateFrame, 1), a, sealedMinionMessage(t, d.keys, a, nil))
+	second.Seq = 1
+	second.Serve = 1
+	d.fromB(t, second)
+	if got := countProgress(); got != 1 {
+		t.Fatalf("expected second frame within delegateTell to be throttled (1 event), got %d", got)
+	}
+
+	// tellDelegates before delegateTell elapses does not flush early.
+	d.svc.tellDelegates()
+	if got := countProgress(); got != 1 {
+		t.Fatalf("expected tellDelegates before delegateTell to stay at 1 event, got %d", got)
+	}
+
+	// Once delegateTell elapses, tellDelegates flushes the pending change.
+	now = now.Add(delegateTell)
+	d.svc.tellDelegates()
+	if got := countProgress(); got != 2 {
+		t.Fatalf("expected tellDelegates after delegateTell to flush pending update (2 events), got %d", got)
+	}
+
+	// Closing the connection after another delegateTell publishes immediately.
+	now = now.Add(delegateTell)
+	d.fromB(t, protocol.DelegateItem{T: protocol.ItemDelegate, Task: d.rev[:], Step: protocol.DelegateClose, N: 1, Reason: protocol.DelegateClosed})
+	if got := countProgress(); got != 3 {
+		t.Fatalf("expected connection close after delegateTell to publish immediately (3 events), got %d", got)
 	}
 }

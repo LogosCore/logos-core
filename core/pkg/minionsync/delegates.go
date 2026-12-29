@@ -72,6 +72,9 @@ const (
 	// delegateTick is how often core looks at its delegates: their
 	// presence, steps overdue, stop_idle.
 	delegateTick = 5 * time.Second
+	// delegateTell is at most how often core tells viewers a delegate
+	// task's live counters or connections moved.
+	delegateTell = time.Second
 	// delegateLoadEvery is every how many looks core also loads the
 	// delegate tasks that run and that it does not hold (nothing went
 	// through them since it started), at most delegateLoadMost of them:
@@ -200,6 +203,8 @@ type delegateTask struct {
 	seq           map[uint64]uint64
 	timelinePeers map[uuid.UUID]struct{}
 	carried       uint64
+	changed       bool
+	toldAt        time.Time
 	stopping      bool
 	// ended: the task ended in core (endDelegateTask). What took it before
 	// then adds nothing to it: no connection, step or frame.
@@ -543,6 +548,12 @@ func (s *Service) takeDelegate(ctx context.Context, session *models.MinionSessio
 		dt.carried++
 	}
 	s.dlg.mu.Unlock()
+	defer func() {
+		s.dlg.mu.Lock()
+		p, ok := s.markDelegateChangedLocked(dt)
+		s.dlg.mu.Unlock()
+		s.publishDelegateProgress(p, ok)
+	}()
 	reverse := dt.action == protocol.ActionReverseDelegate
 	switch d.Step {
 	case protocol.DelegateSync:
@@ -716,7 +727,9 @@ func (s *Service) newDelegateConn(dt *delegateTask, n uint64, module, kind, peer
 		return nil, fmt.Sprintf("the delegate task carries %d connections at most", delegateConnsMost)
 	}
 	dt.conns[n] = dc
+	p, ok := s.markDelegateChangedLocked(dt)
 	s.dlg.mu.Unlock()
+	s.publishDelegateProgress(p, ok)
 	s.logger.Info("delegates: a connection opened through a delegate", zap.String("task_id", task.String()), zap.Uint64("n", n),
 		zap.String("module", module), zap.String("kind", kind))
 	return dc, ""
@@ -758,7 +771,9 @@ func (s *Service) closeDelegateConn(task uuid.UUID, n uint64, c *Conn) {
 	delete(dt.conns, n)
 	delete(dt.seq, n)
 	dt.join.Drop(n)
+	p, ok := s.markDelegateChangedLocked(dt)
 	s.dlg.mu.Unlock()
+	s.publishDelegateProgress(p, ok)
 	s.askClose(dt, n)
 	go s.Closed(context.Background(), c)
 }
@@ -797,7 +812,15 @@ func (s *Service) delegateClosed(ctx context.Context, dt *delegateTask, d protoc
 	delete(dt.closing, n)
 	delete(dt.steps, n)
 	dt.join.Drop(n)
+	var (
+		p  eventbus.MinionTaskEventPayload
+		ok bool
+	)
+	if dc != nil || st != nil {
+		p, ok = s.markDelegateChangedLocked(dt)
+	}
 	s.dlg.mu.Unlock()
+	s.publishDelegateProgress(p, ok)
 	if st != nil {
 		why := "the delegate closed it: " + protocol.DelegateCloseName(d.Reason)
 		if d.Msg != "" {
@@ -843,7 +866,15 @@ func (s *Service) delegateAnswer(dt *delegateTask, d protocol.DelegateItem) {
 	s.dlg.mu.Lock()
 	st := dt.steps[d.N]
 	delete(dt.steps, d.N)
+	var (
+		p  eventbus.MinionTaskEventPayload
+		ok bool
+	)
+	if st != nil {
+		p, ok = s.markDelegateChangedLocked(dt)
+	}
 	s.dlg.mu.Unlock()
+	s.publishDelegateProgress(p, ok)
 	if st != nil && st.openOf != "" && d.Failure == nil {
 		// It opened: the connection is the open's now, as a socket naming
 		// it would be, so the minion's first frame over it, in this message
@@ -892,7 +923,9 @@ func (s *Service) delegateQueue(dt *delegateTask, d protocol.DelegateItem) bool 
 	}
 	dt.out = append(dt.out, out...)
 	session := dt.session
+	p, ok := s.markDelegateChangedLocked(dt)
 	s.dlg.mu.Unlock()
+	s.publishDelegateProgress(p, ok)
 	s.wake(session)
 	return true
 }
@@ -929,9 +962,9 @@ func (s *Service) wake(session uuid.UUID) {
 // comes back at once.
 func (s *Service) delegateItems(session uuid.UUID, most int, add func(cbor.RawMessage) bool) (added int, polls, more bool) {
 	s.dlg.mu.Lock()
-	defer s.dlg.mu.Unlock()
 	held := s.dlg.bySession[session]
 	if len(held) == 0 {
+		s.dlg.mu.Unlock()
 		return 0, false, false
 	}
 	now := s.now()
@@ -966,6 +999,7 @@ func (s *Service) delegateItems(session uuid.UUID, most int, add func(cbor.RawMe
 		st.next, st.sentAt = 0, now
 		return true
 	}
+	var notify []eventbus.MinionTaskEventPayload
 	for _, dt := range tasks {
 		for _, n := range sortedKeys(dt.closing) {
 			more = !send(dt.closing[n]) || more
@@ -973,13 +1007,24 @@ func (s *Service) delegateItems(session uuid.UUID, most int, add func(cbor.RawMe
 		for _, n := range sortedKeys(dt.steps) {
 			more = !send(dt.steps[n]) || more
 		}
+		drained := false
 		for len(dt.out) > 0 && put(dt.out[0].item) {
 			dt.queued -= dt.out[0].frame
 			dt.out[0] = delegateOut{}
 			dt.out = dt.out[1:]
+			drained = true
+		}
+		if drained {
+			if p, ok := s.markDelegateChangedLocked(dt); ok {
+				notify = append(notify, p)
+			}
 		}
 		more = more || len(dt.out) > 0
 		polls = polls || len(dt.out) > 0 || len(dt.steps) > 0 || len(dt.closing) > 0
+	}
+	s.dlg.mu.Unlock()
+	for _, p := range notify {
+		s.publishDelegateProgress(p, true)
 	}
 	return added, polls, more
 }
@@ -1008,7 +1053,7 @@ func peerOf(b []byte) string {
 func (s *Service) WatchDelegates() func() {
 	return s.bus.Subscribe([]eventbus.Topic{eventbus.TopicMinionTaskChanged}, func(ctx context.Context, e eventbus.Event) {
 		p, ok := e.Payload.(eventbus.MinionTaskEventPayload)
-		if !ok {
+		if !ok || p.Sent {
 			return
 		}
 		id, err := uuid.Parse(p.TaskID)
@@ -1019,7 +1064,7 @@ func (s *Service) WatchDelegates() func() {
 		_, ours := s.dlg.tasks[id]
 		_, awaited := s.dlg.awaited[id]
 		s.dlg.mu.Unlock()
-		if ours || awaited {
+		if (ours && !p.Progress) || awaited {
 			go s.checkDelegateTask(context.WithoutCancel(ctx), id)
 		}
 	})
@@ -1091,7 +1136,9 @@ func (s *Service) endDelegateTask(ctx context.Context, id uuid.UUID, why string)
 	dt.steps, dt.conns, dt.closing, dt.seq = map[uint64]*delegateStep{}, map[uint64]*delegateConn{}, map[uint64]*delegateStep{}, map[uint64]uint64{}
 	dt.out, dt.queued = nil, 0
 	dt.join = protocol.DelegateJoiner{MaxHeld: delegateHeld}
+	p := dt.payload()
 	s.dlg.mu.Unlock()
+	s.publishDelegateProgress(p, true)
 	if s.timeline != nil {
 		s.timeline.OnDelegateStopped(ctx, id, why, s.now())
 	}
@@ -1130,15 +1177,20 @@ func (s *Service) RunDelegates(ctx context.Context) {
 	s.loadDelegates(ctx)
 	t := time.NewTicker(delegateTick)
 	defer t.Stop()
-	for looks := 1; ; looks++ {
+	tell := time.NewTicker(delegateTell)
+	defer tell.Stop()
+	for looks := 1; ; {
 		select {
 		case <-ctx.Done():
 			return
+		case <-tell.C:
+			s.tellDelegates()
 		case <-t.C:
-		}
-		s.lookAtDelegates(ctx)
-		if looks%delegateLoadEvery == 0 {
-			s.loadDelegates(ctx)
+			s.lookAtDelegates(ctx)
+			if looks%delegateLoadEvery == 0 {
+				s.loadDelegates(ctx)
+			}
+			looks++
 		}
 	}
 }
@@ -1199,15 +1251,17 @@ func (s *Service) lookAtDelegates(ctx context.Context) {
 		reached := s.reachable(dt.session) || session.LateAt == nil || now.Before(*session.LateAt)
 		lost := !s.reachable(dt.session) && session.LostAt != nil && !now.Before(*session.LostAt)
 		var gone, keep []*delegateConn
-		var idle bool
+		var idle, stepsTimedOut bool
 		s.dlg.mu.Lock()
 		for n, st := range dt.steps {
 			switch {
 			case st.firstSent.IsZero() && !reached:
 				delete(dt.steps, n)
+				stepsTimedOut = true
 				failStep(st, protocol.LinkFailUnreachable, fmt.Sprintf("the delegate, session #%d, is late", session.Number))
 			case !st.firstSent.IsZero() && now.Sub(st.firstSent) > st.deadline+delegateGrace:
 				delete(dt.steps, n)
+				stepsTimedOut = true
 				failStep(st, protocol.LinkFailTimeout, "the delegate did not answer in time")
 			}
 		}
@@ -1233,7 +1287,15 @@ func (s *Service) lookAtDelegates(ctx context.Context) {
 		if dt.stopIdle > 0 && !dt.stopping && !dt.ended && len(dt.conns) == 0 && len(dt.steps) == 0 && now.Sub(dt.usedAt) >= dt.stopIdle {
 			dt.stopping, idle = true, true
 		}
+		var (
+			p  eventbus.MinionTaskEventPayload
+			ok bool
+		)
+		if len(gone) > 0 || stepsTimedOut {
+			p, ok = s.markDelegateChangedLocked(dt)
+		}
 		s.dlg.mu.Unlock()
+		s.publishDelegateProgress(p, ok)
 		for _, dc := range gone {
 			dc.conn.end()
 			s.Closed(ctx, dc.conn)
@@ -1278,6 +1340,59 @@ type DelegateConnection struct {
 	OpenedAt   time.Time
 	// Session is the session over it once its minion spoke.
 	Session uuid.UUID
+}
+
+// payload is the progress event payload for dt.
+func (dt *delegateTask) payload() eventbus.MinionTaskEventPayload {
+	return eventbus.MinionTaskEventPayload{
+		TaskID:      dt.id.String(),
+		SessionID:   dt.session.String(),
+		OperationID: dt.operation.String(),
+		Progress:    true,
+	}
+}
+
+// markDelegateChangedLocked marks dt's view as changed and returns a payload
+// to publish immediately when at least delegateTell has passed since dt was
+// last told; otherwise RunDelegates' tell ticker flushes it.
+func (s *Service) markDelegateChangedLocked(dt *delegateTask) (eventbus.MinionTaskEventPayload, bool) {
+	if dt.ended {
+		return eventbus.MinionTaskEventPayload{}, false
+	}
+	now := s.now()
+	if dt.toldAt.IsZero() || now.Sub(dt.toldAt) >= delegateTell {
+		dt.changed = false
+		dt.toldAt = now
+		return dt.payload(), true
+	}
+	dt.changed = true
+	return eventbus.MinionTaskEventPayload{}, false
+}
+
+// publishDelegateProgress publishes p when ok is true.
+func (s *Service) publishDelegateProgress(p eventbus.MinionTaskEventPayload, ok bool) {
+	if ok && s.bus != nil {
+		s.bus.Publish(eventbus.NewMinionTaskChangedEvent(p))
+	}
+}
+
+// tellDelegates publishes progress for every held delegate whose view changed
+// since it was last told.
+func (s *Service) tellDelegates() {
+	now := s.now()
+	s.dlg.mu.Lock()
+	var due []eventbus.MinionTaskEventPayload
+	for _, dt := range s.dlg.tasks {
+		if dt.changed && (dt.toldAt.IsZero() || now.Sub(dt.toldAt) >= delegateTell) {
+			dt.changed = false
+			dt.toldAt = now
+			due = append(due, dt.payload())
+		}
+	}
+	s.dlg.mu.Unlock()
+	for _, p := range due {
+		s.publishDelegateProgress(p, true)
+	}
 }
 
 // Delegate is what the delegate task id carries now; ok false when core
