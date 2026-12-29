@@ -644,7 +644,14 @@ export function TaskDetail({
           ) : walk && !rawData ? (
             <WalkView task={t} walk={walk} onOpenInFileBrowser={onOpenInFileBrowser} />
           ) : massDownload && !rawData ? (
-            <MassFileDownloadView task={t} progress={massDownload} onOpenInFileBrowser={onOpenInFileBrowser} />
+            <MassFileDownloadView
+              task={t}
+              progress={massDownload}
+              command={command}
+              canWrite={canWrite}
+              onOpenInFileBrowser={onOpenInFileBrowser}
+              onQueued={onQueued}
+            />
           ) : regWalk && !rawData ? (
             <RegWalkView task={t} walk={regWalk} onOpenInRegistryBrowser={onOpenInRegistryBrowser} />
           ) : regKey && !rawData ? (
