@@ -96,7 +96,11 @@ import zlib from "node:zlib"
 // Raised to 944 at 941.9 / 258.3 with live & recording speech-to-text UI:
 // Tailwind CSS utility classes only (first-paint JS chunks unchanged at
 // 459.3 KB entry / 167.1 KB base-ui).
-const BUDGET_RAW_KB = 944
+// Raised to 948 at 944.6 / 258.9 (13 requests) with audited result deletion,
+// recording playback speed controls, build Sessions tab, and build
+// target/platform filters: Tailwind CSS utility classes (+2.0 KB) and shell
+// modal/fragment growth (+0.7 KB entry; base-ui unchanged at 167.1 KB).
+const BUDGET_RAW_KB = 948
 const BUDGET_SERVED_KB = 260
 
 const dist = path.resolve(import.meta.dirname, "..", "dist")
