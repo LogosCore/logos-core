@@ -2,6 +2,8 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDownIcon, FileUpIcon, HammerIcon, PlusIcon, WorkflowIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { FilterMultiSelect } from "@/components/ui/filter-multi-select"
+import { pickedOffered } from "@/components/ui/filter-multi-select-state"
 import { SearchInput } from "@/components/ui/search-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -64,7 +66,13 @@ import {
   type SessionSelection,
 } from "@/components/minion-sessions/session-selection"
 import { KindName } from "@/components/modules/module-icon"
-import { factoryKindsByName, STATE_LABEL, type FactoryKind } from "@/components/builds/build-values"
+import {
+  buildPlatformFilterOptions,
+  buildTargetFilterOptions,
+  factoryKindsByName,
+  STATE_LABEL,
+  type FactoryKind,
+} from "@/components/builds/build-values"
 import {
   canModifyRecipe,
   draftsFromSavedRecipe,
@@ -120,11 +128,17 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
   const setFactoryFilter = useBuildStore((s) => s.setFactoryFilter)
   const kindFilter = useBuildStore((s) => s.kindFilter)
   const setKindFilter = useBuildStore((s) => s.setKindFilter)
+  const targetFilter = useBuildStore((s) => s.targetFilter)
+  const setTargetFilter = useBuildStore((s) => s.setTargetFilter)
+  const platformFilter = useBuildStore((s) => s.platformFilter)
+  const setPlatformFilter = useBuildStore((s) => s.setPlatformFilter)
 
   const matching = {
     search: search.trim() || null,
     states: stateFilter ? [stateFilter] : null,
     moduleNames: factoryFilter ? [factoryFilter] : null,
+    targets: targetFilter.length > 0 ? targetFilter : null,
+    platforms: platformFilter.length > 0 ? platformFilter : null,
     kinds: kindFilter ? [kindFilter] : null,
   }
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage, error } = useInfiniteBuilds({
@@ -139,7 +153,26 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
   useBuildChangedSubscription(operationId)
   const builds = useConnectionNodes(data, (p) => p.builds)
   const total = data?.pages[0]?.builds.totalCount ?? 0
-  const filtered = search.trim() !== "" || stateFilter !== null || factoryFilter !== null || kindFilter !== null
+  const filtered =
+    search.trim() !== "" ||
+    stateFilter !== null ||
+    factoryFilter !== null ||
+    kindFilter !== null ||
+    targetFilter.length > 0 ||
+    platformFilter.length > 0
+
+  const targetOptions = useMemo(
+    () => buildTargetFilterOptions(kinds, factoryFilter, kindFilter, [...builds.map((b) => b.target), ...targetFilter]),
+    [kinds, factoryFilter, kindFilter, builds, targetFilter],
+  )
+  const platformOptions = useMemo(
+    () =>
+      buildPlatformFilterOptions(kinds, factoryFilter, kindFilter, targetFilter, [
+        ...builds.map((b) => b.platform),
+        ...platformFilter,
+      ]),
+    [kinds, factoryFilter, kindFilter, targetFilter, builds, platformFilter],
+  )
 
   const scope = JSON.stringify([operationId, matching])
   const [selectionState, setSelection] = useState<SessionSelection>(() => emptySelection(scope))
@@ -264,7 +297,20 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={kindFilter ?? "all"} onValueChange={(v) => setKindFilter(v === "all" ? null : (v as BuildKindFilter))}>
+            <Select
+              value={kindFilter ?? "all"}
+              onValueChange={(v) => {
+                const nextKind = v === "all" ? null : (v as BuildKindFilter)
+                setKindFilter(nextKind)
+                if (kinds.length > 0) {
+                  const nextTargets = pickedOffered(targetFilter, buildTargetFilterOptions(kinds, factoryFilter, nextKind))
+                  setTargetFilter(nextTargets)
+                  setPlatformFilter(
+                    pickedOffered(platformFilter, buildPlatformFilterOptions(kinds, factoryFilter, nextKind, nextTargets)),
+                  )
+                }
+              }}
+            >
               <SelectTrigger className="w-36" aria-label="Kind">
                 <SelectValue />
               </SelectTrigger>
@@ -274,7 +320,20 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
                 <SelectItem value="bundle">Bundles</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={factoryFilter ?? "all"} onValueChange={(v) => setFactoryFilter(v === "all" ? null : v)}>
+            <Select
+              value={factoryFilter ?? "all"}
+              onValueChange={(v) => {
+                const nextFactory = v === "all" ? null : v
+                setFactoryFilter(nextFactory)
+                if (kinds.length > 0) {
+                  const nextTargets = pickedOffered(targetFilter, buildTargetFilterOptions(kinds, nextFactory, kindFilter))
+                  setTargetFilter(nextTargets)
+                  setPlatformFilter(
+                    pickedOffered(platformFilter, buildPlatformFilterOptions(kinds, nextFactory, kindFilter, nextTargets)),
+                  )
+                }
+              }}
+            >
               <SelectTrigger className="w-40" aria-label="Factory">
                 <SelectValue />
               </SelectTrigger>
@@ -287,6 +346,31 @@ function BuildsPageInner({ operationId }: { operationId: string }) {
                 ))}
               </SelectContent>
             </Select>
+            <FilterMultiSelect
+              noun={{ one: "target", many: "targets" }}
+              options={targetOptions}
+              value={targetFilter}
+              onChange={(nextTargets) => {
+                setTargetFilter(nextTargets)
+                if (kinds.length > 0 && nextTargets.length > 0) {
+                  setPlatformFilter(
+                    pickedOffered(platformFilter, buildPlatformFilterOptions(kinds, factoryFilter, kindFilter, nextTargets)),
+                  )
+                }
+              }}
+              loading={kindsQuery.isLoading}
+              align="start"
+              className="max-w-48"
+            />
+            <FilterMultiSelect
+              noun={{ one: "platform", many: "platforms" }}
+              options={platformOptions}
+              value={platformFilter}
+              onChange={setPlatformFilter}
+              loading={kindsQuery.isLoading}
+              align="start"
+              className="max-w-48"
+            />
             {selecting && (() => {
               const pickedSet = new Set(picked)
               const sendable: SendableBuild[] = builds.flatMap((b) =>

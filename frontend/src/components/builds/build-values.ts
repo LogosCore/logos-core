@@ -5,6 +5,7 @@
 // "connections[<i>].settings.<key>", ...) so both land on the same control.
 // No React here, so all of it is unit-tested directly.
 
+import type { FilterOption } from "@/components/ui/filter-multi-select-state"
 import {
   compareFields,
   emptyDraft,
@@ -1939,6 +1940,108 @@ export function usableKinds(target: Target | undefined, ch: ChannelKind | undefi
   const own = target?.channels.find((c) => c.moduleName === moduleName)?.kinds ?? []
   const carried = kindNames(ch)
   return own.filter((k) => carried.includes(k))
+}
+
+/**
+ * Target filter options for the Builds page toolbar, derived from active
+ * factory schemas (narrowed by factoryFilter and kindFilter when set) plus any
+ * extra target IDs already present in loaded builds or active selections.
+ */
+export function buildTargetFilterOptions(
+  kinds: readonly FactoryKind[],
+  factoryFilter: string | null,
+  kindFilter: "minion" | "bundle" | null,
+  extraTargets: readonly string[] = [],
+): FilterOption[] {
+  const byId = new Map<string, FilterOption>()
+  for (const k of kinds) {
+    if (factoryFilter && k.name !== factoryFilter) continue
+    for (const t of k.targets) {
+      if (kindFilter && t.kind !== kindFilter) continue
+      if (byId.has(t.id)) continue
+      const label = t.label || t.id
+      byId.set(t.id, {
+        value: t.id,
+        label,
+        ...(label !== t.id ? { hint: t.id } : {}),
+      })
+    }
+  }
+  for (const id of extraTargets) {
+    if (!id || byId.has(id)) continue
+    let foundLabel: string | undefined
+    for (const k of kinds) {
+      const t = k.targets.find((x) => x.id === id)
+      if (t?.label) {
+        foundLabel = t.label
+        break
+      }
+    }
+    const label = foundLabel || id
+    byId.set(id, {
+      value: id,
+      label,
+      ...(label !== id ? { hint: id } : {}),
+    })
+  }
+  return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label) || a.value.localeCompare(b.value))
+}
+
+/**
+ * Platform filter options for the Builds page toolbar, derived from the
+ * platforms declared on matching targets (including inherited platforms for
+ * `platformFrom` bundle targets) and any extra platforms in loaded builds or
+ * active selections.
+ */
+export function buildPlatformFilterOptions(
+  kinds: readonly FactoryKind[],
+  factoryFilter: string | null,
+  kindFilter: "minion" | "bundle" | null,
+  targetFilter: readonly string[],
+  extraPlatforms: readonly string[] = [],
+): FilterOption[] {
+  const targetSet = targetFilter.length > 0 ? new Set(targetFilter) : null
+  const seen = new Set<string>()
+  for (const k of kinds) {
+    if (factoryFilter && k.name !== factoryFilter) continue
+    for (const t of k.targets) {
+      if (kindFilter && t.kind !== kindFilter) continue
+      if (targetSet && !targetSet.has(t.id)) continue
+      if (t.platforms.length === 0 && !t.platformFrom) {
+        seen.add("any/any")
+      } else {
+        for (const p of t.platforms) {
+          if (p) seen.add(p)
+        }
+      }
+      if (t.platformFrom) {
+        for (const sk of kinds) {
+          for (const st of sk.targets) {
+            for (const p of st.platforms) {
+              if (p) seen.add(p)
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const p of extraPlatforms) {
+    if (p) seen.add(p)
+  }
+  return [...seen]
+    .map((p): FilterOption => {
+      const label = platformLabel(p)
+      return {
+        value: p,
+        label,
+        ...(p !== "any/any" && label !== p ? { hint: p } : {}),
+      }
+    })
+    .sort((a, b) => {
+      if (a.value === "any/any") return 1
+      if (b.value === "any/any") return -1
+      return a.label.localeCompare(b.label) || a.value.localeCompare(b.value)
+    })
 }
 
 export { kindNotes } from "@/components/endpoints/endpoint-values"

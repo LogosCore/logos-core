@@ -373,8 +373,10 @@ export type BuildMatchInput = {
   formats?: InputMaybe<Array<Scalars['String']['input']>>;
   kinds?: InputMaybe<Array<Scalars['String']['input']>>;
   moduleNames?: InputMaybe<Array<Scalars['String']['input']>>;
+  platforms?: InputMaybe<Array<Scalars['String']['input']>>;
   search?: InputMaybe<Scalars['String']['input']>;
   states?: InputMaybe<Array<BuildState>>;
+  targets?: InputMaybe<Array<Scalars['String']['input']>>;
   traits?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
@@ -4276,8 +4278,10 @@ export type QueryBuildsArgs = {
   last?: InputMaybe<Scalars['Int']['input']>;
   moduleNames?: InputMaybe<Array<Scalars['String']['input']>>;
   operationId: Scalars['ID']['input'];
+  platforms?: InputMaybe<Array<Scalars['String']['input']>>;
   search?: InputMaybe<Scalars['String']['input']>;
   states?: InputMaybe<Array<BuildState>>;
+  targets?: InputMaybe<Array<Scalars['String']['input']>>;
   traits?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
@@ -6356,6 +6360,8 @@ export type BuildsQueryVariables = Exact<{
   search?: InputMaybe<Scalars['String']['input']>;
   states?: InputMaybe<Array<BuildState> | BuildState>;
   moduleNames?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
+  targets?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
+  platforms?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
   kinds?: InputMaybe<Array<Scalars['String']['input']> | Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
@@ -11834,12 +11840,14 @@ export const BuildFilesDocument = new TypedDocumentString(`
   createdAt
 }`) as unknown as TypedDocumentString<BuildFilesQuery, BuildFilesQueryVariables>;
 export const BuildsDocument = new TypedDocumentString(`
-    query Builds($operationId: ID!, $search: String, $states: [BuildState!], $moduleNames: [String!], $kinds: [String!], $first: Int, $after: String) {
+    query Builds($operationId: ID!, $search: String, $states: [BuildState!], $moduleNames: [String!], $targets: [String!], $platforms: [String!], $kinds: [String!], $first: Int, $after: String) {
   builds(
     operationId: $operationId
     search: $search
     states: $states
     moduleNames: $moduleNames
+    targets: $targets
+    platforms: $platforms
     kinds: $kinds
     first: $first
     after: $after

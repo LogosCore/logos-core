@@ -319,6 +319,8 @@ type BuildMatchInput struct {
 	Search      *string  `json:"search,omitempty"`
 	States      []string `json:"states,omitempty"`
 	ModuleNames []string `json:"moduleNames,omitempty"`
+	Targets     []string `json:"targets,omitempty"`
+	Platforms   []string `json:"platforms,omitempty"`
 	Kinds       []string `json:"kinds,omitempty"`
 	Formats     []string `json:"formats,omitempty"`
 	Traits      []string `json:"traits,omitempty"`

@@ -41,7 +41,7 @@ func (w *buildWorld) Build(_ context.Context, id string) (*model.Build, error) {
 	return w.builds[id], nil
 }
 
-func (w *buildWorld) Builds(_ context.Context, _ string, search *string, states, moduleNames, kinds, formats, traits []string, first *int,
+func (w *buildWorld) Builds(_ context.Context, _ string, search *string, states, moduleNames, targets, platforms, kinds, formats, traits []string, first *int,
 	_ *string, _ *int, _ *string) (*model.BuildConnection, error) {
 	var nodes []*model.Build
 	for _, id := range []string{"b3", "b2", "b1"} { // newest first
@@ -51,6 +51,9 @@ func (w *buildWorld) Builds(_ context.Context, _ string, search *string, states,
 		}
 		// States match as Mongo's $in does: exactly.
 		if len(states) > 0 && !slices.Contains(states, b.State) || len(moduleNames) > 0 && !containsFold(moduleNames, b.ModuleName) {
+			continue
+		}
+		if len(targets) > 0 && !containsFold(targets, b.Target) || len(platforms) > 0 && !containsFold(platforms, b.Platform) {
 			continue
 		}
 		if len(kinds) > 0 && !containsFold(kinds, b.Kind) {

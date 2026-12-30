@@ -386,6 +386,8 @@ type BuildFilter struct {
 	Search      string
 	States      []string
 	ModuleNames []string
+	Targets     []string
+	Platforms   []string
 	Kinds       []string
 	Formats     []string
 	Traits      []string
@@ -404,6 +406,12 @@ func buildListFilter(operationID uuid.UUID, f BuildFilter) bson.M {
 	}
 	if len(f.ModuleNames) > 0 {
 		q["module_name"] = bson.M{"$in": f.ModuleNames}
+	}
+	if len(f.Targets) > 0 {
+		q["target"] = bson.M{"$in": f.Targets}
+	}
+	if len(f.Platforms) > 0 {
+		q["platform"] = bson.M{"$in": f.Platforms}
 	}
 	if len(f.Kinds) > 0 {
 		wantMinion := slices.Contains(f.Kinds, protocol.BuildKindMinion)

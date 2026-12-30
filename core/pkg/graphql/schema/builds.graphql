@@ -725,6 +725,8 @@ extend type Query {
     search: String
     states: [BuildState!]
     moduleNames: [String!]
+    targets: [String!]
+    platforms: [String!]
     kinds: [String!]
     formats: [String!]
     traits: [String!]
@@ -974,6 +976,8 @@ input BuildMatchInput {
   search: String
   states: [BuildState!]
   moduleNames: [String!]
+  targets: [String!]
+  platforms: [String!]
   kinds: [String!]
   formats: [String!]
   traits: [String!]

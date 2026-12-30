@@ -354,6 +354,8 @@ export const BuildsQuery = graphql(`
     $search: String
     $states: [BuildState!]
     $moduleNames: [String!]
+    $targets: [String!]
+    $platforms: [String!]
     $kinds: [String!]
     $first: Int
     $after: String
@@ -363,6 +365,8 @@ export const BuildsQuery = graphql(`
       search: $search
       states: $states
       moduleNames: $moduleNames
+      targets: $targets
+      platforms: $platforms
       kinds: $kinds
       first: $first
       after: $after

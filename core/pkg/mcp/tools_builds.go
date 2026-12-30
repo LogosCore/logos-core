@@ -30,6 +30,8 @@ type findBuildsArgs struct {
 	Search      string   `json:"search,omitempty" jsonschema:"Matches the factory, target, id, description, platform, state, instance, who started it, its steps, error, artifact name, values, commands and connections."`
 	States      []string `json:"states,omitempty" jsonschema:"QUEUED, BUILDING, SUCCEEDED, FAILED or CANCELLED."`
 	Factories   []string `json:"factories,omitempty" jsonschema:"Only these factory kinds (module names)."`
+	Targets     []string `json:"targets,omitempty" jsonschema:"Only these build targets."`
+	Platforms   []string `json:"platforms,omitempty" jsonschema:"Only these target platforms (os/arch)."`
 	Kinds       []string `json:"kinds,omitempty" jsonschema:"Target kinds: minion or bundle."`
 	Formats     []string `json:"formats,omitempty" jsonschema:"Artifact formats (exe, dll, elf, bin, zip, js, ...)."`
 	Traits      []string `json:"traits,omitempty" jsonschema:"Required artifact traits (pic, export, signed, browser, ...)."`
@@ -113,6 +115,8 @@ type deleteBuildArgs struct {
 	Search       string   `json:"search,omitempty" jsonschema:"A filter, as find_builds takes it: delete every build of operation_id it matches."`
 	States       []string `json:"states,omitempty" jsonschema:"QUEUED, BUILDING, SUCCEEDED, FAILED or CANCELLED."`
 	Factories    []string `json:"factories,omitempty" jsonschema:"Factory kinds (module names)."`
+	Targets      []string `json:"targets,omitempty" jsonschema:"Build targets."`
+	Platforms    []string `json:"platforms,omitempty" jsonschema:"Target platforms (os/arch)."`
 	Kinds        []string `json:"kinds,omitempty" jsonschema:"Target kinds: minion or bundle."`
 	Formats      []string `json:"formats,omitempty" jsonschema:"Artifact formats."`
 	Traits       []string `json:"traits,omitempty" jsonschema:"Required artifact traits."`
@@ -864,7 +868,7 @@ func handleFindBuilds(ctx context.Context, s *Server, args findBuildsArgs) (tool
 	}
 	limit := clampPageSize(args.Limit)
 	conn, err := s.deps.Builds.Builds(ctx, opID.String(), optionalString(args.Search), spelledAs(args.States, buildStates), listFilter(args.Factories),
-		listFilter(args.Kinds), listFilter(args.Formats), listFilter(args.Traits),
+		listFilter(args.Targets), listFilter(args.Platforms), listFilter(args.Kinds), listFilter(args.Formats), listFilter(args.Traits),
 		&limit, optionalString(args.Cursor), nil, nil)
 	if err != nil {
 		return toolResult{}, toolError("failed to list builds", err)

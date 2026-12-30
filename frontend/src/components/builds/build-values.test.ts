@@ -9,6 +9,8 @@ import {
   acceptText,
   artifactMatchesAccepts,
   buildConnectionRows,
+  buildPlatformFilterOptions,
+  buildTargetFilterOptions,
   channelUnusable,
   compatibleBundleTargets,
   connectionDraft,
@@ -1302,5 +1304,26 @@ describe("bundle targets and artifact inputs", () => {
     expect(ok.input.inputs).toEqual({
       files: [{ build_id: BUILD_B, filename: "updater.exe" }, { file_id: FILE_ID }],
     })
+  })
+})
+
+describe("Builds page target and platform filter options", () => {
+  const bobKind = factoryKindsByName([{ moduleName: "bob", icon: "", iconLight: "", schema, instances: running() }]).get("bob")!
+
+  it("collects targets and platforms narrowed by factory, kind, and target filters", () => {
+    const targets = buildTargetFilterOptions([bobKind], null, null)
+    expect(targets.map((t) => t.value)).toContain("dummy")
+    expect(targets.find((t) => t.value === "dummy")).toEqual({
+      value: "dummy",
+      label: "Dummy minion",
+      hint: "dummy",
+    })
+    expect(buildTargetFilterOptions([bobKind], "other", null)).toEqual([])
+    expect(buildTargetFilterOptions([bobKind], "other", null, ["legacy-exe"])).toEqual([
+      { value: "legacy-exe", label: "legacy-exe" },
+    ])
+
+    const platforms = buildPlatformFilterOptions([bobKind], "bob", "minion", ["dummy"], ["windows/amd64"])
+    expect(platforms.some((p) => p.value === "windows/amd64" && p.hint === "windows/amd64")).toBe(true)
   })
 })

@@ -218,6 +218,12 @@ func (f *fakeBuilds) FindByOperationIDWithCursor(_ context.Context, op uuid.UUID
 		if len(filter.ModuleNames) > 0 && !slices.Contains(filter.ModuleNames, b.ModuleName) {
 			return false
 		}
+		if len(filter.Targets) > 0 && !slices.Contains(filter.Targets, b.Target) {
+			return false
+		}
+		if len(filter.Platforms) > 0 && !slices.Contains(filter.Platforms, b.Platform) {
+			return false
+		}
 		if len(filter.Kinds) > 0 && !slices.Contains(filter.Kinds, b.EffectiveKind()) {
 			return false
 		}

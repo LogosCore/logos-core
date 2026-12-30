@@ -68,7 +68,7 @@ type IBuildResolver interface {
 	// check the key's scope against the operation the file is in.
 	BuildFile(ctx context.Context, id string) (*model.BuildFile, error)
 	DeleteBuildFile(ctx context.Context, id string) (bool, error)
-	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
+	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, targets []string, platforms []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
 	Build(ctx context.Context, id string) (*model.Build, error)
 	BuildLog(ctx context.Context, id string, after *int) (*model.BuildLog, error)
 	CreateBuild(ctx context.Context, operationID string, input model.BuildInput) (*model.Build, error)
@@ -189,7 +189,7 @@ func (r *buildResolver) DeleteBuildFile(ctx context.Context, id string) (bool, e
 
 // --- builds ---
 
-func (r *buildResolver) Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error) {
+func (r *buildResolver) Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, targets []string, platforms []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error) {
 	op, err := r.authorizeID(ctx, operationID, models.OperationRoleViewer, false)
 	if err != nil {
 		return nil, err
@@ -200,7 +200,7 @@ func (r *buildResolver) Builds(ctx context.Context, operationID string, search *
 	}
 	filter := repository.BuildFilter{
 		Search: strings.TrimSpace(deref(search)), States: states, ModuleNames: moduleNames,
-		Kinds: kinds, Formats: formats, Traits: traits,
+		Targets: targets, Platforms: platforms, Kinds: kinds, Formats: formats, Traits: traits,
 	}
 	total, err := countIfSelected(ctx, func() (int64, error) { return r.builds.CountBuilds(ctx, op, filter) })
 	if err != nil {
@@ -374,7 +374,7 @@ func (r *buildResolver) DeleteBuilds(ctx context.Context, operationID string, id
 	if matching != nil {
 		filter = &repository.BuildFilter{
 			Search: strings.TrimSpace(deref(matching.Search)), States: matching.States, ModuleNames: matching.ModuleNames,
-			Kinds: matching.Kinds, Formats: matching.Formats, Traits: matching.Traits,
+			Targets: matching.Targets, Platforms: matching.Platforms, Kinds: matching.Kinds, Formats: matching.Formats, Traits: matching.Traits,
 		}
 	}
 	n, err := r.builds.DeleteBuilds(ctx, op, ids, filter, managementActor(gqlctx.AuthFromContext(ctx)))

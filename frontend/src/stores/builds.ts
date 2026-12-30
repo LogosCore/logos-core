@@ -14,6 +14,8 @@ interface BuildStoreState {
   stateFilter: BuildState | null
   factoryFilter: string | null
   kindFilter: BuildKindFilter | null
+  targetFilter: string[]
+  platformFilter: string[]
 
   setView: (view: BuildsPageView) => void
   setSearch: (search: string) => void
@@ -21,6 +23,8 @@ interface BuildStoreState {
   setStateFilter: (state: BuildState | null) => void
   setFactoryFilter: (factory: string | null) => void
   setKindFilter: (kind: BuildKindFilter | null) => void
+  setTargetFilter: (targets: string[]) => void
+  setPlatformFilter: (platforms: string[]) => void
 }
 
 export const useBuildStore = create<BuildStoreState>()(
@@ -32,6 +36,8 @@ export const useBuildStore = create<BuildStoreState>()(
       stateFilter: null,
       factoryFilter: null,
       kindFilter: null,
+      targetFilter: [],
+      platformFilter: [],
 
       setView: (view) => set({ view }),
       setSearch: (search) => set({ search }),
@@ -39,6 +45,8 @@ export const useBuildStore = create<BuildStoreState>()(
       setStateFilter: (stateFilter) => set({ stateFilter }),
       setFactoryFilter: (factoryFilter) => set({ factoryFilter }),
       setKindFilter: (kindFilter) => set({ kindFilter }),
+      setTargetFilter: (targetFilter) => set({ targetFilter }),
+      setPlatformFilter: (platformFilter) => set({ platformFilter }),
     }),
     {
       name: "logos:builds",

@@ -328,9 +328,9 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 	// A search of spaces is none (the resolver trims it): taken for a
 	// filter, it matched every build of the operation.
 	filter := strings.TrimSpace(args.Search) != "" || len(args.States) > 0 || len(args.Factories) > 0 ||
-		len(args.Kinds) > 0 || len(args.Formats) > 0 || len(args.Traits) > 0
+		len(args.Targets) > 0 || len(args.Platforms) > 0 || len(args.Kinds) > 0 || len(args.Formats) > 0 || len(args.Traits) > 0
 	if modes := boolCount(one, many, filter); modes != 1 {
-		return toolResult{}, refuse("give one of: build_id; build_ids with operation_id; or a filter (search, states, factories, kinds, formats, traits) with operation_id")
+		return toolResult{}, refuse("give one of: build_id; build_ids with operation_id; or a filter (search, states, factories, targets, platforms, kinds, formats, traits) with operation_id")
 	}
 	if !one && args.ArtifactOnly {
 		return toolResult{}, refuse("artifact_only takes build_id alone")
@@ -390,6 +390,7 @@ func handleDeleteBuild(ctx context.Context, s *Server, args deleteBuildArgs) (to
 	if filter {
 		matching = &model.BuildMatchInput{
 			Search: optionalString(args.Search), States: spelledAs(args.States, buildStates), ModuleNames: listFilter(args.Factories),
+			Targets: listFilter(args.Targets), Platforms: listFilter(args.Platforms),
 			Kinds: listFilter(args.Kinds), Formats: listFilter(args.Formats), Traits: listFilter(args.Traits),
 		}
 	}

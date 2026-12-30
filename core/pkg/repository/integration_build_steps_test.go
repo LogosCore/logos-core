@@ -161,6 +161,8 @@ func TestIntegrationBuildsList(t *testing.T) {
 		"a quoted whole word":      {BuildFilter{Search: `"dummy"`}, []string{"Third", "Dry run for the EU front"}},
 		"by state":                 {BuildFilter{States: []string{models.BuildStateFailed, models.BuildStateQueued}}, []string{"Third", "Dry run for the EU front"}},
 		"by factory":               {BuildFilter{ModuleNames: []string{"bob"}}, []string{"Second wave", "Dry run for the EU front"}},
+		"by target":                {BuildFilter{Targets: []string{"service"}}, []string{"Second wave"}},
+		"by platform":              {BuildFilter{Platforms: []string{"windows/amd64"}}, []string{"Second wave"}},
 		"search and filters":       {BuildFilter{Search: "example", ModuleNames: []string{"bob"}}, []string{"Dry run for the EU front"}},
 	} {
 		if got := list(c.filter); !slices.Equal(got, c.want) {

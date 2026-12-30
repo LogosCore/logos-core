@@ -2514,7 +2514,7 @@ type ComplexityRoot struct {
 		BuildLog                           func(childComplexity int, id string, after *int) int
 		BuildRecipe                        func(childComplexity int, id string) int
 		BuildRecipes                       func(childComplexity int, search *string) int
-		Builds                             func(childComplexity int, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) int
+		Builds                             func(childComplexity int, operationID string, search *string, states []string, moduleNames []string, targets []string, platforms []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) int
 		ChannelEndpoint                    func(childComplexity int, id string) int
 		ChannelEndpointExport              func(childComplexity int, id string) int
 		ChannelEndpoints                   func(childComplexity int, operationID string, search *string, moduleNames []string, kinds []string, first *int, after *string, last *int, before *string) int
@@ -3790,7 +3790,7 @@ type QueryResolver interface {
 	MyAPIKey(ctx context.Context) (*models.APIKey, error)
 	FactoryKinds(ctx context.Context) ([]*model.FactoryKind, error)
 	BuildFiles(ctx context.Context, operationID string) ([]*model.BuildFile, error)
-	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
+	Builds(ctx context.Context, operationID string, search *string, states []string, moduleNames []string, targets []string, platforms []string, kinds []string, formats []string, traits []string, first *int, after *string, last *int, before *string) (*model.BuildConnection, error)
 	Build(ctx context.Context, id string) (*model.Build, error)
 	BuildLog(ctx context.Context, id string, after *int) (*model.BuildLog, error)
 	Minions(ctx context.Context, operationID string) ([]*model.Minion, error)
@@ -15741,7 +15741,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Builds(childComplexity, args["operationId"].(string), args["search"].(*string), args["states"].([]string), args["moduleNames"].([]string), args["kinds"].([]string), args["formats"].([]string), args["traits"].([]string), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
+		return e.ComplexityRoot.Query.Builds(childComplexity, args["operationId"].(string), args["search"].(*string), args["states"].([]string), args["moduleNames"].([]string), args["targets"].([]string), args["platforms"].([]string), args["kinds"].([]string), args["formats"].([]string), args["traits"].([]string), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.channelEndpoint":
 		if e.ComplexityRoot.Query.ChannelEndpoint == nil {
 			break
@@ -21603,6 +21603,8 @@ extend type Query {
     search: String
     states: [BuildState!]
     moduleNames: [String!]
+    targets: [String!]
+    platforms: [String!]
     kinds: [String!]
     formats: [String!]
     traits: [String!]
@@ -21852,6 +21854,8 @@ input BuildMatchInput {
   search: String
   states: [BuildState!]
   moduleNames: [String!]
+  targets: [String!]
+  platforms: [String!]
   kinds: [String!]
   formats: [String!]
   traits: [String!]
@@ -32126,41 +32130,51 @@ func (ec *executionContext) field_Query_builds_args(ctx context.Context, rawArgs
 		return nil, err
 	}
 	args["moduleNames"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "kinds", ec.unmarshalOString2ᚕstringᚄ)
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "targets", ec.unmarshalOString2ᚕstringᚄ)
 	if err != nil {
 		return nil, err
 	}
-	args["kinds"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "formats", ec.unmarshalOString2ᚕstringᚄ)
+	args["targets"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "platforms", ec.unmarshalOString2ᚕstringᚄ)
 	if err != nil {
 		return nil, err
 	}
-	args["formats"] = arg5
-	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "traits", ec.unmarshalOString2ᚕstringᚄ)
+	args["platforms"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "kinds", ec.unmarshalOString2ᚕstringᚄ)
 	if err != nil {
 		return nil, err
 	}
-	args["traits"] = arg6
-	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
+	args["kinds"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "formats", ec.unmarshalOString2ᚕstringᚄ)
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg7
-	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
+	args["formats"] = arg7
+	arg8, err := graphql.ProcessArgField(ctx, rawArgs, "traits", ec.unmarshalOString2ᚕstringᚄ)
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg8
-	arg9, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	args["traits"] = arg8
+	arg9, err := graphql.ProcessArgField(ctx, rawArgs, "first", ec.unmarshalOInt2ᚖint)
 	if err != nil {
 		return nil, err
 	}
-	args["last"] = arg9
-	arg10, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	args["first"] = arg9
+	arg10, err := graphql.ProcessArgField(ctx, rawArgs, "after", ec.unmarshalOString2ᚖstring)
 	if err != nil {
 		return nil, err
 	}
-	args["before"] = arg10
+	args["after"] = arg10
+	arg11, err := graphql.ProcessArgField(ctx, rawArgs, "last", ec.unmarshalOInt2ᚖint)
+	if err != nil {
+		return nil, err
+	}
+	args["last"] = arg11
+	arg12, err := graphql.ProcessArgField(ctx, rawArgs, "before", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg12
 	return args, nil
 }
 
@@ -106630,7 +106644,7 @@ func (ec *executionContext) _Query_builds(ctx context.Context, field graphql.Col
 		ec.fieldContext_Query_builds,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Builds(ctx, fc.Args["operationId"].(string), fc.Args["search"].(*string), fc.Args["states"].([]string), fc.Args["moduleNames"].([]string), fc.Args["kinds"].([]string), fc.Args["formats"].([]string), fc.Args["traits"].([]string), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+			return ec.Resolvers.Query().Builds(ctx, fc.Args["operationId"].(string), fc.Args["search"].(*string), fc.Args["states"].([]string), fc.Args["moduleNames"].([]string), fc.Args["targets"].([]string), fc.Args["platforms"].([]string), fc.Args["kinds"].([]string), fc.Args["formats"].([]string), fc.Args["traits"].([]string), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -136591,7 +136605,7 @@ func (ec *executionContext) unmarshalInputBuildMatchInput(ctx context.Context, o
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"search", "states", "moduleNames", "kinds", "formats", "traits"}
+	fieldsInOrder := [...]string{"search", "states", "moduleNames", "targets", "platforms", "kinds", "formats", "traits"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -136619,6 +136633,20 @@ func (ec *executionContext) unmarshalInputBuildMatchInput(ctx context.Context, o
 				return it, err
 			}
 			it.ModuleNames = data
+		case "targets":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("targets"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Targets = data
+		case "platforms":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("platforms"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Platforms = data
 		case "kinds":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("kinds"))
 			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
