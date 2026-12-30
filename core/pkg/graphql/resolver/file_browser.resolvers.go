@@ -18,6 +18,11 @@ func (r *mutationResolver) SetFileBrowserShareCredential(ctx context.Context, se
 	return r.MinionTaskResolver.SetFileBrowserShareCredential(ctx, sessionID, path, credentialID)
 }
 
+// DeleteFileBrowserTree is the resolver for the deleteFileBrowserTree field.
+func (r *mutationResolver) DeleteFileBrowserTree(ctx context.Context, sessionID string, path string, reason string) (*model.DeleteFsSnapshotTreeResult, error) {
+	return r.MinionTaskResolver.DeleteFileBrowserTree(ctx, sessionID, path, reason)
+}
+
 // FileBrowser is the resolver for the fileBrowser field.
 func (r *queryResolver) FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error) {
 	return r.MinionTaskResolver.FileBrowser(ctx, sessionID)

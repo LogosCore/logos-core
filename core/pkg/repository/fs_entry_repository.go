@@ -93,6 +93,13 @@ type IFsEntryRepository interface {
 	// SetShareCredentialIfUnset records a default credential for pathKey only
 	// when no binding exists yet (preserving explicit operator choices).
 	SetShareCredentialIfUnset(ctx context.Context, op uuid.UUID, machine, pathKey, path string, credentialID uuid.UUID, at time.Time) error
+	// DeleteTree hard-deletes root and all descendants under it in machine's
+	// snapshot, returning the number of deleted entries and any kept downloaded
+	// file IDs they referenced. When clearShareCreds is true, matching SMB
+	// host/share credential bindings under root on baseMachine are removed too.
+	DeleteTree(ctx context.Context, op uuid.UUID, machine, baseMachine string, root models.FsEntry, clearShareCreds bool) (int64, []uuid.UUID, error)
+	// RemoveDownloadedFiles pulls deleted file IDs out of fs_entries' downloaded lists.
+	RemoveDownloadedFiles(ctx context.Context, op uuid.UUID, fileIDs []uuid.UUID) error
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
 
@@ -707,6 +714,87 @@ func (r *fsEntryRepository) SetShareCredentialIfUnset(ctx context.Context, op uu
 	if mongo.IsDuplicateKeyError(err) {
 		return nil
 	}
+	return err
+}
+
+func (r *fsEntryRepository) DeleteTree(ctx context.Context, op uuid.UUID, machine, baseMachine string, root models.FsEntry, clearShareCreds bool) (int64, []uuid.UUID, error) {
+	c, err := r.raw()
+	if err != nil {
+		return 0, nil, err
+	}
+	under := root.PathKey
+	if !strings.HasSuffix(under, root.Sep) {
+		under += root.Sep
+	}
+	prefix := "^" + regexp.QuoteMeta(under)
+	treeMatch := bson.M{
+		"operation_id": op,
+		"machine":      machine,
+		"$or": bson.A{
+			bson.M{"path_key": root.PathKey},
+			bson.M{"path_key": bson.M{"$regex": prefix}},
+		},
+	}
+
+	dlFilter := bson.M{
+		"operation_id": op,
+		"machine":      machine,
+		"downloaded.0": bson.M{"$exists": true},
+		"$or": bson.A{
+			bson.M{"path_key": root.PathKey},
+			bson.M{"path_key": bson.M{"$regex": prefix}},
+		},
+	}
+	var withDownloads []models.FsEntry
+	if err := r.coll.Find(ctx, dlFilter).Select(bson.M{"downloaded": 1}).All(&withDownloads); err != nil {
+		return 0, nil, err
+	}
+	seenFiles := make(map[uuid.UUID]struct{})
+	var fileIDs []uuid.UUID
+	for _, e := range withDownloads {
+		for _, dl := range e.Downloaded {
+			if dl.FileID != nil && *dl.FileID != uuid.Nil {
+				if _, exists := seenFiles[*dl.FileID]; !exists {
+					seenFiles[*dl.FileID] = struct{}{}
+					fileIDs = append(fileIDs, *dl.FileID)
+				}
+			}
+		}
+	}
+
+	res, err := c.DeleteMany(ctx, treeMatch)
+	if err != nil {
+		return 0, nil, err
+	}
+	if clearShareCreds && baseMachine != "" {
+		sc, err := r.shareCreds.RawCollection()
+		if err != nil {
+			return res.DeletedCount, fileIDs, err
+		}
+		_, _ = sc.DeleteMany(ctx, bson.M{
+			"operation_id": op,
+			"machine":      baseMachine,
+			"$or": bson.A{
+				bson.M{"path_key": root.PathKey},
+				bson.M{"path_key": bson.M{"$regex": prefix}},
+			},
+		})
+	}
+	return res.DeletedCount, fileIDs, nil
+}
+
+func (r *fsEntryRepository) RemoveDownloadedFiles(ctx context.Context, op uuid.UUID, fileIDs []uuid.UUID) error {
+	if len(fileIDs) == 0 {
+		return nil
+	}
+	c, err := r.raw()
+	if err != nil {
+		return err
+	}
+	_, err = c.UpdateMany(ctx,
+		bson.M{"operation_id": op, "downloaded.file_id": bson.M{"$in": fileIDs}},
+		bson.M{"$pull": bson.M{"downloaded": bson.M{"file_id": bson.M{"$in": fileIDs}}}},
+	)
 	return err
 }
 

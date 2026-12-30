@@ -19,6 +19,10 @@ export const MinionFileFields = graphql(`
     display
     thumb
     createdAt
+    deletedAt
+    deletedBy
+    deletedByName
+    deletedReason
   }
 `)
 
@@ -222,6 +226,10 @@ export const MinionTaskFields = graphql(`
       waitingSince
       resultAt
     }
+    resultDeletedAt
+    resultDeletedBy
+    resultDeletedByName
+    resultDeletedReason
   }
 `)
 
@@ -852,6 +860,14 @@ export const ResetMinionProcessMarkMutation = graphql(`
       icon
       emoji
       builtin
+    }
+  }
+`)
+
+export const DeleteMinionTaskResultMutation = graphql(`
+  mutation DeleteMinionTaskResult($id: ID!, $reason: String!) {
+    deleteMinionTaskResult(id: $id, reason: $reason) {
+      ...MinionTaskFields
     }
   }
 `)

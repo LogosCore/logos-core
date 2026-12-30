@@ -20,6 +20,7 @@ import {
   ApproveMinionTaskDocument,
   RejectMinionTaskDocument,
   CreateMinionVpnKeyDocument,
+  DeleteMinionTaskResultDocument,
   DeleteRecordingDocument,
   DeleteScreenshotDocument,
   RecordingsDocument,
@@ -569,6 +570,31 @@ export function useDeleteScreenshot() {
   return useMutation({
     mutationFn: (file: DeleteScreenshotRef) => graphqlClient(DeleteScreenshotDocument, { id: file.id }),
     onSuccess: (_data, file) => evictDeletedScreenshots(queryClient, [file]),
+  })
+}
+
+/** Permanently deletes an ended task's result (output, data, events, files, recordings) with an audited reason. */
+export function useDeleteMinionTaskResult() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      graphqlClient(DeleteMinionTaskResultDocument, { id, reason }),
+    onSuccess: (data, { id }) => {
+      const updated = data.deleteMinionTaskResult
+      upsertMinionTask(queryClient, updated)
+      void queryClient.invalidateQueries({ queryKey: minionTaskKeys.output(id) })
+      void queryClient.invalidateQueries({ queryKey: minionTaskKeys.document(id) })
+      void queryClient.invalidateQueries({ queryKey: minionTaskKeys.recordings(id) })
+      void queryClient.invalidateQueries({ queryKey: minionTaskKeys.eventSequence(id) })
+      void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "events", id] })
+      void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "table", id] })
+      void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "processes", id] })
+      void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "one", id] })
+      void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "machineScreenshots"] })
+      void queryClient.invalidateQueries({ queryKey: [...minionTaskKeys.all, "machineRecordings"] })
+      void queryClient.invalidateQueries({ queryKey: ["fileBrowser"] })
+      void queryClient.invalidateQueries({ queryKey: ["timeline"] })
+    },
   })
 }
 

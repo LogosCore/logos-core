@@ -116,6 +116,15 @@ export const SetFileBrowserShareCredentialMutation = graphql(`
   }
 `)
 
+export const DeleteFileBrowserTreeMutation = graphql(`
+  mutation DeleteFileBrowserTree($sessionId: ID!, $path: String!, $reason: String!) {
+    deleteFileBrowserTree(sessionId: $sessionId, path: $path, reason: $reason) {
+      deletedEntries
+      deletedFiles
+    }
+  }
+`)
+
 export const FileBrowserEntriesQuery = graphql(`
   query FileBrowserEntries(
     $sessionId: ID!

@@ -21,6 +21,7 @@ import { dayjs } from "./dayjs-setup"
 import { EventGlyph } from "./event-icon-display"
 import {
   parseCustomEventDescription,
+  parseEventDeletionReason,
   renderEventSummary,
 } from "./event-summary"
 
@@ -61,6 +62,7 @@ export function EventDetailsDialog({
 
   const occurred = dayjs(event.occurredAt)
   const description = parseCustomEventDescription(event.metadata)
+  const deletionReason = parseEventDeletionReason(event.metadata)
 
   const isCustomEvent = event.subjectKind === "custom_event"
   const isAuthor =
@@ -191,6 +193,12 @@ export function EventDetailsDialog({
                   <span>{event.subjectName || "(unnamed)"}</span>
                 )}
               </dd>
+            </>
+          )}
+          {!isCustomEvent && deletionReason && (
+            <>
+              <dt className="text-muted-foreground">Reason</dt>
+              <dd className="whitespace-pre-wrap break-words">{deletionReason}</dd>
             </>
           )}
         </dl>

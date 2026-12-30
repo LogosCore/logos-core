@@ -12,6 +12,11 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/graphql/model"
 )
 
+// DeleteRegistryBrowserTree is the resolver for the deleteRegistryBrowserTree field.
+func (r *mutationResolver) DeleteRegistryBrowserTree(ctx context.Context, sessionID string, path string, hkcuScope *string, reason string) (*model.DeleteRegSnapshotTreeResult, error) {
+	return r.MinionTaskResolver.DeleteRegistryBrowserTree(ctx, sessionID, path, hkcuScope, reason)
+}
+
 // RegistryBrowser is the resolver for the registryBrowser field.
 func (r *queryResolver) RegistryBrowser(ctx context.Context, sessionID string) (*model.RegMachine, error) {
 	return r.MinionTaskResolver.RegistryBrowser(ctx, sessionID)

@@ -12,6 +12,7 @@ import {
   LoaderIcon,
   NetworkIcon,
   PlusIcon,
+  Trash2Icon,
   UserRoundIcon,
 } from "lucide-react"
 import {
@@ -66,6 +67,7 @@ export function FolderTree({
   onExportList,
   walkCommands = [],
   onWalk,
+  onDeleteSnapshotTree,
 }: {
   sessionId: string
   networkHosts?: readonly string[]
@@ -83,6 +85,7 @@ export function FolderTree({
   onExportList?: (path: string, format: SnapshotListFormat) => void
   walkCommands?: readonly MenuCommand[]
   onWalk?: (path: string, commandId: string) => void
+  onDeleteSnapshotTree?: (path: string) => void
 }) {
   return (
     <nav aria-label="Folders" className="min-h-0 flex-1 overflow-auto py-1 text-sm [scrollbar-width:thin]">
@@ -102,6 +105,7 @@ export function FolderTree({
           onExportList={onExportList}
           walkCommands={walkCommands}
           onWalk={onWalk}
+          onDeleteSnapshotTree={onDeleteSnapshotTree}
         />
         {(networkHosts.length > 0 || onOpenNetworkShare) && (
           <div className="mt-2 border-t pt-1">
@@ -136,6 +140,7 @@ export function FolderTree({
                 onExportList={onExportList}
                 walkCommands={walkCommands}
                 onWalk={onWalk}
+                onDeleteSnapshotTree={onDeleteSnapshotTree}
               />
             ))}
           </div>
@@ -160,6 +165,7 @@ function NetworkHostNode({
   onExportList,
   walkCommands = [],
   onWalk,
+  onDeleteSnapshotTree,
 }: {
   host: string
   sessionId: string
@@ -175,6 +181,7 @@ function NetworkHostNode({
   onExportList?: (path: string, format: SnapshotListFormat) => void
   walkCommands?: readonly MenuCommand[]
   onWalk?: (path: string, commandId: string) => void
+  onDeleteSnapshotTree?: (path: string) => void
 }) {
   const rootPath = `\\\\${host}`
   const open = expanded.some((p) => samePath(p, rootPath))
@@ -261,6 +268,15 @@ function NetworkHostNode({
             <CopyIcon />
             Copy path
           </ContextMenuItem>
+          {onDeleteSnapshotTree && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem variant="destructive" onClick={() => onDeleteSnapshotTree(rootPath)}>
+                <Trash2Icon />
+                Delete from snapshot…
+              </ContextMenuItem>
+            </>
+          )}
         </ContextMenuContent>
       </ContextMenu>
       {open && (
@@ -280,6 +296,7 @@ function NetworkHostNode({
           onExportList={onExportList}
           walkCommands={walkCommands}
           onWalk={onWalk}
+          onDeleteSnapshotTree={onDeleteSnapshotTree}
         />
       )}
     </>
@@ -302,6 +319,7 @@ function Folders({
   onExportList,
   walkCommands = [],
   onWalk,
+  onDeleteSnapshotTree,
 }: {
   sessionId: string
   path: string | null
@@ -318,6 +336,7 @@ function Folders({
   onExportList?: (path: string, format: SnapshotListFormat) => void
   walkCommands?: readonly MenuCommand[]
   onWalk?: (path: string, commandId: string) => void
+  onDeleteSnapshotTree?: (path: string) => void
 }) {
   const filter: FsEntriesFilter = { sort: "name", desc: false, search: "", showDeleted }
   const q = useFileBrowserEntries(sessionId, path, filter, { foldersOnly: true })
@@ -357,6 +376,7 @@ function Folders({
           onExportList={onExportList}
           walkCommands={walkCommands}
           onWalk={onWalk}
+          onDeleteSnapshotTree={onDeleteSnapshotTree}
         />
       ))}
       {q.hasNextPage && (
@@ -390,6 +410,7 @@ function FolderNode({
   onExportList,
   walkCommands = [],
   onWalk,
+  onDeleteSnapshotTree,
 }: {
   folder: Entry
   sessionId: string
@@ -406,6 +427,7 @@ function FolderNode({
   onExportList?: (path: string, format: SnapshotListFormat) => void
   walkCommands?: readonly MenuCommand[]
   onWalk?: (path: string, commandId: string) => void
+  onDeleteSnapshotTree?: (path: string) => void
 }) {
   const open = expanded.some((p) => samePath(p, f.path))
   const here = current !== null && samePath(current, f.path)
@@ -503,6 +525,15 @@ function FolderNode({
             <CopyIcon />
             Copy path
           </ContextMenuItem>
+          {onDeleteSnapshotTree && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem variant="destructive" onClick={() => onDeleteSnapshotTree(f.path)}>
+                <Trash2Icon />
+                Delete from snapshot…
+              </ContextMenuItem>
+            </>
+          )}
         </ContextMenuContent>
       </ContextMenu>
       {open && (
@@ -519,6 +550,7 @@ function FolderNode({
           onExportList={onExportList}
           walkCommands={walkCommands}
           onWalk={onWalk}
+          onDeleteSnapshotTree={onDeleteSnapshotTree}
         />
       )}
     </>

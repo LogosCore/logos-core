@@ -21,6 +21,7 @@ export interface RegTreeActions {
   onSearch: (path: string, commandId: string, scopeKey?: string) => void
   onCreateKey: (parentPath: string, commandId: string, scopeKey?: string) => void
   onDeleteKey: (path: string, commandId: string, scopeKey?: string) => void
+  onDeleteSnapshotTree?: (path: string, scopeKey: string) => void
 }
 
 export function RegKeyTree({
@@ -283,6 +284,14 @@ function RegTreeNode({
           )}
           <ContextMenuSeparator />
           <ContextMenuItem onClick={() => void copyToClipboard(path, "key path")}>Copy key path</ContextMenuItem>
+          {actions.onDeleteSnapshotTree && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem variant="destructive" onClick={() => actions.onDeleteSnapshotTree!(path, scopeKey)}>
+                Delete from snapshot…
+              </ContextMenuItem>
+            </>
+          )}
         </ContextMenuContent>
       </ContextMenu>
       {isOpen && (

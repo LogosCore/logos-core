@@ -143,7 +143,12 @@ func (r *minionTaskResolver) DeleteScreenshot(ctx context.Context, id string) (b
 func minionFileModel(f *models.MinionFile) *model.MinionFile {
 	out := &model.MinionFile{ID: f.FileID.String(), Name: f.Name, Kind: strPtr(f.Kind), Machine: optional(f.Machine), Thumb: f.Thumb,
 		Size: int(f.Total), Received: int(f.Received), State: f.State, Err: strPtr(f.Err), ContentType: strPtr(f.ContentType),
-		Display: strPtr(f.Display), CreatedAt: f.CreateAt.UTC().Format(time.RFC3339Nano), DoneAt: taskTime(f.DoneAt)}
+		Display: strPtr(f.Display), CreatedAt: f.CreateAt.UTC().Format(time.RFC3339Nano), DoneAt: taskTime(f.DoneAt),
+		DeletedAt: taskTime(f.DeletedAt), DeletedReason: strPtr(f.DeletedReason)}
+	if f.DeletedBy != nil && *f.DeletedBy != uuid.Nil {
+		by := f.DeletedBy.String()
+		out.DeletedBy = &by
+	}
 	if f.TaskID != uuid.Nil {
 		id := f.TaskID.String()
 		out.TaskID = &id
@@ -161,4 +166,42 @@ func minionFileModel(f *models.MinionFile) *model.MinionFile {
 		out.Sha256 = &h
 	}
 	return out
+}
+
+func (r *minionTaskResolver) populateFileDeletedByNames(ctx context.Context, files []*model.MinionFile) {
+	if len(files) == 0 || r.users == nil {
+		return
+	}
+	var ids []uuid.UUID
+	seen := make(map[uuid.UUID]struct{})
+	for _, f := range files {
+		if f.DeletedBy == nil {
+			continue
+		}
+		if uid, err := uuid.Parse(*f.DeletedBy); err == nil && uid != uuid.Nil {
+			if _, ok := seen[uid]; !ok {
+				seen[uid] = struct{}{}
+				ids = append(ids, uid)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	users, err := r.users.FindByIDs(ctx, ids)
+	if err != nil {
+		return
+	}
+	byID := make(map[string]string, len(users))
+	for _, u := range users {
+		byID[u.UserID.String()] = u.Username
+	}
+	for _, f := range files {
+		if f.DeletedBy != nil {
+			if name, ok := byID[*f.DeletedBy]; ok {
+				n := name
+				f.DeletedByName = &n
+			}
+		}
+	}
 }

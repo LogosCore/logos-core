@@ -10,4 +10,7 @@ export const SUBJECT_KIND_OPTIONS: ReadonlyArray<{
   { value: "wiki_document", label: "Wiki documents" },
   { value: "task", label: "Tasks" },
   { value: "custom_event", label: "Custom events" },
+  { value: "minion_task", label: "Command results" },
+  { value: "fs_snapshot", label: "File snapshots" },
+  { value: "reg_snapshot", label: "Registry snapshots" },
 ]

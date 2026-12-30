@@ -76,6 +76,10 @@ type IRegEntryRepository interface {
 	Keys(ctx context.Context, op uuid.UUID, machine, scopeKey, parentKey string, q RegKeyQuery) ([]models.RegKeyEntry, string, error)
 	Values(ctx context.Context, op uuid.UUID, machine, scopeKey, keyPathKey string, q RegValueQuery) ([]models.RegValueEntry, string, error)
 	Search(ctx context.Context, op uuid.UUID, machine, scopeKey, rootPathKey, pattern string, showDeleted bool, after string, first int64) ([]RegSearchHit, string, error)
+	// DeleteTree hard-deletes rootPathKey and all subkeys and values under it
+	// from machine's registry snapshot (and the HKCU scope row when deleting an
+	// entire HKCU user hive).
+	DeleteTree(ctx context.Context, op uuid.UUID, machine, scopeKey, rootPathKey string) (deletedKeys, deletedValues int64, err error)
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
 
@@ -941,6 +945,52 @@ func ignoreBulkDuplicate(err error) error {
 		return nil
 	}
 	return err
+}
+
+func (r *regEntryRepository) DeleteTree(ctx context.Context, op uuid.UUID, machine, scopeKey, rootPathKey string) (int64, int64, error) {
+	cKeys, err := r.keys.RawCollection()
+	if err != nil {
+		return 0, 0, err
+	}
+	cVals, err := r.values.RawCollection()
+	if err != nil {
+		return 0, 0, err
+	}
+	prefix := "^" + regexp.QuoteMeta(rootPathKey+`\`)
+	keyRes, err := cKeys.DeleteMany(ctx, bson.M{
+		"operation_id": op,
+		"machine":      machine,
+		"scope_key":    scopeKey,
+		"$or": bson.A{
+			bson.M{"path_key": rootPathKey},
+			bson.M{"path_key": bson.M{"$regex": prefix}},
+		},
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	valRes, err := cVals.DeleteMany(ctx, bson.M{
+		"operation_id": op,
+		"machine":      machine,
+		"scope_key":    scopeKey,
+		"$or": bson.A{
+			bson.M{"key_path_key": rootPathKey},
+			bson.M{"key_path_key": bson.M{"$regex": prefix}},
+		},
+	})
+	if err != nil {
+		return keyRes.DeletedCount, 0, err
+	}
+	if scopeKey != "" && rootPathKey == "hkcu" {
+		if cScopes, serr := r.scopes.RawCollection(); serr == nil {
+			_, _ = cScopes.DeleteOne(ctx, bson.M{
+				"operation_id": op,
+				"machine":      machine,
+				"scope_key":    scopeKey,
+			})
+		}
+	}
+	return keyRes.DeletedCount, valRes.DeletedCount, nil
 }
 
 // RegSizeKey returns a non-negative sort key for a value size.

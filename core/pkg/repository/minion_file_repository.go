@@ -78,6 +78,10 @@ type IMinionFileRepository interface {
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 	// TaskFiles are the task files uploaded before before.
 	TaskFiles(ctx context.Context, before time.Time) ([]models.MinionFile, error)
+	// RemoveAlsoTask unlinks a borrowing composite task from a file's AlsoTasks.
+	RemoveAlsoTask(ctx context.Context, fileID, taskID uuid.UUID) error
+	// MarkDeleted transitions a file to DELETED and stamps who removed it, when and why.
+	MarkDeleted(ctx context.Context, fileID, by uuid.UUID, reason string, at time.Time) (*models.MinionFile, error)
 	Delete(ctx context.Context, fileID uuid.UUID) error
 }
 
@@ -249,7 +253,7 @@ type MinionFileCursor struct {
 // minionFilesByKind is ListByKind's filter: as its index has it, so the
 // page is read from it.
 func minionFilesByKind(operationID uuid.UUID, kind string, before *MinionFileCursor) bson.M {
-	filter := bson.M{"operation_id": operationID, "kind": kind}
+	filter := bson.M{"operation_id": operationID, "kind": kind, "state": bson.M{"$ne": models.MinionFileDeleted}}
 	if before != nil {
 		filter["$or"] = bson.A{
 			bson.M{"createAt": bson.M{"$lt": before.CreateAt}},
@@ -285,7 +289,7 @@ func (r *minionFileRepository) ListByMachineKind(ctx context.Context, operationI
 }
 
 func (r *minionFileRepository) CountByKind(ctx context.Context, operationID uuid.UUID, kind string, machine *string, sessionID *uuid.UUID) (int64, error) {
-	filter := bson.M{"operation_id": operationID, "kind": kind}
+	filter := bson.M{"operation_id": operationID, "kind": kind, "state": bson.M{"$ne": models.MinionFileDeleted}}
 	if machine != nil {
 		filter["machine"] = *machine
 	}
@@ -332,6 +336,40 @@ func (r *minionFileRepository) TaskFiles(ctx context.Context, before time.Time) 
 	var out []models.MinionFile
 	err := r.coll.Find(ctx, bson.M{"kind": models.MinionFileKindTask, "createAt": bson.M{"$lt": before}}).All(&out)
 	return out, err
+}
+
+func (r *minionFileRepository) RemoveAlsoTask(ctx context.Context, fileID, taskID uuid.UUID) error {
+	err := r.coll.UpdateOne(ctx, bson.M{"file_id": fileID}, bson.M{"$pull": bson.M{"also_tasks": taskID}})
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+func (r *minionFileRepository) MarkDeleted(ctx context.Context, fileID, by uuid.UUID, reason string, at time.Time) (*models.MinionFile, error) {
+	var after models.MinionFile
+	err := r.coll.Find(ctx, bson.M{
+		"file_id": fileID,
+		"state":   bson.M{"$ne": models.MinionFileDeleted},
+	}).Apply(qmgo.Change{
+		Update: bson.M{
+			"$set": bson.M{
+				"state":          models.MinionFileDeleted,
+				"thumb":          false,
+				"deleted_at":     at,
+				"deleted_by":     by,
+				"deleted_reason": reason,
+			},
+			"$unset": bson.M{
+				"sha256": "",
+			},
+		},
+		ReturnNew: true,
+	}, &after)
+	if err != nil {
+		return nil, err
+	}
+	return &after, nil
 }
 
 func (r *minionFileRepository) Delete(ctx context.Context, fileID uuid.UUID) error {

@@ -22,6 +22,7 @@ import {
   Trash2Icon,
 } from "lucide-react"
 import { errorMessage } from "@/components/modules/management/api-errors"
+import { useCanBuild } from "@/components/builds/build-access"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -33,6 +34,7 @@ import { SortableHeader } from "@/components/ui/sortable-header"
 import { SplitPane } from "@/components/ui/split-pane"
 import { Switch } from "@/components/ui/switch"
 import {
+  useDeleteRegistryBrowserTree,
   useRegistryBrowser,
   useRegistryBrowserChanges,
   useRegistryBrowserKeys,
@@ -58,6 +60,7 @@ import { regCrumbs, regTypeLabel, regValueToEditable } from "@/components/minion
 import { RegValueDataCell, RegValueDialog, RegValueMenuItems, type RegValueSummary } from "@/components/minion-sessions/reg-value-view"
 import RegValueField from "@/components/minion-sessions/reg-value-field"
 import { byWhom, LISTED_FOLDER, listedSays, UNLISTED_FOLDER, UNREADABLE_FOLDER, when } from "@/components/file-browser/file-browser-model"
+import { ReasonDeleteDialog } from "@/components/minion-sessions/reason-delete-dialog"
 import { RegKeyTree, type RegTreeActions } from "./registry-browser-tree"
 import { isHKCUPath, regNodeId, useRegistryBrowserState } from "./registry-browser-state"
 
@@ -153,6 +156,10 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
   useRegistryBrowserChanges(sessionId)
 
   const own = sessionQ.data?.minionSession
+  const access = useCanBuild(own?.operationId ?? "")
+  const deleteSnapshotTree = useDeleteRegistryBrowserTree(sessionId)
+  const [snapshotDeleteTarget, setSnapshotDeleteTarget] = useState<{ path: string; scopeKey: string } | null>(null)
+  const [snapshotDeleteErr, setSnapshotDeleteErr] = useState<string | null>(null)
   const { commands } = useConsoleCommands(sessionId)
   const byId = useMemo(() => new Map(commands.map((c) => [c.id, c])), [commands])
   const machine = machineQ.data?.registryBrowser
@@ -249,6 +256,12 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
       setNewKeyDialog({ parentPath: p, scopeKey: sk, commandId: id })
     },
     onDeleteKey: (p, id, sk) => setDeleteDialog({ kind: "key", path: p, scopeKey: sk, commandId: id, recursive: false }),
+    onDeleteSnapshotTree: access.canAdmin
+      ? (p, sk) => {
+          setSnapshotDeleteErr(null)
+          setSnapshotDeleteTarget({ path: p, scopeKey: sk })
+        }
+      : undefined,
   }
 
   const hkcuRoots = useMemo(() => {
@@ -558,6 +571,52 @@ export function RegistryBrowser({ tabId, sessionId }: { tabId: string; sessionId
       </Dialog>
 
       {/* Search on Host Dialog */}
+      <ReasonDeleteDialog
+        open={snapshotDeleteTarget !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setSnapshotDeleteTarget(null)
+            setSnapshotDeleteErr(null)
+          }
+        }}
+        title="Delete tree from registry snapshot?"
+        description="Permanently deletes this registry key and all subkeys and values under it from Logos's registry snapshot (the target host is not touched). Who deleted it, when, and why will be logged on the operation timeline."
+        target={
+          snapshotDeleteTarget
+            ? snapshotDeleteTarget.scopeKey
+              ? `${snapshotDeleteTarget.path} (${snapshotDeleteTarget.scopeKey})`
+              : snapshotDeleteTarget.path
+            : null
+        }
+        confirmLabel="Delete from snapshot"
+        pending={deleteSnapshotTree.isPending}
+        error={snapshotDeleteErr}
+        onConfirm={(reason) => {
+          if (!snapshotDeleteTarget) return
+          const target = snapshotDeleteTarget
+          setSnapshotDeleteErr(null)
+          deleteSnapshotTree.mutate(
+            { path: target.path, hkcuScope: target.scopeKey || null, reason },
+            {
+              onSuccess: ({ deleteRegistryBrowserTree: res }) => {
+                toast.success(
+                  `Deleted ${res.deletedKeys} ${res.deletedKeys === 1 ? "key" : "keys"} and ${res.deletedValues} ${res.deletedValues === 1 ? "value" : "values"} from registry snapshot`,
+                )
+                if (state.path !== null) {
+                  const curLower = state.path.toLowerCase()
+                  const tgtLower = target.path.toLowerCase()
+                  const sameScope = !isHKCUPath(state.path) || effectiveScopeForPath === target.scopeKey
+                  if (sameScope && (curLower === tgtLower || curLower.startsWith(`${tgtLower}\\`))) {
+                    setState({ path: parentRegPath(target.path) })
+                  }
+                }
+                setSnapshotDeleteTarget(null)
+              },
+              onError: (err) => setSnapshotDeleteErr(errorMessage(err, "Could not delete tree from registry snapshot")),
+            },
+          )
+        }}
+      />
       <Dialog open={!!searchDialog} onOpenChange={(o) => !o && setSearchDialog(null)}>
         <DialogContent>
           <DialogHeader>
@@ -1028,6 +1087,15 @@ function RegKeyViewPane({
                       <CopyIcon />
                       Copy key path
                     </ContextMenuItem>
+                    {treeActions.onDeleteSnapshotTree && (
+                      <>
+                        <ContextMenuSeparator />
+                        <ContextMenuItem variant="destructive" onClick={() => treeActions.onDeleteSnapshotTree!(h.path, h.scopeKey)}>
+                          <Trash2Icon />
+                          Delete from snapshot…
+                        </ContextMenuItem>
+                      </>
+                    )}
                   </ContextMenuContent>
                 </ContextMenu>
               )
@@ -1157,6 +1225,18 @@ function RegKeyViewPane({
                       <CopyIcon />
                       Copy name
                     </ContextMenuItem>
+                    {treeActions.onDeleteSnapshotTree && (
+                      <>
+                        <ContextMenuSeparator />
+                        <ContextMenuItem
+                          variant="destructive"
+                          onClick={() => treeActions.onDeleteSnapshotTree!(k.path, k.scopeKey || hkcuScope)}
+                        >
+                          <Trash2Icon />
+                          Delete from snapshot…
+                        </ContextMenuItem>
+                      </>
+                    )}
                   </ContextMenuContent>
                 </ContextMenu>
               )

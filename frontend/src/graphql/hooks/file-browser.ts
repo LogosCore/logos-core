@@ -4,6 +4,7 @@ import { graphqlClient } from "@/lib/graphql-client"
 import { useSubscription } from "@/hooks/use-subscription"
 import { crumbs } from "@/components/minion-sessions/dir-listing"
 import {
+  DeleteFileBrowserTreeDocument,
   FileBrowserChangedDocument,
   FileBrowserDocument,
   FileBrowserEntriesDocument,
@@ -55,6 +56,20 @@ export function useSetFileBrowserShareCredential(sessionId: string) {
       graphqlClient(SetFileBrowserShareCredentialDocument, { sessionId, path, credentialId }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: fileBrowserKeys.all })
+    },
+  })
+}
+
+/** Permanently deletes a path and all descendants under it from the machine's file system snapshot. */
+export function useDeleteFileBrowserTree(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ path, reason }: { path: string; reason: string }) =>
+      graphqlClient(DeleteFileBrowserTreeDocument, { sessionId, path, reason }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: fileBrowserKeys.all })
+      void queryClient.invalidateQueries({ queryKey: ["minionTasks"] })
+      void queryClient.invalidateQueries({ queryKey: ["timeline"] })
     },
   })
 }

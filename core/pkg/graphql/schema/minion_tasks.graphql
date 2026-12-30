@@ -184,6 +184,13 @@ type MinionTask {
   # runs it, never the minion. Its state is FACTORY until it ends. Null for
   # any other task.
   factory: MinionTaskFactory
+  # When an operation or Logos admin permanently deleted this task's result
+  # (its output, data, events, files and recordings), by whom and why; null
+  # while kept.
+  resultDeletedAt: DateTime
+  resultDeletedBy: ID
+  resultDeletedByName: String
+  resultDeletedReason: String
 }
 
 # A piece of a task's output read in one encoding (MinionTask.outputDecodings).
@@ -306,6 +313,12 @@ type MinionFile {
   contentType: String
   createdAt: DateTime!
   doneAt: DateTime
+  # When an operation or Logos admin removed this file's bytes (e.g. via file
+  # system snapshot deletion), by whom and why; null while kept.
+  deletedAt: DateTime
+  deletedBy: ID
+  deletedByName: String
+  deletedReason: String
 }
 
 # A task's file going to its minion (docs: contracts/minion-messages.md,
@@ -949,6 +962,13 @@ extend type Mutation {
   # Deletes a complete screenshot's picture, thumbnail and record; its task
   # stays. Needs operator; agent API keys are rejected.
   deleteScreenshot(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+
+  # Permanently deletes an ended task's result (its output, structured data,
+  # event sequence rows, downloaded files/screenshots and recordings), keeping
+  # the task record and recording who deleted the result, when and why.
+  # Needs operation admin or Logos admin; agent API keys and factory tokens are rejected.
+  deleteMinionTaskResult(id: ID!, reason: String!): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # A signed link to download a stream_file task's stream (for curl).

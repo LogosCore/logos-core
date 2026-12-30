@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -30,6 +31,14 @@ func (s *stubProgressTaskRepo) FindByTaskID(_ context.Context, id uuid.UUID) (*m
 
 type stubProgressFiles struct {
 	byTask map[uuid.UUID][]models.MinionFile
+	byID   map[uuid.UUID]*models.MinionFile
+}
+
+func (s *stubProgressFiles) FileByID(_ context.Context, id uuid.UUID) (*models.MinionFile, error) {
+	if s.byID == nil {
+		return nil, nil
+	}
+	return s.byID[id], nil
 }
 
 func (s *stubProgressFiles) Open(context.Context, uuid.UUID) (io.ReadCloser, *models.MinionFile, error) {
@@ -143,4 +152,71 @@ func TestDownloadProgress(t *testing.T) {
 			t.Fatalf("status = %d, want 404", w.Code)
 		}
 	})
+}
+
+func TestDeletedTaskResultsAndFilesReturn410(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	opID := uuid.New()
+	userID := uuid.New()
+	deletedTaskID := uuid.New()
+	deletedFileID := uuid.New()
+	now := time.Now().UTC()
+
+	ctrl := NewMinionTaskController(
+		&stubProgressTaskRepo{
+			tasks: map[uuid.UUID]*models.MinionTask{
+				deletedTaskID: {
+					TaskID:          deletedTaskID,
+					OperationID:     opID,
+					Command:         "shell",
+					Result:          protocol.ResultMassFileDownload,
+					ResultDeletedAt: &now,
+				},
+			},
+		},
+		&stubProgressFiles{
+			byID: map[uuid.UUID]*models.MinionFile{
+				deletedFileID: {
+					FileID:      deletedFileID,
+					OperationID: opID,
+					Name:        "secret.txt",
+					State:       models.MinionFileDeleted,
+					DeletedAt:   &now,
+				},
+			},
+		},
+		&stubProgressOpRepo{
+			ops: map[uuid.UUID]models.Operation{
+				opID: {
+					OperationID: opID,
+					Members:     []models.OperationMember{{UserID: userID, Role: models.OperationRoleViewer}},
+				},
+			},
+		},
+		zap.NewNop(),
+	)
+
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userID", userID.String())
+		c.Next()
+	})
+	r.GET("/api/v1/minion-tasks/:id/output", ctrl.DownloadOutput)
+	r.GET("/api/v1/minion-tasks/:id/data", ctrl.DownloadData)
+	r.GET("/api/v1/minion-tasks/:id/progress.txt", ctrl.DownloadProgress)
+	r.GET("/api/v1/minion-files/:id", ctrl.DownloadFile)
+
+	for _, path := range []string{
+		"/api/v1/minion-tasks/" + deletedTaskID.String() + "/output",
+		"/api/v1/minion-tasks/" + deletedTaskID.String() + "/data",
+		"/api/v1/minion-tasks/" + deletedTaskID.String() + "/progress.txt",
+		"/api/v1/minion-files/" + deletedFileID.String(),
+	} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusGone {
+			t.Fatalf("GET %s: status = %d, want 410 Gone (body=%s)", path, w.Code, w.Body.String())
+		}
+	}
 }

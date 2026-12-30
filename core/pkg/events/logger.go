@@ -190,6 +190,9 @@ func (l *Logger) Topics() []eventbus.Topic {
 		eventbus.TopicHashCreated,
 		eventbus.TopicHashBulkImported,
 		eventbus.TopicHashCracked,
+		eventbus.TopicMinionTaskResultDeleted,
+		eventbus.TopicFileBrowserTreeDeleted,
+		eventbus.TopicRegBrowserTreeDeleted,
 	}
 }
 
@@ -259,6 +262,15 @@ func (l *Logger) toRow(ctx context.Context, e eventbus.Event) (*models.Operation
 
 	case eventbus.TopicHashCracked:
 		return l.toHashCrackedRow(ctx, e, actorType, actorID, actorName)
+
+	case eventbus.TopicMinionTaskResultDeleted:
+		return l.toMinionTaskResultDeletedRow(e, actorType, actorID, actorName)
+
+	case eventbus.TopicFileBrowserTreeDeleted:
+		return l.toFileBrowserTreeDeletedRow(e, actorType, actorID, actorName)
+
+	case eventbus.TopicRegBrowserTreeDeleted:
+		return l.toRegBrowserTreeDeletedRow(e, actorType, actorID, actorName)
 	}
 
 	return nil, nil
@@ -422,6 +434,132 @@ func (l *Logger) toTaskRow(e eventbus.Event, actorType models.EventActorType, ac
 		SubjectKind: models.SubjectKindTask,
 		SubjectID:   taskID,
 		SubjectName: p.Name,
+		ActorType:   actorType,
+		ActorID:     actorID,
+		ActorName:   actorName,
+		Metadata:    meta,
+		OccurredAt:  occurredAt(e),
+	}, nil
+}
+
+func (l *Logger) toMinionTaskResultDeletedRow(e eventbus.Event, actorType models.EventActorType, actorID *uuid.UUID, actorName string) (*models.OperationEvent, error) {
+	p, ok := e.Payload.(eventbus.MinionTaskResultDeletedPayload)
+	if !ok {
+		return nil, fmt.Errorf("unexpected payload type %T for %s", e.Payload, e.Topic)
+	}
+	taskID, err := uuid.Parse(p.TaskID)
+	if err != nil {
+		return nil, fmt.Errorf("parse minion task id: %w", err)
+	}
+	opID, err := uuid.Parse(p.OperationID)
+	if err != nil {
+		return nil, fmt.Errorf("parse operation id: %w", err)
+	}
+	name := p.Line
+	if name == "" {
+		name = p.Command
+	}
+	meta := map[string]any{
+		"reason":             p.Reason,
+		"session_id":         p.SessionID,
+		"session_number":     p.SessionNumber,
+		"command":            p.Command,
+		"deleted_files":      p.DeletedFiles,
+		"deleted_recordings": p.DeletedRecordings,
+	}
+	if p.Host != "" {
+		meta["host"] = p.Host
+	}
+	return &models.OperationEvent{
+		EventID:     uuid.New(),
+		OperationID: opID,
+		Topic:       string(e.Topic),
+		SubjectKind: models.SubjectKindMinionTask,
+		SubjectID:   taskID,
+		SubjectName: name,
+		ActorType:   actorType,
+		ActorID:     actorID,
+		ActorName:   actorName,
+		Metadata:    meta,
+		OccurredAt:  occurredAt(e),
+	}, nil
+}
+
+func (l *Logger) toFileBrowserTreeDeletedRow(e eventbus.Event, actorType models.EventActorType, actorID *uuid.UUID, actorName string) (*models.OperationEvent, error) {
+	p, ok := e.Payload.(eventbus.FileBrowserTreeDeletedPayload)
+	if !ok {
+		return nil, fmt.Errorf("unexpected payload type %T for %s", e.Payload, e.Topic)
+	}
+	opID, err := uuid.Parse(p.OperationID)
+	if err != nil {
+		return nil, fmt.Errorf("parse operation id: %w", err)
+	}
+	eventID := uuid.New()
+	name := p.Path
+	if p.Host != "" {
+		name = fmt.Sprintf("%s (%s)", p.Path, p.Host)
+	}
+	meta := map[string]any{
+		"reason":          p.Reason,
+		"machine":         p.Machine,
+		"path":            p.Path,
+		"session_id":      p.SessionID,
+		"session_number":  p.SessionNumber,
+		"deleted_entries": p.DeletedEntries,
+		"deleted_files":   p.DeletedFiles,
+	}
+	if p.Host != "" {
+		meta["host"] = p.Host
+	}
+	return &models.OperationEvent{
+		EventID:     eventID,
+		OperationID: opID,
+		Topic:       string(e.Topic),
+		SubjectKind: models.SubjectKindFsSnapshot,
+		SubjectID:   eventID,
+		SubjectName: name,
+		ActorType:   actorType,
+		ActorID:     actorID,
+		ActorName:   actorName,
+		Metadata:    meta,
+		OccurredAt:  occurredAt(e),
+	}, nil
+}
+
+func (l *Logger) toRegBrowserTreeDeletedRow(e eventbus.Event, actorType models.EventActorType, actorID *uuid.UUID, actorName string) (*models.OperationEvent, error) {
+	p, ok := e.Payload.(eventbus.RegBrowserTreeDeletedPayload)
+	if !ok {
+		return nil, fmt.Errorf("unexpected payload type %T for %s", e.Payload, e.Topic)
+	}
+	opID, err := uuid.Parse(p.OperationID)
+	if err != nil {
+		return nil, fmt.Errorf("parse operation id: %w", err)
+	}
+	eventID := uuid.New()
+	name := p.Path
+	if p.Host != "" {
+		name = fmt.Sprintf("%s (%s)", p.Path, p.Host)
+	}
+	meta := map[string]any{
+		"reason":         p.Reason,
+		"machine":        p.Machine,
+		"scope_key":      p.ScopeKey,
+		"path":           p.Path,
+		"session_id":     p.SessionID,
+		"session_number": p.SessionNumber,
+		"deleted_keys":   p.DeletedKeys,
+		"deleted_values": p.DeletedValues,
+	}
+	if p.Host != "" {
+		meta["host"] = p.Host
+	}
+	return &models.OperationEvent{
+		EventID:     eventID,
+		OperationID: opID,
+		Topic:       string(e.Topic),
+		SubjectKind: models.SubjectKindRegSnapshot,
+		SubjectID:   eventID,
+		SubjectName: name,
 		ActorType:   actorType,
 		ActorID:     actorID,
 		ActorName:   actorName,

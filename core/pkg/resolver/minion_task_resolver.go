@@ -89,14 +89,18 @@ type IMinionTaskResolver interface {
 	MinionFiles(ctx context.Context, operationID, kind string, machine, sessionID *string, last *int, before *string) (*model.MinionFilePage, error)
 	// DeleteScreenshot drops a complete screenshot, for an operator.
 	DeleteScreenshot(ctx context.Context, id string) (bool, error)
+	// DeleteMinionTaskResult permanently purges an ended task's result for an operation or app admin.
+	DeleteMinionTaskResult(ctx context.Context, id, reason string) (*model.MinionTask, error)
 	// The file browser (file_browser_resolver.go).
 	FileBrowser(ctx context.Context, sessionID string) (*model.FsMachine, error)
 	SetFileBrowserShareCredential(ctx context.Context, sessionID, path string, credentialID *string) (*model.FsShareCredential, error)
+	DeleteFileBrowserTree(ctx context.Context, sessionID, path, reason string) (*model.DeleteFsSnapshotTreeResult, error)
 	FileBrowserEntries(ctx context.Context, sessionID string, path, after *string, first *int, search, sort *string,
 		desc, showDeleted, foldersOnly *bool) (*model.FsEntryPage, error)
 	FileBrowserSearch(ctx context.Context, sessionID, query string, host, after *string, first *int, showDeleted *bool) (*model.FsEntryPage, error)
 	// The registry browser (reg_browser_resolver.go).
 	RegistryBrowser(ctx context.Context, sessionID string) (*model.RegMachine, error)
+	DeleteRegistryBrowserTree(ctx context.Context, sessionID, path string, hkcuScope *string, reason string) (*model.DeleteRegSnapshotTreeResult, error)
 	RegistryBrowserKeys(ctx context.Context, sessionID, parentPath string, hkcuScope, after *string, first *int, search *string, showDeleted *bool) (*model.RegKeyPage, error)
 	RegistryBrowserValues(ctx context.Context, sessionID, keyPath string, hkcuScope, after *string, first *int, search, sort *string, desc, showDeleted *bool) (*model.RegValuePage, error)
 	RegistryBrowserSearch(ctx context.Context, sessionID, query string, rootPath, hkcuScope, after *string, first *int, showDeleted *bool) (*model.RegSearchPage, error)
@@ -1623,7 +1627,7 @@ func (r *minionTaskResolver) Output(ctx context.Context, taskID string) ([]byte,
 	}
 	// Once per operation: output, outputUtf8 and outputDecodings all read it.
 	return memoized(ctx, "out:"+taskID, func() ([]byte, error) {
-		if t, err := r.tasks.FindByTaskID(ctx, tid); err == nil && t.HoldsRawParts() {
+		if t, err := r.tasks.FindByTaskID(ctx, tid); err == nil && (t.HoldsRawParts() || t.ResultDeletedAt != nil) {
 			return nil, nil
 		}
 		// Only the parts with output: a walk sends thousands without.
@@ -1664,7 +1668,7 @@ func (r *minionTaskResolver) Data(ctx context.Context, taskID string) (any, erro
 	if err != nil {
 		return nil, fmt.Errorf("load the task: %w", err)
 	}
-	if t.HoldsRawParts() {
+	if t.HoldsRawParts() || t.ResultDeletedAt != nil {
 		return nil, nil
 	}
 	// A result kept whole on the task needs none of its parts.
@@ -1705,7 +1709,9 @@ func (r *minionTaskResolver) File(ctx context.Context, taskID string) (*model.Mi
 	if err != nil || f == nil {
 		return nil, err
 	}
-	return minionFileModel(f), nil
+	mf := minionFileModel(f)
+	r.populateFileDeletedByNames(ctx, []*model.MinionFile{mf})
+	return mf, nil
 }
 
 const (
@@ -1849,6 +1855,9 @@ func (r *minionTaskResolver) names(ctx context.Context, tasks []models.MinionTas
 		if t.DecidedBy != nil && !slices.Contains(ids, *t.DecidedBy) {
 			ids = append(ids, *t.DecidedBy)
 		}
+		if t.ResultDeletedBy != nil && !slices.Contains(ids, *t.ResultDeletedBy) {
+			ids = append(ids, *t.ResultDeletedBy)
+		}
 	}
 	if len(ids) == 0 || r.users == nil {
 		return out
@@ -1906,6 +1915,17 @@ func (r *minionTaskResolver) toModel(ctx context.Context, t *models.MinionTask, 
 		m.DecidedBy = &by
 		if name, ok := names[*t.DecidedBy]; ok {
 			m.DecidedByName = &name
+		}
+	}
+	if t.ResultDeletedAt != nil {
+		m.ResultDeletedAt = taskTime(t.ResultDeletedAt)
+		m.ResultDeletedReason = strPtr(t.ResultDeletedReason)
+		if t.ResultDeletedBy != nil {
+			by := t.ResultDeletedBy.String()
+			m.ResultDeletedBy = &by
+			if name, ok := names[*t.ResultDeletedBy]; ok {
+				m.ResultDeletedByName = &name
+			}
 		}
 	}
 	if t.Exit != nil {

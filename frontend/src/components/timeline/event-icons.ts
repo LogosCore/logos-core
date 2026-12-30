@@ -3,9 +3,12 @@ import {
   CircleDashedIcon,
   CircleXIcon,
   FileTextIcon,
+  FolderXIcon,
   HashIcon,
   KeyIcon,
+  KeyRoundIcon,
   PinIcon,
+  SquareTerminalIcon,
   type LucideIcon,
 } from "lucide-react"
 
@@ -64,6 +67,12 @@ export function subjectKindIcon(subjectKind: string): LucideIcon {
       return PinIcon
     case "task":
       return CircleCheckIcon
+    case "minion_task":
+      return SquareTerminalIcon
+    case "fs_snapshot":
+      return FolderXIcon
+    case "reg_snapshot":
+      return KeyRoundIcon
     default:
       return CircleDashedIcon
   }
@@ -84,6 +93,10 @@ export function subjectKindAccent(subjectKind: string): string {
     case "custom_event":
     case "task":
       return "text-emerald-500"
+    case "minion_task":
+    case "fs_snapshot":
+    case "reg_snapshot":
+      return "text-rose-500"
     default:
       return "text-muted-foreground"
   }

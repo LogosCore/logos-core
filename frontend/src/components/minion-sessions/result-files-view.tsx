@@ -54,17 +54,26 @@ export function ResultFilesView({ files }: { files: readonly MinionFileFieldsFra
             </button>
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatBytes(f.size)}</span>
             {type && <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:inline">{type}</span>}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="ml-auto shrink-0 self-center"
-              title={`Download ${name}`}
-              aria-label={`Download ${name}`}
-              nativeButton={false}
-              render={<a href={`${API_URL}/minion-files/${encodeURIComponent(f.id)}`} download />}
-            >
-              <DownloadIcon />
-            </Button>
+            {f.state === "DELETED" ? (
+              <span
+                className="ml-auto inline-flex h-6 shrink-0 items-center self-center text-xs text-muted-foreground"
+                title={f.deletedReason ? `Removed: ${f.deletedReason}` : "File removed"}
+              >
+                Removed
+              </span>
+            ) : (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="ml-auto shrink-0 self-center"
+                title={`Download ${name}`}
+                aria-label={`Download ${name}`}
+                nativeButton={false}
+                render={<a href={`${API_URL}/minion-files/${encodeURIComponent(f.id)}`} download />}
+              >
+                <DownloadIcon />
+              </Button>
+            )}
           </li>
         )
       })}

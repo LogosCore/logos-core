@@ -29,6 +29,8 @@ type TaskFileBrowser interface {
 	Folder(ctx context.Context, op uuid.UUID, machine, path string) (*models.FsEntry, error)
 	Children(ctx context.Context, op uuid.UUID, machine, path string, q repository.FsQuery) ([]models.FsEntry, string, error)
 	Search(ctx context.Context, op uuid.UUID, machine, query string, showDeleted bool, after string, first int64) ([]models.FsEntry, string, error)
+	DeleteTree(ctx context.Context, op uuid.UUID, baseMachine, rawPath string, by uuid.UUID, reason string, at time.Time) (machine, cleanedPath string, deletedEntries int64, deletedFiles int, err error)
+	RemoveDownloadedFiles(ctx context.Context, op uuid.UUID, fileIDs []uuid.UUID) error
 }
 
 // machineOf is a session's machine, for a viewer of its operation.

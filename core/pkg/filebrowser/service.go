@@ -26,6 +26,13 @@ import (
 // server ("\\host") or share ("\\host\share").
 var ErrInvalidSMBPath = errors.New("path must be an SMB server (\\\\host) or share (\\\\host\\share)")
 
+// ErrInvalidPath is returned when a snapshot path is empty or not absolute.
+var ErrInvalidPath = errors.New("path must be an absolute host path")
+
+type downloadedFileRemover interface {
+	RemoveDownloadedFile(ctx context.Context, fileID, by uuid.UUID, reason string, at time.Time) (bool, error)
+}
+
 // Tasks reads what a task gave.
 type Tasks interface {
 	Parts(ctx context.Context, taskID uuid.UUID) ([]models.MinionTaskPart, error)
@@ -599,6 +606,59 @@ func (s *Service) Children(ctx context.Context, op uuid.UUID, machine, path stri
 // name, or a glob (* and ?), any case.
 func (s *Service) Search(ctx context.Context, op uuid.UUID, machine, query string, showDeleted bool, after string, first int64) ([]models.FsEntry, string, error) {
 	return s.entries.Search(ctx, op, machine, pattern(query), showDeleted, after, first)
+}
+
+// DeleteTree hard-deletes rawPath and all descendants under it from
+// baseMachine's snapshot (or its "<baseMachine>/smb:<host>" snapshot for UNC
+// paths), along with any kept downloaded files referenced by those entries.
+func (s *Service) DeleteTree(ctx context.Context, op uuid.UUID, baseMachine, rawPath string, by uuid.UUID, reason string, at time.Time) (string, string, int64, int, error) {
+	p := strings.TrimSpace(rawPath)
+	if p == "" || !absolute(p) {
+		return "", "", 0, 0, ErrInvalidPath
+	}
+	machine := baseMachine
+	clearShareCreds := false
+	if smbHost, ok := SMBHost(p); ok {
+		machine = SMBSnapshotKey(baseMachine, smbHost)
+	}
+	sep := sepOf(p)
+	root := entryAt(p, sep)
+	if _, _, canonical, ok := SMBScope(root.Path); ok && strings.EqualFold(root.Path, canonical) {
+		clearShareCreds = true
+	}
+	deletedEntries, fileIDs, err := s.entries.DeleteTree(ctx, op, machine, baseMachine, root, clearShareCreds)
+	if err != nil {
+		return "", "", 0, 0, err
+	}
+	deletedFiles := 0
+	if remover, ok := s.files.(downloadedFileRemover); ok {
+		for _, fid := range fileIDs {
+			removed, rerr := remover.RemoveDownloadedFile(ctx, fid, by, reason, at)
+			if rerr != nil {
+				s.logger.Warn("file browser: remove downloaded file during tree delete",
+					zap.String("file_id", fid.String()), zap.Error(rerr))
+				continue
+			}
+			if removed {
+				deletedFiles++
+			}
+		}
+	}
+	if s.bus != nil {
+		changedFolder := root.Parent
+		if changedFolder == "" {
+			changedFolder = root.Path
+		}
+		s.bus.Publish(eventbus.NewFileBrowserChangedEvent(eventbus.FileBrowserEventPayload{
+			OperationID: op.String(), Machine: machine, Folder: changedFolder,
+		}))
+	}
+	return machine, root.Path, deletedEntries, deletedFiles, nil
+}
+
+// RemoveDownloadedFiles unlinks deleted file IDs from fs_entries' downloaded lists.
+func (s *Service) RemoveDownloadedFiles(ctx context.Context, op uuid.UUID, fileIDs []uuid.UUID) error {
+	return s.entries.RemoveDownloadedFiles(ctx, op, fileIDs)
 }
 
 // streamList is where a stream's transfer goes: downloaded, with the file,

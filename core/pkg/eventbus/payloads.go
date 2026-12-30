@@ -419,6 +419,64 @@ func NewRegBrowserChangedEvent(p RegBrowserEventPayload) Event {
 	return NewEvent(TopicRegBrowserChanged, SystemActor(), p)
 }
 
+// --- Admin deletion audit payloads ---
+
+// MinionTaskResultDeletedPayload records an admin deleting an ended minion
+// task's result (output, data, events, files, recordings).
+type MinionTaskResultDeletedPayload struct {
+	OperationID       string
+	SessionID         string
+	SessionNumber     int64
+	Host              string
+	TaskID            string
+	Command           string
+	Line              string
+	Reason            string
+	DeletedFiles      int
+	DeletedRecordings int
+}
+
+func NewMinionTaskResultDeletedEvent(actor Actor, p MinionTaskResultDeletedPayload) Event {
+	return NewEvent(TopicMinionTaskResultDeleted, actor, p)
+}
+
+// FileBrowserTreeDeletedPayload records an admin deleting a subtree from a
+// machine's file system snapshot.
+type FileBrowserTreeDeletedPayload struct {
+	OperationID    string
+	SessionID      string
+	SessionNumber  int64
+	Machine        string
+	Host           string
+	Path           string
+	Reason         string
+	DeletedEntries int64
+	DeletedFiles   int
+}
+
+func NewFileBrowserTreeDeletedEvent(actor Actor, p FileBrowserTreeDeletedPayload) Event {
+	return NewEvent(TopicFileBrowserTreeDeleted, actor, p)
+}
+
+// RegBrowserTreeDeletedPayload records an admin deleting a subtree from a
+// Windows machine's registry snapshot.
+type RegBrowserTreeDeletedPayload struct {
+	OperationID   string
+	SessionID     string
+	SessionNumber int64
+	Machine       string
+	Host          string
+	ScopeKey      string
+	Path          string
+	Reason        string
+	DeletedKeys   int64
+	DeletedValues int64
+}
+
+func NewRegBrowserTreeDeletedEvent(actor Actor, p RegBrowserTreeDeletedPayload) Event {
+	return NewEvent(TopicRegBrowserTreeDeleted, actor, p)
+}
+
 // --- Task event payloads ---
 
 // TaskEventPayload is the payload for every task topic. The bus stays

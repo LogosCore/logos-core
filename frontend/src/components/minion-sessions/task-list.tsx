@@ -15,6 +15,7 @@ import {
   StarOffIcon,
   TerminalIcon,
   TimerIcon,
+  Trash2Icon,
   WorkflowIcon,
   XIcon,
 } from "lucide-react"
@@ -129,6 +130,7 @@ export function TaskList({
   filter,
   stale,
   canMark,
+  onDeleteResult,
 }: {
   /** Oldest first, each composite task's subtasks under it (taskTree). */
   rows: readonly TaskTreeRow<Task>[]
@@ -171,6 +173,8 @@ export function TaskList({
   stale: boolean
   /** Whether the caller marks tasks important: an operator, whatever the session's state. */
   canMark: boolean
+  /** Opens confirmation to delete an ended command's result (admin only). */
+  onDeleteResult?: (t: Task) => void
 }) {
   const virtuosoRef = useRef<GroupedVirtuosoHandle>(null)
   const scrollerRef = useRef<HTMLElement | null>(null)
@@ -379,6 +383,7 @@ export function TaskList({
                   preloadScheduleStopDialog()
                   setStopTarget(task)
                 }}
+                onDeleteResult={onDeleteResult}
               />
             )
           }}
@@ -504,6 +509,7 @@ function TaskRow({
   onUnmark,
   onShowComposite,
   onScheduleStop,
+  onDeleteResult,
 }: {
   task: Task
   /** Its place in the tree: its lines, a subtask's indent. */
@@ -517,6 +523,7 @@ function TaskRow({
   onUnmark: () => void
   onShowComposite?: (id: string, pick?: string) => void
   onScheduleStop?: (t: Task) => void
+  onDeleteResult?: (t: Task) => void
 }) {
   const held = useTaskWaiting(t.sessionId)
   const line = lineOf(t.command, t.args as Record<string, unknown> | null, command)
@@ -524,7 +531,7 @@ function TaskRow({
   // connection a connection param named when the task was queued (its line
   // says only the place); a composite task's status line, on hover.
   const sub = subtaskText(t)
-  const note = [sub, t.connectionText].filter(Boolean).join(" · ")
+  const note = [sub, t.connectionText, t.resultDeletedAt ? "result deleted" : null].filter(Boolean).join(" · ")
   const status = t.composite?.status
   const scheduledStop = !FINISHED.has(t.state) && !t.cancelRequestedAt && (t.stopAt || t.runFor)
   const stopTooltip = t.stopAt ? `Stops at ${formatAbsolute(t.stopAt)}` : t.runFor ? `Runs for ${t.runFor} once execution begins` : ""
@@ -533,9 +540,12 @@ function TaskRow({
       ? clock(t.stopAt)
       : formatDateTime(t.stopAt)
     : (t.runFor ?? "")
+  const deletedNote = t.resultDeletedAt
+    ? `\nResult deleted by ${t.resultDeletedByName || t.resultDeletedBy || "an admin"} on ${formatDateTime(t.resultDeletedAt)}${t.resultDeletedReason ? `: ${t.resultDeletedReason}` : ""}`
+    : ""
   // The status changes as the factory's code goes: held while hovered (useSteadyTitle).
   const hover = useSteadyTitle(
-    `${line}${t.connectionText ? `\nConnection ${t.connectionText}` : ""}${t.parentId ? `\nA subtask of a composite task${sub ? `: ${sub}` : ""}` : ""}${status ? `\n${status}` : ""}\n${issuerOf(t)} · queued ${formatAbsolute(t.queuedAt)}${t.state === "SCHEDULED" && t.scheduledAt ? `\nScheduled for ${formatAbsolute(t.scheduledAt)}` : ""}${scheduledStop ? `\n${stopTooltip}` : ""}${t.importantAt ? `\nMarked important by ${markedBy(t)}` : ""}`,
+    `${line}${t.connectionText ? `\nConnection ${t.connectionText}` : ""}${t.parentId ? `\nA subtask of a composite task${sub ? `: ${sub}` : ""}` : ""}${status ? `\n${status}` : ""}\n${issuerOf(t)} · queued ${formatAbsolute(t.queuedAt)}${t.state === "SCHEDULED" && t.scheduledAt ? `\nScheduled for ${formatAbsolute(t.scheduledAt)}` : ""}${scheduledStop ? `\n${stopTooltip}` : ""}${t.importantAt ? `\nMarked important by ${markedBy(t)}` : ""}${deletedNote}`,
   )
   return (
     <ContextMenu>
@@ -607,6 +617,7 @@ function TaskRow({
           onQueued={onQueued}
           onShowComposite={onShowComposite}
           onScheduleStop={onScheduleStop}
+          onDeleteResult={onDeleteResult}
         />
       </ContextMenuContent>
     </ContextMenu>
@@ -622,6 +633,7 @@ function TaskMenu({
   onQueued,
   onShowComposite,
   onScheduleStop,
+  onDeleteResult,
 }: {
   task: Task
   line: string
@@ -630,6 +642,7 @@ function TaskMenu({
   onQueued: (t: Task) => void
   onShowComposite?: (id: string, pick?: string) => void
   onScheduleStop?: (t: Task) => void
+  onDeleteResult?: (t: Task) => void
 }) {
   const actions = useTaskActions(t, line, { canWrite, canMark, onQueued })
   // A composite task's subtasks, and a subtask's composite task, in the list.
@@ -695,6 +708,15 @@ function TaskMenu({
           <CornerLeftUpIcon />
           Show its composite task
         </ContextMenuItem>
+      )}
+      {onDeleteResult && FINISHED.has(t.state) && !t.resultDeletedAt && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onClick={() => onDeleteResult(t)}>
+            <Trash2Icon />
+            Delete result…
+          </ContextMenuItem>
+        </>
       )}
     </>
   )

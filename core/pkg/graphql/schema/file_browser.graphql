@@ -152,10 +152,23 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 }
 
+type DeleteFsSnapshotTreeResult {
+  deletedEntries: Int!
+  deletedFiles: Int!
+}
+
 extend type Mutation {
   # Sets (or clears to session identity when credentialId is null) this
   # machine's default SMB credential for "\\<host>" or "\\<host>\<share>".
   setFileBrowserShareCredential(sessionId: ID!, path: String!, credentialId: ID): FsShareCredential!
+    @hasPermission(permission: "operation:member")
+
+  # Permanently deletes path and everything under it from the session's
+  # machine's file system snapshot, along with any kept downloaded files under
+  # that tree (marking those files removed on their tasks). Logged on the
+  # operation timeline with who, when and why.
+  # Needs operation admin or Logos admin; agent API keys and factory tokens are rejected.
+  deleteFileBrowserTree(sessionId: ID!, path: String!, reason: String!): DeleteFsSnapshotTreeResult!
     @hasPermission(permission: "operation:member")
 }
 

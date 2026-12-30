@@ -1,6 +1,8 @@
 package events
 
 import (
+	"context"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -246,5 +248,87 @@ func TestLogger_TopicsClosureOnly(t *testing.T) {
 		if _, ok := gotSet[f]; ok {
 			t.Fatalf("Topics() unexpectedly includes %q — timeline would re-receive dropped event", f)
 		}
+	}
+}
+
+func TestToRow_AdminDeletionAuditEvents(t *testing.T) {
+	l := &Logger{}
+	topics := l.Topics()
+	for _, want := range []eventbus.Topic{
+		eventbus.TopicMinionTaskResultDeleted,
+		eventbus.TopicFileBrowserTreeDeleted,
+		eventbus.TopicRegBrowserTreeDeleted,
+	} {
+		if !slices.Contains(topics, want) {
+			t.Fatalf("Topics() missing %s", want)
+		}
+	}
+
+	actorID := uuid.New()
+	opID := uuid.New()
+	sessID := uuid.New()
+	taskID := uuid.New()
+	actor := eventbus.UserActor(actorID.String())
+
+	taskRow, err := l.toRow(context.Background(), eventbus.NewMinionTaskResultDeletedEvent(actor, eventbus.MinionTaskResultDeletedPayload{
+		OperationID:       opID.String(),
+		SessionID:         sessID.String(),
+		SessionNumber:     7,
+		Host:              "ws01",
+		TaskID:            taskID.String(),
+		Command:           "shell",
+		Line:              "shell cat /etc/shadow",
+		Reason:            "out of scope PII",
+		DeletedFiles:      1,
+		DeletedRecordings: 2,
+	}))
+	if err != nil || taskRow == nil {
+		t.Fatalf("toRow(minion_task.result_deleted): row=%+v err=%v", taskRow, err)
+	}
+	if taskRow.SubjectKind != models.SubjectKindMinionTask || taskRow.SubjectID != taskID || taskRow.SubjectName != "shell cat /etc/shadow" {
+		t.Fatalf("unexpected task row subject: %+v", taskRow)
+	}
+	if taskRow.ActorID == nil || *taskRow.ActorID != actorID || taskRow.Metadata["reason"] != "out of scope PII" {
+		t.Fatalf("unexpected task row actor/metadata: %+v", taskRow)
+	}
+
+	fsRow, err := l.toRow(context.Background(), eventbus.NewFileBrowserTreeDeletedEvent(actor, eventbus.FileBrowserTreeDeletedPayload{
+		OperationID:    opID.String(),
+		SessionID:      sessID.String(),
+		SessionNumber:  7,
+		Machine:        "win:123",
+		Host:           "ws01",
+		Path:           `C:\Users\Administrator`,
+		Reason:         "accidental recursive walk",
+		DeletedEntries: 42,
+		DeletedFiles:   3,
+	}))
+	if err != nil || fsRow == nil {
+		t.Fatalf("toRow(file_browser.tree_deleted): row=%+v err=%v", fsRow, err)
+	}
+	if fsRow.SubjectKind != models.SubjectKindFsSnapshot || fsRow.SubjectID != fsRow.EventID {
+		t.Fatalf("unexpected fs row subject: %+v", fsRow)
+	}
+	if fsRow.SubjectName != `C:\Users\Administrator (ws01)` || fsRow.Metadata["reason"] != "accidental recursive walk" || fsRow.Metadata["deleted_entries"] != int64(42) {
+		t.Fatalf("unexpected fs row details: %+v", fsRow)
+	}
+
+	regRow, err := l.toRow(context.Background(), eventbus.NewRegBrowserTreeDeletedEvent(actor, eventbus.RegBrowserTreeDeletedPayload{
+		OperationID:   opID.String(),
+		SessionID:     sessID.String(),
+		SessionNumber: 7,
+		Machine:       "win:123",
+		Host:          "ws01",
+		ScopeKey:      "",
+		Path:          `HKLM\SAM`,
+		Reason:        "sensitive hive",
+		DeletedKeys:   5,
+		DeletedValues: 11,
+	}))
+	if err != nil || regRow == nil {
+		t.Fatalf("toRow(reg_browser.tree_deleted): row=%+v err=%v", regRow, err)
+	}
+	if regRow.SubjectKind != models.SubjectKindRegSnapshot || regRow.Metadata["reason"] != "sensitive hive" || regRow.Metadata["deleted_values"] != int64(11) {
+		t.Fatalf("unexpected reg row details: %+v", regRow)
 	}
 }

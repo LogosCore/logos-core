@@ -130,6 +130,20 @@ extend type Query {
   ): RegSearchPage!
 }
 
+type DeleteRegSnapshotTreeResult {
+  deletedKeys: Int!
+  deletedValues: Int!
+}
+
+extend type Mutation {
+  # Permanently deletes a registry key and all subkeys and values under it
+  # from the session's machine's registry snapshot. Logged on the operation
+  # timeline with who, when and why.
+  # Needs operation admin or Logos admin; agent API keys and factory tokens are rejected.
+  deleteRegistryBrowserTree(sessionId: ID!, path: String!, hkcuScope: String, reason: String!): DeleteRegSnapshotTreeResult!
+    @hasPermission(permission: "operation:member")
+}
+
 extend type Subscription {
   registryBrowserChanged(sessionId: ID!): RegChange!
 }

@@ -200,3 +200,12 @@ export const RegistryBrowserChangedSubscription = graphql(`
     }
   }
 `)
+
+export const DeleteRegistryBrowserTreeMutation = graphql(`
+  mutation DeleteRegistryBrowserTree($sessionId: ID!, $path: String!, $hkcuScope: String, $reason: String!) {
+    deleteRegistryBrowserTree(sessionId: $sessionId, path: $path, hkcuScope: $hkcuScope, reason: $reason) {
+      deletedKeys
+      deletedValues
+    }
+  }
+`)

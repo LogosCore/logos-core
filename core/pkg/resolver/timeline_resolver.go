@@ -705,7 +705,10 @@ func parseSubjectKinds(in []string) ([]models.SubjectKind, error) {
 			models.SubjectKindHash,
 			models.SubjectKindWikiDocument,
 			models.SubjectKindCustomEvent,
-			models.SubjectKindTask:
+			models.SubjectKindTask,
+			models.SubjectKindMinionTask,
+			models.SubjectKindFsSnapshot,
+			models.SubjectKindRegSnapshot:
 			out = append(out, sk)
 		default:
 			return nil, fmt.Errorf("unknown subject kind: %q", s)

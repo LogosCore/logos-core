@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { errorMessage } from "@/components/modules/management/api-errors"
 import {
   narrows,
+  useDeleteMinionTaskResult,
   useMinionTaskImportantCount,
   useMinionTasks,
   useQueueMinionTask,
@@ -27,6 +28,7 @@ import { emptyListText } from "./task-filter"
 import { UploadDialog } from "./upload-dialog"
 import { DeleteDialog, type DeleteTarget } from "./delete-dialog"
 import { KillDialog, type KillTarget } from "./kill-dialog"
+import { ReasonDeleteDialog } from "./reason-delete-dialog"
 import { startStreamUpload } from "@/lib/stream-upload"
 import type { UploadTarget } from "./upload-target"
 import { commandsFor } from "./action-commands"
@@ -160,6 +162,9 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
   // in the confirmation until it runs.
   const [killing, setKilling] = useState<{ target: KillTarget; commandId: string } | null>(null)
   const killCommandId = killing?.commandId ?? null
+  const [deleteResultTarget, setDeleteResultTarget] = useState<Task | null>(null)
+  const [deleteResultErr, setDeleteResultErr] = useState<string | null>(null)
+  const deleteResultMut = useDeleteMinionTaskResult()
   // A process list's Refresh: the list's own command again with its args,
   // or another list_processes command with none (its own have defaults).
   const refreshProcesses = (t: Task, commandId: string) =>
@@ -246,6 +251,14 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
               filter={filter}
               stale={tasksQ.isPlaceholderData || searchText.trim() !== search.trim()}
               canMark={canWrite}
+              onDeleteResult={
+                access.canAdmin
+                  ? (task) => {
+                      setDeleteResultErr(null)
+                      setDeleteResultTarget(task)
+                    }
+                  : undefined
+              }
             />
           }
           second={
@@ -259,6 +272,14 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
                   onUseCommand={writable ? (line) => setPrefill({ line, at: Date.now() }) : undefined}
                   canWrite={writable}
                   canMark={canWrite}
+                  onDeleteResult={
+                    access.canAdmin
+                      ? (task) => {
+                          setDeleteResultErr(null)
+                          setDeleteResultTarget(task)
+                        }
+                      : undefined
+                  }
                   onQueued={ran}
                   // No list_dir command: a listing is read, not browsed.
                   onOpenPath={
@@ -333,6 +354,43 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
             const data = await queue.mutateAsync({ sessionId, command: uploadCommand.id, args })
             if (stream) startStreamUpload(data.queueMinionTask.id, stream)
             ran()
+          }}
+        />
+        <ReasonDeleteDialog
+          open={deleteResultTarget !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setDeleteResultTarget(null)
+              setDeleteResultErr(null)
+            }
+          }}
+          title="Delete command result?"
+          description="Permanently deletes this task's output, structured data, event rows, downloaded files/screenshots, and recordings. The command record itself stays, and who deleted the result, when, and why will be visible on the task and on the operation timeline. Entries already merged into file or registry snapshots are not rolled back automatically."
+          target={
+            deleteResultTarget
+              ? lineOf(
+                  deleteResultTarget.command,
+                  deleteResultTarget.args as Record<string, unknown> | null,
+                  byId.get(deleteResultTarget.command),
+                )
+              : null
+          }
+          confirmLabel="Delete result"
+          pending={deleteResultMut.isPending}
+          error={deleteResultErr}
+          onConfirm={(reason) => {
+            if (!deleteResultTarget) return
+            setDeleteResultErr(null)
+            deleteResultMut.mutate(
+              { id: deleteResultTarget.id, reason },
+              {
+                onSuccess: () => {
+                  toast.success("Command result deleted")
+                  setDeleteResultTarget(null)
+                },
+                onError: (err) => setDeleteResultErr(errorMessage(err, "Could not delete the command result")),
+              },
+            )
           }}
         />
         <CommandBar

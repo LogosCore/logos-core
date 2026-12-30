@@ -7,12 +7,14 @@ import { useMyOperationRole } from "@/graphql/hooks/operations"
  * its operators and admins, and app admins (the server allows them in any
  * operation; OPERATION_DELETE is what only they hold).
  */
-export function useCanBuild(operationId: string): { canWrite: boolean; loading: boolean } {
+export function useCanBuild(operationId: string): { canWrite: boolean; canAdmin: boolean; loading: boolean } {
   const hasPermission = useAuthStore((s) => s.hasPermission)
   const { data, isLoading } = useMyOperationRole(operationId)
   const role = data?.myOperationRole ?? null
+  const canAdmin = role === "ADMIN" || hasPermission(Permissions.OPERATION_DELETE)
   return {
-    canWrite: role === "ADMIN" || role === "OPERATOR" || hasPermission(Permissions.OPERATION_DELETE),
+    canWrite: canAdmin || role === "OPERATOR",
+    canAdmin,
     loading: isLoading,
   }
 }

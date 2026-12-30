@@ -324,6 +324,12 @@ type IMinionTaskRepository interface {
 	// UploadDetach lets go of generation gen's uploader.
 	UploadDetach(ctx context.Context, taskID uuid.UUID, gen int64, at time.Time) error
 
+	// DeleteResult permanently purges an ended task's result parts and inline
+	// result data while recording who deleted it, when and why. Returns
+	// IsNotFound when the task does not exist, has not ended, or already had
+	// its result deleted.
+	DeleteResult(ctx context.Context, taskID, by uuid.UUID, reason string, at time.Time) (*models.MinionTask, error)
+
 	IMinionCompositeRepository
 	IMinionFactoryRepository
 	IMinionTaskProcessingRepository
@@ -728,6 +734,9 @@ func (r *minionTaskRepository) AddResult(ctx context.Context, sessionID, taskID 
 	var t models.MinionTask
 	if err := r.tasks.Find(ctx, bson.M{"task_id": taskID, "session_id": sessionID}).One(&t); err != nil {
 		return nil, false, err
+	}
+	if t.ResultDeletedAt != nil {
+		return &t, false, ErrMinionTaskEnded
 	}
 	// After its end a task takes only the parts it lacks before its done
 	// part, late; the done part is the last. A composite task's parts are
@@ -1690,4 +1699,44 @@ func (r *minionTaskRepository) activateRunForOnFactory(ctx context.Context, t *m
 	}, &after); err == nil {
 		*t = after
 	}
+}
+
+func (r *minionTaskRepository) DeleteResult(ctx context.Context, taskID, by uuid.UUID, reason string, at time.Time) (*models.MinionTask, error) {
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{
+		"task_id":           taskID,
+		"state":             bson.M{"$in": bson.A{models.MinionTaskDone, models.MinionTaskFailed, models.MinionTaskCancelled}},
+		"result_deleted_at": bson.M{"$exists": false},
+	}).Apply(qmgo.Change{
+		Update: bson.M{
+			"$set": bson.M{
+				"result_deleted_at":     at,
+				"result_deleted_by":     by,
+				"result_deleted_reason": reason,
+				"parts":                 0,
+				"out_size":              int64(0),
+				"out_truncated":         false,
+				"data_size":             int64(0),
+				"data_truncated":        false,
+				"data_parts":            0,
+				"recordings":            0,
+			},
+			"$unset": bson.M{
+				"latest_data":     "",
+				"latest_data_seq": "",
+				"events":          "",
+				"data_problem":    "",
+				"result_of":       "",
+			},
+			"$inc": bumpRev,
+		},
+		ReturnNew: true,
+	}, &after)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := r.parts.RemoveAll(ctx, bson.M{"task_id": taskID}); err != nil {
+		return &after, err
+	}
+	return &after, nil
 }

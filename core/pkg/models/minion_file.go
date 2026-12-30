@@ -76,6 +76,13 @@ type MinionFile struct {
 	Height  int64  `bson:"height,omitempty" json:"height,omitempty"`
 	Display string `bson:"display,omitempty" json:"display,omitempty"`
 	Thumb   bool   `bson:"thumb,omitempty" json:"thumb,omitempty"`
+
+	// DeletedAt, DeletedBy and DeletedReason record when an operation or Logos
+	// admin removed this file's bytes (e.g. via file system snapshot deletion),
+	// keeping the row so its task shows that the file was removed.
+	DeletedAt     *time.Time `bson:"deleted_at,omitempty" json:"deleted_at,omitempty"`
+	DeletedBy     *uuid.UUID `bson:"deleted_by,omitempty" json:"deleted_by,omitempty"`
+	DeletedReason string     `bson:"deleted_reason,omitempty" json:"deleted_reason,omitempty"`
 }
 
 // MinionFileKindTask is a task file: one an operator uploaded for a task's
@@ -101,9 +108,12 @@ const (
 	MinionFileFailed = "FAILED"
 	// MinionFileCancelled: its task was stopped or failed on the way.
 	MinionFileCancelled = "CANCELLED"
+	// MinionFileDeleted: an admin deleted its stored bytes, keeping the record
+	// so its task transparently shows who removed the file, when and why.
+	MinionFileDeleted = "DELETED"
 )
 
 // Ended reports whether no more chunks are taken for the file.
 func (f MinionFile) Ended() bool {
-	return f.State == MinionFileComplete || f.State == MinionFileFailed || f.State == MinionFileCancelled
+	return f.State == MinionFileComplete || f.State == MinionFileFailed || f.State == MinionFileCancelled || f.State == MinionFileDeleted
 }

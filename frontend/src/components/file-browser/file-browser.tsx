@@ -47,6 +47,7 @@ import { Switch } from "@/components/ui/switch"
 import type { FsEntryFieldsFragment } from "@/graphql/gql/graphql"
 import {
   samePath,
+  useDeleteFileBrowserTree,
   useFileBrowser,
   useFileBrowserChanged,
   useFileBrowserEntries,
@@ -106,6 +107,7 @@ import {
 import { OpenNetworkShareDialog, ShareCredentialButton } from "./open-network-share-dialog"
 import { VolumeKindIcon } from "@/components/minion-sessions/volume-parts"
 import { volumeKind } from "@/components/minion-sessions/volumes"
+import { ReasonDeleteDialog } from "@/components/minion-sessions/reason-delete-dialog"
 import { useFileBrowserState } from "./file-browser-state"
 
 // The file browser of a session's machine (docs: contracts/file-browser.md):
@@ -142,6 +144,9 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
   const shareCredentials = machineQ.data?.fileBrowser.shareCredentials ?? []
   const currentShareCred = resolveShareCredential(state.path, shareCredentials)
   const setShareCred = useSetFileBrowserShareCredential(sessionId)
+  const deleteSnapshotTree = useDeleteFileBrowserTree(sessionId)
+  const [snapshotDeletePath, setSnapshotDeletePath] = useState<string | null>(null)
+  const [snapshotDeleteErr, setSnapshotDeleteErr] = useState<string | null>(null)
   const networkHosts = useMemo(() => {
     const fromServer = machineQ.data?.fileBrowser.networkHosts ?? []
     if (!currentSmbHost || fromServer.includes(currentSmbHost)) return fromServer
@@ -260,6 +265,12 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
     view: (fileTaskId) => setViewing(fileTaskId),
     exportZip: (folderPath) => void downloadCollectedZip(sessionId, folderPath),
     exportList: (folderPath, format) => void downloadSnapshotList(sessionId, format, folderPath),
+    deleteSnapshotTree: access.canAdmin
+      ? (targetPath) => {
+          setSnapshotDeleteErr(null)
+          setSnapshotDeletePath(targetPath)
+        }
+      : undefined,
   }
 
   const saveShareCredential = (scopePath: string, credentialId: string | null) => {
@@ -363,6 +374,7 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
             onExportList={(p, format) => void downloadSnapshotList(sessionId, format, p)}
             walkCommands={walkCommands}
             onWalk={actions.walk}
+            onDeleteSnapshotTree={actions.deleteSnapshotTree}
           />
         }
         second={
@@ -492,6 +504,45 @@ export function FileBrowser({ tabId, sessionId }: { tabId: string; sessionId: st
           }}
         />
       )}
+      <ReasonDeleteDialog
+        open={snapshotDeletePath !== null}
+        onOpenChange={(next) => {
+          if (!next) {
+            setSnapshotDeletePath(null)
+            setSnapshotDeleteErr(null)
+          }
+        }}
+        title="Delete tree from file system snapshot?"
+        description="Permanently deletes this path and everything under it from Logos's file system snapshot (the target host is not touched). Any downloaded files kept under this subtree will also be removed, and who deleted it, when, and why will be logged on the operation timeline."
+        target={snapshotDeletePath}
+        confirmLabel="Delete from snapshot"
+        pending={deleteSnapshotTree.isPending}
+        error={snapshotDeleteErr}
+        onConfirm={(reason) => {
+          if (!snapshotDeletePath) return
+          const target = snapshotDeletePath
+          setSnapshotDeleteErr(null)
+          deleteSnapshotTree.mutate(
+            { path: target, reason },
+            {
+              onSuccess: ({ deleteFileBrowserTree: res }) => {
+                const filesNote = res.deletedFiles > 0 ? ` and ${res.deletedFiles} downloaded ${res.deletedFiles === 1 ? "file" : "files"}` : ""
+                toast.success(
+                  `Deleted ${res.deletedEntries} ${res.deletedEntries === 1 ? "entry" : "entries"}${filesNote} from snapshot`,
+                )
+                if (
+                  state.path !== null &&
+                  (samePath(state.path, target) || pathsTo(state.path).some((p) => samePath(p, target)))
+                ) {
+                  open(parentOf(target))
+                }
+                setSnapshotDeletePath(null)
+              },
+              onError: (err) => setSnapshotDeleteErr(errorMessage(err, "Could not delete tree from snapshot")),
+            },
+          )
+        }}
+      />
     </div>
   )
 }
@@ -523,6 +574,8 @@ interface EntryActions {
   exportZip: (folderPath: string) => void
   /** Exports a flat CSV/TSV list of files under a folder subtree from the snapshot. */
   exportList: (folderPath: string, format: SnapshotListFormat) => void
+  /** Permanently removes a path and its subtree from the machine's file system snapshot (admin only). */
+  deleteSnapshotTree?: (path: string) => void
 }
 
 function FolderView({
@@ -1129,6 +1182,15 @@ function EntryRow({
           <CopyIcon />
           Copy name
         </ContextMenuItem>
+        {actions.deleteSnapshotTree && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem variant="destructive" onClick={() => actions.deleteSnapshotTree!(e.path)}>
+              <Trash2Icon />
+              Delete from snapshot…
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   )

@@ -237,6 +237,13 @@ type MinionTask struct {
 	// (protocol.CommandLoad / protocol.CommandUnload; docs: Dynamic Commands),
 	// sent to the minion as a protocol.CommandCtlItem rather than a TaskItem.
 	CommandCtl *MinionCommandCtl `bson:"command_ctl,omitempty" json:"command_ctl,omitempty"`
+
+	// ResultDeletedAt, ResultDeletedBy and ResultDeletedReason record when an
+	// operation or Logos admin permanently deleted this task's result (its
+	// output, data, events, files and recordings), by whom and why.
+	ResultDeletedAt     *time.Time `bson:"result_deleted_at,omitempty" json:"result_deleted_at,omitempty"`
+	ResultDeletedBy     *uuid.UUID `bson:"result_deleted_by,omitempty" json:"result_deleted_by,omitempty"`
+	ResultDeletedReason string     `bson:"result_deleted_reason,omitempty" json:"result_deleted_reason,omitempty"`
 }
 
 // MinionCommandCtl describes a dynamic command load or unload operation bound
@@ -565,7 +572,7 @@ type MinionTaskUpload struct {
 // MissingParts is how many parts before the done part never came: parts
 // lost for good, since a minion resends a part until it is acked.
 func (t MinionTask) MissingParts() int {
-	if t.DoneSeq == nil {
+	if t.DoneSeq == nil || t.ResultDeletedAt != nil {
 		return 0
 	}
 	return max(int(*t.DoneSeq)+1-t.Parts, 0)

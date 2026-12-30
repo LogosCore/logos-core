@@ -734,6 +734,16 @@ type ComplexityRoot struct {
 		Errors      func(childComplexity int) int
 	}
 
+	DeleteFsSnapshotTreeResult struct {
+		DeletedEntries func(childComplexity int) int
+		DeletedFiles   func(childComplexity int) int
+	}
+
+	DeleteRegSnapshotTreeResult struct {
+		DeletedKeys   func(childComplexity int) int
+		DeletedValues func(childComplexity int) int
+	}
+
 	DistributionChannel struct {
 		Fields     func(childComplexity int) int
 		Icon       func(childComplexity int) int
@@ -1178,24 +1188,28 @@ type ComplexityRoot struct {
 	}
 
 	MinionFile struct {
-		ContentType func(childComplexity int) int
-		CreatedAt   func(childComplexity int) int
-		Display     func(childComplexity int) int
-		DoneAt      func(childComplexity int) int
-		Err         func(childComplexity int) int
-		Height      func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Kind        func(childComplexity int) int
-		Machine     func(childComplexity int) int
-		Name        func(childComplexity int) int
-		Received    func(childComplexity int) int
-		SessionID   func(childComplexity int) int
-		Sha256      func(childComplexity int) int
-		Size        func(childComplexity int) int
-		State       func(childComplexity int) int
-		TaskID      func(childComplexity int) int
-		Thumb       func(childComplexity int) int
-		Width       func(childComplexity int) int
+		ContentType   func(childComplexity int) int
+		CreatedAt     func(childComplexity int) int
+		DeletedAt     func(childComplexity int) int
+		DeletedBy     func(childComplexity int) int
+		DeletedByName func(childComplexity int) int
+		DeletedReason func(childComplexity int) int
+		Display       func(childComplexity int) int
+		DoneAt        func(childComplexity int) int
+		Err           func(childComplexity int) int
+		Height        func(childComplexity int) int
+		ID            func(childComplexity int) int
+		Kind          func(childComplexity int) int
+		Machine       func(childComplexity int) int
+		Name          func(childComplexity int) int
+		Received      func(childComplexity int) int
+		SessionID     func(childComplexity int) int
+		Sha256        func(childComplexity int) int
+		Size          func(childComplexity int) int
+		State         func(childComplexity int) int
+		TaskID        func(childComplexity int) int
+		Thumb         func(childComplexity int) int
+		Width         func(childComplexity int) int
 	}
 
 	MinionFilePage struct {
@@ -1663,73 +1677,77 @@ type ComplexityRoot struct {
 	}
 
 	MinionTask struct {
-		AckedAt           func(childComplexity int) int
-		Action            func(childComplexity int) int
-		ApprovalUntil     func(childComplexity int) int
-		Args              func(childComplexity int) int
-		As                func(childComplexity int) int
-		CancelReason      func(childComplexity int) int
-		CancelRequestedAt func(childComplexity int) int
-		Cleanup           func(childComplexity int) int
-		Command           func(childComplexity int) int
-		Composite         func(childComplexity int) int
-		ConnectionText    func(childComplexity int) int
-		Data              func(childComplexity int) int
-		DataParts         func(childComplexity int) int
-		DataProblem       func(childComplexity int) int
-		DataSize          func(childComplexity int) int
-		DataTruncated     func(childComplexity int) int
-		DecidedAt         func(childComplexity int) int
-		DecidedBy         func(childComplexity int) int
-		DecidedByName     func(childComplexity int) int
-		Delegate          func(childComplexity int) int
-		Document          func(childComplexity int) int
-		DoneAt            func(childComplexity int) int
-		Err               func(childComplexity int) int
-		Exit              func(childComplexity int) int
-		Factory           func(childComplexity int) int
-		Feedback          func(childComplexity int) int
-		FeedbackErrors    func(childComplexity int) int
-		FeedbackIgnored   func(childComplexity int) int
-		FeedbackInfos     func(childComplexity int) int
-		FeedbackWarnings  func(childComplexity int) int
-		File              func(childComplexity int) int
-		Files             func(childComplexity int) int
-		ID                func(childComplexity int) int
-		ImportantAt       func(childComplexity int) int
-		ImportantBy       func(childComplexity int) int
-		ImportantByName   func(childComplexity int) int
-		IssuedBy          func(childComplexity int) int
-		IssuedByAgent     func(childComplexity int) int
-		IssuedByName      func(childComplexity int) int
-		Line              func(childComplexity int) int
-		MissingParts      func(childComplexity int) int
-		Ok                func(childComplexity int) int
-		OperationID       func(childComplexity int) int
-		Output            func(childComplexity int) int
-		OutputDecodings   func(childComplexity int) int
-		OutputSize        func(childComplexity int) int
-		OutputTruncated   func(childComplexity int) int
-		OutputUtf8        func(childComplexity int) int
-		ParentID          func(childComplexity int) int
-		Parts             func(childComplexity int) int
-		QueuedAt          func(childComplexity int) int
-		Recordings        func(childComplexity int) int
-		Result            func(childComplexity int) int
-		ResultOf          func(childComplexity int) int
-		Rev               func(childComplexity int) int
-		RunFor            func(childComplexity int) int
-		ScheduledAt       func(childComplexity int) int
-		SendCount         func(childComplexity int) int
-		SentAt            func(childComplexity int) int
-		SessionID         func(childComplexity int) int
-		StartedAt         func(childComplexity int) int
-		State             func(childComplexity int) int
-		StopAt            func(childComplexity int) int
-		Stream            func(childComplexity int) int
-		SubtaskAs         func(childComplexity int) int
-		Tunnel            func(childComplexity int) int
-		Upload            func(childComplexity int) int
+		AckedAt             func(childComplexity int) int
+		Action              func(childComplexity int) int
+		ApprovalUntil       func(childComplexity int) int
+		Args                func(childComplexity int) int
+		As                  func(childComplexity int) int
+		CancelReason        func(childComplexity int) int
+		CancelRequestedAt   func(childComplexity int) int
+		Cleanup             func(childComplexity int) int
+		Command             func(childComplexity int) int
+		Composite           func(childComplexity int) int
+		ConnectionText      func(childComplexity int) int
+		Data                func(childComplexity int) int
+		DataParts           func(childComplexity int) int
+		DataProblem         func(childComplexity int) int
+		DataSize            func(childComplexity int) int
+		DataTruncated       func(childComplexity int) int
+		DecidedAt           func(childComplexity int) int
+		DecidedBy           func(childComplexity int) int
+		DecidedByName       func(childComplexity int) int
+		Delegate            func(childComplexity int) int
+		Document            func(childComplexity int) int
+		DoneAt              func(childComplexity int) int
+		Err                 func(childComplexity int) int
+		Exit                func(childComplexity int) int
+		Factory             func(childComplexity int) int
+		Feedback            func(childComplexity int) int
+		FeedbackErrors      func(childComplexity int) int
+		FeedbackIgnored     func(childComplexity int) int
+		FeedbackInfos       func(childComplexity int) int
+		FeedbackWarnings    func(childComplexity int) int
+		File                func(childComplexity int) int
+		Files               func(childComplexity int) int
+		ID                  func(childComplexity int) int
+		ImportantAt         func(childComplexity int) int
+		ImportantBy         func(childComplexity int) int
+		ImportantByName     func(childComplexity int) int
+		IssuedBy            func(childComplexity int) int
+		IssuedByAgent       func(childComplexity int) int
+		IssuedByName        func(childComplexity int) int
+		Line                func(childComplexity int) int
+		MissingParts        func(childComplexity int) int
+		Ok                  func(childComplexity int) int
+		OperationID         func(childComplexity int) int
+		Output              func(childComplexity int) int
+		OutputDecodings     func(childComplexity int) int
+		OutputSize          func(childComplexity int) int
+		OutputTruncated     func(childComplexity int) int
+		OutputUtf8          func(childComplexity int) int
+		ParentID            func(childComplexity int) int
+		Parts               func(childComplexity int) int
+		QueuedAt            func(childComplexity int) int
+		Recordings          func(childComplexity int) int
+		Result              func(childComplexity int) int
+		ResultDeletedAt     func(childComplexity int) int
+		ResultDeletedBy     func(childComplexity int) int
+		ResultDeletedByName func(childComplexity int) int
+		ResultDeletedReason func(childComplexity int) int
+		ResultOf            func(childComplexity int) int
+		Rev                 func(childComplexity int) int
+		RunFor              func(childComplexity int) int
+		ScheduledAt         func(childComplexity int) int
+		SendCount           func(childComplexity int) int
+		SentAt              func(childComplexity int) int
+		SessionID           func(childComplexity int) int
+		StartedAt           func(childComplexity int) int
+		State               func(childComplexity int) int
+		StopAt              func(childComplexity int) int
+		Stream              func(childComplexity int) int
+		SubtaskAs           func(childComplexity int) int
+		Tunnel              func(childComplexity int) int
+		Upload              func(childComplexity int) int
 	}
 
 	MinionTaskEvent struct {
@@ -2164,16 +2182,19 @@ type ComplexityRoot struct {
 		DeleteCredentials                func(childComplexity int, ids []string) int
 		DeleteCustomTimelineEvent        func(childComplexity int, id string) int
 		DeleteDistributionStrategy       func(childComplexity int, id string) int
+		DeleteFileBrowserTree            func(childComplexity int, sessionID string, path string, reason string) int
 		DeleteHash                       func(childComplexity int, id string) int
 		DeleteHost                       func(childComplexity int, id string) int
 		DeleteHosts                      func(childComplexity int, ids []string) int
 		DeleteMinionSessionFolder        func(childComplexity int, id string) int
+		DeleteMinionTaskResult           func(childComplexity int, id string, reason string) int
 		DeleteModule                     func(childComplexity int, instance string) int
 		DeleteMyAPIKey                   func(childComplexity int) int
 		DeleteOperation                  func(childComplexity int, id string) int
 		DeleteOperationFile              func(childComplexity int, id string) int
 		DeleteOperationFileGroup         func(childComplexity int, id string) int
 		DeleteRecording                  func(childComplexity int, id string) int
+		DeleteRegistryBrowserTree        func(childComplexity int, sessionID string, path string, hkcuScope *string, reason string) int
 		DeleteScreenshot                 func(childComplexity int, id string) int
 		DeleteTask                       func(childComplexity int, id string) int
 		DeleteTasks                      func(childComplexity int, ids []string) int
@@ -3622,6 +3643,7 @@ type MutationResolver interface {
 	RemoveDistributionStrategyFiles(ctx context.Context, id string, fileIds []string) (*model.DistributionStrategy, error)
 	DeleteDistributionStrategy(ctx context.Context, id string) (bool, error)
 	SetFileBrowserShareCredential(ctx context.Context, sessionID string, path string, credentialID *string) (*model.FsShareCredential, error)
+	DeleteFileBrowserTree(ctx context.Context, sessionID string, path string, reason string) (*model.DeleteFsSnapshotTreeResult, error)
 	PublishOperatorFocus(ctx context.Context, input model.OperatorFocusInput) (bool, error)
 	CreateHash(ctx context.Context, operationID string, input model.CreateHashInput) (*models.Hash, error)
 	UpdateHash(ctx context.Context, id string, input model.UpdateHashInput) (*models.Hash, error)
@@ -3672,6 +3694,7 @@ type MutationResolver interface {
 	DisconnectMinionVPNClient(ctx context.Context, taskID string, client string) (*model.MinionTask, error)
 	DeleteRecording(ctx context.Context, id string) (bool, error)
 	DeleteScreenshot(ctx context.Context, id string) (bool, error)
+	DeleteMinionTaskResult(ctx context.Context, id string, reason string) (*model.MinionTask, error)
 	MinionStreamLink(ctx context.Context, taskID string) (*model.MinionStreamLink, error)
 	UpdateModuleConfig(ctx context.Context, instance string, values []*model.ModuleConfigValueInput, expectedRevision int) (*models.Module, error)
 	InvokeModuleAction(ctx context.Context, instance string, action string, params interface{}) (*model.ModuleActionInvocation, error)
@@ -3685,6 +3708,7 @@ type MutationResolver interface {
 	RenameOperationFile(ctx context.Context, id string, name string) (*model.OperationFile, error)
 	MoveOperationFile(ctx context.Context, id string, groupID string) (*model.OperationFile, error)
 	DeleteOperationFile(ctx context.Context, id string) (bool, error)
+	DeleteRegistryBrowserTree(ctx context.Context, sessionID string, path string, hkcuScope *string, reason string) (*model.DeleteRegSnapshotTreeResult, error)
 	RevokeSession(ctx context.Context, id string) (bool, error)
 	RevokeAllMySessions(ctx context.Context) (int, error)
 	AdminRevokeSession(ctx context.Context, id string) (bool, error)
@@ -6842,6 +6866,32 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CredentialsCreated.Errors(childComplexity), true
 
+	case "DeleteFsSnapshotTreeResult.deletedEntries":
+		if e.ComplexityRoot.DeleteFsSnapshotTreeResult.DeletedEntries == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeleteFsSnapshotTreeResult.DeletedEntries(childComplexity), true
+	case "DeleteFsSnapshotTreeResult.deletedFiles":
+		if e.ComplexityRoot.DeleteFsSnapshotTreeResult.DeletedFiles == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeleteFsSnapshotTreeResult.DeletedFiles(childComplexity), true
+
+	case "DeleteRegSnapshotTreeResult.deletedKeys":
+		if e.ComplexityRoot.DeleteRegSnapshotTreeResult.DeletedKeys == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeleteRegSnapshotTreeResult.DeletedKeys(childComplexity), true
+	case "DeleteRegSnapshotTreeResult.deletedValues":
+		if e.ComplexityRoot.DeleteRegSnapshotTreeResult.DeletedValues == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeleteRegSnapshotTreeResult.DeletedValues(childComplexity), true
+
 	case "DistributionChannel.fields":
 		if e.ComplexityRoot.DistributionChannel.Fields == nil {
 			break
@@ -8662,6 +8712,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionFile.CreatedAt(childComplexity), true
+	case "MinionFile.deletedAt":
+		if e.ComplexityRoot.MinionFile.DeletedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionFile.DeletedAt(childComplexity), true
+	case "MinionFile.deletedBy":
+		if e.ComplexityRoot.MinionFile.DeletedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionFile.DeletedBy(childComplexity), true
+	case "MinionFile.deletedByName":
+		if e.ComplexityRoot.MinionFile.DeletedByName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionFile.DeletedByName(childComplexity), true
+	case "MinionFile.deletedReason":
+		if e.ComplexityRoot.MinionFile.DeletedReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionFile.DeletedReason(childComplexity), true
 	case "MinionFile.display":
 		if e.ComplexityRoot.MinionFile.Display == nil {
 			break
@@ -11147,6 +11221,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionTask.Result(childComplexity), true
+	case "MinionTask.resultDeletedAt":
+		if e.ComplexityRoot.MinionTask.ResultDeletedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTask.ResultDeletedAt(childComplexity), true
+	case "MinionTask.resultDeletedBy":
+		if e.ComplexityRoot.MinionTask.ResultDeletedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTask.ResultDeletedBy(childComplexity), true
+	case "MinionTask.resultDeletedByName":
+		if e.ComplexityRoot.MinionTask.ResultDeletedByName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTask.ResultDeletedByName(childComplexity), true
+	case "MinionTask.resultDeletedReason":
+		if e.ComplexityRoot.MinionTask.ResultDeletedReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTask.ResultDeletedReason(childComplexity), true
 	case "MinionTask.resultOf":
 		if e.ComplexityRoot.MinionTask.ResultOf == nil {
 			break
@@ -13493,6 +13591,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteDistributionStrategy(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteFileBrowserTree":
+		if e.ComplexityRoot.Mutation.DeleteFileBrowserTree == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteFileBrowserTree_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteFileBrowserTree(childComplexity, args["sessionId"].(string), args["path"].(string), args["reason"].(string)), true
 	case "Mutation.deleteHash":
 		if e.ComplexityRoot.Mutation.DeleteHash == nil {
 			break
@@ -13537,6 +13646,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteMinionSessionFolder(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteMinionTaskResult":
+		if e.ComplexityRoot.Mutation.DeleteMinionTaskResult == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteMinionTaskResult_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteMinionTaskResult(childComplexity, args["id"].(string), args["reason"].(string)), true
 	case "Mutation.deleteModule":
 		if e.ComplexityRoot.Mutation.DeleteModule == nil {
 			break
@@ -13598,6 +13718,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteRecording(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteRegistryBrowserTree":
+		if e.ComplexityRoot.Mutation.DeleteRegistryBrowserTree == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteRegistryBrowserTree_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteRegistryBrowserTree(childComplexity, args["sessionId"].(string), args["path"].(string), args["hkcuScope"].(*string), args["reason"].(string)), true
 	case "Mutation.deleteScreenshot":
 		if e.ComplexityRoot.Mutation.DeleteScreenshot == nil {
 			break
@@ -23139,10 +23270,23 @@ extend type Query {
     @hasPermission(permission: "operation:member")
 }
 
+type DeleteFsSnapshotTreeResult {
+  deletedEntries: Int!
+  deletedFiles: Int!
+}
+
 extend type Mutation {
   # Sets (or clears to session identity when credentialId is null) this
   # machine's default SMB credential for "\\<host>" or "\\<host>\<share>".
   setFileBrowserShareCredential(sessionId: ID!, path: String!, credentialId: ID): FsShareCredential!
+    @hasPermission(permission: "operation:member")
+
+  # Permanently deletes path and everything under it from the session's
+  # machine's file system snapshot, along with any kept downloaded files under
+  # that tree (marking those files removed on their tasks). Logged on the
+  # operation timeline with who, when and why.
+  # Needs operation admin or Logos admin; agent API keys and factory tokens are rejected.
+  deleteFileBrowserTree(sessionId: ID!, path: String!, reason: String!): DeleteFsSnapshotTreeResult!
     @hasPermission(permission: "operation:member")
 }
 
@@ -25003,6 +25147,13 @@ type MinionTask {
   # runs it, never the minion. Its state is FACTORY until it ends. Null for
   # any other task.
   factory: MinionTaskFactory
+  # When an operation or Logos admin permanently deleted this task's result
+  # (its output, data, events, files and recordings), by whom and why; null
+  # while kept.
+  resultDeletedAt: DateTime
+  resultDeletedBy: ID
+  resultDeletedByName: String
+  resultDeletedReason: String
 }
 
 # A piece of a task's output read in one encoding (MinionTask.outputDecodings).
@@ -25125,6 +25276,12 @@ type MinionFile {
   contentType: String
   createdAt: DateTime!
   doneAt: DateTime
+  # When an operation or Logos admin removed this file's bytes (e.g. via file
+  # system snapshot deletion), by whom and why; null while kept.
+  deletedAt: DateTime
+  deletedBy: ID
+  deletedByName: String
+  deletedReason: String
 }
 
 # A task's file going to its minion (docs: contracts/minion-messages.md,
@@ -25768,6 +25925,13 @@ extend type Mutation {
   # Deletes a complete screenshot's picture, thumbnail and record; its task
   # stays. Needs operator; agent API keys are rejected.
   deleteScreenshot(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+
+  # Permanently deletes an ended task's result (its output, structured data,
+  # event sequence rows, downloaded files/screenshots and recordings), keeping
+  # the task record and recording who deleted the result, when and why.
+  # Needs operation admin or Logos admin; agent API keys and factory tokens are rejected.
+  deleteMinionTaskResult(id: ID!, reason: String!): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # A signed link to download a stream_file task's stream (for curl).
@@ -26907,6 +27071,20 @@ extend type Query {
   ): RegSearchPage!
 }
 
+type DeleteRegSnapshotTreeResult {
+  deletedKeys: Int!
+  deletedValues: Int!
+}
+
+extend type Mutation {
+  # Permanently deletes a registry key and all subkeys and values under it
+  # from the session's machine's registry snapshot. Logged on the operation
+  # timeline with who, when and why.
+  # Needs operation admin or Logos admin; agent API keys and factory tokens are rejected.
+  deleteRegistryBrowserTree(sessionId: ID!, path: String!, hkcuScope: String, reason: String!): DeleteRegSnapshotTreeResult!
+    @hasPermission(permission: "operation:member")
+}
+
 extend type Subscription {
   registryBrowserChanged(sessionId: ID!): RegChange!
 }
@@ -27623,7 +27801,7 @@ extend type Subscription {
 # an input outside it is refused.
 
 enum MinionTaskState { AWAITING_APPROVAL SCHEDULED PREPROCESSING QUEUED SENT RUNNING POSTPROCESSING COMPOSING FACTORY DONE FAILED CANCELLED }
-enum MinionFileState { RECEIVING JOINING COMPLETE FAILED CANCELLED }
+enum MinionFileState { RECEIVING JOINING COMPLETE FAILED CANCELLED DELETED }
 enum MinionUploadState { WAITING SENDING SENT DONE FAILED CANCELLED }
 enum MinionStreamState { WAITING STREAMING PAUSED DONE FAILED CANCELLED }
 enum MinionTunnelStreamState { OPENING OPEN ENDED }
@@ -30101,6 +30279,27 @@ func (ec *executionContext) field_Mutation_deleteDistributionStrategy_args(ctx c
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_deleteFileBrowserTree_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "path", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["path"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "reason", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["reason"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_deleteHash_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -30142,6 +30341,22 @@ func (ec *executionContext) field_Mutation_deleteMinionSessionFolder_args(ctx co
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteMinionTaskResult_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "reason", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["reason"] = arg1
 	return args, nil
 }
 
@@ -30197,6 +30412,32 @@ func (ec *executionContext) field_Mutation_deleteRecording_args(ctx context.Cont
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteRegistryBrowserTree_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "path", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["path"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "hkcuScope", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["hkcuScope"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "reason", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["reason"] = arg3
 	return args, nil
 }
 
@@ -50591,6 +50832,122 @@ func (ec *executionContext) fieldContext_CredentialsCreated_errors(_ context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _DeleteFsSnapshotTreeResult_deletedEntries(ctx context.Context, field graphql.CollectedField, obj *model.DeleteFsSnapshotTreeResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DeleteFsSnapshotTreeResult_deletedEntries,
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedEntries, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DeleteFsSnapshotTreeResult_deletedEntries(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeleteFsSnapshotTreeResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeleteFsSnapshotTreeResult_deletedFiles(ctx context.Context, field graphql.CollectedField, obj *model.DeleteFsSnapshotTreeResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DeleteFsSnapshotTreeResult_deletedFiles,
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedFiles, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DeleteFsSnapshotTreeResult_deletedFiles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeleteFsSnapshotTreeResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeleteRegSnapshotTreeResult_deletedKeys(ctx context.Context, field graphql.CollectedField, obj *model.DeleteRegSnapshotTreeResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DeleteRegSnapshotTreeResult_deletedKeys,
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedKeys, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DeleteRegSnapshotTreeResult_deletedKeys(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeleteRegSnapshotTreeResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeleteRegSnapshotTreeResult_deletedValues(ctx context.Context, field graphql.CollectedField, obj *model.DeleteRegSnapshotTreeResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_DeleteRegSnapshotTreeResult_deletedValues,
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedValues, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_DeleteRegSnapshotTreeResult_deletedValues(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeleteRegSnapshotTreeResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _DistributionChannel_instance(ctx context.Context, field graphql.CollectedField, obj *model.DistributionChannel) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -60954,6 +61311,122 @@ func (ec *executionContext) fieldContext_MinionFile_doneAt(_ context.Context, fi
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionFile_deletedAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionFile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionFile_deletedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionFile_deletedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionFile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionFile_deletedBy(ctx context.Context, field graphql.CollectedField, obj *model.MinionFile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionFile_deletedBy,
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedBy, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionFile_deletedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionFile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionFile_deletedByName(ctx context.Context, field graphql.CollectedField, obj *model.MinionFile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionFile_deletedByName,
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedByName, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionFile_deletedByName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionFile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionFile_deletedReason(ctx context.Context, field graphql.CollectedField, obj *model.MinionFile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionFile_deletedReason,
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedReason, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionFile_deletedReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionFile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionFilePage_nodes(ctx context.Context, field graphql.CollectedField, obj *model.MinionFilePage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -61014,6 +61487,14 @@ func (ec *executionContext) fieldContext_MinionFilePage_nodes(_ context.Context,
 				return ec.fieldContext_MinionFile_createdAt(ctx, field)
 			case "doneAt":
 				return ec.fieldContext_MinionFile_doneAt(ctx, field)
+			case "deletedAt":
+				return ec.fieldContext_MinionFile_deletedAt(ctx, field)
+			case "deletedBy":
+				return ec.fieldContext_MinionFile_deletedBy(ctx, field)
+			case "deletedByName":
+				return ec.fieldContext_MinionFile_deletedByName(ctx, field)
+			case "deletedReason":
+				return ec.fieldContext_MinionFile_deletedReason(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type MinionFile", field.Name)
 		},
@@ -74252,6 +74733,14 @@ func (ec *executionContext) fieldContext_MinionTask_file(_ context.Context, fiel
 				return ec.fieldContext_MinionFile_createdAt(ctx, field)
 			case "doneAt":
 				return ec.fieldContext_MinionFile_doneAt(ctx, field)
+			case "deletedAt":
+				return ec.fieldContext_MinionFile_deletedAt(ctx, field)
+			case "deletedBy":
+				return ec.fieldContext_MinionFile_deletedBy(ctx, field)
+			case "deletedByName":
+				return ec.fieldContext_MinionFile_deletedByName(ctx, field)
+			case "deletedReason":
+				return ec.fieldContext_MinionFile_deletedReason(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type MinionFile", field.Name)
 		},
@@ -74319,6 +74808,14 @@ func (ec *executionContext) fieldContext_MinionTask_files(_ context.Context, fie
 				return ec.fieldContext_MinionFile_createdAt(ctx, field)
 			case "doneAt":
 				return ec.fieldContext_MinionFile_doneAt(ctx, field)
+			case "deletedAt":
+				return ec.fieldContext_MinionFile_deletedAt(ctx, field)
+			case "deletedBy":
+				return ec.fieldContext_MinionFile_deletedBy(ctx, field)
+			case "deletedByName":
+				return ec.fieldContext_MinionFile_deletedByName(ctx, field)
+			case "deletedReason":
+				return ec.fieldContext_MinionFile_deletedReason(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type MinionFile", field.Name)
 		},
@@ -74705,6 +75202,122 @@ func (ec *executionContext) fieldContext_MinionTask_factory(_ context.Context, f
 				return ec.fieldContext_MinionTaskFactory_resultAt(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type MinionTaskFactory", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTask_resultDeletedAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTask_resultDeletedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.ResultDeletedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTask_resultDeletedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTask",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTask_resultDeletedBy(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTask_resultDeletedBy,
+		func(ctx context.Context) (any, error) {
+			return obj.ResultDeletedBy, nil
+		},
+		nil,
+		ec.marshalOID2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTask_resultDeletedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTask",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTask_resultDeletedByName(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTask_resultDeletedByName,
+		func(ctx context.Context) (any, error) {
+			return obj.ResultDeletedByName, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTask_resultDeletedByName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTask",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTask_resultDeletedReason(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTask_resultDeletedReason,
+		func(ctx context.Context) (any, error) {
+			return obj.ResultDeletedReason, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTask_resultDeletedReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTask",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
 		},
 	}
 	return fc, nil
@@ -75847,6 +76460,14 @@ func (ec *executionContext) fieldContext_MinionTaskPage_nodes(_ context.Context,
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -76976,6 +77597,14 @@ func (ec *executionContext) fieldContext_MinionTasksQueued_tasks(_ context.Conte
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -88835,6 +89464,71 @@ func (ec *executionContext) fieldContext_Mutation_setFileBrowserShareCredential(
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_deleteFileBrowserTree(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_deleteFileBrowserTree,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteFileBrowserTree(ctx, fc.Args["sessionId"].(string), fc.Args["path"].(string), fc.Args["reason"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.DeleteFsSnapshotTreeResult
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.DeleteFsSnapshotTreeResult
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNDeleteFsSnapshotTreeResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDeleteFsSnapshotTreeResult,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_deleteFileBrowserTree(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "deletedEntries":
+				return ec.fieldContext_DeleteFsSnapshotTreeResult_deletedEntries(ctx, field)
+			case "deletedFiles":
+				return ec.fieldContext_DeleteFsSnapshotTreeResult_deletedFiles(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DeleteFsSnapshotTreeResult", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteFileBrowserTree_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_publishOperatorFocus(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -92732,6 +93426,14 @@ func (ec *executionContext) fieldContext_Mutation_queueMinionTask(ctx context.Co
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -92927,6 +93629,14 @@ func (ec *executionContext) fieldContext_Mutation_loadMinionSessionCommands(ctx 
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -93122,6 +93832,14 @@ func (ec *executionContext) fieldContext_Mutation_unloadMinionSessionCommands(ct
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -93317,6 +94035,14 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTaskStop(ctx context.
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -93512,6 +94238,14 @@ func (ec *executionContext) fieldContext_Mutation_runMinionTaskNow(ctx context.C
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -93707,6 +94441,14 @@ func (ec *executionContext) fieldContext_Mutation_approveMinionTask(ctx context.
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -93902,6 +94644,14 @@ func (ec *executionContext) fieldContext_Mutation_rejectMinionTask(ctx context.C
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -94097,6 +94847,14 @@ func (ec *executionContext) fieldContext_Mutation_cancelMinionTask(ctx context.C
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -94351,6 +95109,14 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTaskImportant(ctx con
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -94684,6 +95450,14 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTunnelCap(ctx context
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -94879,6 +95653,14 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTunnelRoutes(ctx cont
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -95139,6 +95921,14 @@ func (ec *executionContext) fieldContext_Mutation_disconnectMinionVPNClient(ctx 
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -95271,6 +96061,209 @@ func (ec *executionContext) fieldContext_Mutation_deleteScreenshot(ctx context.C
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_deleteScreenshot_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteMinionTaskResult(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_deleteMinionTaskResult,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteMinionTaskResult(ctx, fc.Args["id"].(string), fc.Args["reason"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMinionTask2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTask,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_deleteMinionTaskResult(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_MinionTask_id(ctx, field)
+			case "feedback":
+				return ec.fieldContext_MinionTask_feedback(ctx, field)
+			case "feedbackErrors":
+				return ec.fieldContext_MinionTask_feedbackErrors(ctx, field)
+			case "feedbackWarnings":
+				return ec.fieldContext_MinionTask_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionTask_feedbackInfos(ctx, field)
+			case "feedbackIgnored":
+				return ec.fieldContext_MinionTask_feedbackIgnored(ctx, field)
+			case "recordings":
+				return ec.fieldContext_MinionTask_recordings(ctx, field)
+			case "rev":
+				return ec.fieldContext_MinionTask_rev(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_MinionTask_sessionId(ctx, field)
+			case "operationId":
+				return ec.fieldContext_MinionTask_operationId(ctx, field)
+			case "command":
+				return ec.fieldContext_MinionTask_command(ctx, field)
+			case "line":
+				return ec.fieldContext_MinionTask_line(ctx, field)
+			case "args":
+				return ec.fieldContext_MinionTask_args(ctx, field)
+			case "as":
+				return ec.fieldContext_MinionTask_as(ctx, field)
+			case "issuedBy":
+				return ec.fieldContext_MinionTask_issuedBy(ctx, field)
+			case "issuedByName":
+				return ec.fieldContext_MinionTask_issuedByName(ctx, field)
+			case "issuedByAgent":
+				return ec.fieldContext_MinionTask_issuedByAgent(ctx, field)
+			case "importantAt":
+				return ec.fieldContext_MinionTask_importantAt(ctx, field)
+			case "importantBy":
+				return ec.fieldContext_MinionTask_importantBy(ctx, field)
+			case "importantByName":
+				return ec.fieldContext_MinionTask_importantByName(ctx, field)
+			case "state":
+				return ec.fieldContext_MinionTask_state(ctx, field)
+			case "queuedAt":
+				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
+			case "scheduledAt":
+				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
+			case "approvalUntil":
+				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
+			case "decidedBy":
+				return ec.fieldContext_MinionTask_decidedBy(ctx, field)
+			case "decidedByName":
+				return ec.fieldContext_MinionTask_decidedByName(ctx, field)
+			case "decidedAt":
+				return ec.fieldContext_MinionTask_decidedAt(ctx, field)
+			case "sentAt":
+				return ec.fieldContext_MinionTask_sentAt(ctx, field)
+			case "sendCount":
+				return ec.fieldContext_MinionTask_sendCount(ctx, field)
+			case "ackedAt":
+				return ec.fieldContext_MinionTask_ackedAt(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_MinionTask_startedAt(ctx, field)
+			case "doneAt":
+				return ec.fieldContext_MinionTask_doneAt(ctx, field)
+			case "cancelReason":
+				return ec.fieldContext_MinionTask_cancelReason(ctx, field)
+			case "cancelRequestedAt":
+				return ec.fieldContext_MinionTask_cancelRequestedAt(ctx, field)
+			case "ok":
+				return ec.fieldContext_MinionTask_ok(ctx, field)
+			case "exit":
+				return ec.fieldContext_MinionTask_exit(ctx, field)
+			case "err":
+				return ec.fieldContext_MinionTask_err(ctx, field)
+			case "output":
+				return ec.fieldContext_MinionTask_output(ctx, field)
+			case "outputSize":
+				return ec.fieldContext_MinionTask_outputSize(ctx, field)
+			case "outputUtf8":
+				return ec.fieldContext_MinionTask_outputUtf8(ctx, field)
+			case "outputDecodings":
+				return ec.fieldContext_MinionTask_outputDecodings(ctx, field)
+			case "outputTruncated":
+				return ec.fieldContext_MinionTask_outputTruncated(ctx, field)
+			case "parts":
+				return ec.fieldContext_MinionTask_parts(ctx, field)
+			case "dataParts":
+				return ec.fieldContext_MinionTask_dataParts(ctx, field)
+			case "result":
+				return ec.fieldContext_MinionTask_result(ctx, field)
+			case "action":
+				return ec.fieldContext_MinionTask_action(ctx, field)
+			case "tunnel":
+				return ec.fieldContext_MinionTask_tunnel(ctx, field)
+			case "data":
+				return ec.fieldContext_MinionTask_data(ctx, field)
+			case "dataSize":
+				return ec.fieldContext_MinionTask_dataSize(ctx, field)
+			case "dataTruncated":
+				return ec.fieldContext_MinionTask_dataTruncated(ctx, field)
+			case "dataProblem":
+				return ec.fieldContext_MinionTask_dataProblem(ctx, field)
+			case "missingParts":
+				return ec.fieldContext_MinionTask_missingParts(ctx, field)
+			case "file":
+				return ec.fieldContext_MinionTask_file(ctx, field)
+			case "files":
+				return ec.fieldContext_MinionTask_files(ctx, field)
+			case "upload":
+				return ec.fieldContext_MinionTask_upload(ctx, field)
+			case "stream":
+				return ec.fieldContext_MinionTask_stream(ctx, field)
+			case "document":
+				return ec.fieldContext_MinionTask_document(ctx, field)
+			case "composite":
+				return ec.fieldContext_MinionTask_composite(ctx, field)
+			case "parentId":
+				return ec.fieldContext_MinionTask_parentId(ctx, field)
+			case "subtaskAs":
+				return ec.fieldContext_MinionTask_subtaskAs(ctx, field)
+			case "connectionText":
+				return ec.fieldContext_MinionTask_connectionText(ctx, field)
+			case "cleanup":
+				return ec.fieldContext_MinionTask_cleanup(ctx, field)
+			case "resultOf":
+				return ec.fieldContext_MinionTask_resultOf(ctx, field)
+			case "factory":
+				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "delegate":
+				return ec.fieldContext_MinionTask_delegate(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTask", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteMinionTaskResult_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -96314,6 +97307,71 @@ func (ec *executionContext) fieldContext_Mutation_deleteOperationFile(ctx contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_deleteOperationFile_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteRegistryBrowserTree(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_deleteRegistryBrowserTree,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteRegistryBrowserTree(ctx, fc.Args["sessionId"].(string), fc.Args["path"].(string), fc.Args["hkcuScope"].(*string), fc.Args["reason"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.DeleteRegSnapshotTreeResult
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.DeleteRegSnapshotTreeResult
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNDeleteRegSnapshotTreeResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDeleteRegSnapshotTreeResult,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_deleteRegistryBrowserTree(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "deletedKeys":
+				return ec.fieldContext_DeleteRegSnapshotTreeResult_deletedKeys(ctx, field)
+			case "deletedValues":
+				return ec.fieldContext_DeleteRegSnapshotTreeResult_deletedValues(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type DeleteRegSnapshotTreeResult", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteRegistryBrowserTree_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -109233,6 +110291,14 @@ func (ec *executionContext) fieldContext_Query_minionTask(ctx context.Context, f
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -124619,6 +125685,14 @@ func (ec *executionContext) fieldContext_Subscription_minionTaskChanged(ctx cont
 				return ec.fieldContext_MinionTask_resultOf(ctx, field)
 			case "factory":
 				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -144679,6 +145753,94 @@ func (ec *executionContext) _CredentialsCreated(ctx context.Context, sel ast.Sel
 	return out
 }
 
+var deleteFsSnapshotTreeResultImplementors = []string{"DeleteFsSnapshotTreeResult"}
+
+func (ec *executionContext) _DeleteFsSnapshotTreeResult(ctx context.Context, sel ast.SelectionSet, obj *model.DeleteFsSnapshotTreeResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deleteFsSnapshotTreeResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeleteFsSnapshotTreeResult")
+		case "deletedEntries":
+			out.Values[i] = ec._DeleteFsSnapshotTreeResult_deletedEntries(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deletedFiles":
+			out.Values[i] = ec._DeleteFsSnapshotTreeResult_deletedFiles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var deleteRegSnapshotTreeResultImplementors = []string{"DeleteRegSnapshotTreeResult"}
+
+func (ec *executionContext) _DeleteRegSnapshotTreeResult(ctx context.Context, sel ast.SelectionSet, obj *model.DeleteRegSnapshotTreeResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deleteRegSnapshotTreeResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeleteRegSnapshotTreeResult")
+		case "deletedKeys":
+			out.Values[i] = ec._DeleteRegSnapshotTreeResult_deletedKeys(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deletedValues":
+			out.Values[i] = ec._DeleteRegSnapshotTreeResult_deletedValues(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var distributionChannelImplementors = []string{"DistributionChannel"}
 
 func (ec *executionContext) _DistributionChannel(ctx context.Context, sel ast.SelectionSet, obj *model.DistributionChannel) graphql.Marshaler {
@@ -148282,6 +149444,14 @@ func (ec *executionContext) _MinionFile(ctx context.Context, sel ast.SelectionSe
 			}
 		case "doneAt":
 			out.Values[i] = ec._MinionFile_doneAt(ctx, field, obj)
+		case "deletedAt":
+			out.Values[i] = ec._MinionFile_deletedAt(ctx, field, obj)
+		case "deletedBy":
+			out.Values[i] = ec._MinionFile_deletedBy(ctx, field, obj)
+		case "deletedByName":
+			out.Values[i] = ec._MinionFile_deletedByName(ctx, field, obj)
+		case "deletedReason":
+			out.Values[i] = ec._MinionFile_deletedReason(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -151942,6 +153112,14 @@ func (ec *executionContext) _MinionTask(ctx context.Context, sel ast.SelectionSe
 			out.Values[i] = ec._MinionTask_resultOf(ctx, field, obj)
 		case "factory":
 			out.Values[i] = ec._MinionTask_factory(ctx, field, obj)
+		case "resultDeletedAt":
+			out.Values[i] = ec._MinionTask_resultDeletedAt(ctx, field, obj)
+		case "resultDeletedBy":
+			out.Values[i] = ec._MinionTask_resultDeletedBy(ctx, field, obj)
+		case "resultDeletedByName":
+			out.Values[i] = ec._MinionTask_resultDeletedByName(ctx, field, obj)
+		case "resultDeletedReason":
+			out.Values[i] = ec._MinionTask_resultDeletedReason(ctx, field, obj)
 		case "delegate":
 			field := field
 
@@ -155040,6 +156218,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "deleteFileBrowserTree":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteFileBrowserTree(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "publishOperatorFocus":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_publishOperatorFocus(ctx, field)
@@ -155381,6 +156566,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "deleteMinionTaskResult":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteMinionTaskResult(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "minionStreamLink":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_minionStreamLink(ctx, field)
@@ -155468,6 +156660,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "deleteOperationFile":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteOperationFile(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteRegistryBrowserTree":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteRegistryBrowserTree(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -169875,6 +171074,34 @@ func (ec *executionContext) marshalNDateTime2string(ctx context.Context, sel ast
 		}
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNDeleteFsSnapshotTreeResult2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDeleteFsSnapshotTreeResult(ctx context.Context, sel ast.SelectionSet, v model.DeleteFsSnapshotTreeResult) graphql.Marshaler {
+	return ec._DeleteFsSnapshotTreeResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDeleteFsSnapshotTreeResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDeleteFsSnapshotTreeResult(ctx context.Context, sel ast.SelectionSet, v *model.DeleteFsSnapshotTreeResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DeleteFsSnapshotTreeResult(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDeleteRegSnapshotTreeResult2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDeleteRegSnapshotTreeResult(ctx context.Context, sel ast.SelectionSet, v model.DeleteRegSnapshotTreeResult) graphql.Marshaler {
+	return ec._DeleteRegSnapshotTreeResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDeleteRegSnapshotTreeResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDeleteRegSnapshotTreeResult(ctx context.Context, sel ast.SelectionSet, v *model.DeleteRegSnapshotTreeResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DeleteRegSnapshotTreeResult(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNDistributionChannel2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐDistributionChannelᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DistributionChannel) graphql.Marshaler {

@@ -199,6 +199,10 @@ func (mc *MinionTaskController) DownloadFile(c *gin.Context) {
 			mc.downloadComing(c, f)
 			return
 		}
+		if f.State == models.MinionFileDeleted {
+			c.JSON(http.StatusGone, responses.NewErrorResponse("the file was deleted"))
+			return
+		}
 		if f.State != models.MinionFileComplete {
 			c.JSON(http.StatusConflict, responses.NewErrorResponse("the file is %s", f.State))
 			return
@@ -232,6 +236,10 @@ func (mc *MinionTaskController) DownloadFile(c *gin.Context) {
 	if err != nil {
 		if body == nil && (f.State == models.MinionFileReceiving || f.State == models.MinionFileJoining) {
 			mc.downloadComing(c, f)
+			return
+		}
+		if f.State == models.MinionFileDeleted {
+			c.JSON(http.StatusGone, responses.NewErrorResponse("the file was deleted"))
 			return
 		}
 		c.JSON(http.StatusConflict, responses.NewErrorResponse("%s", err.Error()))
@@ -509,6 +517,10 @@ func (mc *MinionTaskController) DownloadProgress(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if t.ResultDeletedAt != nil {
+		c.JSON(http.StatusGone, responses.NewErrorResponse("the task's result was deleted"))
+		return
+	}
 	if t.Result != protocol.ResultMassFileDownload {
 		c.JSON(http.StatusNotFound, responses.NewErrorResponse("the task's result is not mass_file_download"))
 		return
@@ -576,6 +588,10 @@ func (mc *MinionTaskController) taskParts(c *gin.Context) (*models.MinionTask, [
 	ctx := c.Request.Context()
 	t, ok := mc.viewableTask(c)
 	if !ok {
+		return nil, nil, false
+	}
+	if t.ResultDeletedAt != nil {
+		c.JSON(http.StatusGone, responses.NewErrorResponse("the task's result was deleted"))
 		return nil, nil, false
 	}
 	id := t.TaskID

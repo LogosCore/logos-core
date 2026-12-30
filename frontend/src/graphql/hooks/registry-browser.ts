@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react"
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
 import { useSubscription } from "@/hooks/use-subscription"
 import {
+  DeleteRegistryBrowserTreeDocument,
   RegistryBrowserChangedDocument,
   RegistryBrowserDocument,
   RegistryBrowserKeysDocument,
@@ -36,6 +37,18 @@ export function useRegistryBrowser(sessionId: string) {
     queryKey: regBrowserKeys.machine(sessionId),
     queryFn: () => graphqlClient(RegistryBrowserDocument, { sessionId }),
     enabled: sessionId !== "",
+  })
+}
+
+export function useDeleteRegistryBrowserTree(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ path, hkcuScope, reason }: { path: string; hkcuScope?: string | null; reason: string }) =>
+      graphqlClient(DeleteRegistryBrowserTreeDocument, { sessionId, path, hkcuScope: hkcuScope || null, reason }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: regBrowserKeys.all })
+      void queryClient.invalidateQueries({ queryKey: ["timeline"] })
+    },
   })
 }
 

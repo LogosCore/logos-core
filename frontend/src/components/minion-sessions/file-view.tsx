@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
-import { CheckIcon, CopyIcon, DownloadIcon, EyeIcon, LoaderIcon, XIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, DownloadIcon, EyeIcon, LoaderIcon, Trash2Icon, XIcon } from "lucide-react"
 import { FilePreviewPane } from "@/components/file-preview/file-preview-pane"
 import { FileTypeIcon } from "@/components/file-preview/file-type-icon"
 import { canonicalContentType, filePreviewKind, liveKind, panelPreviews, type FilePreviewKind } from "@/components/file-preview/kind"
@@ -46,6 +46,7 @@ const STATE: Record<string, { label: string; className: string }> = {
   COMPLETE: { label: "Kept", className: "text-emerald-600 dark:text-emerald-400" },
   FAILED: { label: "Failed", className: "text-red-600 dark:text-red-400" },
   CANCELLED: { label: "Cancelled", className: "text-muted-foreground" },
+  DELETED: { label: "Removed", className: "text-muted-foreground" },
 }
 
 /** A path's last part, by either separator: the minion's host may be either kind. */
@@ -222,8 +223,16 @@ function FileOverview({
 }) {
   const state = STATE[f.state] ?? { label: f.state.toLowerCase(), className: "text-muted-foreground" }
   const coming = f.state === "RECEIVING" || f.state === "JOINING"
+  const removed = f.state === "DELETED"
   const pct = f.size > 0 ? Math.min(100, Math.round((f.received / f.size) * 100)) : 100
-  const Icon = f.state === "COMPLETE" ? CheckIcon : f.state === "FAILED" || f.state === "CANCELLED" ? XIcon : LoaderIcon
+  const Icon =
+    f.state === "COMPLETE"
+      ? CheckIcon
+      : removed
+        ? Trash2Icon
+        : f.state === "FAILED" || f.state === "CANCELLED"
+          ? XIcon
+          : LoaderIcon
   const typeName = fileTypeName(contentType ?? "", name)
   const sha256 = f.sha256 ?? null
   // A screenshot's picture is on no file system: its name, its size in
@@ -323,14 +332,28 @@ function FileOverview({
           <LabelRow label="SHA-256">
             {sha256 ? (
               <code className="font-mono text-xs break-all">{sha256}</code>
+            ) : removed ? (
+              <span className="text-muted-foreground">removed</span>
             ) : (
               <span className="text-muted-foreground">said with the last chunk</span>
             )}
           </LabelRow>
           <LabelRow label="State">
             <span className={state.className}>{state.label}</span>
-            {f.doneAt && <span className="text-muted-foreground tabular-nums"> · {formatDateTime(f.doneAt)}</span>}
+            {removed && f.deletedAt ? (
+              <span className="text-muted-foreground tabular-nums"> · {formatDateTime(f.deletedAt)}</span>
+            ) : (
+              f.doneAt && <span className="text-muted-foreground tabular-nums"> · {formatDateTime(f.doneAt)}</span>
+            )}
           </LabelRow>
+          {removed && (f.deletedByName || f.deletedBy) && (
+            <LabelRow label="Removed by">{f.deletedByName || f.deletedBy}</LabelRow>
+          )}
+          {removed && f.deletedReason && (
+            <LabelRow label="Reason">
+              <span className="whitespace-pre-wrap">{f.deletedReason}</span>
+            </LabelRow>
+          )}
         </InfoCard>
         {f.state === "COMPLETE" && sha256 && <VerifyHashCard name={savedName(f.name, `file-${f.id.slice(0, 8)}`)} sha256={sha256} />}
       </div>

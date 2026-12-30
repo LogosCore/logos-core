@@ -193,7 +193,7 @@ func (s *Service) TakeChunk(ctx context.Context, session *models.MinionSession, 
 	switch f.State {
 	case models.MinionFileComplete, models.MinionFileJoining:
 		return Reply{Next: f.Received}, nil
-	case models.MinionFileFailed, models.MinionFileCancelled:
+	case models.MinionFileFailed, models.MinionFileCancelled, models.MinionFileDeleted:
 		return refuse(protocol.ErrItemBadMessage, "the transfer ended: "+f.Err), nil
 	}
 	if c.Off > math.MaxInt64-uint64(len(c.Data)) {
@@ -713,6 +713,86 @@ func (s *Service) DeleteScreenshot(ctx context.Context, fileID uuid.UUID) (*mode
 	}
 	s.publish(f)
 	return f, nil
+}
+
+// PurgeTaskFiles permanently deletes the files owned by taskID (their bytes,
+// thumbnails, staging chunks and records) and unlinks taskID from any files it
+// only borrowed via AlsoTasks (such as a composite parent borrowing a subtask's
+// file). Returns the IDs of files that were deleted.
+func (s *Service) PurgeTaskFiles(ctx context.Context, taskID uuid.UUID) ([]uuid.UUID, error) {
+	files, err := s.files.ListByTask(ctx, taskID, 0)
+	if err != nil {
+		return nil, err
+	}
+	var deleted []uuid.UUID
+	for _, f := range files {
+		if f.TaskID != taskID {
+			if err := s.files.RemoveAlsoTask(ctx, f.FileID, taskID); err != nil {
+				return deleted, err
+			}
+			continue
+		}
+		_ = s.store.Delete(ctx, objectKey(f.FileID))
+		if f.Thumb || f.Kind == models.MinionFileKindScreenshot {
+			_ = s.store.Delete(ctx, thumbKey(f.FileID))
+		}
+		s.dropStaging(ctx, f)
+		if err := s.files.Delete(ctx, f.FileID); err != nil {
+			return deleted, err
+		}
+		deleted = append(deleted, f.FileID)
+		s.changes.notify(f.FileID)
+		if s.bus != nil {
+			for _, also := range f.AlsoTasks {
+				if also != taskID {
+					s.bus.Publish(eventbus.NewMinionTaskChangedEvent(eventbus.MinionTaskEventPayload{
+						TaskID: also.String(), SessionID: f.SessionID.String(), OperationID: f.OperationID.String(),
+					}))
+				}
+			}
+		}
+	}
+	return deleted, nil
+}
+
+// RemoveDownloadedFile deletes a downloaded file's bytes, thumbnail and
+// staging chunks while marking its MinionFile row DELETED so its task shows
+// who removed the file, when and why. Returns true when a non-deleted file
+// was transitioned to DELETED.
+func (s *Service) RemoveDownloadedFile(ctx context.Context, fileID, by uuid.UUID, reason string, at time.Time) (bool, error) {
+	f, err := s.files.FindByID(ctx, fileID)
+	if repository.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if f.State == models.MinionFileDeleted {
+		return false, nil
+	}
+	_ = s.store.Delete(ctx, objectKey(f.FileID))
+	if f.Thumb || f.Kind == models.MinionFileKindScreenshot {
+		_ = s.store.Delete(ctx, thumbKey(f.FileID))
+	}
+	s.dropStaging(ctx, *f)
+	after, err := s.files.MarkDeleted(ctx, f.FileID, by, reason, at)
+	if repository.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	s.publish(after)
+	if s.bus != nil {
+		for _, also := range after.AlsoTasks {
+			if also != after.TaskID {
+				s.bus.Publish(eventbus.NewMinionTaskChangedEvent(eventbus.MinionTaskEventPayload{
+					TaskID: also.String(), SessionID: after.SessionID.String(), OperationID: after.OperationID.String(),
+				}))
+			}
+		}
+	}
+	return true, nil
 }
 
 // DeleteByOperation drops an operation's files, bytes and all.

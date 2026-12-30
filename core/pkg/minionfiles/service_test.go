@@ -171,7 +171,7 @@ func (m *memFiles) ListByTask(_ context.Context, t uuid.UUID, limit int64) ([]mo
 	defer m.mu.Unlock()
 	var out []models.MinionFile
 	for _, f := range m.files {
-		if f.TaskID == t {
+		if f.TaskID == t || slices.Contains(f.AlsoTasks, t) {
 			out = append(out, *f)
 		}
 	}
@@ -180,6 +180,32 @@ func (m *memFiles) ListByTask(_ context.Context, t uuid.UUID, limit int64) ([]mo
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+func (m *memFiles) RemoveAlsoTask(_ context.Context, fileID, taskID uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if f := m.files[fileID]; f != nil {
+		f.AlsoTasks = slices.DeleteFunc(f.AlsoTasks, func(id uuid.UUID) bool { return id == taskID })
+	}
+	return nil
+}
+
+func (m *memFiles) MarkDeleted(_ context.Context, fileID, by uuid.UUID, reason string, at time.Time) (*models.MinionFile, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	f := m.files[fileID]
+	if f == nil || f.State == models.MinionFileDeleted {
+		return nil, repository.ErrNotFound
+	}
+	f.State = models.MinionFileDeleted
+	f.Thumb = false
+	f.DeletedAt = &at
+	f.DeletedBy = &by
+	f.DeletedReason = reason
+	f.SHA256 = nil
+	cp := *f
+	return &cp, nil
 }
 
 func (m *memFiles) Advance(_ context.Context, id uuid.UUID, off, n int64, at time.Time, set bson.M) (*models.MinionFile, error) {
@@ -585,5 +611,76 @@ func TestSingleChunkFastPathAndStringsRanged(t *testing.T) {
 		Xfer: xfer, Path: "/tmp/one.bin", Size: total + 1, SHA256: sum[:],
 	}); !strings.Contains(p, "bytes") {
 		t.Fatalf("CheckDownload wrong size: %q", p)
+	}
+}
+
+func TestPurgeTaskFilesAndRemoveDownloadedFile(t *testing.T) {
+	s, store, files, session, subtaskID := setup(t)
+	ctx := context.Background()
+	parentTaskID := uuid.New()
+	ownTaskID := uuid.New()
+
+	// 1. Subtask file borrowed by composite parent via AlsoTasks.
+	subBody := []byte("subtask-loot")
+	subSum := sha256.Sum256(subBody)
+	subTotal := uint64(len(subBody))
+	if _, err := s.TakeChunk(ctx, session, protocol.ChunkItem{
+		Xfer: bytes.Repeat([]byte{0x22}, 16), Off: 0, Data: subBody, Total: &subTotal, Task: subtaskID[:], Name: "/tmp/sub.bin", SHA256: subSum[:],
+	}, false); err != nil {
+		t.Fatalf("TakeChunk(subtask): %v", err)
+	}
+	subFile, err := files.FindByTask(ctx, subtaskID)
+	if err != nil {
+		t.Fatalf("FindByTask(subtask): %v", err)
+	}
+	files.mu.Lock()
+	files.files[subFile.FileID].AlsoTasks = []uuid.UUID{parentTaskID}
+	files.mu.Unlock()
+
+	// Purging ONLY the composite parent unlinks AlsoTasks without deleting subtask's file or bytes.
+	deletedIDs, err := s.PurgeTaskFiles(ctx, parentTaskID)
+	if err != nil || len(deletedIDs) != 0 {
+		t.Fatalf("PurgeTaskFiles(parent): ids=%v err=%v", deletedIDs, err)
+	}
+	if store.keys("files/") != 1 {
+		t.Fatalf("expected subtask blob preserved, got files=%d", store.keys("files/"))
+	}
+	if afterSub, err := files.FindByID(ctx, subFile.FileID); err != nil || len(afterSub.AlsoTasks) != 0 {
+		t.Fatalf("expected parent unlinked from AlsoTasks: %+v err=%v", afterSub, err)
+	}
+
+	// 2. RemoveDownloadedFile (FS snapshot tree delete) removes bytes but keeps row as DELETED with attribution.
+	adminID := uuid.New()
+	removedAt := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	removed, err := s.RemoveDownloadedFile(ctx, subFile.FileID, adminID, "out of scope tree", removedAt)
+	if err != nil || !removed {
+		t.Fatalf("RemoveDownloadedFile: removed=%v err=%v", removed, err)
+	}
+	if store.keys("files/") != 0 {
+		t.Fatalf("expected blob deleted from store, got files=%d", store.keys("files/"))
+	}
+	tombstone, err := files.FindByID(ctx, subFile.FileID)
+	if err != nil || tombstone.State != models.MinionFileDeleted || tombstone.DeletedBy == nil || *tombstone.DeletedBy != adminID || tombstone.DeletedReason != "out of scope tree" {
+		t.Fatalf("expected DELETED tombstone with attribution, got %+v err=%v", tombstone, err)
+	}
+
+	// 3. PurgeTaskFiles on the owning task hard-deletes both bytes and row.
+	ownFileID := uuid.New()
+	_ = files.Insert(ctx, &models.MinionFile{
+		FileID: ownFileID, OperationID: session.OperationID, SessionID: session.SessionID,
+		TaskID: ownTaskID, Name: "/tmp/own.bin", Total: 4, Received: 4, State: models.MinionFileComplete, Thumb: true,
+	})
+	_ = store.Put(ctx, objectKey(ownFileID), bytes.NewReader([]byte("abcd")), 4, "application/octet-stream")
+	_ = store.Put(ctx, thumbKey(ownFileID), bytes.NewReader([]byte("jpeg")), 4, "image/jpeg")
+
+	deletedIDs, err = s.PurgeTaskFiles(ctx, ownTaskID)
+	if err != nil || len(deletedIDs) != 1 || deletedIDs[0] != ownFileID {
+		t.Fatalf("PurgeTaskFiles(own): ids=%v err=%v", deletedIDs, err)
+	}
+	if store.keys("files/") != 0 || store.keys("thumbs/") != 0 {
+		t.Fatalf("expected own file and thumb deleted from store: files=%d thumbs=%d", store.keys("files/"), store.keys("thumbs/"))
+	}
+	if _, err := files.FindByID(ctx, ownFileID); !repository.IsNotFound(err) {
+		t.Fatalf("expected own file row deleted, err=%v", err)
 	}
 }

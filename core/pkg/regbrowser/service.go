@@ -433,6 +433,37 @@ func (s *Service) Search(ctx context.Context, op uuid.UUID, machine, scopeKey, r
 	return s.entries.Search(ctx, op, machine, scopeKey, rootKey, pattern, showDeleted, after, first)
 }
 
+// DeleteTree hard-deletes rawPath and all subkeys and values under it from
+// machine's registry snapshot.
+func (s *Service) DeleteTree(ctx context.Context, op uuid.UUID, machine, requestedScope, rawPath string) (string, string, int64, int64, error) {
+	norm, parent, err := protocol.NormalizeRegPath(rawPath)
+	if err != nil {
+		return "", "", 0, 0, err
+	}
+	scopeKey := scopeForPath(norm, requestedScope)
+	hive, _, _ := strings.Cut(norm, `\`)
+	if hive == "HKCU" && scopeKey == "" {
+		return "", "", 0, 0, fmt.Errorf("hkcuScope is required for HKCU paths")
+	}
+	deletedKeys, deletedValues, err := s.entries.DeleteTree(ctx, op, machine, scopeKey, strings.ToLower(norm))
+	if err != nil {
+		return "", "", 0, 0, err
+	}
+	if s.bus != nil {
+		changedKey := parent
+		if changedKey == "" {
+			changedKey = norm
+		}
+		s.bus.Publish(eventbus.NewRegBrowserChangedEvent(eventbus.RegBrowserEventPayload{
+			OperationID: op.String(),
+			Machine:     machine,
+			ScopeKey:    scopeKey,
+			KeyPath:     changedKey,
+		}))
+	}
+	return scopeKey, norm, deletedKeys, deletedValues, nil
+}
+
 func scopeForPath(normPath, hkcuScope string) string {
 	hive, _, _ := strings.Cut(normPath, `\`)
 	if hive == "HKCU" {

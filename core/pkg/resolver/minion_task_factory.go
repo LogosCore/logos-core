@@ -193,6 +193,7 @@ func (r *minionTaskResolver) Files(ctx context.Context, task *model.MinionTask) 
 	for i := range files {
 		out = append(out, minionFileModel(&files[i]))
 	}
+	r.populateFileDeletedByNames(ctx, out)
 	return out, nil
 }
 

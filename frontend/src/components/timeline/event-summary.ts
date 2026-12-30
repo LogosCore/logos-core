@@ -32,6 +32,12 @@ export function renderEventSummary(event: TimelineEventFieldsFragment): string {
       // is surfaced via the dialog's "Actor" row, so we keep the headline
       // focused on what was annotated rather than who did it.
       return name
+    case "minion_task.result_deleted":
+      return `${actor} deleted result of command "${name}"`
+    case "file_browser.tree_deleted":
+      return `${actor} deleted file snapshot tree "${name}"`
+    case "reg_browser.tree_deleted":
+      return `${actor} deleted registry snapshot tree "${name}"`
     default:
       return `${actor} ${humaniseTopic(event.topic)} ${humaniseKind(
         event.subjectKind,
@@ -83,6 +89,12 @@ function subjectKindNoun(subjectKind: string, count: number): string {
       return `custom event${plural}`
     case "task":
       return `task${plural}`
+    case "minion_task":
+      return `command result deletion${plural}`
+    case "fs_snapshot":
+      return `file snapshot deletion${plural}`
+    case "reg_snapshot":
+      return `registry snapshot deletion${plural}`
     default:
       return `event${plural}`
   }
@@ -122,6 +134,19 @@ export function parseCustomEventDescription(
     const parsed = JSON.parse(metadata) as Record<string, unknown>
     const desc = parsed.description
     return typeof desc === "string" ? desc : ""
+  } catch {
+    return ""
+  }
+}
+
+export function parseEventDeletionReason(
+  metadata: string | null | undefined,
+): string {
+  if (!metadata) return ""
+  try {
+    const parsed = JSON.parse(metadata) as Record<string, unknown>
+    const reason = parsed.reason
+    return typeof reason === "string" ? reason : ""
   } catch {
     return ""
   }

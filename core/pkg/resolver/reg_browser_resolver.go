@@ -22,6 +22,7 @@ type TaskRegBrowser interface {
 	Keys(ctx context.Context, op uuid.UUID, machine, scopeKey, parentPath string, q repository.RegKeyQuery) ([]models.RegKeyEntry, string, error)
 	Values(ctx context.Context, op uuid.UUID, machine, scopeKey, keyPath string, q repository.RegValueQuery) ([]models.RegValueEntry, string, error)
 	Search(ctx context.Context, op uuid.UUID, machine, scopeKey, rootPath, query string, showDeleted bool, after string, first int64) ([]repository.RegSearchHit, string, error)
+	DeleteTree(ctx context.Context, op uuid.UUID, machine, requestedScope, rawPath string) (scopeKey, normPath string, deletedKeys, deletedValues int64, err error)
 }
 
 func (r *minionTaskResolver) regMachineOf(ctx context.Context, sessionID string) (*models.MinionSession, string, []models.MinionSession, error) {

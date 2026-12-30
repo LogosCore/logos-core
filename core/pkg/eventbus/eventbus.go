@@ -130,6 +130,13 @@ const (
 	// (docs: contracts/registry-browser.md); subscribers re-read its keys.
 	TopicRegBrowserChanged Topic = "reg_browser.changed"
 
+	// Admin deletion audit events — persisted to the operation timeline by
+	// pkg/events.Logger so every redaction of a command result or snapshot
+	// subtree is transparent (who, when, what, and why).
+	TopicMinionTaskResultDeleted Topic = "minion_task.result_deleted"
+	TopicFileBrowserTreeDeleted  Topic = "file_browser.tree_deleted"
+	TopicRegBrowserTreeDeleted   Topic = "reg_browser.tree_deleted"
+
 	// Module lifecycle events — emitted by the lifecycle Service + reaper
 	// (control plane) and the ModuleResolver (admin remove). Power the
 	// real-time Modules admin page; subscribers refetch the changed row via

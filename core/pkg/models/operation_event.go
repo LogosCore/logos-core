@@ -27,6 +27,10 @@ const (
 	// events.Logger — so this kind currently appears only on agent-authored
 	// rows.
 	SubjectKindHost SubjectKind = "host"
+	// Admin redaction / snapshot deletion audit rows on the timeline.
+	SubjectKindMinionTask  SubjectKind = "minion_task"
+	SubjectKindFsSnapshot  SubjectKind = "fs_snapshot"
+	SubjectKindRegSnapshot SubjectKind = "reg_snapshot"
 )
 
 // EventActorType identifies who originated an event. Mirrors

@@ -15,15 +15,18 @@ import {
   SquareTerminalIcon,
   StarIcon,
   TimerIcon,
+  Trash2Icon,
   WrapTextIcon,
   XIcon,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { InfoCard, LabelRow } from "@/components/ui/info-card"
 import { LazyJsonEditor, preloadJsonEditor } from "@/components/ui/lazy-json-editor"
 import { useMinionTaskDocument, useMinionTaskFeedback, useMinionTaskOutput } from "@/graphql/hooks/minion-tasks"
 import { useMinionSession } from "@/graphql/hooks/minion-sessions"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { useSteadyTitle } from "@/hooks/use-steady-title"
+import { formatDateTime } from "@/lib/date-format"
 import { formatAbsolute } from "@/lib/relative-time"
 import { cn } from "@/lib/utils"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
@@ -122,6 +125,7 @@ export function TaskDetail({
   command,
   canWrite,
   canMark,
+  onDeleteResult,
   onQueued,
   onOpenPath,
   listCommands,
@@ -157,6 +161,8 @@ export function TaskDetail({
   canWrite: boolean
   /** Whether the caller marks tasks important: an operator, whatever the session's state. */
   canMark: boolean
+  /** Opens confirmation to delete this command's result (admin only). */
+  onDeleteResult?: (t: Task) => void
   onQueued: (t: Task) => void
   /** Lists another path (a folder opened in a listing): with commandId, or
    *  the task's own command again; absent where the viewer may not give
@@ -216,6 +222,8 @@ export function TaskDetail({
 }) {
   const held = useTaskWaiting(t.sessionId, { live: true })
   const [stopDialogOpen, setStopDialogOpen] = useState(false)
+  const resultDeleted = !!t.resultDeletedAt
+  const canDeleteResult = !!onDeleteResult && FINISHED.has(t.state) && !resultDeleted
   const line = lineOf(t.command, t.args as Record<string, unknown> | null, command)
   const actions = useTaskActions(t, line, { canWrite, canMark, onQueued })
   // Read again when they change: more output, a part with data, its end.
@@ -224,7 +232,11 @@ export function TaskDetail({
   // And again when the session's encoding, what core reads it as, changes.
   const session = useMinionSession(t.sessionId).data?.minionSession
   const outputEncoding = session?.outputEncoding ?? null
-  const outputQ = useMinionTaskOutput(t.id, `${t.outputSize}:${t.dataParts}:${t.state}:${outputEncoding ?? ""}`, FINISHED.has(t.state))
+  const outputQ = useMinionTaskOutput(
+    resultDeleted ? null : t.id,
+    `${t.outputSize}:${t.dataParts}:${t.state}:${outputEncoding ?? ""}:${t.resultDeletedAt ?? ""}`,
+    FINISHED.has(t.state),
+  )
   const detail = outputQ.data?.minionTask
   const output = detail?.output ?? ""
   const data = (detail?.data as Record<string, unknown> | null | undefined) ?? null
@@ -267,22 +279,25 @@ export function TaskDetail({
   const isMedia = t.result === "media_stream"
   // Its sessions are recorded: a desktop's, or a terminal's; a media
   // stream itself.
-  const recorded = isDesktop || (t.tunnel != null && !t.tunnel.reverse && t.tunnel.front === FRONT_TERMINAL) || isMedia
+  const recorded =
+    !resultDeleted &&
+    (isDesktop || (t.tunnel != null && !t.tunnel.reverse && t.tunnel.front === FRONT_TERMINAL) || isMedia)
   // A delegate task's: what it serves and carries.
   const isDelegate = t.delegate != null
   // A composite command's: what its factory's code decided.
   const isComposite = t.composite != null
   const hasData =
-    (isFile && t.file != null) ||
-    isUpload ||
-    isStream ||
-    isTunnel ||
-    isDelegate ||
-    // Its events are not its parts' data: a part may carry nothing else.
-    (t.result === "event_sequence" && t.parts > 0) ||
-    // A media stream plays live: its frames are never data.
-    isMedia ||
-    (detail ? data !== null : t.dataSize > 0 || (t.outputSize === 0 && t.parts > 0))
+    !resultDeleted &&
+    ((isFile && t.file != null) ||
+      isUpload ||
+      isStream ||
+      isTunnel ||
+      isDelegate ||
+      // Its events are not its parts' data: a part may carry nothing else.
+      (t.result === "event_sequence" && t.parts > 0) ||
+      // A media stream plays live: its frames are never data.
+      isMedia ||
+      (detail ? data !== null : t.dataSize > 0 || (t.outputSize === 0 && t.parts > 0)))
   // The result's view, for data that fits it; the rest shows raw.
   const listing = t.result === "dir_listing" && !t.dataProblem ? readDirListing(data) : null
   const walk = t.result === "dir_walk" && !t.dataProblem ? readDirWalk(data) : null
@@ -349,7 +364,7 @@ export function TaskDetail({
   // The stored task, read while its tab is open, again as it changes.
   const documentQ = useMinionTaskDocument(
     t.id,
-    [t.state, t.parts, t.sendCount, t.ackedAt, t.cancelRequestedAt, t.factory?.instance, t.factory?.acceptedAt, t.factory?.waiting].join(":"),
+    [t.state, t.parts, t.sendCount, t.ackedAt, t.cancelRequestedAt, t.resultDeletedAt, t.factory?.instance, t.factory?.acceptedAt, t.factory?.waiting].join(":"),
     shown === "json",
   )
   // The editor's code, ahead of the JSON tab or raw data being opened.
@@ -437,7 +452,7 @@ export function TaskDetail({
           <TaskTimes t={t} />
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          {shown === "output" && !helpView && (
+          {shown === "output" && !helpView && !resultDeleted && (
             <Button variant={wrap ? "secondary" : "ghost"} size="icon-xs" title={wrap ? "Lines wrap" : "Lines do not wrap"} aria-label="Wrap lines" aria-pressed={wrap}
               onClick={() => {
                 saveFlag(WRAP_KEY, !wrap)
@@ -457,7 +472,7 @@ export function TaskDetail({
               <BracesIcon />
             </Button>
           )}
-          {shown === "recordings" || shown === "composite" || shown === "files" || (shown === "data" && (isTunnel || isDelegate)) ? null : shown === "data" ? (
+          {shown === "recordings" || shown === "composite" || shown === "files" || (shown === "output" && resultDeleted) || (shown === "data" && (isTunnel || isDelegate)) ? null : shown === "data" ? (
             <>
               <Button variant="ghost" size="icon-xs" title="Copy the data as JSON" aria-label="Copy the data" disabled={!data}
                 onClick={() => void copyToClipboard(JSON.stringify(data, null, 2), "data")}>
@@ -546,6 +561,17 @@ export function TaskDetail({
               <SquareIcon />
             </Button>
           )}
+          {canDeleteResult && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="Delete command result"
+              aria-label="Delete command result"
+              onClick={() => onDeleteResult(t)}
+            >
+              <Trash2Icon />
+            </Button>
+          )}
         </div>
       </div>
       <LazyScheduleStopDialog open={stopDialogOpen} onClose={() => setStopDialogOpen(false)} task={t} />
@@ -557,7 +583,7 @@ export function TaskDetail({
         session={session}
         canPick={canMark}
       />
-      {t.err && <div className="border-b px-3 py-1 font-mono text-xs whitespace-pre-wrap text-red-600 dark:text-red-400">{t.err}</div>}
+      {!resultDeleted && t.err && <div className="border-b px-3 py-1 font-mono text-xs whitespace-pre-wrap text-red-600 dark:text-red-400">{t.err}</div>}
       {t.cancelReason && <div className="border-b px-3 py-1 text-xs text-muted-foreground">{t.cancelReason}</div>}
 
       {shown === "composite" ? (
@@ -578,6 +604,22 @@ export function TaskDetail({
           loading={feedbackQ.isLoading}
           onOpenSession={() => openRecord({ kind: "session", id: sessionId, tab: "feedback" })}
         />
+      ) : shown === "output" && t.resultDeletedAt ? (
+        <div className="flex min-h-0 flex-1 items-start overflow-auto">
+          <div className="flex w-full max-w-2xl flex-col gap-4 p-4">
+            <InfoCard title="Result deleted" labelWidth="w-28">
+              <LabelRow label="Deleted by">{t.resultDeletedByName || t.resultDeletedBy || "admin"}</LabelRow>
+              <LabelRow label="Deleted at">
+                <span className="tabular-nums">{formatDateTime(t.resultDeletedAt)}</span>
+              </LabelRow>
+              {t.resultDeletedReason && (
+                <LabelRow label="Reason">
+                  <span className="whitespace-pre-wrap">{t.resultDeletedReason}</span>
+                </LabelRow>
+              )}
+            </InfoCard>
+          </div>
+        </div>
       ) : shown === "output" && helpView ? (
         <CommandHelpView
           key={t.id}

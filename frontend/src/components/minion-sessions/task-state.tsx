@@ -227,6 +227,14 @@ export function StateLabel({ t, held }: { t: Task; held?: string | null }) {
           · stopped by core
         </span>
       )}
+      {t.resultDeletedAt && (
+        <span
+          className={muted}
+          title={`Result deleted by ${t.resultDeletedByName || t.resultDeletedBy || "admin"} on ${formatDateTime(t.resultDeletedAt)}${t.resultDeletedReason ? `: ${t.resultDeletedReason}` : ""}`}
+        >
+          · result deleted
+        </span>
+      )}
     </span>
   )
 }

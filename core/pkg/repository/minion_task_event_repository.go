@@ -63,6 +63,8 @@ type IMinionTaskEventRepository interface {
 		limit int) ([]models.MinionTaskEvent, error)
 	// Count counts the task's events f keeps.
 	Count(ctx context.Context, taskID uuid.UUID, f MinionTaskEventFilter) (int64, error)
+	// DeleteByTaskID deletes a task's event rows when its result is purged.
+	DeleteByTaskID(ctx context.Context, taskID uuid.UUID) (int64, error)
 	// DeleteByOperationID deletes an operation's events, with its tasks.
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
@@ -253,6 +255,14 @@ func (r *minionTaskEventRepository) List(ctx context.Context, taskID uuid.UUID, 
 
 func (r *minionTaskEventRepository) Count(ctx context.Context, taskID uuid.UUID, f MinionTaskEventFilter) (int64, error) {
 	return r.events.Find(ctx, eventFilter(taskID, f)).Count()
+}
+
+func (r *minionTaskEventRepository) DeleteByTaskID(ctx context.Context, taskID uuid.UUID) (int64, error) {
+	res, err := r.events.RemoveAll(ctx, bson.M{"task_id": taskID})
+	if err != nil || res == nil {
+		return 0, err
+	}
+	return res.DeletedCount, nil
 }
 
 func (r *minionTaskEventRepository) DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error {
