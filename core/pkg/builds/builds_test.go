@@ -1336,6 +1336,16 @@ func (f *fakeReservations) DeleteByBuildID(_ context.Context, id uuid.UUID) erro
 	return nil
 }
 
+func (f *fakeReservations) ReassignBuild(_ context.Context, fromBuildID, toBuildID uuid.UUID) error {
+	for sid, r := range f.rows {
+		if r.BuildID == fromBuildID {
+			r.BuildID = toBuildID
+			f.rows[sid] = r
+		}
+	}
+	return nil
+}
+
 func (f *fakeReservations) DeleteByOperationID(_ context.Context, op uuid.UUID) error {
 	for sid, r := range f.rows {
 		if r.OperationID == op {
@@ -1376,11 +1386,22 @@ func TestCreateBuildNewPersistedSession(t *testing.T) {
 		t.Fatalf("both kinds at once: %v", err)
 	}
 
+	// Deleting the original build while another build still references the
+	// reserved session transfers the reservation instead of deleting it.
 	if err := r.svc.DeleteBuild(context.Background(), b.BuildID.String(), alice); err != nil {
 		t.Fatal(err)
 	}
+	res, ok = r.reserved.rows[*again.PersistedSessionID]
+	if !ok || res.BuildID != again.BuildID {
+		t.Fatalf("reservation after deleting first build = %+v (ok=%v), want reassigned to %s", res, ok, again.BuildID)
+	}
+
+	// Deleting the last build referencing the unclaimed reservation removes it.
+	if err := r.svc.DeleteBuild(context.Background(), again.BuildID.String(), alice); err != nil {
+		t.Fatal(err)
+	}
 	if len(r.reserved.rows) != 0 {
-		t.Fatal("the reservation outlived its build")
+		t.Fatal("the reservation outlived its last build")
 	}
 }
 

@@ -377,6 +377,11 @@ type fakeReservations struct {
 	rows map[uuid.UUID]models.MinionSessionReservation
 }
 
+func (f *fakeReservations) Insert(_ context.Context, r *models.MinionSessionReservation) error {
+	f.rows[r.SessionID] = *r
+	return nil
+}
+
 func (f *fakeReservations) FindBySessionID(_ context.Context, id uuid.UUID) (*models.MinionSessionReservation, error) {
 	if r, ok := f.rows[id]; ok {
 		return &r, nil

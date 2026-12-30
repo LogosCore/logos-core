@@ -1150,6 +1150,10 @@ func (s *Service) claimReserved(ctx context.Context, from *sender, peer string, 
 	case res.OperationID != from.build.OperationID:
 		return refuse("the session is another operation's")
 	}
+	if !from.build.AllowNewSessions() {
+		s.logger.Info("minion session refused: new sessions from build are turned off", zap.String("build_id", from.build.BuildID.String()))
+		return nil, false, ErrUnopened
+	}
 	if err := s.reservations.Delete(ctx, sid); err != nil {
 		if repository.IsNotFound(err) {
 			return refuse("another claim opened the session first")
@@ -1157,7 +1161,20 @@ func (s *Service) claimReserved(ctx context.Context, from *sender, peer string, 
 		return nil, false, fmt.Errorf("take the reservation: %w", err)
 	}
 	items, err := s.newSession(ctx, from, peer, hello, sid, true)
-	return items, err == nil, err
+	if err != nil {
+		// Opening failed (for example a required hello_hook failed): restore
+		// the reservation if no session was stored, so the minion's retry can
+		// still claim its reserved persisted session.
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, fErr := s.sessions.FindBySessionID(dctx, sid); repository.IsNotFound(fErr) {
+			if rErr := s.reservations.Insert(dctx, res); rErr != nil {
+				s.logger.Warn("minion reservation: restore after failed open", zap.String("session_id", sid.String()), zap.Error(rErr))
+			}
+		}
+		return nil, false, err
+	}
+	return items, true, nil
 }
 
 // underSession answers a message sent under a session id, which came by p

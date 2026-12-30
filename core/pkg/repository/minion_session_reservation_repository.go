@@ -23,8 +23,11 @@ type IMinionSessionReservationRepository interface {
 	// IsNotFound when another claim took it first.
 	Delete(ctx context.Context, sessionID uuid.UUID) error
 	// DeleteByBuildID and DeleteByOperationID drop unclaimed reservations
-	// with their build or operation.
+	// with their build or operation. ReassignBuild moves an unclaimed
+	// reservation to another build that still references it before the
+	// original build is deleted.
 	DeleteByBuildID(ctx context.Context, buildID uuid.UUID) error
+	ReassignBuild(ctx context.Context, fromBuildID, toBuildID uuid.UUID) error
 	DeleteByOperationID(ctx context.Context, operationID uuid.UUID) error
 }
 
@@ -58,6 +61,11 @@ func (r *minionSessionReservationRepository) Delete(ctx context.Context, session
 
 func (r *minionSessionReservationRepository) DeleteByBuildID(ctx context.Context, buildID uuid.UUID) error {
 	_, err := r.coll.RemoveAll(ctx, bson.M{"build_id": buildID})
+	return err
+}
+
+func (r *minionSessionReservationRepository) ReassignBuild(ctx context.Context, fromBuildID, toBuildID uuid.UUID) error {
+	_, err := r.coll.UpdateAll(ctx, bson.M{"build_id": fromBuildID}, bson.M{"$set": bson.M{"build_id": toBuildID}})
 	return err
 }
 

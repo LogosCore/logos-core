@@ -142,6 +142,10 @@ type IBuildRepository interface {
 	CountByCredentialIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error)
 	// FindByBuildID returns one build; IsNotFound on a miss.
 	FindByBuildID(ctx context.Context, buildID uuid.UUID) (*models.Build, error)
+	// FindOtherByPersistedSessionID returns another build in operationID that
+	// references sessionID as its persisted session (excluding excludeBuildID);
+	// IsNotFound when none exists.
+	FindOtherByPersistedSessionID(ctx context.Context, operationID, sessionID, excludeBuildID uuid.UUID) (*models.Build, error)
 	// List returns an operation's builds, newest first, at most limit (0:
 	// all).
 	List(ctx context.Context, operationID uuid.UUID, limit int64) ([]models.Build, error)
@@ -231,6 +235,7 @@ func NewBuildRepository(db database.Database) IBuildRepository {
 		{Key: []string{"file_ids"}},
 		{Key: []string{"credential_ids"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 		{Key: []string{"operation_id", "input_build_ids"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
+		{Key: []string{"operation_id", "persisted_session_id"}, IndexOptions: new(options.IndexOptions).SetSparse(true)},
 	})
 	return &buildRepository{coll: db.Collection(buildCollection)}
 }
@@ -303,6 +308,19 @@ func countByCredentialIDs(ctx context.Context, coll database.Collection, ids []u
 func (r *buildRepository) FindByBuildID(ctx context.Context, buildID uuid.UUID) (*models.Build, error) {
 	var b models.Build
 	if err := r.coll.Find(ctx, bson.M{"build_id": buildID}).One(&b); err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+func (r *buildRepository) FindOtherByPersistedSessionID(ctx context.Context, operationID, sessionID, excludeBuildID uuid.UUID) (*models.Build, error) {
+	var b models.Build
+	err := r.coll.Find(ctx, bson.M{
+		"operation_id":         operationID,
+		"persisted_session_id": sessionID,
+		"build_id":             bson.M{"$ne": excludeBuildID},
+	}).One(&b)
+	if err != nil {
 		return nil, err
 	}
 	return &b, nil

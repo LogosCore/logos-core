@@ -164,6 +164,18 @@ func (f *fakeBuilds) FindByBuildID(_ context.Context, id uuid.UUID) (*models.Bui
 	return &cp, nil
 }
 
+func (f *fakeBuilds) FindOtherByPersistedSessionID(_ context.Context, op, sessionID, excludeBuildID uuid.UUID) (*models.Build, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, b := range f.rows {
+		if b.OperationID == op && b.BuildID != excludeBuildID && b.PersistedSessionID != nil && *b.PersistedSessionID == sessionID {
+			cp := *b
+			return &cp, nil
+		}
+	}
+	return nil, qmgo.ErrNoSuchDocuments
+}
+
 func (f *fakeBuilds) sorted(keep func(*models.Build) bool) []models.Build {
 	var out []models.Build
 	for _, b := range f.rows {

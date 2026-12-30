@@ -240,3 +240,74 @@ func TestHelloHookFailOpenAndFailClosed(t *testing.T) {
 		t.Fatalf("retry data = %q, want %q", hrOK.Data, "ready")
 	}
 }
+
+func TestClaimReservedPreservesReservationOnFailure(t *testing.T) {
+	// 1. Fail-closed hello_hook fails during first claim of a reserved session ->
+	// reservation must be restored so the minion's retry still claims the reserved UUID.
+	r := newRig(t)
+	rid := uuid.New()
+	r.build.PersistedSessionID = &rid
+	r.reserved.rows[rid] = models.MinionSessionReservation{
+		SessionID: rid, OperationID: r.build.OperationID, BuildID: r.build.BuildID,
+	}
+	scReq := helloHookSchema(r.build.Target, protocol.BuildHelloHook{Required: true})
+	reg := &fakeHelloReg{active: nil, latest: scReq}
+	rpcOK := &fakeHelloRPC{fn: func(string, string, protocol.FactoryHelloRequest) (protocol.ReplyEnvelope, error) {
+		raw, _ := json.Marshal(protocol.FactoryHelloReply{Data: []byte("hashmap")})
+		return protocol.ReplyEnvelope{Status: protocol.StatusOK, Payload: raw}, nil
+	}}
+	r.svc.WithHelloHook(rpcOK, reg, nil)
+
+	tid, keys := stageForTest(t, r)
+	h := hello("reserved-host")
+	h.SID = rid[:]
+	if _, err := r.sendUnder(t, tid, keys, protocol.NewMessageID(), h); err == nil {
+		t.Fatal("expected fail-closed error when required hello_hook factory is offline")
+	}
+	if len(r.sessions.rows) != 0 {
+		t.Fatalf("expected 0 sessions on failed reserved claim, got %d", len(r.sessions.rows))
+	}
+	if _, ok := r.reserved.rows[rid]; !ok {
+		t.Fatal("reservation was lost after failed hello_hook")
+	}
+
+	// Factory comes online -> retry claims the reserved session id!
+	reg.active = []models.Module{{
+		Type: "factory", Name: r.build.ModuleName,
+		Instance: "factory-1", RPCQueue: "logos.factory.rpc.factory-1", Build: scReq,
+	}}
+	reply, err := r.sendUnder(t, tid, keys, protocol.NewMessageID(), h)
+	if err != nil {
+		t.Fatalf("retry of reserved claim failed: %v", err)
+	}
+	var hr protocol.HelloResponseItem
+	if err := protocol.UnmarshalCBOR(r.openUnder(t, tid, keys, reply).Items[0], &hr); err != nil {
+		t.Fatalf("unmarshal retry reply: %v", err)
+	}
+	if !bytes.Equal(hr.SID, rid[:]) || !bytes.Equal(hr.Data, []byte("hashmap")) {
+		t.Fatalf("retry reply sid=%x data=%q, want sid=%x data=hashmap", hr.SID, hr.Data, rid[:])
+	}
+	if len(r.sessions.rows) != 1 || r.sessions.rows[0].SessionID != rid || !r.sessions.rows[0].Persisted {
+		t.Fatalf("expected persisted session %s, got %+v", rid, r.sessions.rows)
+	}
+	if len(r.reserved.rows) != 0 {
+		t.Fatalf("expected reservation consumed after successful open, got %d", len(r.reserved.rows))
+	}
+
+	// 2. AllowNewSessions turned off -> reserved claim refused without burning the reservation.
+	r2 := newRig(t)
+	rid2 := uuid.New()
+	r2.build.PersistedSessionID = &rid2
+	r2.build.NewSessionsDisabled = true
+	r2.reserved.rows[rid2] = models.MinionSessionReservation{
+		SessionID: rid2, OperationID: r2.build.OperationID, BuildID: r2.build.BuildID,
+	}
+	h2 := hello("disabled-host")
+	h2.SID = rid2[:]
+	if _, err := r2.sendUnder(t, r2.build.BuildID, r2.keys, protocol.NewMessageID(), h2); !errors.Is(err, ErrUnopened) {
+		t.Fatalf("expected ErrUnopened when new sessions disabled, got %v", err)
+	}
+	if _, ok := r2.reserved.rows[rid2]; !ok {
+		t.Fatal("reservation was lost when AllowNewSessions was disabled")
+	}
+}

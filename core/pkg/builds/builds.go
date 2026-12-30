@@ -652,9 +652,23 @@ func (s *Service) DeleteBuild(ctx context.Context, id string, actor models.Modul
 	if err := s.repos.Minions.DeleteByBuildID(ctx, b.BuildID); err != nil {
 		return fmt.Errorf("delete minion: %w", err)
 	}
-	// A session reserved with it and never claimed goes with it.
+	// A session reserved with this build stays alive while another build in
+	// the operation still references it (transferring ownership to one of
+	// those builds); otherwise the unclaimed reservation goes with this build.
 	if s.repos.Reservations != nil {
-		if err := s.repos.Reservations.DeleteByBuildID(ctx, b.BuildID); err != nil {
+		var other *models.Build
+		if b.PersistedSessionID != nil {
+			var rerr error
+			other, rerr = s.repos.Builds.FindOtherByPersistedSessionID(ctx, b.OperationID, *b.PersistedSessionID, b.BuildID)
+			if rerr != nil && !repository.IsNotFound(rerr) {
+				return fmt.Errorf("check builds for reserved session: %w", rerr)
+			}
+		}
+		if other != nil {
+			if err := s.repos.Reservations.ReassignBuild(ctx, b.BuildID, other.BuildID); err != nil {
+				return fmt.Errorf("reassign the reserved session: %w", err)
+			}
+		} else if err := s.repos.Reservations.DeleteByBuildID(ctx, b.BuildID); err != nil {
 			return fmt.Errorf("delete the reserved session: %w", err)
 		}
 	}
