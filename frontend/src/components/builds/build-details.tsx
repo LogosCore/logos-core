@@ -78,7 +78,12 @@ import {
   platformLabel,
   recordedConnections,
 } from "@/components/builds/build-values"
-import { defaultBuildTab, type BuildRecord as Build } from "@/components/builds/build-record"
+import {
+  buildSessionsFilter,
+  defaultBuildTab,
+  resolveBuildTab,
+  type BuildRecord as Build,
+} from "@/components/builds/build-record"
 import { BuildJsonTab, type BuildJsonView } from "@/components/builds/build-json-tab"
 import { ModuleIcon } from "@/components/modules/module-icon"
 import { DeleteBuildDialog } from "@/components/builds/delete-build-dialog"
@@ -90,6 +95,8 @@ import {
   type RecipeRunInit,
 } from "@/components/builds/recipe-values"
 import { BuildTargets } from "@/components/targets/build-targets"
+import { BuildSessions } from "@/components/builds/build-sessions"
+import { useInfiniteMinionSessions, useMinionSessionChangedSubscription } from "@/graphql/hooks/minion-sessions"
 import { useBindConnections } from "@/graphql/hooks/minion-targets"
 
 import { ErrorBanner } from "@/components/ui/error-banner"
@@ -178,7 +185,7 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
   // The tab the URL names; else the one for the state the build was in when
   // the modal opened, kept, so a build finishing does not move the reader.
   const [firstTab] = useState(() => defaultBuildTab(b.state))
-  const tab = urlTab ?? firstTab
+  const tab = resolveBuildTab(urlTab, firstTab, isBundle)
   // The JSON tab's view, kept while the reader moves between tabs.
   const [jsonView, setJsonView] = useState<BuildJsonView>("build")
   // The title: the description's first line (the Overview shows a longer one whole).
@@ -187,6 +194,19 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
   const bind = useBindConnections(b.id)
   const bindConnections = bind.data ?? []
   const hasTargets = bindConnections.length > 0
+  // Live session counts and list cache for non-bundle builds.
+  const sessionFilters = useMemo(() => buildSessionsFilter(b.id), [b.id])
+  useMinionSessionChangedSubscription(isBundle ? "" : b.operationId)
+  const activeSessionsQ = useInfiniteMinionSessions(
+    { operationId: b.operationId, archived: false, folderId: null, search: null, filters: sessionFilters, sort: null },
+    { enabled: !isBundle },
+  )
+  const archivedSessionsQ = useInfiniteMinionSessions(
+    { operationId: b.operationId, archived: true, folderId: null, search: null, filters: sessionFilters, sort: null },
+    { enabled: !isBundle },
+  )
+  const activeSessionsCount = activeSessionsQ.data?.pages[0]?.minionSessions.totalCount
+  const archivedSessionsCount = archivedSessionsQ.data?.pages[0]?.minionSessions.totalCount
   // Fetched once the modal has settled, so the JSON tab opens at once.
   useEffect(() => whenIdle(preloadJsonEditor), [])
 
@@ -220,7 +240,8 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
             v === "connections" ||
             v === "commands" ||
             v === "sidecars" ||
-            v === "targets"
+            v === "targets" ||
+            v === "sessions"
           ) {
             open({ kind: "build", id: b.id, tab: v })
           }
@@ -268,6 +289,14 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
                 <TabsTrigger value="targets" className={RECORD_TABS_TRIGGER}>
                   <CrosshairIcon className="size-3.5" />
                   Targets
+                </TabsTrigger>
+              )}
+              {!isBundle && (
+                <TabsTrigger value="sessions" className={RECORD_TABS_TRIGGER}>
+                  Sessions
+                  {activeSessionsCount !== undefined && (
+                    <span className="text-xs text-muted-foreground tabular-nums">{activeSessionsCount}</span>
+                  )}
                 </TabsTrigger>
               )}
               <TabsTrigger value="json" className={RECORD_TABS_TRIGGER}>
@@ -426,10 +455,13 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
             <BuildOverview
               build={b}
               canWrite={canWrite}
+              activeSessionsCount={activeSessionsCount}
+              archivedSessionsCount={archivedSessionsCount}
               onEditDescription={() => setEditingDescription(true)}
               onAllowNewSessions={() => void toggleAllowNewSessions(true)}
               onDeleteArtifact={() => setDeleting(true)}
               onOpenSidecar={() => open({ kind: "build", id: b.id, tab: "sidecars" })}
+              onOpenSessions={!isBundle ? () => open({ kind: "build", id: b.id, tab: "sessions" }) : undefined}
             />
           </RecordModalBody>
         </TabsContent>
@@ -474,6 +506,18 @@ function BuildDetail({ build: b, tab: urlTab }: { build: Build; tab: BuildTab | 
           // scrolls itself, filling the tab's height.
           <TabsContent value="targets" className="flex min-h-0 flex-col px-4 py-4">
             <BuildTargets operationId={b.operationId} buildId={b.id} connections={bindConnections} canWrite={canWrite} />
+          </TabsContent>
+        )}
+
+        {!isBundle && (
+          <TabsContent value="sessions" className="flex min-h-0 flex-col px-4 py-4">
+            <BuildSessions
+              build={b}
+              canWrite={canWrite}
+              activeCount={activeSessionsCount}
+              archivedCount={archivedSessionsCount}
+              onAllowNewSessions={() => void toggleAllowNewSessions(true)}
+            />
           </TabsContent>
         )}
       </Tabs>

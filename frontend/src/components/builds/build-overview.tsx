@@ -39,17 +39,23 @@ import { ErrorCodes } from "@/components/builds/error-codes"
 export function BuildOverview({
   build: b,
   canWrite,
+  activeSessionsCount,
+  archivedSessionsCount,
   onEditDescription,
   onAllowNewSessions,
   onDeleteArtifact,
   onOpenSidecar,
+  onOpenSessions,
 }: {
   build: BuildRecord
   canWrite: boolean
+  activeSessionsCount?: number
+  archivedSessionsCount?: number
   onEditDescription: () => void
   onAllowNewSessions?: () => void
   onDeleteArtifact: () => void
   onOpenSidecar?: (key: string) => void
+  onOpenSessions?: () => void
 }) {
   const modals = useRecordModals()
   const kinds = useFactoryKinds()
@@ -179,6 +185,33 @@ export function BuildOverview({
               <span className="font-mono">{b.envelope}</span>
               {cryptoSuite(b.crypto) && <span className="font-mono"> · {cryptoSuite(b.crypto)}</span>}
               {b.codec != null && <span className="text-muted-foreground"> · its factory translates its own</span>}
+            </LabelRow>
+          )}
+          {!isBundle && (activeSessionsCount !== undefined || archivedSessionsCount !== undefined) && (
+            <LabelRow label="Sessions">
+              <span className="flex flex-wrap items-center gap-1.5">
+                {onOpenSessions ? (
+                  <button
+                    type="button"
+                    onClick={onOpenSessions}
+                    className="inline-flex cursor-pointer items-center gap-1 font-medium hover:underline"
+                  >
+                    <span className="tabular-nums">
+                      {(activeSessionsCount ?? 0) === 0 && (archivedSessionsCount ?? 0) === 0
+                        ? "None"
+                        : `${activeSessionsCount ?? 0} active`}
+                    </span>
+                    {(archivedSessionsCount ?? 0) > 0 && (
+                      <span className="font-normal text-muted-foreground tabular-nums">
+                        · {archivedSessionsCount} archived
+                      </span>
+                    )}
+                    <ArrowUpRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                  </button>
+                ) : (
+                  <span className="tabular-nums">{activeSessionsCount ?? 0} active</span>
+                )}
+              </span>
             </LabelRow>
           )}
           {!isBundle && b.persistedSession && (

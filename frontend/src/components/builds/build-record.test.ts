@@ -1,7 +1,7 @@
 import { DEFAULT_FAILOVER } from "./failover-values"
 import { describe, expect, it } from "vitest"
 import type { FieldDef } from "@/components/modules/management/field-values"
-import { buildRecordJson, defaultBuildTab, sentNote, valueRows, type BuildRecord } from "./build-record"
+import { buildRecordJson, buildSessionsFilter, defaultBuildTab, resolveBuildTab, sentNote, valueRows, type BuildRecord } from "./build-record"
 
 function field(f: Partial<FieldDef> & Pick<FieldDef, "key" | "type">): FieldDef {
   return { label: f.key, order: 0, required: false, ...f } as FieldDef
@@ -11,6 +11,13 @@ describe("defaultBuildTab", () => {
   it("opens on the pipeline until the build has succeeded", () => {
     for (const state of ["QUEUED", "BUILDING", "FAILED", "CANCELLED"]) expect(defaultBuildTab(state)).toBe("pipeline")
     expect(defaultBuildTab("SUCCEEDED")).toBe("overview")
+  })
+
+  it("allows sessions tab on minion builds and falls back on bundle builds", () => {
+    expect(resolveBuildTab("sessions", "overview", false)).toBe("sessions")
+    expect(resolveBuildTab("sessions", "overview", true)).toBe("overview")
+    expect(resolveBuildTab(null, "pipeline", false)).toBe("pipeline")
+    expect(buildSessionsFilter("b-123")).toEqual([{ column: "buildId", op: "EQUALS", text: "b-123" }])
   })
 })
 

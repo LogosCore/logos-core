@@ -44,11 +44,13 @@ import {
   SetMinionSessionMarkDocument,
   SetMinionSessionsMarkDocument,
   type SetMinionSessionsMarkMutationVariables,
+  type MinionSessionFilterInput,
   type MinionSessionMarkInput,
   type SetMinionSessionsArchivedMutationVariables,
   type MinionSessionFieldsFragment,
   type MinionSessionsLayoutQuery,
   type MinionSessionsQuery,
+  type SortDirection,
 } from "@/graphql/gql/graphql"
 import {
   SESSION_COLUMN_BY_ID,
@@ -56,8 +58,6 @@ import {
   isClockFilter,
   readSessionsLayout,
   sessionsLayoutInput,
-  type SessionFilter,
-  type SessionSort,
   type SessionsLayout,
 } from "@/components/minion-sessions/sessions-layout"
 
@@ -69,8 +69,8 @@ export interface MinionSessionListParams {
   /** The folder's sessions; null: all (All). */
   folderId: string | null
   search: string | null
-  filters: SessionFilter[]
-  sort: SessionSort | null
+  filters: MinionSessionFilterInput[]
+  sort: { column: string; direction: SortDirection } | null
 }
 
 export const minionSessionKeys = {
@@ -199,6 +199,20 @@ type ListData = InfiniteData<MinionSessionsQuery>
 // The columns the app's search reads (core's minionSessionListFilter).
 const SEARCHED = ["peer", "host", "user", "domain", "proc", "os", "arch", "addrs", "version", "description", "buildDescription", "build", "target", "platform"] as const
 
+// Server-supported filter/sort/search columns not listed in SESSION_COLUMNS.
+const EXTRA_SESSION_VALUES: Readonly<Record<string, (s: MinionSessionFieldsFragment) => unknown>> = {
+  buildId: (s) => s.buildId,
+  opened: (s) => s.createdAt,
+  arch: (s) => s.arch,
+  version: (s) => s.version,
+  buildDescription: (s) => s.buildDescription,
+  target: (s) => s.target,
+  platform: (s) => s.platform,
+  persisted: (s) => s.persisted,
+  restarts: (s) => s.restartCount,
+  staged: (s) => s.staged,
+}
+
 /**
  * Folds one session change into every cached list. A new session refetches
  * (it lands wherever the sort puts it). A changed one patches its row in
@@ -253,8 +267,8 @@ export function applyMinionSessionEvent(
     }
     const columns = [...dependentColumns(params), ...(params.search ? SEARCHED : [])]
     const moved = columns.some((id) => {
-      const value = SESSION_COLUMN_BY_ID.get(id)!.value
-      return JSON.stringify(value(before)) !== JSON.stringify(value(session))
+      const value = SESSION_COLUMN_BY_ID.get(id)?.value ?? EXTRA_SESSION_VALUES[id]
+      return value ? JSON.stringify(value(before)) !== JSON.stringify(value(session)) : false
     })
     if (moved) {
       scheduleRefresh(queryClient, key, { exact: true })

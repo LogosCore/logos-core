@@ -411,7 +411,7 @@ export function enumLabel(column: SessionColumnId, value: string): string {
 }
 
 /** Whether a filter changes with the clock (so the list goes stale without events). */
-export function isClockFilter(f: SessionFilter): boolean {
+export function isClockFilter(f: MinionSessionFilterInput): boolean {
   return f.op === "WITHIN" || f.op === "OLDER_THAN" || f.op === "LIVE" || f.op === "LATE" || f.op === "LOST"
 }
 
@@ -435,8 +435,11 @@ export function lateness(
  * The columns a list's order and membership depend on: its filters' and its
  * sort's. An update that leaves their values alone patches the row in place.
  */
-export function dependentColumns(params: { filters: SessionFilter[]; sort: SessionSort | null }): SessionColumnId[] {
-  const out = new Set<SessionColumnId>(params.filters.map((f) => f.column))
+export function dependentColumns(params: {
+  filters: readonly { column: string }[]
+  sort: { column: string } | null
+}): string[] {
+  const out = new Set<string>(params.filters.map((f) => f.column))
   // No sort: newest first, by when it opened, which an update never changes.
   if (params.sort) out.add(params.sort.column)
   return [...out]
@@ -469,7 +472,10 @@ export function isComplete(f: SessionFilter, column: SessionColumnDef): boolean 
  * session's addresses: the first one that contains any of it, case aside.
  * A row a filter brought in shows the address that matched.
  */
-export function addressMatcher(filters: SessionFilter[], search: string | null): (addrs: readonly string[]) => string | undefined {
+export function addressMatcher(
+  filters: readonly Pick<MinionSessionFilterInput, "column" | "op" | "text">[],
+  search: string | null,
+): (addrs: readonly string[]) => string | undefined {
   const needles = filters
     .filter((f) => f.column === "addrs" && f.op === "CONTAINS" && f.text)
     .map((f) => f.text!.toLowerCase())

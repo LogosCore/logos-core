@@ -1,5 +1,5 @@
 import type { FieldDef } from "@/components/modules/management/field-values"
-import type { BuildQuery } from "@/graphql/gql/graphql"
+import type { BuildQuery, MinionSessionFilterInput } from "@/graphql/gql/graphql"
 import { isRecord, sameJSON } from "@/lib/json-edit"
 import type { BuildTab } from "@/lib/record-modals"
 import { recordedConnections } from "@/components/builds/build-values"
@@ -22,6 +22,17 @@ export type BuildRecord = NonNullable<BuildQuery["build"]>
  */
 export function defaultBuildTab(state: string): BuildTab {
   return state === "SUCCEEDED" ? "overview" : "pipeline"
+}
+
+/** Resolves the active build tab, disallowing the Sessions tab on bundle builds. */
+export function resolveBuildTab(urlTab: BuildTab | null, firstTab: BuildTab, isBundle: boolean): BuildTab {
+  const tab = urlTab ?? firstTab
+  return isBundle && tab === "sessions" ? firstTab : tab
+}
+
+/** Filter narrowing `minionSessions` to sessions running this build. */
+export function buildSessionsFilter(buildId: string): MinionSessionFilterInput[] {
+  return [{ column: "buildId", op: "EQUALS", text: buildId }]
 }
 
 /**
