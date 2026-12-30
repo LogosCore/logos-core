@@ -43,6 +43,7 @@ const VideoRecordingPlayer = lazy(() => import("./video-recording-player"))
 const MediaRecordingPlayer = lazy(() => import("./media-recording-player"))
 import { preloadTerminalRecordingPlayer } from "./terminal-recording-code"
 import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
+import { FINISHED } from "./task-actions"
 import { issuerOf } from "./task-issuer"
 import { RecordingPreviewCell, AudioRowBackground } from "./recording-preview-cell"
 
@@ -82,6 +83,7 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
   const front = t.tunnel?.front ?? ""
   const terminal = front === FRONT_TERMINAL
   const media = t.result === "media_stream"
+  const ended = FINISHED.has(t.state) || Boolean(t.cancelRequestedAt)
   // Audio-only streams draw their track visualization across each row's background
   // instead of taking a 16:9 thumbnail column.
   const showPreview = !terminal && (!media || recordings.some((r) => !isSoundOnly(r)))
@@ -122,8 +124,8 @@ export function RecordingsView({ task: t, canDelete }: { task: Task; canDelete: 
       emptyState={
         <>
           <FilmIcon className="size-8 opacity-50" />
-          <p className="text-sm">No recording yet.</p>
-          {!media && (
+          <p className="text-sm">{ended ? "No recordings." : "No recording yet."}</p>
+          {!media && !ended && (
             <p className="max-w-md text-center text-xs">
               {terminal
                 ? "Open a terminal (on the Terminal tab, or with a client of the raw port): each session is recorded as it goes, and plays here once it ended."

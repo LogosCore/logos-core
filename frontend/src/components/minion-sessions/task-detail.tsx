@@ -59,6 +59,7 @@ import { UploadView } from "./upload-view"
 import { StreamView } from "./stream-view"
 import { TunnelView } from "./tunnel-view"
 import { RecordingsView } from "./recordings-view"
+import { opensOnRecordings } from "./recording-values"
 import { DelegateView } from "./delegate-view"
 import { FRONT_FORWARD, FRONT_TERMINAL, FRONT_VPN } from "./tunnel-values"
 import type { DeleteTarget } from "./delete-dialog"
@@ -275,13 +276,13 @@ export function TaskDetail({
   const isTunnel = t.tunnel != null
   // A desktop task's: each desktop opened here, recorded.
   const isDesktop = t.tunnel != null && !t.tunnel.reverse && isDesktopFront(t.tunnel.front)
+  // A terminal task's: each terminal session, recorded.
+  const isTerminal = t.tunnel != null && !t.tunnel.reverse && t.tunnel.front === FRONT_TERMINAL
   // A media stream's: played live, recorded.
   const isMedia = t.result === "media_stream"
   // Its sessions are recorded: a desktop's, or a terminal's; a media
   // stream itself.
-  const recorded =
-    !resultDeleted &&
-    (isDesktop || (t.tunnel != null && !t.tunnel.reverse && t.tunnel.front === FRONT_TERMINAL) || isMedia)
+  const recorded = !resultDeleted && (isDesktop || isTerminal || isMedia)
   // A delegate task's: what it serves and carries.
   const isDelegate = t.delegate != null
   // A composite command's: what its factory's code decided.
@@ -330,16 +331,18 @@ export function TaskDetail({
   const [tab, setTab] = useState<"output" | "data" | "files" | "feedback" | "recordings" | "composite" | "json" | null>(null)
   // Data alone shows as data; with output, the output first. An upload
   // shows its progress first, whatever it prints, and a screenshot its
-  // picture. Feedback and a desktop's or a terminal's recordings only when
-  // asked.
+  // picture. Feedback and a desktop's recordings only when asked; a media
+  // stream's or terminal's once it ended.
   // A composite task opens on what its factory's code decided, until it has
   // output or data to show.
   const compositeShown = isComposite && (tab === "composite" || (tab === null && t.outputSize === 0 && !hasData))
   // A factory command's task opens on its result's files when it printed
   // nothing and gave no data.
   const filesShown = files.length > 0 && (tab === "files" || (tab === null && t.outputSize === 0 && !hasData))
-  // A media stream's task opened once it ended opens on its recording (one watched as it ends stays on Live).
-  const [openedEnded] = useState(() => isMedia && FINISHED.has(t.state))
+  // A media stream's or terminal tunnel's task opened once it ended (or was
+  // stopped) opens on its recordings; one watched as it ends stays on its
+  // live tab.
+  const [openedEnded] = useState(() => opensOnRecordings(t))
   const shown =
     tab === "json"
       ? "json"

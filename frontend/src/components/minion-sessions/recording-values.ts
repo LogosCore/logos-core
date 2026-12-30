@@ -2,7 +2,7 @@ import type { RecordingFieldsFragment } from "@/graphql/gql/graphql"
 import { formatDateTime } from "@/lib/date-format"
 import { formatBytes } from "@/lib/format-bytes"
 import { trackText, type MediaTrack } from "./media-stream"
-import type { Tone } from "./tunnel-values"
+import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
 
 // A task's or a whole machine's recordings, as their Recordings views show
 // them (docs: contracts/tunnel-fronts.md, Recordings): each desktop
@@ -13,6 +13,24 @@ import type { Tone } from "./tunnel-values"
 // (docs: Storage, Retention cleanups) is listed, and no longer plays.
 
 export type Recording = RecordingFieldsFragment
+
+const FINISHED_TASK_STATES = new Set(["DONE", "FAILED", "CANCELLED"])
+
+/**
+ * Whether a recorded task opened now should start on its Recordings tab
+ * rather than its live tab: a media stream once the task ended, or a terminal
+ * tunnel once it ended or was stopped (core closes its port on cancel).
+ */
+export function opensOnRecordings(t: {
+  result?: string | null
+  state: string
+  cancelRequestedAt?: string | null
+  tunnel?: { front: string; reverse: boolean } | null
+}): boolean {
+  if (t.result === "media_stream") return FINISHED_TASK_STATES.has(t.state)
+  const isTerminal = t.tunnel != null && !t.tunnel.reverse && t.tunnel.front === FRONT_TERMINAL
+  return isTerminal && (FINISHED_TASK_STATES.has(t.state) || Boolean(t.cancelRequestedAt))
+}
 
 /** A recording's file formats. */
 export const GUAC = "guac"

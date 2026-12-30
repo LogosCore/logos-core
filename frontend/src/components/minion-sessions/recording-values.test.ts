@@ -6,6 +6,7 @@ import {
   isCleaned,
   isSoundOnly,
   lineAt,
+  opensOnRecordings,
   playable,
   recordingFileName,
   recordingState,
@@ -192,6 +193,27 @@ describe("a media stream's recording", () => {
   test("is saved as stream-, .m4a for sound alone", () => {
     expect(recordingFileName({ front: "media", format: "media", taskId, number: 1, tracks: [mic] })).toBe("stream-3f2a9c1b-1.m4a")
     expect(recordingFileName({ front: "media", format: "media", taskId, number: 2, tracks: [mic, cam] })).toBe("stream-3f2a9c1b-2.mp4")
+  })
+})
+
+describe("opensOnRecordings", () => {
+  const terminalTunnel = { front: "terminal", reverse: false }
+
+  test("opens terminal tunnels on Recordings once ended or stopped, and Terminal while live", () => {
+    expect(opensOnRecordings({ state: "QUEUED", tunnel: terminalTunnel })).toBe(false)
+    expect(opensOnRecordings({ state: "RUNNING", tunnel: terminalTunnel })).toBe(false)
+    expect(opensOnRecordings({ state: "RUNNING", cancelRequestedAt: "2026-12-30T12:00:00Z", tunnel: terminalTunnel })).toBe(true)
+    expect(opensOnRecordings({ state: "DONE", tunnel: terminalTunnel })).toBe(true)
+    expect(opensOnRecordings({ state: "CANCELLED", tunnel: terminalTunnel })).toBe(true)
+    expect(opensOnRecordings({ state: "FAILED", tunnel: terminalTunnel })).toBe(true)
+  })
+
+  test("leaves non-terminal tunnels off Recordings by default and keeps media stream behavior", () => {
+    expect(opensOnRecordings({ state: "DONE", tunnel: { front: "socks", reverse: false } })).toBe(false)
+    expect(opensOnRecordings({ state: "DONE", tunnel: { front: "rdp", reverse: false } })).toBe(false)
+    expect(opensOnRecordings({ state: "DONE", tunnel: { front: "terminal", reverse: true } })).toBe(false)
+    expect(opensOnRecordings({ result: "media_stream", state: "RUNNING" })).toBe(false)
+    expect(opensOnRecordings({ result: "media_stream", state: "DONE" })).toBe(true)
   })
 })
 
