@@ -22,7 +22,7 @@ import (
 // (TestWebAppQueriesWithinLimits measures every one of its documents at
 // pages of 500, and keeps them within half).
 const (
-	MaxComplexity = 200_000
+	MaxComplexity = 250_000
 	MaxDepth      = 15
 	// MaxBodyBytes is the most a GraphQL request's body may be.
 	MaxBodyBytes = 32 << 20
