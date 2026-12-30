@@ -50,8 +50,9 @@ export function SortableHeader<TField extends string>({
       aria-label={`Sort by ${typeof label === "string" ? label : field}`}
       className={cn(
         // -mx-1 lets the click target bleed past the label without shifting
-        // the column's text alignment relative to plain headers.
-        "-mx-1 flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 [text-transform:inherit] transition-colors select-none hover:bg-muted hover:text-foreground",
+        // the column's text alignment relative to plain headers; min-w-0 lets
+        // long labels truncate inside narrow fixed-width grid tracks.
+        "-mx-1 flex min-w-0 cursor-pointer items-center gap-1 rounded px-1 py-0.5 [text-transform:inherit] transition-colors select-none hover:bg-muted hover:text-foreground",
         isActive && "text-foreground",
         className,
       )}

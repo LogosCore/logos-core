@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { CopyIcon, DownloadIcon, ListRestartIcon, PlayIcon, TableIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import type { Draft } from "@/components/modules/management/field-values"
 import { SearchInput } from "@/components/ui/search-input"
@@ -41,6 +41,7 @@ const API_URL = import.meta.env.VITE_API_URL as string
 
 /** The data's order: no column sorts it. */
 const DATA_ORDER: DataTableSort<string> = { field: "", direction: "ASC" }
+const ACTION_BUTTON_CLASS = "h-5 px-2 text-xs"
 
 interface RowActionPrefill {
   action: ResolvedRowAction
@@ -182,7 +183,27 @@ export function TableResultView({
                 className={cn(isNumeric(c.type) && "justify-self-end")}
               />
             )),
-            ...(showActions ? [<div key="__actions" />] : []),
+            ...(showActions
+              ? [
+                  // Keep the header's `auto` track the exact width of each row's
+                  // action buttons (resetting the header's uppercase/tracking).
+                  <span
+                    key="__actions"
+                    aria-hidden="true"
+                    className="pointer-events-none invisible flex h-0 items-center justify-end gap-1 self-center normal-case tracking-normal select-none"
+                  >
+                    {actions.map((a) => (
+                      <span
+                        key={a.id}
+                        className={cn(buttonVariants({ variant: "outline", size: "xs", className: ACTION_BUTTON_CLASS }))}
+                      >
+                        <PlayIcon className="size-3" />
+                        {a.label}
+                      </span>
+                    ))}
+                  </span>,
+                ]
+              : []),
           ]}
           emptyState={
             <>
@@ -247,7 +268,7 @@ export function TableResultView({
                           type="button"
                           variant="outline"
                           size="xs"
-                          className="h-5 px-2 text-xs"
+                          className={ACTION_BUTTON_CLASS}
                           title={`${a.label} (${a.target.id})`}
                           onClick={() => triggerAction(a, row.index, cells)}
                         >
