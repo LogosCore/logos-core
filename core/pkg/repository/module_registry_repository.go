@@ -258,6 +258,16 @@ func takeoverUpdate(reg *models.Module) bson.M {
 	} else {
 		unset["icon_light"] = ""
 	}
+	if reg.BrokerAuth != "" {
+		set["broker_auth"] = reg.BrokerAuth
+	} else {
+		unset["broker_auth"] = ""
+	}
+	if reg.BrokerUser != "" {
+		set["broker_user"] = reg.BrokerUser
+	} else {
+		unset["broker_user"] = ""
+	}
 	return bson.M{"$set": set, "$unset": unset}
 }
 

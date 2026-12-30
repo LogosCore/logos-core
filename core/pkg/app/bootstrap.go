@@ -84,6 +84,7 @@ func newInfrastructure(ctx context.Context, e *environment.EnvironmentSettings, 
 		AgentKey:             repository.NewAgentKeyRepository(db), // wrapped with auth-cache eviction below
 		AgentAction:          repository.NewAgentActionRepository(db),
 		ModuleRegistry:       repository.NewModuleRegistryRepository(db),
+		ModuleCredential:     repository.NewModuleCredentialRepository(db),
 		ModuleConfig:         repository.NewModuleConfigRepository(db),
 		ModuleConfigChange:   repository.NewModuleConfigChangeRepository(db),
 		ModuleInvocation:     repository.NewModuleActionInvocationRepository(db),

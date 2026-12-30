@@ -1166,6 +1166,12 @@ type ImportLocalPreferencesInput struct {
 	RecentOperationIds []string          `json:"recentOperationIds"`
 }
 
+type IssuedModuleCredential struct {
+	Credential *ModuleCredential `json:"credential"`
+	Password   string            `json:"password"`
+	Vhost      string            `json:"vhost"`
+}
+
 type LoginInput struct {
 	User     string  `json:"user"`
 	From     *string `json:"from,omitempty"`
@@ -2132,6 +2138,11 @@ type ModuleActor struct {
 	Name *string `json:"name,omitempty"`
 }
 
+type ModuleBrokerConfig struct {
+	AuthMode ModuleBrokerAuthMode `json:"authMode"`
+	Vhost    string               `json:"vhost"`
+}
+
 type ModuleConfigChange struct {
 	ID       string                   `json:"id"`
 	Instance string                   `json:"instance"`
@@ -2170,6 +2181,26 @@ type ModuleConnectionKind struct {
 type ModuleConnectionSchema struct {
 	Version int                     `json:"version"`
 	Kinds   []*ModuleConnectionKind `json:"kinds"`
+}
+
+type ModuleCredential struct {
+	Instance      string                 `json:"instance"`
+	ModuleType    string                 `json:"moduleType"`
+	Username      string                 `json:"username"`
+	Status        ModuleCredentialStatus `json:"status"`
+	CreatedBy     *ModuleActor           `json:"createdBy,omitempty"`
+	CreatedAt     string                 `json:"createdAt"`
+	RotatedAt     *string                `json:"rotatedAt,omitempty"`
+	RotatedBy     *ModuleActor           `json:"rotatedBy,omitempty"`
+	LastUsedAt    *string                `json:"lastUsedAt,omitempty"`
+	LastSyncedAt  *string                `json:"lastSyncedAt,omitempty"`
+	LastSyncError string                 `json:"lastSyncError"`
+}
+
+type ModuleCredentialSyncResult struct {
+	Total  int `json:"total"`
+	Synced int `json:"synced"`
+	Failed int `json:"failed"`
 }
 
 type ModuleEdge struct {
@@ -4402,6 +4433,116 @@ func (e *ModuleActionStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e ModuleActionStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ModuleBrokerAuthMode string
+
+const (
+	ModuleBrokerAuthModeTransitional ModuleBrokerAuthMode = "TRANSITIONAL"
+	ModuleBrokerAuthModeStrict       ModuleBrokerAuthMode = "STRICT"
+)
+
+var AllModuleBrokerAuthMode = []ModuleBrokerAuthMode{
+	ModuleBrokerAuthModeTransitional,
+	ModuleBrokerAuthModeStrict,
+}
+
+func (e ModuleBrokerAuthMode) IsValid() bool {
+	switch e {
+	case ModuleBrokerAuthModeTransitional, ModuleBrokerAuthModeStrict:
+		return true
+	}
+	return false
+}
+
+func (e ModuleBrokerAuthMode) String() string {
+	return string(e)
+}
+
+func (e *ModuleBrokerAuthMode) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ModuleBrokerAuthMode(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ModuleBrokerAuthMode", str)
+	}
+	return nil
+}
+
+func (e ModuleBrokerAuthMode) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ModuleBrokerAuthMode) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ModuleBrokerAuthMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ModuleCredentialStatus string
+
+const (
+	ModuleCredentialStatusActive   ModuleCredentialStatus = "ACTIVE"
+	ModuleCredentialStatusDisabled ModuleCredentialStatus = "DISABLED"
+)
+
+var AllModuleCredentialStatus = []ModuleCredentialStatus{
+	ModuleCredentialStatusActive,
+	ModuleCredentialStatusDisabled,
+}
+
+func (e ModuleCredentialStatus) IsValid() bool {
+	switch e {
+	case ModuleCredentialStatusActive, ModuleCredentialStatusDisabled:
+		return true
+	}
+	return false
+}
+
+func (e ModuleCredentialStatus) String() string {
+	return string(e)
+}
+
+func (e *ModuleCredentialStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ModuleCredentialStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ModuleCredentialStatus", str)
+	}
+	return nil
+}
+
+func (e ModuleCredentialStatus) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ModuleCredentialStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ModuleCredentialStatus) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

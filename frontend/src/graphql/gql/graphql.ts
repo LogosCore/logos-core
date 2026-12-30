@@ -1454,6 +1454,12 @@ export type ImportLocalPreferencesInput = {
   recentOperationIds: Array<Scalars['ID']['input']>;
 };
 
+export type IssuedModuleCredential = {
+  credential: ModuleCredential;
+  password: Scalars['String']['output'];
+  vhost: Scalars['String']['output'];
+};
+
 export type Login = {
   count: Scalars['Int']['output'];
   from: Scalars['String']['output'];
@@ -2492,8 +2498,11 @@ export type Module = {
   blockReason: Scalars['String']['output'];
   blockedAt?: Maybe<Scalars['DateTime']['output']>;
   blockedBy?: Maybe<ModuleActor>;
+  brokerAuth: Scalars['String']['output'];
+  brokerUser: Scalars['String']['output'];
   build?: Maybe<BuildSchema>;
   connection?: Maybe<ModuleConnectionSchema>;
+  credential?: Maybe<ModuleCredential>;
   declaredDeadAt?: Maybe<Scalars['DateTime']['output']>;
   deregisterReason: Scalars['String']['output'];
   deregisteredAt?: Maybe<Scalars['DateTime']['output']>;
@@ -2548,6 +2557,15 @@ export type ModuleActor = {
   type: Scalars['String']['output'];
 };
 
+export type ModuleBrokerAuthMode =
+  | 'STRICT'
+  | 'TRANSITIONAL';
+
+export type ModuleBrokerConfig = {
+  authMode: ModuleBrokerAuthMode;
+  vhost: Scalars['String']['output'];
+};
+
 export type ModuleConfigChange = {
   actor: ModuleActor;
   at: Scalars['DateTime']['output'];
@@ -2586,6 +2604,30 @@ export type ModuleConnectionKind = {
 export type ModuleConnectionSchema = {
   kinds: Array<ModuleConnectionKind>;
   version: Scalars['Int']['output'];
+};
+
+export type ModuleCredential = {
+  createdAt: Scalars['DateTime']['output'];
+  createdBy?: Maybe<ModuleActor>;
+  instance: Scalars['ID']['output'];
+  lastSyncError: Scalars['String']['output'];
+  lastSyncedAt?: Maybe<Scalars['DateTime']['output']>;
+  lastUsedAt?: Maybe<Scalars['DateTime']['output']>;
+  moduleType: Scalars['String']['output'];
+  rotatedAt?: Maybe<Scalars['DateTime']['output']>;
+  rotatedBy?: Maybe<ModuleActor>;
+  status: ModuleCredentialStatus;
+  username: Scalars['String']['output'];
+};
+
+export type ModuleCredentialStatus =
+  | 'ACTIVE'
+  | 'DISABLED';
+
+export type ModuleCredentialSyncResult = {
+  failed: Scalars['Int']['output'];
+  synced: Scalars['Int']['output'];
+  total: Scalars['Int']['output'];
 };
 
 export type ModuleEdge = {
@@ -2754,6 +2796,7 @@ export type Mutation = {
   createHosts: HostsCreated;
   createMinionSessionFolder: MinionSessionFolder;
   createMinionVPNKey: MinionVpnKey;
+  createModuleCredential: IssuedModuleCredential;
   createMyAPIKey: ApiKeyWithSecret;
   createOperation: Operation;
   createTask: Task;
@@ -2831,7 +2874,9 @@ export type Mutation = {
   restoreWikiDocument: WikiDocument;
   restoreWikiDocumentBackup: WikiDocument;
   revokeAllMySessions: Scalars['Int']['output'];
+  revokeModuleCredential: Scalars['Boolean']['output'];
   revokeSession: Scalars['Boolean']['output'];
+  rotateModuleCredential: IssuedModuleCredential;
   runBuildRecipe: BuildRecipeRunResult;
   runMinionTaskNow: MinionTask;
   sendBuildArtifactsToDistribution: Array<OperationFile>;
@@ -2866,6 +2911,7 @@ export type Mutation = {
   setWikiDocumentTemplate: WikiDocument;
   snoozeSkill: Skill;
   snoozeSkillUpdate: User;
+  syncModuleCredentials: ModuleCredentialSyncResult;
   touchRecentOperation: User;
   trackWikiDocumentVisit: WikiDocumentVisit;
   transferSkill: Skill;
@@ -3084,6 +3130,12 @@ export type MutationCreateMinionSessionFolderArgs = {
 
 export type MutationCreateMinionVpnKeyArgs = {
   taskId: Scalars['ID']['input'];
+};
+
+
+export type MutationCreateModuleCredentialArgs = {
+  instance: Scalars['ID']['input'];
+  moduleType: Scalars['String']['input'];
 };
 
 
@@ -3500,8 +3552,19 @@ export type MutationRestoreWikiDocumentBackupArgs = {
 };
 
 
+export type MutationRevokeModuleCredentialArgs = {
+  instance: Scalars['ID']['input'];
+};
+
+
 export type MutationRevokeSessionArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationRotateModuleCredentialArgs = {
+  disconnect?: InputMaybe<Scalars['Boolean']['input']>;
+  instance: Scalars['ID']['input'];
 };
 
 
@@ -4168,7 +4231,9 @@ export type Query = {
   minions: Array<Minion>;
   module?: Maybe<Module>;
   moduleActionInvocations: Array<ModuleActionInvocation>;
+  moduleBrokerConfig: ModuleBrokerConfig;
   moduleConfigChanges: Array<ModuleConfigChange>;
+  moduleCredentials: Array<ModuleCredential>;
   modules: ModuleConnection;
   myAPIKey?: Maybe<ApiKey>;
   myAgentActions: AgentActionConnection;
@@ -4644,6 +4709,12 @@ export type QueryModuleActionInvocationsArgs = {
 export type QueryModuleConfigChangesArgs = {
   instance: Scalars['ID']['input'];
   limit?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryModuleCredentialsArgs = {
+  moduleType?: InputMaybe<Scalars['String']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -7683,7 +7754,7 @@ export type DeleteMinionTaskResultMutationVariables = Exact<{
 
 export type DeleteMinionTaskResultMutation = { deleteMinionTaskResult: { id: string, rev: number, sessionId: string, operationId: string, command: string, args?: unknown | null, issuedBy: string, issuedByName?: string | null, issuedByAgent?: string | null, importantAt?: string | null, importantBy?: string | null, importantByName?: string | null, state: MinionTaskState, queuedAt: string, scheduledAt?: string | null, stopAt?: string | null, runFor?: string | null, approvalUntil?: string | null, decidedBy?: string | null, decidedByName?: string | null, decidedAt?: string | null, sentAt?: string | null, sendCount: number, ackedAt?: string | null, startedAt?: string | null, doneAt?: string | null, cancelRequestedAt?: string | null, cancelReason?: string | null, ok?: boolean | null, exit?: number | null, err?: string | null, outputSize: number, outputTruncated: boolean, parts: number, dataParts: number, result?: string | null, action?: string | null, dataSize: number, dataTruncated: boolean, dataProblem?: string | null, missingParts: number, feedbackErrors: number, feedbackWarnings: number, feedbackInfos: number, feedbackIgnored: number, recordings: number, parentId?: string | null, subtaskAs?: string | null, connectionText?: string | null, cleanup: boolean, resultOf?: string | null, resultDeletedAt?: string | null, resultDeletedBy?: string | null, resultDeletedByName?: string | null, resultDeletedReason?: string | null, as?: { user?: string | null, domain?: string | null, integrity?: string | null, how?: string | null, credentialId?: string | null, taskId?: string | null, since: string } | null, file?: { id: string, name: string, kind?: string | null, size: number, received: number, sha256?: string | null, state: MinionFileState, err?: string | null, contentType?: string | null, doneAt?: string | null, width?: number | null, height?: number | null, display?: string | null, thumb: boolean, createdAt: string, deletedAt?: string | null, deletedBy?: string | null, deletedByName?: string | null, deletedReason?: string | null } | null, upload?: { fileId: string, name: string, size: number, sha256: string, acked: number, state: MinionUploadState, firstAckAt?: string | null, lastAckAt?: string | null, stream: boolean, sized: boolean, received: number, uploaderState?: string | null, from: number, attachedAt?: string | null, uploaderAt?: string | null } | null, stream?: { name: string, size: number, sent: number, delivered: number, state: MinionStreamState, sha256?: string | null, announcedAt: string, from: number, attachedAt?: string | null, readerAt?: string | null } | null, delegate?: { held: boolean, stopIdle?: string | null, usedAt?: string | null, carried: number, waiting: number, serves: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, connections: Array<{ n: number, moduleName: string, kind: string, peer?: string | null, openedAt: string, session?: { id: string, number: number } | null }> } | null, tunnel?: { port: number, address?: string | null, front: string, desktop: boolean, login?: string | null, loginProblem?: string | null, reverse: boolean, to?: string | null, path?: string | null, source?: string | null, tls: boolean, program?: string | null, args?: string | null, rows?: number | null, cols?: number | null, socksBind: boolean, cap: number, bind?: string | null, listen?: number | null, bound?: string | null, udp?: boolean | null, listening: boolean, stopsAt?: string | null, open: number, streams: number, maxStreams: number, timeoutMs: number, kept: number, up: number, down: number, rttMs?: number | null, resendAfterMs?: number | null, routes?: Array<string> | null, vpnClients: Array<{ id: string, name: string, user: string, machine: string, os: string, arch: string, version: string, from: string, since: string, connected: boolean, open: number, streams: number, up: number, down: number }> } | null, composite?: { status?: string | null, ownOp?: string | null, ownArgs?: unknown | null, subtasksUnderWay: number, subtasksEnded: number, phase?: string | null, timerAt?: string | null, silentSince?: string | null, stoppedAt?: string | null, calls: number, ownEnd?: { state: ComposeEndState, ok: boolean, exit?: number | null, err?: string | null, at: string } | null } | null, factory?: { module: string, instance?: string | null, acceptedAt?: string | null, reportAt?: string | null, waiting?: string | null, waitingSince?: string | null, resultAt?: string | null } | null } };
 
-export type ModuleFieldsFragment = { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null };
+export type ModuleFieldsFragment = { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, brokerAuth: string, brokerUser: string, blockedBy?: { type: string, id: string, name?: string | null } | null };
 
 export type ModulesQueryVariables = Exact<{
   search?: InputMaybe<Scalars['String']['input']>;
@@ -7694,7 +7765,7 @@ export type ModulesQueryVariables = Exact<{
 }>;
 
 
-export type ModulesQuery = { modules: { totalCount: number, edges: Array<{ cursor: string, node: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type ModulesQuery = { modules: { totalCount: number, edges: Array<{ cursor: string, node: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, brokerAuth: string, brokerUser: string, blockedBy?: { type: string, id: string, name?: string | null } | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
 export type BlockModuleMutationVariables = Exact<{
   instance: Scalars['ID']['input'];
@@ -7702,14 +7773,14 @@ export type BlockModuleMutationVariables = Exact<{
 }>;
 
 
-export type BlockModuleMutation = { blockModule: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } };
+export type BlockModuleMutation = { blockModule: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, brokerAuth: string, brokerUser: string, blockedBy?: { type: string, id: string, name?: string | null } | null } };
 
 export type UnblockModuleMutationVariables = Exact<{
   instance: Scalars['ID']['input'];
 }>;
 
 
-export type UnblockModuleMutation = { unblockModule: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } };
+export type UnblockModuleMutation = { unblockModule: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, brokerAuth: string, brokerUser: string, blockedBy?: { type: string, id: string, name?: string | null } | null } };
 
 export type DeleteModuleMutationVariables = Exact<{
   instance: Scalars['ID']['input'];
@@ -7721,18 +7792,18 @@ export type DeleteModuleMutation = { deleteModule: boolean };
 export type ModuleChangedSubscriptionVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ModuleChangedSubscription = { moduleChanged: { action: EventAction, kind: ModuleEventKind, instance: string, module?: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, blockedBy?: { type: string, id: string, name?: string | null } | null } | null } };
+export type ModuleChangedSubscription = { moduleChanged: { action: EventAction, kind: ModuleEventKind, instance: string, module?: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, brokerAuth: string, brokerUser: string, blockedBy?: { type: string, id: string, name?: string | null } | null } | null } };
 
 export type ModuleFieldDefFieldsFragment = { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null };
 
-export type ModuleDetailFieldsFragment = { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, kind: string, label: string, description?: string | null, format: string, platforms: Array<string>, platformFrom?: string | null, traits: Array<string>, optionalTraits: Array<string>, hasCommandLoader: boolean, inputs: Array<{ key: string, label: string, description?: string | null, required: boolean, multiple: boolean, maxItems: number, allowFiles: boolean, requireBuildFilename: boolean, acceptFiles: Array<string>, maxFileSize: number, fileMetadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, dynamicAddTargets: Array<string>, dynamicRemoveTargets: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null };
+export type ModuleDetailFieldsFragment = { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, brokerAuth: string, brokerUser: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, kind: string, label: string, description?: string | null, format: string, platforms: Array<string>, platformFrom?: string | null, traits: Array<string>, optionalTraits: Array<string>, hasCommandLoader: boolean, inputs: Array<{ key: string, label: string, description?: string | null, required: boolean, multiple: boolean, maxItems: number, allowFiles: boolean, requireBuildFilename: boolean, acceptFiles: Array<string>, maxFileSize: number, fileMetadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, dynamicAddTargets: Array<string>, dynamicRemoveTargets: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, credential?: { instance: string, moduleType: string, username: string, status: ModuleCredentialStatus, createdAt: string, rotatedAt?: string | null, lastUsedAt?: string | null, lastSyncedAt?: string | null, lastSyncError: string, createdBy?: { type: string, id: string, name?: string | null } | null, rotatedBy?: { type: string, id: string, name?: string | null } | null } | null, blockedBy?: { type: string, id: string, name?: string | null } | null };
 
 export type ModuleQueryVariables = Exact<{
   instance: Scalars['ID']['input'];
 }>;
 
 
-export type ModuleQuery = { module?: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, kind: string, label: string, description?: string | null, format: string, platforms: Array<string>, platformFrom?: string | null, traits: Array<string>, optionalTraits: Array<string>, hasCommandLoader: boolean, inputs: Array<{ key: string, label: string, description?: string | null, required: boolean, multiple: boolean, maxItems: number, allowFiles: boolean, requireBuildFilename: boolean, acceptFiles: Array<string>, maxFileSize: number, fileMetadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, dynamicAddTargets: Array<string>, dynamicRemoveTargets: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null } | null };
+export type ModuleQuery = { module?: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, brokerAuth: string, brokerUser: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, kind: string, label: string, description?: string | null, format: string, platforms: Array<string>, platformFrom?: string | null, traits: Array<string>, optionalTraits: Array<string>, hasCommandLoader: boolean, inputs: Array<{ key: string, label: string, description?: string | null, required: boolean, multiple: boolean, maxItems: number, allowFiles: boolean, requireBuildFilename: boolean, acceptFiles: Array<string>, maxFileSize: number, fileMetadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, dynamicAddTargets: Array<string>, dynamicRemoveTargets: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, credential?: { instance: string, moduleType: string, username: string, status: ModuleCredentialStatus, createdAt: string, rotatedAt?: string | null, lastUsedAt?: string | null, lastSyncedAt?: string | null, lastSyncError: string, createdBy?: { type: string, id: string, name?: string | null } | null, rotatedBy?: { type: string, id: string, name?: string | null } | null } | null, blockedBy?: { type: string, id: string, name?: string | null } | null } | null };
 
 export type ModuleActionInvocationFieldsFragment = { id: string, instance: string, action: string, params?: unknown | null, status: ModuleActionStatus, result?: unknown | null, error?: string | null, startedAt: string, finishedAt?: string | null, actor: { type: string, id: string, name?: string | null } };
 
@@ -7759,7 +7830,7 @@ export type UpdateModuleConfigMutationVariables = Exact<{
 }>;
 
 
-export type UpdateModuleConfigMutation = { updateModuleConfig: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, kind: string, label: string, description?: string | null, format: string, platforms: Array<string>, platformFrom?: string | null, traits: Array<string>, optionalTraits: Array<string>, hasCommandLoader: boolean, inputs: Array<{ key: string, label: string, description?: string | null, required: boolean, multiple: boolean, maxItems: number, allowFiles: boolean, requireBuildFilename: boolean, acceptFiles: Array<string>, maxFileSize: number, fileMetadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, dynamicAddTargets: Array<string>, dynamicRemoveTargets: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, blockedBy?: { type: string, id: string, name?: string | null } | null } };
+export type UpdateModuleConfigMutation = { updateModuleConfig: { instance: string, type: string, name: string, version: string, description: string, icon: string, iconLight: string, status: ModuleStatus, lastStatus: string, registeredAt: string, lastHeartbeatAt?: string | null, deregisteredAt?: string | null, deregisterReason: string, declaredDeadAt?: string | null, blockedAt?: string | null, blockReason: string, brokerAuth: string, brokerUser: string, management?: { schemaVersion: string, revision: number, appliedRevision: number, syncState: ModuleSyncState, lastApplyError?: string | null, capabilities: Array<string>, properties: Array<{ apply: string, effective?: unknown | null, source: string, value?: unknown | null, isSet: boolean, rejectedReason?: string | null, restartRequired: boolean, field: { key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null } }>, actions: Array<{ name: string, label: string, description?: string | null, risk: string, confirm?: string | null, timeoutSeconds: number, available: boolean, unavailableReason?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, status: Array<{ key: string, type: string, label: string, description?: string | null, unit?: string | null, value?: unknown | null, alert?: unknown | null }> } | null, connection?: { version: number, kinds: Array<{ kind: string, agentless: boolean, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, target: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> } | null, build?: { version: number, crypto?: string | null, persistedSessions: boolean, failover: boolean, maxTasks: boolean, compression: Array<string>, errorCodesPerBuild: boolean, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, num?: number | null, versions: Array<number>, kinds: Array<{ kind: string, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }> }>, targets: Array<{ id: string, kind: string, label: string, description?: string | null, format: string, platforms: Array<string>, platformFrom?: string | null, traits: Array<string>, optionalTraits: Array<string>, hasCommandLoader: boolean, inputs: Array<{ key: string, label: string, description?: string | null, required: boolean, multiple: boolean, maxItems: number, allowFiles: boolean, requireBuildFilename: boolean, acceptFiles: Array<string>, maxFileSize: number, fileMetadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, accepts?: { formats: Array<string>, platforms: Array<string>, traits: Array<string>, excludeTraits: Array<string>, metadata: Array<string> } | null }>, fields: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, metadata: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }>, channels: Array<{ moduleName: string, versions: Array<number>, kinds: Array<string> }>, dynamicCommands: { add: boolean, remove: boolean, removePrepare: boolean }, helloHook?: { required: boolean, rehello: boolean, timeout: string, apiScopes: Array<string> } | null }>, commands: Array<{ id: string, op: number, label: string, description?: string | null, targets: Array<string>, platforms: Array<string>, default: boolean, required: boolean, legacy: boolean, action?: string | null, kinds: Array<string>, composite: boolean, uses: Array<string>, dynamicAddTargets: Array<string>, dynamicRemoveTargets: Array<string>, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, factoryCommands: Array<{ id: string, label: string, description?: string | null, result?: string | null, params: Array<{ key: string, num?: number | null, type: string, label: string, description?: string | null, group?: string | null, order: number, unit?: string | null, placeholder?: string | null, format?: string | null, required: boolean, default?: unknown | null, min?: unknown | null, max?: unknown | null, pattern?: string | null, maxLength?: number | null, keyPattern?: string | null, maxItems?: number | null, accept?: Array<string> | null, maxSize?: unknown | null, advanced: boolean, platforms: Array<string>, options?: Array<{ value: string, label?: string | null, description?: string | null }> | null, when?: { key: string, values: Array<string> } | null }> }>, errorCodes: Array<{ code: number, label: string, description?: string | null, fixed: boolean }> } | null, credential?: { instance: string, moduleType: string, username: string, status: ModuleCredentialStatus, createdAt: string, rotatedAt?: string | null, lastUsedAt?: string | null, lastSyncedAt?: string | null, lastSyncError: string, createdBy?: { type: string, id: string, name?: string | null } | null, rotatedBy?: { type: string, id: string, name?: string | null } | null } | null, blockedBy?: { type: string, id: string, name?: string | null } | null } };
 
 export type InvokeModuleActionMutationVariables = Exact<{
   instance: Scalars['ID']['input'];
@@ -7777,6 +7848,49 @@ export type ModuleLogsSubscriptionVariables = Exact<{
 
 
 export type ModuleLogsSubscription = { moduleLogs: { backlog: boolean, dropped: number, lost: boolean, state?: ModuleLogStreamState | null, reason?: string | null, records: Array<{ time: string, level: ModuleLogLevel, message: string, attrs?: unknown | null }> } };
+
+export type ModuleCredentialFieldsFragment = { instance: string, moduleType: string, username: string, status: ModuleCredentialStatus, createdAt: string, rotatedAt?: string | null, lastUsedAt?: string | null, lastSyncedAt?: string | null, lastSyncError: string, createdBy?: { type: string, id: string, name?: string | null } | null, rotatedBy?: { type: string, id: string, name?: string | null } | null };
+
+export type ModuleBrokerConfigQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ModuleBrokerConfigQuery = { moduleBrokerConfig: { authMode: ModuleBrokerAuthMode, vhost: string } };
+
+export type ModuleCredentialsQueryVariables = Exact<{
+  moduleType?: InputMaybe<Scalars['String']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+}>;
+
+
+export type ModuleCredentialsQuery = { moduleCredentials: Array<{ instance: string, moduleType: string, username: string, status: ModuleCredentialStatus, createdAt: string, rotatedAt?: string | null, lastUsedAt?: string | null, lastSyncedAt?: string | null, lastSyncError: string, createdBy?: { type: string, id: string, name?: string | null } | null, rotatedBy?: { type: string, id: string, name?: string | null } | null }> };
+
+export type CreateModuleCredentialMutationVariables = Exact<{
+  moduleType: Scalars['String']['input'];
+  instance: Scalars['ID']['input'];
+}>;
+
+
+export type CreateModuleCredentialMutation = { createModuleCredential: { password: string, vhost: string, credential: { instance: string, moduleType: string, username: string, status: ModuleCredentialStatus, createdAt: string, rotatedAt?: string | null, lastUsedAt?: string | null, lastSyncedAt?: string | null, lastSyncError: string, createdBy?: { type: string, id: string, name?: string | null } | null, rotatedBy?: { type: string, id: string, name?: string | null } | null } } };
+
+export type RotateModuleCredentialMutationVariables = Exact<{
+  instance: Scalars['ID']['input'];
+  disconnect?: InputMaybe<Scalars['Boolean']['input']>;
+}>;
+
+
+export type RotateModuleCredentialMutation = { rotateModuleCredential: { password: string, vhost: string, credential: { instance: string, moduleType: string, username: string, status: ModuleCredentialStatus, createdAt: string, rotatedAt?: string | null, lastUsedAt?: string | null, lastSyncedAt?: string | null, lastSyncError: string, createdBy?: { type: string, id: string, name?: string | null } | null, rotatedBy?: { type: string, id: string, name?: string | null } | null } } };
+
+export type RevokeModuleCredentialMutationVariables = Exact<{
+  instance: Scalars['ID']['input'];
+}>;
+
+
+export type RevokeModuleCredentialMutation = { revokeModuleCredential: boolean };
+
+export type SyncModuleCredentialsMutationVariables = Exact<{ [key: string]: never; }>;
+
+
+export type SyncModuleCredentialsMutation = { syncModuleCredentials: { total: number, synced: number, failed: number } };
 
 export type OperationFileFieldsFragment = { id: string, operationId: string, groupId: string, name: string, size: number, sha256: string, contentType: string, createdAt: string, uploadedBy: { type: string, id: string, name?: string | null } };
 
@@ -10164,6 +10278,8 @@ export const ModuleFieldsFragmentDoc = new TypedDocumentString(`
     name
   }
   blockReason
+  brokerAuth
+  brokerUser
 }
     `, {"fragmentName":"ModuleFields"}) as unknown as TypedDocumentString<ModuleFieldsFragment, unknown>;
 export const BuildSchemaFieldsFragmentDoc = new TypedDocumentString(`
@@ -10328,6 +10444,29 @@ export const BuildSchemaFieldsFragmentDoc = new TypedDocumentString(`
   advanced
   platforms
 }`, {"fragmentName":"BuildSchemaFields"}) as unknown as TypedDocumentString<BuildSchemaFieldsFragment, unknown>;
+export const ModuleCredentialFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ModuleCredentialFields on ModuleCredential {
+  instance
+  moduleType
+  username
+  status
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  rotatedAt
+  rotatedBy {
+    type
+    id
+    name
+  }
+  lastUsedAt
+  lastSyncedAt
+  lastSyncError
+}
+    `, {"fragmentName":"ModuleCredentialFields"}) as unknown as TypedDocumentString<ModuleCredentialFieldsFragment, unknown>;
 export const ModuleDetailFieldsFragmentDoc = new TypedDocumentString(`
     fragment ModuleDetailFields on Module {
   ...ModuleFields
@@ -10388,6 +10527,9 @@ export const ModuleDetailFieldsFragmentDoc = new TypedDocumentString(`
   }
   build {
     ...BuildSchemaFields
+  }
+  credential {
+    ...ModuleCredentialFields
   }
 }
     fragment BuildSchemaFields on BuildSchema {
@@ -10540,6 +10682,8 @@ fragment ModuleFields on Module {
     name
   }
   blockReason
+  brokerAuth
+  brokerUser
 }
 fragment ModuleFieldDefFields on ModuleField {
   key
@@ -10573,6 +10717,27 @@ fragment ModuleFieldDefFields on ModuleField {
   }
   advanced
   platforms
+}
+fragment ModuleCredentialFields on ModuleCredential {
+  instance
+  moduleType
+  username
+  status
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  rotatedAt
+  rotatedBy {
+    type
+    id
+    name
+  }
+  lastUsedAt
+  lastSyncedAt
+  lastSyncError
 }`, {"fragmentName":"ModuleDetailFields"}) as unknown as TypedDocumentString<ModuleDetailFieldsFragment, unknown>;
 export const ModuleActionInvocationFieldsFragmentDoc = new TypedDocumentString(`
     fragment ModuleActionInvocationFields on ModuleActionInvocation {
@@ -21121,6 +21286,8 @@ export const ModulesDocument = new TypedDocumentString(`
     name
   }
   blockReason
+  brokerAuth
+  brokerUser
 }`) as unknown as TypedDocumentString<ModulesQuery, ModulesQueryVariables>;
 export const BlockModuleDocument = new TypedDocumentString(`
     mutation BlockModule($instance: ID!, $reason: String) {
@@ -21150,6 +21317,8 @@ export const BlockModuleDocument = new TypedDocumentString(`
     name
   }
   blockReason
+  brokerAuth
+  brokerUser
 }`) as unknown as TypedDocumentString<BlockModuleMutation, BlockModuleMutationVariables>;
 export const UnblockModuleDocument = new TypedDocumentString(`
     mutation UnblockModule($instance: ID!) {
@@ -21179,6 +21348,8 @@ export const UnblockModuleDocument = new TypedDocumentString(`
     name
   }
   blockReason
+  brokerAuth
+  brokerUser
 }`) as unknown as TypedDocumentString<UnblockModuleMutation, UnblockModuleMutationVariables>;
 export const DeleteModuleDocument = new TypedDocumentString(`
     mutation DeleteModule($instance: ID!) {
@@ -21218,6 +21389,8 @@ export const ModuleChangedDocument = new TypedDocumentString(`
     name
   }
   blockReason
+  brokerAuth
+  brokerUser
 }`) as unknown as TypedDocumentString<ModuleChangedSubscription, ModuleChangedSubscriptionVariables>;
 export const ModuleDocument = new TypedDocumentString(`
     query Module($instance: ID!) {
@@ -21375,6 +21548,8 @@ fragment ModuleFields on Module {
     name
   }
   blockReason
+  brokerAuth
+  brokerUser
 }
 fragment ModuleFieldDefFields on ModuleField {
   key
@@ -21469,6 +21644,30 @@ fragment ModuleDetailFields on Module {
   build {
     ...BuildSchemaFields
   }
+  credential {
+    ...ModuleCredentialFields
+  }
+}
+fragment ModuleCredentialFields on ModuleCredential {
+  instance
+  moduleType
+  username
+  status
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  rotatedAt
+  rotatedBy {
+    type
+    id
+    name
+  }
+  lastUsedAt
+  lastSyncedAt
+  lastSyncError
 }`) as unknown as TypedDocumentString<ModuleQuery, ModuleQueryVariables>;
 export const ModuleActionInvocationsDocument = new TypedDocumentString(`
     query ModuleActionInvocations($instance: ID!, $limit: Int) {
@@ -21672,6 +21871,8 @@ fragment ModuleFields on Module {
     name
   }
   blockReason
+  brokerAuth
+  brokerUser
 }
 fragment ModuleFieldDefFields on ModuleField {
   key
@@ -21766,6 +21967,30 @@ fragment ModuleDetailFields on Module {
   build {
     ...BuildSchemaFields
   }
+  credential {
+    ...ModuleCredentialFields
+  }
+}
+fragment ModuleCredentialFields on ModuleCredential {
+  instance
+  moduleType
+  username
+  status
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  rotatedAt
+  rotatedBy {
+    type
+    id
+    name
+  }
+  lastUsedAt
+  lastSyncedAt
+  lastSyncError
 }`) as unknown as TypedDocumentString<UpdateModuleConfigMutation, UpdateModuleConfigMutationVariables>;
 export const InvokeModuleActionDocument = new TypedDocumentString(`
     mutation InvokeModuleAction($instance: ID!, $action: String!, $params: JSON) {
@@ -21806,6 +22031,117 @@ export const ModuleLogsDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ModuleLogsSubscription, ModuleLogsSubscriptionVariables>;
+export const ModuleBrokerConfigDocument = new TypedDocumentString(`
+    query ModuleBrokerConfig {
+  moduleBrokerConfig {
+    authMode
+    vhost
+  }
+}
+    `) as unknown as TypedDocumentString<ModuleBrokerConfigQuery, ModuleBrokerConfigQueryVariables>;
+export const ModuleCredentialsDocument = new TypedDocumentString(`
+    query ModuleCredentials($moduleType: String, $search: String) {
+  moduleCredentials(moduleType: $moduleType, search: $search) {
+    ...ModuleCredentialFields
+  }
+}
+    fragment ModuleCredentialFields on ModuleCredential {
+  instance
+  moduleType
+  username
+  status
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  rotatedAt
+  rotatedBy {
+    type
+    id
+    name
+  }
+  lastUsedAt
+  lastSyncedAt
+  lastSyncError
+}`) as unknown as TypedDocumentString<ModuleCredentialsQuery, ModuleCredentialsQueryVariables>;
+export const CreateModuleCredentialDocument = new TypedDocumentString(`
+    mutation CreateModuleCredential($moduleType: String!, $instance: ID!) {
+  createModuleCredential(moduleType: $moduleType, instance: $instance) {
+    credential {
+      ...ModuleCredentialFields
+    }
+    password
+    vhost
+  }
+}
+    fragment ModuleCredentialFields on ModuleCredential {
+  instance
+  moduleType
+  username
+  status
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  rotatedAt
+  rotatedBy {
+    type
+    id
+    name
+  }
+  lastUsedAt
+  lastSyncedAt
+  lastSyncError
+}`) as unknown as TypedDocumentString<CreateModuleCredentialMutation, CreateModuleCredentialMutationVariables>;
+export const RotateModuleCredentialDocument = new TypedDocumentString(`
+    mutation RotateModuleCredential($instance: ID!, $disconnect: Boolean) {
+  rotateModuleCredential(instance: $instance, disconnect: $disconnect) {
+    credential {
+      ...ModuleCredentialFields
+    }
+    password
+    vhost
+  }
+}
+    fragment ModuleCredentialFields on ModuleCredential {
+  instance
+  moduleType
+  username
+  status
+  createdBy {
+    type
+    id
+    name
+  }
+  createdAt
+  rotatedAt
+  rotatedBy {
+    type
+    id
+    name
+  }
+  lastUsedAt
+  lastSyncedAt
+  lastSyncError
+}`) as unknown as TypedDocumentString<RotateModuleCredentialMutation, RotateModuleCredentialMutationVariables>;
+export const RevokeModuleCredentialDocument = new TypedDocumentString(`
+    mutation RevokeModuleCredential($instance: ID!) {
+  revokeModuleCredential(instance: $instance)
+}
+    `) as unknown as TypedDocumentString<RevokeModuleCredentialMutation, RevokeModuleCredentialMutationVariables>;
+export const SyncModuleCredentialsDocument = new TypedDocumentString(`
+    mutation SyncModuleCredentials {
+  syncModuleCredentials {
+    total
+    synced
+    failed
+  }
+}
+    `) as unknown as TypedDocumentString<SyncModuleCredentialsMutation, SyncModuleCredentialsMutationVariables>;
 export const OperationFileGroupsDocument = new TypedDocumentString(`
     query OperationFileGroups($operationId: ID!, $search: String, $includeEphemeral: Boolean, $first: Int, $after: String) {
   operationFileGroups(

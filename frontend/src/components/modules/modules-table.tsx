@@ -6,6 +6,7 @@ import { useAuthStore } from "@/stores/auth"
 import { Permissions } from "@/constants/permissions"
 import { ModuleHealthIndicator } from "@/components/modules/module-health-indicator"
 import { ModuleStatusIndicator } from "@/components/modules/module-status-indicator"
+import { ModuleBrokerAuthBadge } from "@/components/modules/module-broker-auth-badge"
 import { ModuleIconCell } from "@/components/modules/module-icon"
 import { ModuleRow } from "@/components/modules/module-row-menu"
 import type { ModuleFieldsFragment } from "@/graphql/gql/graphql"
@@ -20,7 +21,7 @@ interface ModulesTableProps {
   filtered: boolean
 }
 
-const GRID_COLS = "grid-cols-[1.5fr_1fr_1fr_90px_130px_1fr_1fr_1fr_48px]"
+const GRID_COLS = "grid-cols-[1.5fr_90px_1fr_84px_120px_125px_1fr_1fr_1fr_48px]"
 
 export function ModulesTable({ modules, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage, filtered }: ModulesTableProps) {
   const hasPermission = useAuthStore((s) => s.hasPermission)
@@ -46,6 +47,7 @@ export function ModulesTable({ modules, isLoading, isFetchingNextPage, hasNextPa
           <div>Module</div>
           <div>Version</div>
           <div>Status</div>
+          <div>Auth</div>
           <div>Health</div>
           <div>Last heartbeat</div>
           <div>Registered</div>
@@ -82,6 +84,9 @@ export function ModulesTable({ modules, isLoading, isFetchingNextPage, hasNextPa
               </div>
               <div>
                 <ModuleStatusIndicator status={m.status} lastHeartbeatAt={m.lastHeartbeatAt} />
+              </div>
+              <div className="truncate">
+                <ModuleBrokerAuthBadge brokerAuth={m.brokerAuth} brokerUser={m.brokerUser} />
               </div>
               <div className="truncate">
                 <ModuleHealthIndicator health={m.lastStatus} registered={m.status === "registered"} />

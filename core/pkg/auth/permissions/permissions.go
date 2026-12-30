@@ -25,6 +25,7 @@ func GetPermissionsByRole(role string) ([]string, error) {
 
 			ModuleReadPermission,
 			ModuleDeletePermission,
+			ModuleCredentialsManagePermission,
 			ModuleConfigReadPermission,
 			ModuleConfigWritePermission,
 			ModuleActionInvokePermission,
@@ -43,6 +44,7 @@ func GetPermissionsByRole(role string) ([]string, error) {
 		return append(userPermissions(),
 			ModuleReadPermission,
 			ModuleDeletePermission,
+			ModuleCredentialsManagePermission,
 			ModuleConfigReadPermission,
 			ModuleConfigWritePermission,
 			ModuleActionInvokePermission,

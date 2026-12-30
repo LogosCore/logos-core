@@ -105,6 +105,14 @@ type Module struct {
 	BlockedAt   *time.Time   `bson:"blocked_at,omitempty" json:"blocked_at,omitempty"`
 	BlockedBy   *ModuleActor `bson:"blocked_by,omitempty" json:"blocked_by,omitempty"`
 	BlockReason string       `bson:"block_reason,omitempty" json:"block_reason,omitempty"`
+
+	// BrokerAuth records how this instance authenticated over RabbitMQ on its
+	// latest registration: "verified" (per-module credential + AMQP user_id),
+	// "shared" (core's shared broker account), or "unverified" (empty user_id).
+	BrokerAuth string `bson:"broker_auth,omitempty" json:"broker_auth,omitempty"`
+	// BrokerUser is the broker-validated AMQP username from the latest
+	// registration, empty when the module did not set AMQP user_id.
+	BrokerUser string `bson:"broker_user,omitempty" json:"broker_user,omitempty"`
 }
 
 // ModuleIcon is a kind's icon as one registration sent it: the SVG, and the

@@ -36,6 +36,17 @@ type EnvironmentSettings struct {
 	RabbitMQUser     string
 	RabbitMQPassword string
 	RabbitMQVHost    string
+	// RabbitMQ Management HTTP API (port 15672 by default), used to provision,
+	// rotate, disable and revoke per-module RabbitMQ accounts. When
+	// RabbitMQManagementURL is empty, EffectiveRabbitMQManagementURL derives
+	// http://<RabbitMQHost>:15672. User/Password fall back to RabbitMQUser/Password.
+	RabbitMQManagementURL      string
+	RabbitMQManagementUser     string
+	RabbitMQManagementPassword string
+	// ModuleBrokerAuthMode controls how logos.core.rpc verifies caller identity
+	// and how tightly per-module RabbitMQ ACLs are scoped: "transitional"
+	// (default) or "strict".
+	ModuleBrokerAuthMode string
 
 	// Module lifecycle (control-plane registration + liveness)
 	ModuleHeartbeatInterval    time.Duration // expected heartbeat cadence handed to modules
@@ -227,6 +238,10 @@ func init() {
 	viper.SetDefault("APP_RABBITMQ_HOST", "localhost")
 	viper.SetDefault("APP_RABBITMQ_PORT", "5672")
 	viper.SetDefault("APP_RABBITMQ_VHOST", "/")
+	viper.SetDefault("APP_RABBITMQ_MANAGEMENT_URL", "")
+	viper.SetDefault("APP_RABBITMQ_MANAGEMENT_USER", "")
+	viper.SetDefault("APP_RABBITMQ_MANAGEMENT_PASS", "")
+	viper.SetDefault("MODULE_BROKER_AUTH_MODE", "transitional")
 	viper.SetDefault("MODULE_HEARTBEAT_INTERVAL", "30s")
 	viper.SetDefault("MODULE_HEARTBEAT_GRACE_MISSES", 3)
 	viper.SetDefault("MODULE_REAPER_INTERVAL", "15s")
@@ -317,11 +332,15 @@ func init() {
 		MongoDatabase: viper.GetString("MONGO_DATABASE"),
 
 		// RabbitMQ
-		RabbitMQHost:     viper.GetString("APP_RABBITMQ_HOST"),
-		RabbitMQPort:     viper.GetString("APP_RABBITMQ_PORT"),
-		RabbitMQUser:     viper.GetString("RABBITMQ_DEFAULT_USER"),
-		RabbitMQPassword: viper.GetString("RABBITMQ_DEFAULT_PASS"),
-		RabbitMQVHost:    viper.GetString("APP_RABBITMQ_VHOST"),
+		RabbitMQHost:               viper.GetString("APP_RABBITMQ_HOST"),
+		RabbitMQPort:               viper.GetString("APP_RABBITMQ_PORT"),
+		RabbitMQUser:               viper.GetString("RABBITMQ_DEFAULT_USER"),
+		RabbitMQPassword:           viper.GetString("RABBITMQ_DEFAULT_PASS"),
+		RabbitMQVHost:              viper.GetString("APP_RABBITMQ_VHOST"),
+		RabbitMQManagementURL:      urlOrFatal("APP_RABBITMQ_MANAGEMENT_URL", viper.GetString("APP_RABBITMQ_MANAGEMENT_URL")),
+		RabbitMQManagementUser:     strings.TrimSpace(viper.GetString("APP_RABBITMQ_MANAGEMENT_USER")),
+		RabbitMQManagementPassword: viper.GetString("APP_RABBITMQ_MANAGEMENT_PASS"),
+		ModuleBrokerAuthMode:       brokerAuthModeOrFatal("MODULE_BROKER_AUTH_MODE", viper.GetString("MODULE_BROKER_AUTH_MODE")),
 
 		// Module lifecycle
 		ModuleHeartbeatInterval:    parseDurationOrFatal("MODULE_HEARTBEAT_INTERVAL", viper.GetString("MODULE_HEARTBEAT_INTERVAL")),
@@ -498,6 +517,44 @@ func validateAuthSettings(e *EnvironmentSettings) error {
 
 func GetEnvironmentSettings() *EnvironmentSettings {
 	return env
+}
+
+// EffectiveRabbitMQManagementURL returns APP_RABBITMQ_MANAGEMENT_URL when set,
+// or defaults to http://<APP_RABBITMQ_HOST>:15672.
+func (e *EnvironmentSettings) EffectiveRabbitMQManagementURL() string {
+	if e.RabbitMQManagementURL != "" {
+		return e.RabbitMQManagementURL
+	}
+	host := e.RabbitMQHost
+	if host == "" {
+		host = "localhost"
+	}
+	return "http://" + net.JoinHostPort(host, "15672")
+}
+
+// EffectiveRabbitMQManagementCredentials returns the username and password for
+// the RabbitMQ Management HTTP API, falling back to core's AMQP credentials.
+func (e *EnvironmentSettings) EffectiveRabbitMQManagementCredentials() (string, string) {
+	user := e.RabbitMQManagementUser
+	pass := e.RabbitMQManagementPassword
+	if user == "" {
+		user = e.RabbitMQUser
+	}
+	if pass == "" {
+		pass = e.RabbitMQPassword
+	}
+	return user, pass
+}
+
+func brokerAuthModeOrFatal(key, raw string) string {
+	mode := strings.ToLower(strings.TrimSpace(raw))
+	if mode == "" {
+		return "transitional"
+	}
+	if mode != "transitional" && mode != "strict" {
+		log.Fatalf("%s must be \"transitional\" or \"strict\", got %q", key, raw)
+	}
+	return mode
 }
 
 // parseRoleMapping parses "idp-role:vibe-role,idp-role2:vibe-role2" into a

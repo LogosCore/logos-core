@@ -1084,6 +1084,12 @@ type ComplexityRoot struct {
 		Hosts  func(childComplexity int) int
 	}
 
+	IssuedModuleCredential struct {
+		Credential func(childComplexity int) int
+		Password   func(childComplexity int) int
+		Vhost      func(childComplexity int) int
+	}
+
 	Login struct {
 		Count    func(childComplexity int) int
 		From     func(childComplexity int) int
@@ -1943,8 +1949,11 @@ type ComplexityRoot struct {
 		BlockReason      func(childComplexity int) int
 		BlockedAt        func(childComplexity int) int
 		BlockedBy        func(childComplexity int) int
+		BrokerAuth       func(childComplexity int) int
+		BrokerUser       func(childComplexity int) int
 		Build            func(childComplexity int) int
 		Connection       func(childComplexity int) int
+		Credential       func(childComplexity int) int
 		DeclaredDeadAt   func(childComplexity int) int
 		DeregisterReason func(childComplexity int) int
 		DeregisteredAt   func(childComplexity int) int
@@ -1993,6 +2002,11 @@ type ComplexityRoot struct {
 		Type func(childComplexity int) int
 	}
 
+	ModuleBrokerConfig struct {
+		AuthMode func(childComplexity int) int
+		Vhost    func(childComplexity int) int
+	}
+
 	ModuleConfigChange struct {
 		Actor    func(childComplexity int) int
 		At       func(childComplexity int) int
@@ -2026,6 +2040,26 @@ type ComplexityRoot struct {
 	ModuleConnectionSchema struct {
 		Kinds   func(childComplexity int) int
 		Version func(childComplexity int) int
+	}
+
+	ModuleCredential struct {
+		CreatedAt     func(childComplexity int) int
+		CreatedBy     func(childComplexity int) int
+		Instance      func(childComplexity int) int
+		LastSyncError func(childComplexity int) int
+		LastSyncedAt  func(childComplexity int) int
+		LastUsedAt    func(childComplexity int) int
+		ModuleType    func(childComplexity int) int
+		RotatedAt     func(childComplexity int) int
+		RotatedBy     func(childComplexity int) int
+		Status        func(childComplexity int) int
+		Username      func(childComplexity int) int
+	}
+
+	ModuleCredentialSyncResult struct {
+		Failed func(childComplexity int) int
+		Synced func(childComplexity int) int
+		Total  func(childComplexity int) int
 	}
 
 	ModuleEdge struct {
@@ -2162,6 +2196,7 @@ type ComplexityRoot struct {
 		CreateHosts                      func(childComplexity int, operationID string, inputs []*model.CreateHostInput) int
 		CreateMinionSessionFolder        func(childComplexity int, operationID string, input model.MinionSessionFolderInput) int
 		CreateMinionVPNKey               func(childComplexity int, taskID string) int
+		CreateModuleCredential           func(childComplexity int, moduleType string, instance string) int
 		CreateMyAPIKey                   func(childComplexity int, input *model.APIKeyInput) int
 		CreateOperation                  func(childComplexity int, input model.CreateOperationInput) int
 		CreateTask                       func(childComplexity int, input model.CreateTaskInput) int
@@ -2239,7 +2274,9 @@ type ComplexityRoot struct {
 		RestoreWikiDocument              func(childComplexity int, id string, cascade *bool) int
 		RestoreWikiDocumentBackup        func(childComplexity int, documentID string, backupID string) int
 		RevokeAllMySessions              func(childComplexity int) int
+		RevokeModuleCredential           func(childComplexity int, instance string) int
 		RevokeSession                    func(childComplexity int, id string) int
+		RotateModuleCredential           func(childComplexity int, instance string, disconnect *bool) int
 		RunBuildRecipe                   func(childComplexity int, operationID string, input model.RunBuildRecipeInput) int
 		RunMinionTaskNow                 func(childComplexity int, id string) int
 		SendBuildArtifactsToDistribution func(childComplexity int, operationID string, items []*model.SendBuildArtifactInput, groupID *string, groupName *string) int
@@ -2274,6 +2311,7 @@ type ComplexityRoot struct {
 		SetWikiDocumentTemplate          func(childComplexity int, id string, isTemplate bool) int
 		SnoozeSkill                      func(childComplexity int, name string, version int) int
 		SnoozeSkillUpdate                func(childComplexity int, version int) int
+		SyncModuleCredentials            func(childComplexity int) int
 		TouchRecentOperation             func(childComplexity int, operationID string) int
 		TrackWikiDocumentVisit           func(childComplexity int, documentID string) int
 		TransferSkill                    func(childComplexity int, name string, userID string) int
@@ -2566,7 +2604,9 @@ type ComplexityRoot struct {
 		Minions                            func(childComplexity int, operationID string) int
 		Module                             func(childComplexity int, instance string) int
 		ModuleActionInvocations            func(childComplexity int, instance string, limit *int) int
+		ModuleBrokerConfig                 func(childComplexity int) int
 		ModuleConfigChanges                func(childComplexity int, instance string, limit *int) int
+		ModuleCredentials                  func(childComplexity int, moduleType *string, search *string) int
 		Modules                            func(childComplexity int, search *string, status []string, typeArg []string, first *int, after *string, last *int, before *string) int
 		MyAPIKey                           func(childComplexity int) int
 		MyAgentActions                     func(childComplexity int, agentKeyID *string, operationID *string, writesOnly *bool, outcomes []model.AgentActionOutcome, first *int, after *string, last *int, before *string) int
@@ -3577,6 +3617,7 @@ type ModuleResolver interface {
 
 	Build(ctx context.Context, obj *models.Module) (*model.BuildSchema, error)
 	Connection(ctx context.Context, obj *models.Module) (*model.ModuleConnectionSchema, error)
+	Credential(ctx context.Context, obj *models.Module) (*model.ModuleCredential, error)
 	Management(ctx context.Context, obj *models.Module) (*model.ModuleManagement, error)
 }
 type ModuleConnectionResolver interface {
@@ -3696,6 +3737,10 @@ type MutationResolver interface {
 	DeleteScreenshot(ctx context.Context, id string) (bool, error)
 	DeleteMinionTaskResult(ctx context.Context, id string, reason string) (*model.MinionTask, error)
 	MinionStreamLink(ctx context.Context, taskID string) (*model.MinionStreamLink, error)
+	CreateModuleCredential(ctx context.Context, moduleType string, instance string) (*model.IssuedModuleCredential, error)
+	RotateModuleCredential(ctx context.Context, instance string, disconnect *bool) (*model.IssuedModuleCredential, error)
+	RevokeModuleCredential(ctx context.Context, instance string) (bool, error)
+	SyncModuleCredentials(ctx context.Context) (*model.ModuleCredentialSyncResult, error)
 	UpdateModuleConfig(ctx context.Context, instance string, values []*model.ModuleConfigValueInput, expectedRevision int) (*models.Module, error)
 	InvokeModuleAction(ctx context.Context, instance string, action string, params interface{}) (*model.ModuleActionInvocation, error)
 	BlockModule(ctx context.Context, instance string, reason *string) (*models.Module, error)
@@ -3851,6 +3896,8 @@ type QueryResolver interface {
 	MinionTaskEventSequence(ctx context.Context, taskID string) (*model.MinionTaskEventSequence, error)
 	MinionTaskEvents(ctx context.Context, taskID string, from *int, to *int, search *string, sortDirection *model.SortDirection, first *int, after *string) (*model.MinionTaskEventConnection, error)
 	MinionFileStrings(ctx context.Context, fileID string, after *string, first *int, minLength *int, encoding *string, search *string) (*model.MinionFileStringPage, error)
+	ModuleBrokerConfig(ctx context.Context) (*model.ModuleBrokerConfig, error)
+	ModuleCredentials(ctx context.Context, moduleType *string, search *string) ([]*model.ModuleCredential, error)
 	Module(ctx context.Context, instance string) (*models.Module, error)
 	ModuleActionInvocations(ctx context.Context, instance string, limit *int) ([]*model.ModuleActionInvocation, error)
 	ModuleConfigChanges(ctx context.Context, instance string, limit *int) ([]*model.ModuleConfigChange, error)
@@ -8269,6 +8316,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.HostsCreated.Hosts(childComplexity), true
 
+	case "IssuedModuleCredential.credential":
+		if e.ComplexityRoot.IssuedModuleCredential.Credential == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssuedModuleCredential.Credential(childComplexity), true
+	case "IssuedModuleCredential.password":
+		if e.ComplexityRoot.IssuedModuleCredential.Password == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssuedModuleCredential.Password(childComplexity), true
+	case "IssuedModuleCredential.vhost":
+		if e.ComplexityRoot.IssuedModuleCredential.Vhost == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssuedModuleCredential.Vhost(childComplexity), true
+
 	case "Login.count":
 		if e.ComplexityRoot.Login.Count == nil {
 			break
@@ -12210,6 +12276,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Module.BlockedBy(childComplexity), true
+	case "Module.brokerAuth":
+		if e.ComplexityRoot.Module.BrokerAuth == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Module.BrokerAuth(childComplexity), true
+	case "Module.brokerUser":
+		if e.ComplexityRoot.Module.BrokerUser == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Module.BrokerUser(childComplexity), true
 	case "Module.build":
 		if e.ComplexityRoot.Module.Build == nil {
 			break
@@ -12222,6 +12300,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Module.Connection(childComplexity), true
+	case "Module.credential":
+		if e.ComplexityRoot.Module.Credential == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Module.Credential(childComplexity), true
 	case "Module.declaredDeadAt":
 		if e.ComplexityRoot.Module.DeclaredDeadAt == nil {
 			break
@@ -12448,6 +12532,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ModuleActor.Type(childComplexity), true
 
+	case "ModuleBrokerConfig.authMode":
+		if e.ComplexityRoot.ModuleBrokerConfig.AuthMode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleBrokerConfig.AuthMode(childComplexity), true
+	case "ModuleBrokerConfig.vhost":
+		if e.ComplexityRoot.ModuleBrokerConfig.Vhost == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleBrokerConfig.Vhost(childComplexity), true
+
 	case "ModuleConfigChange.actor":
 		if e.ComplexityRoot.ModuleConfigChange.Actor == nil {
 			break
@@ -12572,6 +12669,92 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ModuleConnectionSchema.Version(childComplexity), true
+
+	case "ModuleCredential.createdAt":
+		if e.ComplexityRoot.ModuleCredential.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.CreatedAt(childComplexity), true
+	case "ModuleCredential.createdBy":
+		if e.ComplexityRoot.ModuleCredential.CreatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.CreatedBy(childComplexity), true
+	case "ModuleCredential.instance":
+		if e.ComplexityRoot.ModuleCredential.Instance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.Instance(childComplexity), true
+	case "ModuleCredential.lastSyncError":
+		if e.ComplexityRoot.ModuleCredential.LastSyncError == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.LastSyncError(childComplexity), true
+	case "ModuleCredential.lastSyncedAt":
+		if e.ComplexityRoot.ModuleCredential.LastSyncedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.LastSyncedAt(childComplexity), true
+	case "ModuleCredential.lastUsedAt":
+		if e.ComplexityRoot.ModuleCredential.LastUsedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.LastUsedAt(childComplexity), true
+	case "ModuleCredential.moduleType":
+		if e.ComplexityRoot.ModuleCredential.ModuleType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.ModuleType(childComplexity), true
+	case "ModuleCredential.rotatedAt":
+		if e.ComplexityRoot.ModuleCredential.RotatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.RotatedAt(childComplexity), true
+	case "ModuleCredential.rotatedBy":
+		if e.ComplexityRoot.ModuleCredential.RotatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.RotatedBy(childComplexity), true
+	case "ModuleCredential.status":
+		if e.ComplexityRoot.ModuleCredential.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.Status(childComplexity), true
+	case "ModuleCredential.username":
+		if e.ComplexityRoot.ModuleCredential.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredential.Username(childComplexity), true
+
+	case "ModuleCredentialSyncResult.failed":
+		if e.ComplexityRoot.ModuleCredentialSyncResult.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredentialSyncResult.Failed(childComplexity), true
+	case "ModuleCredentialSyncResult.synced":
+		if e.ComplexityRoot.ModuleCredentialSyncResult.Synced == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredentialSyncResult.Synced(childComplexity), true
+	case "ModuleCredentialSyncResult.total":
+		if e.ComplexityRoot.ModuleCredentialSyncResult.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModuleCredentialSyncResult.Total(childComplexity), true
 
 	case "ModuleEdge.cursor":
 		if e.ComplexityRoot.ModuleEdge.Cursor == nil {
@@ -13371,6 +13554,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateMinionVPNKey(childComplexity, args["taskId"].(string)), true
+	case "Mutation.createModuleCredential":
+		if e.ComplexityRoot.Mutation.CreateModuleCredential == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createModuleCredential_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateModuleCredential(childComplexity, args["moduleType"].(string), args["instance"].(string)), true
 	case "Mutation.createMyAPIKey":
 		if e.ComplexityRoot.Mutation.CreateMyAPIKey == nil {
 			break
@@ -14203,6 +14397,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RevokeAllMySessions(childComplexity), true
+	case "Mutation.revokeModuleCredential":
+		if e.ComplexityRoot.Mutation.RevokeModuleCredential == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_revokeModuleCredential_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RevokeModuleCredential(childComplexity, args["instance"].(string)), true
 	case "Mutation.revokeSession":
 		if e.ComplexityRoot.Mutation.RevokeSession == nil {
 			break
@@ -14214,6 +14419,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RevokeSession(childComplexity, args["id"].(string)), true
+	case "Mutation.rotateModuleCredential":
+		if e.ComplexityRoot.Mutation.RotateModuleCredential == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_rotateModuleCredential_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RotateModuleCredential(childComplexity, args["instance"].(string), args["disconnect"].(*bool)), true
 	case "Mutation.runBuildRecipe":
 		if e.ComplexityRoot.Mutation.RunBuildRecipe == nil {
 			break
@@ -14588,6 +14804,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SnoozeSkillUpdate(childComplexity, args["version"].(int)), true
+	case "Mutation.syncModuleCredentials":
+		if e.ComplexityRoot.Mutation.SyncModuleCredentials == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mutation.SyncModuleCredentials(childComplexity), true
 	case "Mutation.touchRecentOperation":
 		if e.ComplexityRoot.Mutation.TouchRecentOperation == nil {
 			break
@@ -16274,6 +16496,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ModuleActionInvocations(childComplexity, args["instance"].(string), args["limit"].(*int)), true
+	case "Query.moduleBrokerConfig":
+		if e.ComplexityRoot.Query.ModuleBrokerConfig == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.ModuleBrokerConfig(childComplexity), true
 	case "Query.moduleConfigChanges":
 		if e.ComplexityRoot.Query.ModuleConfigChanges == nil {
 			break
@@ -16285,6 +16513,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ModuleConfigChanges(childComplexity, args["instance"].(string), args["limit"].(*int)), true
+	case "Query.moduleCredentials":
+		if e.ComplexityRoot.Query.ModuleCredentials == nil {
+			break
+		}
+
+		args, err := ec.field_Query_moduleCredentials_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ModuleCredentials(childComplexity, args["moduleType"].(*string), args["search"].(*string)), true
 	case "Query.modules":
 		if e.ComplexityRoot.Query.Modules == nil {
 			break
@@ -26185,6 +26424,93 @@ type MinionSessionCommandCatalog {
   commands: [MinionSessionCatalogCommand!]!
 }
 `, BuiltIn: false},
+	{Name: "../schema/module_credentials.graphql", Input: `# =============================================================================
+# Module RabbitMQ Credentials
+# =============================================================================
+#
+# Per-instance RabbitMQ accounts provisioned and managed by core through
+# RabbitMQ's Management HTTP API. Each credential binds one deterministic
+# username (` + "`" + `logos.<module_type>.<instance>` + "`" + `) to that instance's RPC queue and
+# enforces AMQP user_id verification on logos.core.rpc.
+#
+# Plaintext passwords are returned ONCE on create/rotate and never stored
+# (only RabbitMQ's salted SHA-256 password_hash is kept in MongoDB for broker
+# reconciliation). All mutating operations are @sessionOnly so API/agent keys
+# cannot mint or rotate broker credentials.
+
+enum ModuleBrokerAuthMode {
+  TRANSITIONAL
+  STRICT
+}
+
+enum ModuleCredentialStatus {
+  ACTIVE
+  DISABLED
+}
+
+type ModuleCredential {
+  instance: ID!
+  moduleType: String!
+  username: String!
+  status: ModuleCredentialStatus!
+  createdBy: ModuleActor
+  createdAt: DateTime!
+  rotatedAt: DateTime
+  rotatedBy: ModuleActor
+  lastUsedAt: DateTime
+  lastSyncedAt: DateTime
+  lastSyncError: String!
+}
+
+type IssuedModuleCredential {
+  credential: ModuleCredential!
+  password: String!
+  vhost: String!
+}
+
+type ModuleBrokerConfig {
+  authMode: ModuleBrokerAuthMode!
+  vhost: String!
+}
+
+type ModuleCredentialSyncResult {
+  total: Int!
+  synced: Int!
+  failed: Int!
+}
+
+extend type Module {
+  # Dedicated RabbitMQ credential provisioned for this instance, if any.
+  credential: ModuleCredential
+}
+
+extend type Query {
+  moduleBrokerConfig: ModuleBrokerConfig!
+    @hasPermission(permission: "module:read")
+  moduleCredentials(moduleType: String, search: String): [ModuleCredential!]!
+    @hasPermission(permission: "module:read")
+}
+
+extend type Mutation {
+  createModuleCredential(
+    moduleType: String!
+    instance: ID!
+  ): IssuedModuleCredential!
+    @hasPermission(permission: "module:credentials:manage") @sessionOnly
+
+  rotateModuleCredential(
+    instance: ID!
+    disconnect: Boolean = true
+  ): IssuedModuleCredential!
+    @hasPermission(permission: "module:credentials:manage") @sessionOnly
+
+  revokeModuleCredential(instance: ID!): Boolean!
+    @hasPermission(permission: "module:credentials:manage") @sessionOnly
+
+  syncModuleCredentials: ModuleCredentialSyncResult!
+    @hasPermission(permission: "module:credentials:manage") @sessionOnly
+}
+`, BuiltIn: false},
 	{Name: "../schema/module_logs.graphql", Input: `# =============================================================================
 # Module live logs (prototype)
 # =============================================================================
@@ -26562,6 +26888,13 @@ type Module {
   blockedAt: DateTime
   blockedBy: ModuleActor
   blockReason: String!
+  # How this instance authenticated over RabbitMQ on its latest registration:
+  # "verified" (per-module credential + AMQP user_id), "shared" (core's shared
+  # broker account), "unverified" (empty AMQP user_id), or empty if unknown.
+  brokerAuth: String!
+  # Broker-validated AMQP username from the latest registration; empty when the
+  # module did not send AMQP user_id.
+  brokerUser: String!
 }
 
 # Streamed on the moduleChanged subscription. REGISTERED maps to CREATED;
@@ -30038,6 +30371,22 @@ func (ec *executionContext) field_Mutation_createMinionVPNKey_args(ctx context.C
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createModuleCredential_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "moduleType", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["moduleType"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "instance", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createMyAPIKey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -31067,6 +31416,17 @@ func (ec *executionContext) field_Mutation_restoreWikiDocument_args(ctx context.
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_revokeModuleCredential_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_revokeSession_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -31075,6 +31435,22 @@ func (ec *executionContext) field_Mutation_revokeSession_args(ctx context.Contex
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_rotateModuleCredential_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "instance", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["instance"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "disconnect", ec.unmarshalOBoolean2ᚖbool)
+	if err != nil {
+		return nil, err
+	}
+	args["disconnect"] = arg1
 	return args, nil
 }
 
@@ -33325,6 +33701,22 @@ func (ec *executionContext) field_Query_moduleConfigChanges_args(ctx context.Con
 		return nil, err
 	}
 	args["limit"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_moduleCredentials_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "moduleType", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["moduleType"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "search", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["search"] = arg1
 	return args, nil
 }
 
@@ -58555,6 +58947,117 @@ func (ec *executionContext) fieldContext_HostsCreated_errors(_ context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _IssuedModuleCredential_credential(ctx context.Context, field graphql.CollectedField, obj *model.IssuedModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_IssuedModuleCredential_credential,
+		func(ctx context.Context) (any, error) {
+			return obj.Credential, nil
+		},
+		nil,
+		ec.marshalNModuleCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredential,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_IssuedModuleCredential_credential(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssuedModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "instance":
+				return ec.fieldContext_ModuleCredential_instance(ctx, field)
+			case "moduleType":
+				return ec.fieldContext_ModuleCredential_moduleType(ctx, field)
+			case "username":
+				return ec.fieldContext_ModuleCredential_username(ctx, field)
+			case "status":
+				return ec.fieldContext_ModuleCredential_status(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_ModuleCredential_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_ModuleCredential_createdAt(ctx, field)
+			case "rotatedAt":
+				return ec.fieldContext_ModuleCredential_rotatedAt(ctx, field)
+			case "rotatedBy":
+				return ec.fieldContext_ModuleCredential_rotatedBy(ctx, field)
+			case "lastUsedAt":
+				return ec.fieldContext_ModuleCredential_lastUsedAt(ctx, field)
+			case "lastSyncedAt":
+				return ec.fieldContext_ModuleCredential_lastSyncedAt(ctx, field)
+			case "lastSyncError":
+				return ec.fieldContext_ModuleCredential_lastSyncError(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleCredential", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssuedModuleCredential_password(ctx context.Context, field graphql.CollectedField, obj *model.IssuedModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_IssuedModuleCredential_password,
+		func(ctx context.Context) (any, error) {
+			return obj.Password, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_IssuedModuleCredential_password(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssuedModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _IssuedModuleCredential_vhost(ctx context.Context, field graphql.CollectedField, obj *model.IssuedModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_IssuedModuleCredential_vhost,
+		func(ctx context.Context) (any, error) {
+			return obj.Vhost, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_IssuedModuleCredential_vhost(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssuedModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Login_user(ctx context.Context, field graphql.CollectedField, obj *models.Login) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -80460,6 +80963,64 @@ func (ec *executionContext) fieldContext_Module_blockReason(_ context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _Module_brokerAuth(ctx context.Context, field graphql.CollectedField, obj *models.Module) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Module_brokerAuth,
+		func(ctx context.Context) (any, error) {
+			return obj.BrokerAuth, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Module_brokerAuth(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Module",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Module_brokerUser(ctx context.Context, field graphql.CollectedField, obj *models.Module) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Module_brokerUser,
+		func(ctx context.Context) (any, error) {
+			return obj.BrokerUser, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Module_brokerUser(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Module",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Module_build(ctx context.Context, field graphql.CollectedField, obj *models.Module) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -80553,6 +81114,59 @@ func (ec *executionContext) fieldContext_Module_connection(_ context.Context, fi
 				return ec.fieldContext_ModuleConnectionSchema_kinds(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type ModuleConnectionSchema", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Module_credential(ctx context.Context, field graphql.CollectedField, obj *models.Module) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Module_credential,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Module().Credential(ctx, obj)
+		},
+		nil,
+		ec.marshalOModuleCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredential,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Module_credential(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Module",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "instance":
+				return ec.fieldContext_ModuleCredential_instance(ctx, field)
+			case "moduleType":
+				return ec.fieldContext_ModuleCredential_moduleType(ctx, field)
+			case "username":
+				return ec.fieldContext_ModuleCredential_username(ctx, field)
+			case "status":
+				return ec.fieldContext_ModuleCredential_status(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_ModuleCredential_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_ModuleCredential_createdAt(ctx, field)
+			case "rotatedAt":
+				return ec.fieldContext_ModuleCredential_rotatedAt(ctx, field)
+			case "rotatedBy":
+				return ec.fieldContext_ModuleCredential_rotatedBy(ctx, field)
+			case "lastUsedAt":
+				return ec.fieldContext_ModuleCredential_lastUsedAt(ctx, field)
+			case "lastSyncedAt":
+				return ec.fieldContext_ModuleCredential_lastSyncedAt(ctx, field)
+			case "lastSyncError":
+				return ec.fieldContext_ModuleCredential_lastSyncError(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleCredential", field.Name)
 		},
 	}
 	return fc, nil
@@ -81303,6 +81917,64 @@ func (ec *executionContext) fieldContext_ModuleActor_name(_ context.Context, fie
 	return fc, nil
 }
 
+func (ec *executionContext) _ModuleBrokerConfig_authMode(ctx context.Context, field graphql.CollectedField, obj *model.ModuleBrokerConfig) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleBrokerConfig_authMode,
+		func(ctx context.Context) (any, error) {
+			return obj.AuthMode, nil
+		},
+		nil,
+		ec.marshalNModuleBrokerAuthMode2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleBrokerAuthMode,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleBrokerConfig_authMode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleBrokerConfig",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ModuleBrokerAuthMode does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleBrokerConfig_vhost(ctx context.Context, field graphql.CollectedField, obj *model.ModuleBrokerConfig) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleBrokerConfig_vhost,
+		func(ctx context.Context) (any, error) {
+			return obj.Vhost, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleBrokerConfig_vhost(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleBrokerConfig",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ModuleConfigChange_id(ctx context.Context, field graphql.CollectedField, obj *model.ModuleConfigChange) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -81673,10 +82345,16 @@ func (ec *executionContext) fieldContext_ModuleConnection_nodes(_ context.Contex
 				return ec.fieldContext_Module_blockedBy(ctx, field)
 			case "blockReason":
 				return ec.fieldContext_Module_blockReason(ctx, field)
+			case "brokerAuth":
+				return ec.fieldContext_Module_brokerAuth(ctx, field)
+			case "brokerUser":
+				return ec.fieldContext_Module_brokerUser(ctx, field)
 			case "build":
 				return ec.fieldContext_Module_build(ctx, field)
 			case "connection":
 				return ec.fieldContext_Module_connection(ctx, field)
+			case "credential":
+				return ec.fieldContext_Module_credential(ctx, field)
 			case "management":
 				return ec.fieldContext_Module_management(ctx, field)
 			}
@@ -82069,6 +82747,428 @@ func (ec *executionContext) fieldContext_ModuleConnectionSchema_kinds(_ context.
 	return fc, nil
 }
 
+func (ec *executionContext) _ModuleCredential_instance(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_instance,
+		func(ctx context.Context) (any, error) {
+			return obj.Instance, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_instance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_moduleType(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_moduleType,
+		func(ctx context.Context) (any, error) {
+			return obj.ModuleType, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_moduleType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_username(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_username,
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_status(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_status,
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		ec.marshalNModuleCredentialStatus2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredentialStatus,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ModuleCredentialStatus does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_createdBy(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_createdBy,
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedBy, nil
+		},
+		nil,
+		ec.marshalOModuleActor2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleActor,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_createdBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "type":
+				return ec.fieldContext_ModuleActor_type(ctx, field)
+			case "id":
+				return ec.fieldContext_ModuleActor_id(ctx, field)
+			case "name":
+				return ec.fieldContext_ModuleActor_name(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleActor", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_createdAt,
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_rotatedAt(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_rotatedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.RotatedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_rotatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_rotatedBy(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_rotatedBy,
+		func(ctx context.Context) (any, error) {
+			return obj.RotatedBy, nil
+		},
+		nil,
+		ec.marshalOModuleActor2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleActor,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_rotatedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "type":
+				return ec.fieldContext_ModuleActor_type(ctx, field)
+			case "id":
+				return ec.fieldContext_ModuleActor_id(ctx, field)
+			case "name":
+				return ec.fieldContext_ModuleActor_name(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleActor", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_lastUsedAt(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_lastUsedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.LastUsedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_lastUsedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_lastSyncedAt(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_lastSyncedAt,
+		func(ctx context.Context) (any, error) {
+			return obj.LastSyncedAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_lastSyncedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredential_lastSyncError(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredential) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredential_lastSyncError,
+		func(ctx context.Context) (any, error) {
+			return obj.LastSyncError, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredential_lastSyncError(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredential",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredentialSyncResult_total(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredentialSyncResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredentialSyncResult_total,
+		func(ctx context.Context) (any, error) {
+			return obj.Total, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredentialSyncResult_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredentialSyncResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredentialSyncResult_synced(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredentialSyncResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredentialSyncResult_synced,
+		func(ctx context.Context) (any, error) {
+			return obj.Synced, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredentialSyncResult_synced(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredentialSyncResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ModuleCredentialSyncResult_failed(ctx context.Context, field graphql.CollectedField, obj *model.ModuleCredentialSyncResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_ModuleCredentialSyncResult_failed,
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_ModuleCredentialSyncResult_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ModuleCredentialSyncResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ModuleEdge_node(ctx context.Context, field graphql.CollectedField, obj *model.ModuleEdge) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -82127,10 +83227,16 @@ func (ec *executionContext) fieldContext_ModuleEdge_node(_ context.Context, fiel
 				return ec.fieldContext_Module_blockedBy(ctx, field)
 			case "blockReason":
 				return ec.fieldContext_Module_blockReason(ctx, field)
+			case "brokerAuth":
+				return ec.fieldContext_Module_brokerAuth(ctx, field)
+			case "brokerUser":
+				return ec.fieldContext_Module_brokerUser(ctx, field)
 			case "build":
 				return ec.fieldContext_Module_build(ctx, field)
 			case "connection":
 				return ec.fieldContext_Module_connection(ctx, field)
+			case "credential":
+				return ec.fieldContext_Module_credential(ctx, field)
 			case "management":
 				return ec.fieldContext_Module_management(ctx, field)
 			}
@@ -82401,10 +83507,16 @@ func (ec *executionContext) fieldContext_ModuleEvent_module(_ context.Context, f
 				return ec.fieldContext_Module_blockedBy(ctx, field)
 			case "blockReason":
 				return ec.fieldContext_Module_blockReason(ctx, field)
+			case "brokerAuth":
+				return ec.fieldContext_Module_brokerAuth(ctx, field)
+			case "brokerUser":
+				return ec.fieldContext_Module_brokerUser(ctx, field)
 			case "build":
 				return ec.fieldContext_Module_build(ctx, field)
 			case "connection":
 				return ec.fieldContext_Module_connection(ctx, field)
+			case "credential":
+				return ec.fieldContext_Module_credential(ctx, field)
 			case "management":
 				return ec.fieldContext_Module_management(ctx, field)
 			}
@@ -96349,6 +97461,282 @@ func (ec *executionContext) fieldContext_Mutation_minionStreamLink(ctx context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_createModuleCredential(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_createModuleCredential,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateModuleCredential(ctx, fc.Args["moduleType"].(string), fc.Args["instance"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "module:credentials:manage")
+				if err != nil {
+					var zeroVal *model.IssuedModuleCredential
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.IssuedModuleCredential
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.SessionOnly == nil {
+					var zeroVal *model.IssuedModuleCredential
+					return zeroVal, errors.New("directive sessionOnly is not implemented")
+				}
+				return ec.Directives.SessionOnly(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		ec.marshalNIssuedModuleCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐIssuedModuleCredential,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_createModuleCredential(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "credential":
+				return ec.fieldContext_IssuedModuleCredential_credential(ctx, field)
+			case "password":
+				return ec.fieldContext_IssuedModuleCredential_password(ctx, field)
+			case "vhost":
+				return ec.fieldContext_IssuedModuleCredential_vhost(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type IssuedModuleCredential", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createModuleCredential_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_rotateModuleCredential(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_rotateModuleCredential,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RotateModuleCredential(ctx, fc.Args["instance"].(string), fc.Args["disconnect"].(*bool))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "module:credentials:manage")
+				if err != nil {
+					var zeroVal *model.IssuedModuleCredential
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.IssuedModuleCredential
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.SessionOnly == nil {
+					var zeroVal *model.IssuedModuleCredential
+					return zeroVal, errors.New("directive sessionOnly is not implemented")
+				}
+				return ec.Directives.SessionOnly(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		ec.marshalNIssuedModuleCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐIssuedModuleCredential,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_rotateModuleCredential(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "credential":
+				return ec.fieldContext_IssuedModuleCredential_credential(ctx, field)
+			case "password":
+				return ec.fieldContext_IssuedModuleCredential_password(ctx, field)
+			case "vhost":
+				return ec.fieldContext_IssuedModuleCredential_vhost(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type IssuedModuleCredential", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_rotateModuleCredential_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_revokeModuleCredential(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_revokeModuleCredential,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RevokeModuleCredential(ctx, fc.Args["instance"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "module:credentials:manage")
+				if err != nil {
+					var zeroVal bool
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.SessionOnly == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive sessionOnly is not implemented")
+				}
+				return ec.Directives.SessionOnly(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_revokeModuleCredential(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_revokeModuleCredential_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_syncModuleCredentials(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_syncModuleCredentials,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Mutation().SyncModuleCredentials(ctx)
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "module:credentials:manage")
+				if err != nil {
+					var zeroVal *model.ModuleCredentialSyncResult
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.ModuleCredentialSyncResult
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+			directive2 := func(ctx context.Context) (any, error) {
+				if ec.Directives.SessionOnly == nil {
+					var zeroVal *model.ModuleCredentialSyncResult
+					return zeroVal, errors.New("directive sessionOnly is not implemented")
+				}
+				return ec.Directives.SessionOnly(ctx, nil, directive1)
+			}
+
+			next = directive2
+			return next
+		},
+		ec.marshalNModuleCredentialSyncResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredentialSyncResult,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_syncModuleCredentials(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "total":
+				return ec.fieldContext_ModuleCredentialSyncResult_total(ctx, field)
+			case "synced":
+				return ec.fieldContext_ModuleCredentialSyncResult_synced(ctx, field)
+			case "failed":
+				return ec.fieldContext_ModuleCredentialSyncResult_failed(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleCredentialSyncResult", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_updateModuleConfig(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -96426,10 +97814,16 @@ func (ec *executionContext) fieldContext_Mutation_updateModuleConfig(ctx context
 				return ec.fieldContext_Module_blockedBy(ctx, field)
 			case "blockReason":
 				return ec.fieldContext_Module_blockReason(ctx, field)
+			case "brokerAuth":
+				return ec.fieldContext_Module_brokerAuth(ctx, field)
+			case "brokerUser":
+				return ec.fieldContext_Module_brokerUser(ctx, field)
 			case "build":
 				return ec.fieldContext_Module_build(ctx, field)
 			case "connection":
 				return ec.fieldContext_Module_connection(ctx, field)
+			case "credential":
+				return ec.fieldContext_Module_credential(ctx, field)
 			case "management":
 				return ec.fieldContext_Module_management(ctx, field)
 			}
@@ -96614,10 +98008,16 @@ func (ec *executionContext) fieldContext_Mutation_blockModule(ctx context.Contex
 				return ec.fieldContext_Module_blockedBy(ctx, field)
 			case "blockReason":
 				return ec.fieldContext_Module_blockReason(ctx, field)
+			case "brokerAuth":
+				return ec.fieldContext_Module_brokerAuth(ctx, field)
+			case "brokerUser":
+				return ec.fieldContext_Module_brokerUser(ctx, field)
 			case "build":
 				return ec.fieldContext_Module_build(ctx, field)
 			case "connection":
 				return ec.fieldContext_Module_connection(ctx, field)
+			case "credential":
+				return ec.fieldContext_Module_credential(ctx, field)
 			case "management":
 				return ec.fieldContext_Module_management(ctx, field)
 			}
@@ -96715,10 +98115,16 @@ func (ec *executionContext) fieldContext_Mutation_unblockModule(ctx context.Cont
 				return ec.fieldContext_Module_blockedBy(ctx, field)
 			case "blockReason":
 				return ec.fieldContext_Module_blockReason(ctx, field)
+			case "brokerAuth":
+				return ec.fieldContext_Module_brokerAuth(ctx, field)
+			case "brokerUser":
+				return ec.fieldContext_Module_brokerUser(ctx, field)
 			case "build":
 				return ec.fieldContext_Module_build(ctx, field)
 			case "connection":
 				return ec.fieldContext_Module_connection(ctx, field)
+			case "credential":
+				return ec.fieldContext_Module_credential(ctx, field)
 			case "management":
 				return ec.fieldContext_Module_management(ctx, field)
 			}
@@ -111379,6 +112785,142 @@ func (ec *executionContext) fieldContext_Query_minionFileStrings(ctx context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_moduleBrokerConfig(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_moduleBrokerConfig,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().ModuleBrokerConfig(ctx)
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "module:read")
+				if err != nil {
+					var zeroVal *model.ModuleBrokerConfig
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.ModuleBrokerConfig
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNModuleBrokerConfig2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleBrokerConfig,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_moduleBrokerConfig(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "authMode":
+				return ec.fieldContext_ModuleBrokerConfig_authMode(ctx, field)
+			case "vhost":
+				return ec.fieldContext_ModuleBrokerConfig_vhost(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleBrokerConfig", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_moduleCredentials(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_moduleCredentials,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().ModuleCredentials(ctx, fc.Args["moduleType"].(*string), fc.Args["search"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "module:read")
+				if err != nil {
+					var zeroVal []*model.ModuleCredential
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal []*model.ModuleCredential
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNModuleCredential2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredentialᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_moduleCredentials(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "instance":
+				return ec.fieldContext_ModuleCredential_instance(ctx, field)
+			case "moduleType":
+				return ec.fieldContext_ModuleCredential_moduleType(ctx, field)
+			case "username":
+				return ec.fieldContext_ModuleCredential_username(ctx, field)
+			case "status":
+				return ec.fieldContext_ModuleCredential_status(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_ModuleCredential_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_ModuleCredential_createdAt(ctx, field)
+			case "rotatedAt":
+				return ec.fieldContext_ModuleCredential_rotatedAt(ctx, field)
+			case "rotatedBy":
+				return ec.fieldContext_ModuleCredential_rotatedBy(ctx, field)
+			case "lastUsedAt":
+				return ec.fieldContext_ModuleCredential_lastUsedAt(ctx, field)
+			case "lastSyncedAt":
+				return ec.fieldContext_ModuleCredential_lastSyncedAt(ctx, field)
+			case "lastSyncError":
+				return ec.fieldContext_ModuleCredential_lastSyncError(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type ModuleCredential", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_moduleCredentials_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_module(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -111456,10 +112998,16 @@ func (ec *executionContext) fieldContext_Query_module(ctx context.Context, field
 				return ec.fieldContext_Module_blockedBy(ctx, field)
 			case "blockReason":
 				return ec.fieldContext_Module_blockReason(ctx, field)
+			case "brokerAuth":
+				return ec.fieldContext_Module_brokerAuth(ctx, field)
+			case "brokerUser":
+				return ec.fieldContext_Module_brokerUser(ctx, field)
 			case "build":
 				return ec.fieldContext_Module_build(ctx, field)
 			case "connection":
 				return ec.fieldContext_Module_connection(ctx, field)
+			case "credential":
+				return ec.fieldContext_Module_credential(ctx, field)
 			case "management":
 				return ec.fieldContext_Module_management(ctx, field)
 			}
@@ -148746,6 +150294,55 @@ func (ec *executionContext) _HostsCreated(ctx context.Context, sel ast.Selection
 	return out
 }
 
+var issuedModuleCredentialImplementors = []string{"IssuedModuleCredential"}
+
+func (ec *executionContext) _IssuedModuleCredential(ctx context.Context, sel ast.SelectionSet, obj *model.IssuedModuleCredential) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, issuedModuleCredentialImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("IssuedModuleCredential")
+		case "credential":
+			out.Values[i] = ec._IssuedModuleCredential_credential(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "password":
+			out.Values[i] = ec._IssuedModuleCredential_password(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "vhost":
+			out.Values[i] = ec._IssuedModuleCredential_vhost(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var loginImplementors = []string{"Login"}
 
 func (ec *executionContext) _Login(ctx context.Context, sel ast.SelectionSet, obj *models.Login) graphql.Marshaler {
@@ -154610,6 +156207,16 @@ func (ec *executionContext) _Module(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "brokerAuth":
+			out.Values[i] = ec._Module_brokerAuth(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "brokerUser":
+			out.Values[i] = ec._Module_brokerUser(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "build":
 			field := field
 
@@ -154653,6 +156260,39 @@ func (ec *executionContext) _Module(ctx context.Context, sel ast.SelectionSet, o
 					}
 				}()
 				res = ec._Module_connection(ctx, field, obj)
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "credential":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Module_credential(ctx, field, obj)
 				return res
 			}
 
@@ -154897,6 +156537,50 @@ func (ec *executionContext) _ModuleActor(ctx context.Context, sel ast.SelectionS
 			}
 		case "name":
 			out.Values[i] = ec._ModuleActor_name(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var moduleBrokerConfigImplementors = []string{"ModuleBrokerConfig"}
+
+func (ec *executionContext) _ModuleBrokerConfig(ctx context.Context, sel ast.SelectionSet, obj *model.ModuleBrokerConfig) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, moduleBrokerConfigImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ModuleBrokerConfig")
+		case "authMode":
+			out.Values[i] = ec._ModuleBrokerConfig_authMode(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "vhost":
+			out.Values[i] = ec._ModuleBrokerConfig_vhost(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -155189,6 +156873,129 @@ func (ec *executionContext) _ModuleConnectionSchema(ctx context.Context, sel ast
 			}
 		case "kinds":
 			out.Values[i] = ec._ModuleConnectionSchema_kinds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var moduleCredentialImplementors = []string{"ModuleCredential"}
+
+func (ec *executionContext) _ModuleCredential(ctx context.Context, sel ast.SelectionSet, obj *model.ModuleCredential) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, moduleCredentialImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ModuleCredential")
+		case "instance":
+			out.Values[i] = ec._ModuleCredential_instance(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "moduleType":
+			out.Values[i] = ec._ModuleCredential_moduleType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "username":
+			out.Values[i] = ec._ModuleCredential_username(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._ModuleCredential_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdBy":
+			out.Values[i] = ec._ModuleCredential_createdBy(ctx, field, obj)
+		case "createdAt":
+			out.Values[i] = ec._ModuleCredential_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rotatedAt":
+			out.Values[i] = ec._ModuleCredential_rotatedAt(ctx, field, obj)
+		case "rotatedBy":
+			out.Values[i] = ec._ModuleCredential_rotatedBy(ctx, field, obj)
+		case "lastUsedAt":
+			out.Values[i] = ec._ModuleCredential_lastUsedAt(ctx, field, obj)
+		case "lastSyncedAt":
+			out.Values[i] = ec._ModuleCredential_lastSyncedAt(ctx, field, obj)
+		case "lastSyncError":
+			out.Values[i] = ec._ModuleCredential_lastSyncError(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var moduleCredentialSyncResultImplementors = []string{"ModuleCredentialSyncResult"}
+
+func (ec *executionContext) _ModuleCredentialSyncResult(ctx context.Context, sel ast.SelectionSet, obj *model.ModuleCredentialSyncResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, moduleCredentialSyncResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ModuleCredentialSyncResult")
+		case "total":
+			out.Values[i] = ec._ModuleCredentialSyncResult_total(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "synced":
+			out.Values[i] = ec._ModuleCredentialSyncResult_synced(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._ModuleCredentialSyncResult_failed(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -156604,6 +158411,34 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "minionStreamLink":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_minionStreamLink(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createModuleCredential":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createModuleCredential(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rotateModuleCredential":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_rotateModuleCredential(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "revokeModuleCredential":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_revokeModuleCredential(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "syncModuleCredentials":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_syncModuleCredentials(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -160327,6 +162162,50 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_minionFileStrings(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "moduleBrokerConfig":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_moduleBrokerConfig(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "moduleCredentials":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_moduleCredentials(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -172211,6 +174090,20 @@ func (ec *executionContext) marshalNInt2ᚕintᚄ(ctx context.Context, sel ast.S
 	return ret
 }
 
+func (ec *executionContext) marshalNIssuedModuleCredential2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐIssuedModuleCredential(ctx context.Context, sel ast.SelectionSet, v model.IssuedModuleCredential) graphql.Marshaler {
+	return ec._IssuedModuleCredential(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNIssuedModuleCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐIssuedModuleCredential(ctx context.Context, sel ast.SelectionSet, v *model.IssuedModuleCredential) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._IssuedModuleCredential(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNJSON2interface(ctx context.Context, v any) (any, error) {
 	res, err := graphql.UnmarshalAny(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -173821,6 +175714,30 @@ func (ec *executionContext) marshalNModuleActor2ᚖgithubᚗcomᚋlogoscoreᚋlo
 	return ec._ModuleActor(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNModuleBrokerAuthMode2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleBrokerAuthMode(ctx context.Context, v any) (model.ModuleBrokerAuthMode, error) {
+	var res model.ModuleBrokerAuthMode
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNModuleBrokerAuthMode2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleBrokerAuthMode(ctx context.Context, sel ast.SelectionSet, v model.ModuleBrokerAuthMode) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNModuleBrokerConfig2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleBrokerConfig(ctx context.Context, sel ast.SelectionSet, v model.ModuleBrokerConfig) graphql.Marshaler {
+	return ec._ModuleBrokerConfig(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNModuleBrokerConfig2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleBrokerConfig(ctx context.Context, sel ast.SelectionSet, v *model.ModuleBrokerConfig) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._ModuleBrokerConfig(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNModuleConfigChange2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleConfigChangeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ModuleConfigChange) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -173941,6 +175858,56 @@ func (ec *executionContext) marshalNModuleConnectionSchema2ᚖgithubᚗcomᚋlog
 		return graphql.Null
 	}
 	return ec._ModuleConnectionSchema(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNModuleCredential2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredentialᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ModuleCredential) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNModuleCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredential(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNModuleCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredential(ctx context.Context, sel ast.SelectionSet, v *model.ModuleCredential) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._ModuleCredential(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNModuleCredentialStatus2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredentialStatus(ctx context.Context, v any) (model.ModuleCredentialStatus, error) {
+	var res model.ModuleCredentialStatus
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNModuleCredentialStatus2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredentialStatus(ctx context.Context, sel ast.SelectionSet, v model.ModuleCredentialStatus) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNModuleCredentialSyncResult2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredentialSyncResult(ctx context.Context, sel ast.SelectionSet, v model.ModuleCredentialSyncResult) graphql.Marshaler {
+	return ec._ModuleCredentialSyncResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNModuleCredentialSyncResult2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredentialSyncResult(ctx context.Context, sel ast.SelectionSet, v *model.ModuleCredentialSyncResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._ModuleCredentialSyncResult(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNModuleEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ModuleEdge) graphql.Marshaler {
@@ -177992,6 +179959,13 @@ func (ec *executionContext) marshalOModuleConnectionSchema2ᚖgithubᚗcomᚋlog
 		return graphql.Null
 	}
 	return ec._ModuleConnectionSchema(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOModuleCredential2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleCredential(ctx context.Context, sel ast.SelectionSet, v *model.ModuleCredential) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ModuleCredential(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOModuleEnumOption2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐModuleEnumOptionᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ModuleEnumOption) graphql.Marshaler {

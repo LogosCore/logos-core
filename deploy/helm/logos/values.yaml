@@ -148,6 +148,12 @@ core:
     appStageStatus: production
     appDebug: false
 
+    # Per-module RabbitMQ auth mode: "transitional" (default; accepts legacy
+    # shared credentials and un-updated module SDKs during migration) or
+    # "strict" (requires per-module credentials + validated AMQP user_id and
+    # tight queue-only configure ACLs).
+    moduleBrokerAuthMode: transitional
+
     mongoDatabase: logos
 
     cacheEnabled: true
@@ -557,12 +563,14 @@ external:
     host: ""
     port: 6379
   # A broker of your own: core joins it as username (password from the app
-  # Secret, rabbitmqPassword), on vhost.
+  # Secret, rabbitmqPassword), on vhost. managementUrl points at its
+  # Management HTTP API (empty: http://<host>:15672) for per-module accounts.
   rabbitmq:
     host: ""
     port: 5672
     vhost: "/"
     username: ""
+    managementUrl: ""
   seaweedfs:
     s3Endpoint: ""
     # Its master (http://host:9333), for the Storage page; empty: the page

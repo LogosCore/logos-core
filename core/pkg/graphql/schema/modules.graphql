@@ -72,6 +72,13 @@ type Module {
   blockedAt: DateTime
   blockedBy: ModuleActor
   blockReason: String!
+  # How this instance authenticated over RabbitMQ on its latest registration:
+  # "verified" (per-module credential + AMQP user_id), "shared" (core's shared
+  # broker account), "unverified" (empty AMQP user_id), or empty if unknown.
+  brokerAuth: String!
+  # Broker-validated AMQP username from the latest registration; empty when the
+  # module did not send AMQP user_id.
+  brokerUser: String!
 }
 
 # Streamed on the moduleChanged subscription. REGISTERED maps to CREATED;

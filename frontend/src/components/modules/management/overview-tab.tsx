@@ -5,6 +5,7 @@ import { IdRows, InfoCard, NoteRow, SectionRow, type IdRow } from "@/components/
 import type { ModuleDetailFieldsFragment } from "@/graphql/gql/graphql"
 import { ModuleStatusIndicator } from "@/components/modules/module-status-indicator"
 import { ModuleHealthIndicator } from "@/components/modules/module-health-indicator"
+import { ModuleBrokerAuthBadge } from "@/components/modules/module-broker-auth-badge"
 import { cn } from "@/lib/utils"
 import { platformLabel } from "@/components/builds/build-values"
 import { kindNotes } from "@/components/endpoints/endpoint-values"
@@ -254,6 +255,14 @@ export function ModuleIdentity({ module }: { module: ModuleDetailFieldsFragment 
         </Row>
         <Row label="Health">
           <ModuleHealthIndicator health={m.lastStatus} registered={m.status === "registered"} />
+        </Row>
+        <Row label="Broker auth">
+          <div className="flex flex-wrap items-center gap-2">
+            <ModuleBrokerAuthBadge brokerAuth={m.brokerAuth} brokerUser={m.brokerUser} />
+            {m.brokerUser && (
+              <code className="font-mono text-xs text-muted-foreground">{m.brokerUser}</code>
+            )}
+          </div>
         </Row>
         <Row label="Registered">
           <DateOrDash date={m.registeredAt} />

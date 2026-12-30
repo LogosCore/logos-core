@@ -266,8 +266,11 @@ func (a *App) buildResolvers() *resolvers {
 		// the lifecycle service so the GraphQL deregister and the RPC
 		// deregister share one transition (registry update + gate bust +
 		// audit + bus event).
-		module: resolver.NewModuleResolver(a.repos.ModuleRegistry, a.moduleService, a.moduleMgmt, a.moduleLogs),
-		skill:  resolver.NewSkillResolver(a.skillService, a.repos.Skill, a.repos.SkillSubscription, a.repos.User),
+		module: resolver.WithModuleCredentials(
+			resolver.NewModuleResolver(a.repos.ModuleRegistry, a.moduleService, a.moduleMgmt, a.moduleLogs),
+			a.moduleCreds,
+		),
+		skill: resolver.NewSkillResolver(a.skillService, a.repos.Skill, a.repos.SkillSubscription, a.repos.User),
 		// Channel endpoints are operation data, authorized by operation role.
 		endpoint: resolver.NewChannelEndpointResolver(a.endpoints, a.repos.Operation),
 		// Builds too: operation data, authorized by operation role.

@@ -167,15 +167,19 @@ Core does not start without it: module registration, management RPCs and
 live module logs go through it, and factories and channels join it to be
 seen at all. The bundled broker (bitnami `rabbitmq`, RabbitMQ 4.1) runs one
 node with the user `rabbitmq.auth.username` (`logos`) and the
-`rabbitmqPassword`; core joins as that user on vhost `/`.
+`rabbitmqPassword`; core joins as that user on vhost `/` and manages
+per-module RabbitMQ accounts through the broker's Management HTTP API
+(`<release>-rabbitmq:15672`).
 
-Modules are not in this chart. Run them where they can reach the broker
-(`<release>-rabbitmq:5672` in the cluster) with that user, or one you add
-in its management UI (port 15672; `kubectl port-forward
-svc/<release>-rabbitmq 15672`). Modules outside the cluster need it
-exposed: `rabbitmq.service.type: LoadBalancer`, or a broker of your own
-(below). Each module's README names the settings it takes
-(`RABBITMQ_HOST`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, …).
+Modules are not in this chart. Provision a dedicated RabbitMQ credential for
+each module instance from the **Modules → Credentials** tab in the web app
+(username `logos.<type>.<instance>`, scoped to that instance's RPC queue),
+or set `core.config.moduleBrokerAuthMode: strict` once every module has
+migrated off the shared account and bumped `logos-golang-module-core`.
+Modules outside the cluster need the broker exposed:
+`rabbitmq.service.type: LoadBalancer`, or a broker of your own (below). Each
+module's README names the settings it takes (`RABBITMQ_HOST`,
+`RABBITMQ_USER`, `RABBITMQ_PASSWORD`, …).
 
 ### Bitnami images come from `bitnamilegacy/*`
 In August 2025 Bitnami restricted public access to `docker.io/bitnami/*`

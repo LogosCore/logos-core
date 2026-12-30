@@ -35,7 +35,9 @@ data:
   APP_RABBITMQ_HOST: {{ include "logos.rabbitmq.host" . | quote }}
   APP_RABBITMQ_PORT: {{ include "logos.rabbitmq.port" . | quote }}
   APP_RABBITMQ_VHOST: {{ include "logos.rabbitmq.vhost" . | quote }}
+  APP_RABBITMQ_MANAGEMENT_URL: {{ include "logos.rabbitmq.managementUrl" . | quote }}
   RABBITMQ_DEFAULT_USER: {{ include "logos.rabbitmq.username" . | quote }}
+  MODULE_BROKER_AUTH_MODE: {{ .Values.core.config.moduleBrokerAuthMode | default "transitional" | quote }}
 
   # ----- SeaweedFS S3 -----
   SEAWEEDFS_S3_ENDPOINT: {{ include "logos.seaweedfs.s3Endpoint" . | quote }}

@@ -90,6 +90,13 @@ type DistributionHooks interface {
 	Registered(instance string)
 }
 
+// CredentialHooks connects operator block/unblock actions to per-module
+// RabbitMQ credentials (modulecreds.Service); nil-safe when omitted in tests.
+type CredentialHooks interface {
+	DisableForBlock(ctx context.Context, instance string) error
+	EnableForUnblock(ctx context.Context, instance string) error
+}
+
 // Config carries the bootstrap values handed back to a module on register and
 // the liveness parameters used by the reaper.
 type Config struct {
@@ -107,6 +114,7 @@ type Service struct {
 	publisher   ModuleEventPublisher
 	mgmt        ManagementHooks
 	dist        DistributionHooks
+	creds       CredentialHooks
 	logger      *zap.Logger
 	cfg         Config
 	now         func() time.Time
@@ -119,6 +127,10 @@ func (s *Service) SetManagement(m ManagementHooks) { s.mgmt = m }
 // SetDistribution attaches file distribution, built after the RPC client as
 // management is.
 func (s *Service) SetDistribution(d DistributionHooks) { s.dist = d }
+
+// SetCredentials attaches per-module RabbitMQ credential lifecycle hooks so
+// blocking/unblocking an instance immediately revokes/restores broker access.
+func (s *Service) SetCredentials(c CredentialHooks) { s.creds = c }
 
 // NewService builds the lifecycle service. emitter may be nil (AMQP audit
 // events are then skipped) so core can run with the broker present but events
@@ -236,6 +248,10 @@ func (s *Service) HandleRegister(ctx context.Context, req messaging.Envelope) (a
 		Description:     p.Description,
 		RegisteredAt:    s.now(),
 		AppliedRevision: p.AppliedRevision,
+	}
+	if callerAuth, ok := messaging.CallerAuthFromContext(ctx); ok {
+		reg.BrokerAuth = callerAuth.State
+		reg.BrokerUser = callerAuth.User
 	}
 	if p.Management != nil {
 		if err := protocol.ValidateManifest(*p.Management); err != nil {
@@ -514,6 +530,12 @@ func (s *Service) Block(ctx context.Context, instance, reason string, by models.
 	if s.invalidator != nil {
 		s.invalidator.Invalidate(ctx, instance)
 	}
+	if s.creds != nil {
+		if err := s.creds.DisableForBlock(ctx, instance); err != nil {
+			s.logger.Warn("failed to disable RabbitMQ credential on block",
+				zap.String("instance", instance), zap.Error(err))
+		}
+	}
 	s.emit(ctx, existing.Type, instance, EventBlocked)
 	s.publishBus(eventbus.NewModuleBlockedEvent(actor,
 		eventbus.ModuleEventPayload{Instance: instance, Type: existing.Type, Status: models.ModuleStatusBlocked}))
@@ -532,6 +554,12 @@ func (s *Service) Unblock(ctx context.Context, instance string, actor eventbus.A
 	}
 	if !ok {
 		return false, nil
+	}
+	if s.creds != nil {
+		if err := s.creds.EnableForUnblock(ctx, instance); err != nil {
+			s.logger.Warn("failed to re-enable RabbitMQ credential on unblock",
+				zap.String("instance", instance), zap.Error(err))
+		}
 	}
 	s.emit(ctx, existing.Type, instance, EventUnblocked)
 	s.publishBus(eventbus.NewModuleUnblockedEvent(actor,

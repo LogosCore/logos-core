@@ -194,6 +194,14 @@ password from the app Secret.
 {{- if .Values.rabbitmq.enabled -}}/{{- else -}}{{ .Values.external.rabbitmq.vhost | default "/" }}{{- end -}}
 {{- end -}}
 
+{{- define "logos.rabbitmq.managementUrl" -}}
+{{- if .Values.rabbitmq.enabled -}}
+{{- printf "http://%s-rabbitmq:15672" .Release.Name -}}
+{{- else -}}
+{{- .Values.external.rabbitmq.managementUrl | default "" -}}
+{{- end -}}
+{{- end -}}
+
 {{/*
 SeaweedFS S3 endpoint URL. The bundled chart hardcodes the Service name
 to `seaweedfs-s3` (NOT release-prefixed) — see

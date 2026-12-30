@@ -12,6 +12,12 @@ import {
   ModuleConfigChangesDocument,
   UpdateModuleConfigDocument,
   InvokeModuleActionDocument,
+  ModuleBrokerConfigDocument,
+  ModuleCredentialsDocument,
+  CreateModuleCredentialDocument,
+  RotateModuleCredentialDocument,
+  RevokeModuleCredentialDocument,
+  SyncModuleCredentialsDocument,
   type ModuleQuery,
   type ModulesQuery,
   type ModuleChangedSubscription,
@@ -31,6 +37,10 @@ export const moduleKeys = {
     [...moduleKeys.all, "invocations", instance] as const,
   configChanges: (instance: string) =>
     [...moduleKeys.all, "config-changes", instance] as const,
+  brokerConfig: () => [...moduleKeys.all, "broker-config"] as const,
+  credentialsAll: () => [...moduleKeys.all, "credentials"] as const,
+  credentials: (params: { moduleType: string | null; search: string | null }) =>
+    [...moduleKeys.credentialsAll(), params] as const,
 }
 
 /** What the Modules page lists: the server searches and filters. */
@@ -224,6 +234,69 @@ export function useInvokeModuleAction() {
       queryClient.invalidateQueries({
         queryKey: moduleKeys.invocations(vars.instance),
       })
+    },
+  })
+}
+
+// --- Per-module RabbitMQ credentials ---
+
+export function useModuleBrokerConfig() {
+  return useQuery({
+    queryKey: moduleKeys.brokerConfig(),
+    queryFn: () => graphqlClient(ModuleBrokerConfigDocument),
+  })
+}
+
+export function useModuleCredentials(params: { moduleType: string | null; search: string | null }) {
+  return useQuery({
+    queryKey: moduleKeys.credentials(params),
+    queryFn: () => graphqlClient(ModuleCredentialsDocument, params),
+  })
+}
+
+export function useCreateModuleCredential() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { moduleType: string; instance: string }) =>
+      graphqlClient(CreateModuleCredentialDocument, vars),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: moduleKeys.credentialsAll() })
+      queryClient.invalidateQueries({ queryKey: moduleKeys.detail(vars.instance) })
+    },
+  })
+}
+
+export function useRotateModuleCredential() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { instance: string; disconnect?: boolean }) =>
+      graphqlClient(RotateModuleCredentialDocument, vars),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: moduleKeys.credentialsAll() })
+      queryClient.invalidateQueries({ queryKey: moduleKeys.detail(vars.instance) })
+    },
+  })
+}
+
+export function useRevokeModuleCredential() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { instance: string }) =>
+      graphqlClient(RevokeModuleCredentialDocument, vars),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: moduleKeys.credentialsAll() })
+      queryClient.invalidateQueries({ queryKey: moduleKeys.detail(vars.instance) })
+    },
+  })
+}
+
+export function useSyncModuleCredentials() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => graphqlClient(SyncModuleCredentialsDocument),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: moduleKeys.credentialsAll() })
+      queryClient.invalidateQueries({ queryKey: moduleKeys.details() })
     },
   })
 }

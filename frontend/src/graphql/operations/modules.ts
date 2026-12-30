@@ -23,6 +23,8 @@ export const ModuleFields = graphql(`
       name
     }
     blockReason
+    brokerAuth
+    brokerUser
   }
 `)
 
@@ -181,6 +183,9 @@ export const ModuleDetailFields = graphql(`
     build {
       ...BuildSchemaFields
     }
+    credential {
+      ...ModuleCredentialFields
+    }
   }
 `)
 
@@ -278,6 +283,89 @@ export const ModuleLogsSubscription = graphql(`
         message
         attrs
       }
+    }
+  }
+`)
+
+// --- Per-module RabbitMQ credentials ---
+
+export const ModuleCredentialFields = graphql(`
+  fragment ModuleCredentialFields on ModuleCredential {
+    instance
+    moduleType
+    username
+    status
+    createdBy {
+      type
+      id
+      name
+    }
+    createdAt
+    rotatedAt
+    rotatedBy {
+      type
+      id
+      name
+    }
+    lastUsedAt
+    lastSyncedAt
+    lastSyncError
+  }
+`)
+
+export const ModuleBrokerConfigQuery = graphql(`
+  query ModuleBrokerConfig {
+    moduleBrokerConfig {
+      authMode
+      vhost
+    }
+  }
+`)
+
+export const ModuleCredentialsQuery = graphql(`
+  query ModuleCredentials($moduleType: String, $search: String) {
+    moduleCredentials(moduleType: $moduleType, search: $search) {
+      ...ModuleCredentialFields
+    }
+  }
+`)
+
+export const CreateModuleCredentialMutation = graphql(`
+  mutation CreateModuleCredential($moduleType: String!, $instance: ID!) {
+    createModuleCredential(moduleType: $moduleType, instance: $instance) {
+      credential {
+        ...ModuleCredentialFields
+      }
+      password
+      vhost
+    }
+  }
+`)
+
+export const RotateModuleCredentialMutation = graphql(`
+  mutation RotateModuleCredential($instance: ID!, $disconnect: Boolean) {
+    rotateModuleCredential(instance: $instance, disconnect: $disconnect) {
+      credential {
+        ...ModuleCredentialFields
+      }
+      password
+      vhost
+    }
+  }
+`)
+
+export const RevokeModuleCredentialMutation = graphql(`
+  mutation RevokeModuleCredential($instance: ID!) {
+    revokeModuleCredential(instance: $instance)
+  }
+`)
+
+export const SyncModuleCredentialsMutation = graphql(`
+  mutation SyncModuleCredentials {
+    syncModuleCredentials {
+      total
+      synced
+      failed
     }
   }
 `)

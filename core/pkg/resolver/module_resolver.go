@@ -39,6 +39,8 @@ type IModuleResolver interface {
 	Module(ctx context.Context, instance string) (*models.Module, error)
 	ModuleActionInvocations(ctx context.Context, instance string, limit *int) ([]*model.ModuleActionInvocation, error)
 	ModuleConfigChanges(ctx context.Context, instance string, limit *int) ([]*model.ModuleConfigChange, error)
+	ModuleBrokerConfig(ctx context.Context) (*model.ModuleBrokerConfig, error)
+	ModuleCredentials(ctx context.Context, moduleType *string, search *string) ([]*model.ModuleCredential, error)
 
 	// Mutations
 	BlockModule(ctx context.Context, instance string, reason *string) (*models.Module, error)
@@ -46,6 +48,10 @@ type IModuleResolver interface {
 	DeleteModule(ctx context.Context, instance string) (bool, error)
 	UpdateModuleConfig(ctx context.Context, instance string, values []*model.ModuleConfigValueInput, expectedRevision int) (*models.Module, error)
 	InvokeModuleAction(ctx context.Context, instance string, action string, params any) (*model.ModuleActionInvocation, error)
+	CreateModuleCredential(ctx context.Context, moduleType string, instance string) (*model.IssuedModuleCredential, error)
+	RotateModuleCredential(ctx context.Context, instance string, disconnect *bool) (*model.IssuedModuleCredential, error)
+	RevokeModuleCredential(ctx context.Context, instance string) (bool, error)
+	SyncModuleCredentials(ctx context.Context) (*model.ModuleCredentialSyncResult, error)
 
 	// Subscriptions
 	ModuleLogs(ctx context.Context, instance string, minLevel *model.ModuleLogLevel) (<-chan *model.ModuleLogEvent, error)
@@ -54,6 +60,8 @@ type IModuleResolver interface {
 	Management(ctx context.Context, obj *models.Module) (*model.ModuleManagement, error)
 	// Connection is the Module.connection field (channel_endpoints.graphql).
 	Connection(ctx context.Context, obj *models.Module) (*model.ModuleConnectionSchema, error)
+	// Credential is the Module.credential field (module_credentials.graphql).
+	Credential(ctx context.Context, obj *models.Module) (*model.ModuleCredential, error)
 
 	// Field resolvers for the Module type (timestamps → RFC3339 / nullable).
 	RegisteredAt(ctx context.Context, obj *models.Module) (string, error)
@@ -72,6 +80,7 @@ type moduleResolver struct {
 	admin ModuleAdmin
 	mgmt  ModuleManager
 	logs  ModuleLogStreamer
+	creds ModuleCredentialManager
 }
 
 // NewModuleResolver builds the Module resolver. deregistrar is the lifecycle

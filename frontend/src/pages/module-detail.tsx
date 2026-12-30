@@ -14,6 +14,7 @@ import { ModuleStatusIndicator } from "@/components/modules/module-status-indica
 import { ModuleHealthIndicator } from "@/components/modules/module-health-indicator"
 import { ModuleIcon } from "@/components/modules/module-icon"
 import { ModuleAdminDialogs, ModuleBlockButton } from "@/components/modules/module-admin-dialogs"
+import { ModuleCredentialCard } from "@/components/modules/module-credential-card"
 import { ModuleSyncIndicator } from "@/components/modules/management/module-sync-indicator"
 import {
   BuildCommands,
@@ -130,6 +131,7 @@ export function ModuleDetailPage() {
               />
               <CardColumns>
                 <ModuleIdentity module={module} />
+                <ModuleCredentialCard module={module} />
                 {connection && <ConnectionSchema connection={connection} />}
                 {build && <BuildTargets build={build} />}
                 {build && <BuildParameters build={build} />}
@@ -175,6 +177,7 @@ export function ModuleDetailPage() {
                 {/* Each card as tall as it needs, not as its neighbour. */}
                 <CardColumns>
                   <ModuleIdentity module={module} />
+                  <ModuleCredentialCard module={module} />
                   <StatusValues management={management} />
                   {connection && <ConnectionSchema connection={connection} />}
                   {build && <BuildTargets build={build} />}

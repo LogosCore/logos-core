@@ -22,8 +22,9 @@ const (
 	SessionRevokeOwnPermission string = "session:revoke:own" // user: revoke own sessions
 
 	// Module — app-admin management of the module-instance registry.
-	ModuleReadPermission   string = "module:read"   // admin: list module instances
-	ModuleDeletePermission string = "module:delete" // admin: remove (deregister) a module instance
+	ModuleReadPermission              string = "module:read"               // admin: list module instances
+	ModuleDeletePermission            string = "module:delete"             // admin: remove (deregister) a module instance
+	ModuleCredentialsManagePermission string = "module:credentials:manage" // create/rotate/revoke/sync module RabbitMQ credentials
 
 	// Module management — declared properties and actions (see
 	// module_management.graphql). Reading a module's management view is gated

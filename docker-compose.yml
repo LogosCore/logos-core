@@ -106,8 +106,15 @@ services:
       APP_RABBITMQ_HOST: rabbitmq
       APP_RABBITMQ_PORT: "5672"
       APP_RABBITMQ_VHOST: ${APP_RABBITMQ_VHOST:-/}
+      APP_RABBITMQ_MANAGEMENT_URL: ${APP_RABBITMQ_MANAGEMENT_URL:-http://rabbitmq:15672}
+      APP_RABBITMQ_MANAGEMENT_USER: ${APP_RABBITMQ_MANAGEMENT_USER:-}
+      APP_RABBITMQ_MANAGEMENT_PASS: ${APP_RABBITMQ_MANAGEMENT_PASS:-}
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      # Per-module RabbitMQ auth mode: "transitional" (accepts legacy shared
+      # account and older module SDKs while migrating) or "strict" (requires
+      # per-module credentials + validated AMQP user_id and tight queue ACLs).
+      MODULE_BROKER_AUTH_MODE: ${MODULE_BROKER_AUTH_MODE:-transitional}
       # Operational ports: tunnel tasks' SOCKS proxies. The ports below are
       # published from this same variable, so it must be one range or one
       # port: Compose cannot publish a list. No default here: .env sets it

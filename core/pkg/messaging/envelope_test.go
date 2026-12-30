@@ -242,7 +242,7 @@ func TestHandleDelivery_PublishesReplyAndAcks(t *testing.T) {
 	body, _ := json.Marshal(Envelope{Type: "module.register", Version: "1.0", CorrelationID: "c1"})
 	fp := &fakeReplyPublisher{}
 
-	action := s.handleDelivery(fp, "c1", "amq.rabbitmq.reply-to.xyz", body)
+	action := s.handleDelivery(fp, "c1", "amq.rabbitmq.reply-to.xyz", "", body)
 
 	if !fp.called {
 		t.Fatal("reply publisher not called")
@@ -258,7 +258,7 @@ func TestHandleDelivery_PublishesReplyAndAcks(t *testing.T) {
 func TestHandleDelivery_UnparseableDiscards(t *testing.T) {
 	s := dispatchTestServer(map[string]OpHandler{})
 	fp := &fakeReplyPublisher{}
-	action := s.handleDelivery(fp, "c1", "reply-q", []byte("{not json"))
+	action := s.handleDelivery(fp, "c1", "reply-q", "", []byte("{not json"))
 	if fp.called {
 		t.Error("should not reply to unparseable message")
 	}
@@ -271,11 +271,49 @@ func TestHandleDelivery_NoReplyToDiscards(t *testing.T) {
 	s := dispatchTestServer(map[string]OpHandler{})
 	body, _ := json.Marshal(Envelope{Type: "module.register", Version: "1.0"})
 	fp := &fakeReplyPublisher{}
-	action := s.handleDelivery(fp, "c1", "", body)
+	action := s.handleDelivery(fp, "c1", "", "", body)
 	if fp.called {
 		t.Error("should not reply when reply_to is empty")
 	}
 	if action != rabbitmq.NackDiscard {
 		t.Errorf("action = %d, want NackDiscard", action)
+	}
+}
+
+type fakeAuthorizer struct {
+	auth CallerAuth
+	err  error
+	got  string
+}
+
+func (f *fakeAuthorizer) Authorize(_ context.Context, userID string, _ Envelope) (CallerAuth, error) {
+	f.got = userID
+	return f.auth, f.err
+}
+
+func TestDispatch_AuthorizerEnforcedAndPropagated(t *testing.T) {
+	var seen CallerAuth
+	var seenOK bool
+	s := dispatchTestServer(map[string]OpHandler{
+		"module.register": func(ctx context.Context, _ Envelope) (any, error) {
+			seen, seenOK = CallerAuthFromContext(ctx)
+			return map[string]any{"registered": true}, nil
+		},
+	})
+	authz := &fakeAuthorizer{auth: CallerAuth{State: "verified", User: "logos.channel.http-1"}}
+	s.SetAuthorizer(authz)
+
+	reply := s.dispatchWithUser("logos.channel.http-1", Envelope{Type: "module.register", Version: "1.0"})
+	if reply.Status != StatusOK {
+		t.Fatalf("status = %q, err = %+v", reply.Status, reply.Error)
+	}
+	if authz.got != "logos.channel.http-1" || !seenOK || seen.State != "verified" || seen.User != "logos.channel.http-1" {
+		t.Fatalf("callerAuth propagation failed: got=%q seen=%+v ok=%v", authz.got, seen, seenOK)
+	}
+
+	s.SetAuthorizer(&fakeAuthorizer{err: &RPCError{Code: CodeUnauthorized, Message: "forbidden"}})
+	denied := s.dispatchWithUser("logos.channel.other", Envelope{Type: "module.register", Version: "1.0"})
+	if denied.Status != StatusError || denied.Error == nil || denied.Error.Code != CodeUnauthorized {
+		t.Fatalf("denied = %+v, want unauthorized", denied)
 	}
 }

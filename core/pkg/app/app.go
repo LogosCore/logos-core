@@ -40,6 +40,7 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/miniontargets"
 	"github.com/logoscore/logos-core/core/pkg/miniontunnels"
 	"github.com/logoscore/logos-core/core/pkg/models"
+	"github.com/logoscore/logos-core/core/pkg/modulecreds"
 	"github.com/logoscore/logos-core/core/pkg/modulegate"
 	"github.com/logoscore/logos-core/core/pkg/modulelogs"
 	"github.com/logoscore/logos-core/core/pkg/modulemgmt"
@@ -93,6 +94,7 @@ type Repositories struct {
 	AgentKey             repository.IAgentKeyRepository
 	AgentAction          repository.IAgentActionRepository
 	ModuleRegistry       repository.IModuleRegistryRepository
+	ModuleCredential     repository.IModuleCredentialRepository
 	ModuleConfig         repository.IModuleConfigRepository
 	ModuleConfigChange   repository.IModuleConfigChangeRepository
 	ModuleInvocation     repository.IModuleActionInvocationRepository
@@ -190,8 +192,9 @@ type App struct {
 	mqClient      *messaging.Client
 	rpcServer     *messaging.RPCServer
 	reaper        *lifecycle.Reaper
-	moduleGate    *modulegate.Gate   // registration gate for the data-plane sync endpoint
-	moduleService *lifecycle.Service // deregister path shared by RPC + the GraphQL removeModule mutation
+	moduleGate    *modulegate.Gate     // registration gate for the data-plane sync endpoint
+	moduleService *lifecycle.Service   // deregister path shared by RPC + the GraphQL removeModule mutation
+	moduleCreds   *modulecreds.Service // per-module RabbitMQ credentials + AMQP user_id authorizer
 	// Module management: core → module RPC client and the service behind
 	// updateModuleConfig / invokeModuleAction / Module.management.
 	rpcClient *messaging.RPCClient
@@ -311,6 +314,25 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize module-lifecycle control plane: %w", err)
 	}
+
+	// Per-module RabbitMQ credentials: provisions/rotates/revokes dedicated
+	// broker accounts via RabbitMQ's Management HTTP API, enforces AMQP user_id
+	// on logos.core.rpc, and disables/restores broker access on block/unblock.
+	rmqMgmtUser, rmqMgmtPass := e.EffectiveRabbitMQManagementCredentials()
+	rmqAdmin := modulecreds.NewManagementClient(e.EffectiveRabbitMQManagementURL(), rmqMgmtUser, rmqMgmtPass)
+	moduleCreds := modulecreds.NewService(
+		repos.ModuleCredential,
+		repos.ModuleRegistry,
+		rmqAdmin,
+		modulecreds.Config{
+			VHost:          e.RabbitMQVHost,
+			CoreBrokerUser: e.RabbitMQUser,
+			AuthMode:       e.ModuleBrokerAuthMode,
+		},
+		l,
+	)
+	rpcServer.SetAuthorizer(moduleCreds)
+	moduleService.SetCredentials(moduleCreds)
 
 	// Module management rides on the same control plane: the register reply
 	// carries the effective config, heartbeats trigger drift repair, and
@@ -513,6 +535,7 @@ func NewApp() (*App, error) {
 		reaper:          reaper,
 		moduleGate:      moduleGate,
 		moduleService:   moduleService,
+		moduleCreds:     moduleCreds,
 		rpcClient:       rpcClient,
 		moduleMgmt:      moduleMgmt,
 		logConsumer:     logConsumer,
@@ -632,8 +655,25 @@ func (a *App) startLifecycle() {
 	if host, err := os.Hostname(); err == nil {
 		messaging.SetInstance(host)
 	}
+	if err := messaging.EnsureSharedExchanges(mqConfig(a.env)); err != nil {
+		a.logger.Warn("Failed to declare shared module AMQP exchanges", zap.Error(err))
+	}
 	if err := a.rpcServer.Start(); err != nil {
 		a.logger.Fatal("Failed to start module-lifecycle RPC server", zap.Error(err))
+	}
+	if a.moduleCreds != nil {
+		if a.moduleCreds.IsStrict() {
+			a.logger.Info("Module broker auth mode: strict (per-module RabbitMQ credentials and validated AMQP user_id required)")
+		} else {
+			a.logger.Warn("Module broker auth mode: transitional (legacy shared broker account and empty AMQP user_id still accepted; set MODULE_BROKER_AUTH_MODE=strict once all modules are migrated)")
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			if _, err := a.moduleCreds.ReconcileAll(ctx); err != nil {
+				a.logger.Warn("Failed to reconcile module RabbitMQ credentials at startup", zap.Error(err))
+			}
+		}()
 	}
 	if a.reaper != nil {
 		a.reaper.Start()

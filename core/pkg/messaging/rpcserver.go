@@ -33,14 +33,21 @@ type replyPublisher interface {
 // RPCServer consumes logos.core.rpc and dispatches by envelope `type`. Core acts
 // as the RPC server for the module-lifecycle control plane.
 type RPCServer struct {
-	conn     *rabbitmq.Conn
-	logger   *zap.Logger
-	handlers map[string]OpHandler
+	conn       *rabbitmq.Conn
+	logger     *zap.Logger
+	handlers   map[string]OpHandler
+	authorizer RPCAuthorizer
 
 	consumer  *rabbitmq.Consumer
 	publisher *rabbitmq.Publisher
 	// deadLetters reads logos.dlx (deadletters.go).
 	deadLetters *rabbitmq.Consumer
+}
+
+// SetAuthorizer attaches a per-delivery AMQP identity verifier invoked before
+// dispatching any logos.core.rpc handler. Nil disables verification.
+func (s *RPCServer) SetAuthorizer(a RPCAuthorizer) {
+	s.authorizer = a
 }
 
 // NewRPCServer builds the server over an existing connection. Handlers are
@@ -94,7 +101,7 @@ func (s *RPCServer) Start() error {
 	rp := &amqpReplyPublisher{pub: pub}
 	go func() {
 		runErr := consumer.Run(func(d rabbitmq.Delivery) rabbitmq.Action {
-			return s.handleDelivery(rp, d.CorrelationId, d.ReplyTo, d.Body)
+			return s.handleDelivery(rp, d.CorrelationId, d.ReplyTo, d.UserId, d.Body)
 		})
 		if runErr != nil {
 			s.logger.Error("rpc consumer stopped", zap.Error(runErr))
@@ -127,7 +134,7 @@ func (s *RPCServer) Stop() {
 // carries the failure), NackDiscard on an unparseable/unroutable message so it
 // dead-letters rather than poison-looping. It is broker-agnostic (takes the
 // reply seam + raw fields), which is what the unit tests drive.
-func (s *RPCServer) handleDelivery(rp replyPublisher, correlationID, replyTo string, body []byte) rabbitmq.Action {
+func (s *RPCServer) handleDelivery(rp replyPublisher, correlationID, replyTo, userID string, body []byte) rabbitmq.Action {
 	var req Envelope
 	if err := json.Unmarshal(body, &req); err != nil {
 		s.logger.Warn("discarding unparseable RPC message", zap.Error(err))
@@ -147,7 +154,7 @@ func (s *RPCServer) handleDelivery(rp replyPublisher, correlationID, replyTo str
 		return rabbitmq.NackDiscard
 	}
 
-	reply := s.dispatch(req)
+	reply := s.dispatchWithUser(userID, req)
 
 	data, err := json.Marshal(reply)
 	if err != nil {
@@ -167,6 +174,10 @@ func (s *RPCServer) handleDelivery(rp replyPublisher, correlationID, replyTo str
 // dispatch validates version + type and runs the handler, returning the reply
 // envelope (success or error). Pure given the handler map — directly testable.
 func (s *RPCServer) dispatch(req Envelope) ReplyEnvelope {
+	return s.dispatchWithUser("", req)
+}
+
+func (s *RPCServer) dispatchWithUser(userID string, req Envelope) ReplyEnvelope {
 	major, ok := protocol.MajorVersion(req.Version)
 	if !ok || major != SupportedMajor {
 		return NewErrorReply(req, CodeUnsupportedVersion,
@@ -179,7 +190,22 @@ func (s *RPCServer) dispatch(req Envelope) ReplyEnvelope {
 			fmt.Sprintf("unknown operation type %q", req.Type))
 	}
 
-	payload, err := handler(context.Background(), req)
+	ctx := context.Background()
+	if s.authorizer != nil {
+		callerAuth, err := s.authorizer.Authorize(ctx, userID, req)
+		if err != nil {
+			var rpcErr *RPCError
+			if asRPCError(err, &rpcErr) {
+				return NewErrorReply(req, rpcErr.Code, rpcErr.Message)
+			}
+			s.logger.Error("rpc authorizer returned internal error",
+				zap.String("type", req.Type), zap.String("user_id", userID), zap.Error(err))
+			return NewErrorReply(req, CodeInternalError, "internal error")
+		}
+		ctx = ContextWithCallerAuth(ctx, callerAuth)
+	}
+
+	payload, err := handler(ctx, req)
 	if err != nil {
 		var rpcErr *RPCError
 		if asRPCError(err, &rpcErr) {
