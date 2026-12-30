@@ -22,7 +22,17 @@ import { formatDateTime } from "@/lib/date-format"
 import { cn } from "@/lib/utils"
 import { downloadTranscript, fetchCast } from "./cast-file"
 import { inputLines, parseSize, playTimes, playedBy, type Cast } from "./cast-values"
-import { formatClock, lineAt, openedBy, recordingFileName, type Recording } from "./recording-values"
+import {
+  MAX_RECORDING_PAUSE_MS,
+  RECORDING_SPEEDS,
+  formatClock,
+  lineAt,
+  openedBy,
+  recordingFileName,
+  type Recording,
+} from "./recording-values"
+import { RecordingSpeedControl } from "./recording-speed-control"
+import { useRecordingSpeedKeys } from "./use-playback"
 
 // A terminal's recording, played (a chunk of its own:
 // terminal-recording-code.ts): its asciicast read from core whole, drawn by
@@ -33,8 +43,7 @@ import { formatClock, lineAt, openedBy, recordingFileName, type Recording } from
 const API_URL = import.meta.env.VITE_API_URL as string
 
 /** The longest pause played, while pauses are skipped. */
-const MAX_PAUSE = 2000
-const SPEEDS = [1, 2, 4, 8, 16] as const
+const MAX_PAUSE = MAX_RECORDING_PAUSE_MS
 
 export interface TerminalRecordingPlayerProps {
   recording: Recording
@@ -105,6 +114,7 @@ export function TerminalRecordingPlayer({ recording: rec, onClose }: TerminalRec
   const [saving, setSaving] = useState(false)
   // Counts the moves: playing goes on from each.
   const [moves, setMoves] = useState(0)
+  useRecordingSpeedKeys(rootRef, RECORDING_SPEEDS, speed, setSpeed)
 
   useEffect(() => {
     const ac = new AbortController()
@@ -235,16 +245,7 @@ export function TerminalRecordingPlayer({ recording: rec, onClose }: TerminalRec
           <SkipForwardIcon />
           Skip pauses
         </Button>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="tabular-nums"
-          title="Speed: click for the next"
-          aria-label={`Speed ${speed}×`}
-          onClick={() => setSpeed((s) => SPEEDS[(SPEEDS.indexOf(s as (typeof SPEEDS)[number]) + 1) % SPEEDS.length])}
-        >
-          {speed}×
-        </Button>
+        <RecordingSpeedControl speed={speed} speeds={RECORDING_SPEEDS} onSpeedChange={setSpeed} />
         <Button
           variant="ghost"
           size="icon-xs"

@@ -7,13 +7,13 @@ import RegionsPlugin from "wavesurfer.js/dist/plugins/regions.esm.js"
 import TimelinePlugin from "wavesurfer.js/dist/plugins/timeline.esm.js"
 import ZoomPlugin from "wavesurfer.js/dist/plugins/zoom.esm.js"
 import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { nextPart, partAt, previousPart, readAudioMap, skipQuiet, type AudioMap } from "./audio-map"
 import { shade } from "./audio-theme"
-import { formatClock, type Recording } from "./recording-values"
-import { usePlayback } from "./use-playback"
+import { RecordingSpeedControl } from "./recording-speed-control"
+import { SOUND_RECORDING_SPEEDS, formatClock, type Recording } from "./recording-values"
+import { usePlayback, useRecordingSpeedKeys } from "./use-playback"
 
 // A media stream's recording of sound alone (docs: media_stream, The
 // recording), to go through it: its audio map (audio-map.ts, core's) drawn
@@ -26,11 +26,13 @@ import { usePlayback } from "./use-playback"
 const FIRST_SPAN_S = 60
 /** The waveform's zoom bounds: pixels a second at most. */
 const MAX_PX_PER_S = 1000
-const RATES = ["0.75", "1", "1.25", "1.5", "2"]
 
 export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string }) {
+  const rootRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
-  usePlayback(audioRef, url)
+  const [speed, setSpeed] = useState<number>(1)
+  usePlayback(audioRef, url, speed)
+  useRecordingSpeedKeys(rootRef, SOUND_RECORDING_SPEEDS, speed, setSpeed)
   const waveRef = useRef<HTMLDivElement>(null)
   const wsRef = useRef<WaveSurfer | null>(null)
   const [map, setMap] = useState<AudioMap | null>(null)
@@ -40,7 +42,6 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
   const [transcriptFilter, setTranscriptFilter] = useState("")
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
-  const [rate, setRate] = useState("1")
   const [skip, setSkip] = useState(false)
   const [zoom, setZoom] = useState({ px: 0, fitPx: 0 })
 
@@ -225,11 +226,6 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
     }
   }, [map])
 
-  useEffect(() => {
-    const el = audioRef.current
-    if (el) el.playbackRate = Number(rate)
-  }, [rate])
-
   const parts = useMemo(() => map?.parts ?? [], [map])
   const current = partAt(parts, time)
   const goTo = (t: number, play = true) => {
@@ -269,12 +265,19 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
   const duration = map?.duration ?? 0
   return (
     <div
+      ref={rootRef}
       tabIndex={0}
       onKeyDown={onKey}
       className="flex min-h-0 flex-1 flex-col overflow-auto bg-background text-xs outline-none"
-      aria-label={`Recording #${rec.number}: Space plays or pauses, the arrows go 5 s, N and P the next and previous loud part`}
+      aria-label={`Recording #${rec.number}: Space plays or pauses, the arrows go 5 s, N and P the next and previous loud part, [ and ] the speed`}
     >
-      <audio ref={audioRef} controls={!map} preload="metadata" className={map ? "hidden" : "m-3 w-auto"} />
+      <audio
+        ref={audioRef}
+        controls={!map}
+        preload="metadata"
+        className={map ? "hidden" : "m-3 w-auto"}
+        onRateChange={(e) => setSpeed(e.currentTarget.playbackRate)}
+      />
       {note && <p className={cn("px-4 py-2", note.startsWith("No map") ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>{note}</p>}
       {map && (
         <>
@@ -320,18 +323,7 @@ export function SoundRecordingPlayer({ rec, url }: { rec: Recording; url: string
               <Switch size="sm" checked={skip} onCheckedChange={setSkip} disabled={parts.length === 0} />
               Skip quiet
             </label>
-            <Select value={rate} onValueChange={(v) => v && setRate(v)}>
-              <SelectTrigger size="sm" className="w-20" aria-label="Pace">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RATES.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {r}×
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <RecordingSpeedControl speed={speed} speeds={SOUND_RECORDING_SPEEDS} onSpeedChange={setSpeed} size="sm" />
             <span className="flex-1" />
             <span className="flex items-center gap-0.5">
               <Button variant="ghost" size="icon-sm" onClick={() => zoomTo(zoom.px / 2)} disabled={zoom.px <= zoom.fitPx * 1.01} title="Show more of it (the wheel too)" aria-label="Zoom out">

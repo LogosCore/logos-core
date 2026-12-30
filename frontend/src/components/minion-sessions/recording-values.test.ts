@@ -1,8 +1,12 @@
 import type { RecordingState } from "@/graphql/gql/graphql"
 import { describe, expect, test } from "vitest"
 import {
+  RECORDING_SPEEDS,
+  SOUND_RECORDING_SPEEDS,
+  advanceGuacPosition,
   downloadable,
   formatClock,
+  formatRecordingSpeed,
   isCleaned,
   isSoundOnly,
   lineAt,
@@ -11,6 +15,7 @@ import {
   recordingFileName,
   recordingState,
   settingsSummary,
+  stepRecordingSpeed,
   tracksText,
   typedLines,
   videoNote,
@@ -214,6 +219,39 @@ describe("opensOnRecordings", () => {
     expect(opensOnRecordings({ state: "DONE", tunnel: { front: "terminal", reverse: true } })).toBe(false)
     expect(opensOnRecordings({ result: "media_stream", state: "RUNNING" })).toBe(false)
     expect(opensOnRecordings({ result: "media_stream", state: "DONE" })).toBe(true)
+  })
+})
+
+describe("recording playback speed helpers", () => {
+  test("formats multipliers and steps through speed presets cleanly", () => {
+    expect(formatRecordingSpeed(1)).toBe("1×")
+    expect(formatRecordingSpeed(0.75)).toBe("0.75×")
+    expect(formatRecordingSpeed(1.5)).toBe("1.5×")
+
+    expect(stepRecordingSpeed(RECORDING_SPEEDS, 1, 1)).toBe(1.5)
+    expect(stepRecordingSpeed(RECORDING_SPEEDS, 1.5, 1)).toBe(2)
+    expect(stepRecordingSpeed(RECORDING_SPEEDS, 16, 1)).toBe(16)
+    expect(stepRecordingSpeed(RECORDING_SPEEDS, 1, -1)).toBe(0.5)
+    expect(stepRecordingSpeed(RECORDING_SPEEDS, 0.5, -1)).toBe(0.5)
+    // Arbitrary intermediate rate from native browser controls steps to nearest neighbor.
+    expect(stepRecordingSpeed(RECORDING_SPEEDS, 1.25, 1)).toBe(1.5)
+    expect(stepRecordingSpeed(RECORDING_SPEEDS, 1.25, -1)).toBe(1)
+    expect(stepRecordingSpeed(SOUND_RECORDING_SPEEDS, 2, 1)).toBe(3)
+    expect(stepRecordingSpeed(SOUND_RECORDING_SPEEDS, 3, 1)).toBe(4)
+  })
+
+  test("advanceGuacPosition advances linearly when pause skipping is off and jumps idle gaps when on", () => {
+    const syncs = [0, 100, 15_000, 15_200]
+    expect(advanceGuacPosition(syncs, 100, 500, null, 15_200)).toBe(600)
+    expect(advanceGuacPosition(syncs, 2_000, 500, null, 15_200)).toBe(2_500)
+
+    // With maxPauseMs = 2000: [100..15000] plays up to 2100, then jumps straight to 15000.
+    expect(advanceGuacPosition(syncs, 100, 500, 2_000, 15_200)).toBe(600)
+    expect(advanceGuacPosition(syncs, 2_000, 150, 2_000, 15_200)).toBe(15_050)
+    // Scrubbed mid-pause at 8000 immediately jumps to 15000 + delta.
+    expect(advanceGuacPosition(syncs, 8_000, 25, 2_000, 15_200)).toBe(15_025)
+    // Clamps at durationMs.
+    expect(advanceGuacPosition(syncs, 15_100, 500, 2_000, 15_200)).toBe(15_200)
   })
 })
 

@@ -9,7 +9,7 @@ import Guacamole from "@/vendor/guacamole/guacamole-common"
 /** Status codes the player is told: core's refusal, or a read that failed. */
 export const RECORDING_UNREADABLE = 0x0200
 
-export function recordingTunnel(url: string): Guacamole.Tunnel {
+export function recordingTunnel(url: string, onSync?: (timestampMs: number) => void): Guacamole.Tunnel {
   const tunnel = new Guacamole.Tunnel()
   let abort: AbortController | null = null
   const close = () => tunnel.setState(Guacamole.Tunnel.State.CLOSED)
@@ -20,7 +20,13 @@ export function recordingTunnel(url: string): Guacamole.Tunnel {
     abort = ac
     tunnel.setState(Guacamole.Tunnel.State.CONNECTING)
     const parser = new Guacamole.Parser()
-    parser.oninstruction = (opcode, args) => tunnel.oninstruction?.(opcode, args)
+    parser.oninstruction = (opcode, args) => {
+      if (opcode === "sync" && args.length > 0 && onSync) {
+        const ts = Number.parseInt(args[0], 10)
+        if (Number.isFinite(ts)) onSync(ts)
+      }
+      tunnel.oninstruction?.(opcode, args)
+    }
     const decoder = new TextDecoder()
     void (async () => {
       try {

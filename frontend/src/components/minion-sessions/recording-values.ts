@@ -14,6 +14,87 @@ import { FRONT_TERMINAL, type Tone } from "./tunnel-values"
 
 export type Recording = RecordingFieldsFragment
 
+export const RECORDING_SPEEDS = [0.5, 1, 1.5, 2, 4, 8, 16] as const
+export const SOUND_RECORDING_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const
+export const MAX_RECORDING_PAUSE_MS = 2000
+
+/** Formats a playback multiplier ("1×", "1.5×", "0.75×") without float noise. */
+export function formatRecordingSpeed(speed: number): string {
+  return `${Number(speed.toFixed(2))}×`
+}
+
+/** Steps to the next slower (-1) or faster (+1) speed in a sorted speed list. */
+export function stepRecordingSpeed(speeds: readonly number[], current: number, dir: -1 | 1): number {
+  if (speeds.length === 0) return current
+  if (dir > 0) {
+    for (const s of speeds) {
+      if (s > current + 0.001) return s
+    }
+    return speeds[speeds.length - 1]
+  }
+  for (let i = speeds.length - 1; i >= 0; i--) {
+    if (speeds[i] < current - 0.001) return speeds[i]
+  }
+  return speeds[0]
+}
+
+/**
+ * Advances a Guacamole recording's position by deltaMs (already scaled by
+ * playback speed), jumping across any idle gap between consecutive sync
+ * timestamps longer than maxPauseMs once maxPauseMs of that gap has played.
+ */
+export function advanceGuacPosition(
+  syncs: readonly number[],
+  fromMs: number,
+  deltaMs: number,
+  maxPauseMs: number | null,
+  durationMs: number,
+): number {
+  if (durationMs <= 0) return 0
+  if (fromMs >= durationMs || deltaMs <= 0) return Math.min(Math.max(0, fromMs), durationMs)
+  if (maxPauseMs === null || syncs.length < 2) {
+    return Math.min(fromMs + deltaMs, durationMs)
+  }
+  let lo = 0
+  let hi = syncs.length - 1
+  let i = -1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (syncs[mid] <= fromMs) {
+      i = mid
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+  let pos = Math.max(0, fromMs)
+  let remaining = deltaMs
+  while (remaining > 0) {
+    const prevSync = i >= 0 ? syncs[i] : 0
+    const nextIdx = i + 1
+    if (nextIdx >= syncs.length) {
+      pos += remaining
+      break
+    }
+    const nextSync = syncs[nextIdx]
+    const cap = nextSync - prevSync > maxPauseMs ? prevSync + maxPauseMs : nextSync
+    if (pos >= cap) {
+      pos = nextSync
+      i = nextIdx
+      continue
+    }
+    const room = cap - pos
+    if (remaining < room) {
+      pos += remaining
+      break
+    }
+    remaining -= room
+    pos = nextSync
+    i = nextIdx
+  }
+  return Math.min(pos, durationMs)
+}
+
 const FINISHED_TASK_STATES = new Set(["DONE", "FAILED", "CANCELLED"])
 
 /**

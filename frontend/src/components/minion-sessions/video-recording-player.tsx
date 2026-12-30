@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button"
 import { formatDateTime } from "@/lib/date-format"
 import { cn } from "@/lib/utils"
 import { desktopName } from "./desktop-values"
-import { formatClock, lineAt, recordingFileName, typedLines, type Recording, type TypedLine } from "./recording-values"
-import { usePlayback } from "./use-playback"
+import { RecordingSpeedControl } from "./recording-speed-control"
+import { RECORDING_SPEEDS, formatClock, lineAt, recordingFileName, typedLines, type Recording, type TypedLine } from "./recording-values"
+import { usePlayback, useRecordingSpeedKeys } from "./use-playback"
 
 // A desktop's recording made a video (docs: Tunnels, Recordings): H.264 in
 // MP4, played by the browser's own player as core serves it (in ranges, to
@@ -39,8 +40,10 @@ export default function VideoRecordingPlayer({ recording: rec, settings, onClose
   const [lines, setLines] = useState<TypedLine[] | null>(null)
   const [keysError, setKeysError] = useState<string | null>(null)
   const [position, setPosition] = useState(0)
+  const [speed, setSpeed] = useState<number>(1)
   const url = `${API_URL}${rec.path}`
-  usePlayback(videoRef, url)
+  usePlayback(videoRef, url, speed)
+  useRecordingSpeedKeys(rootRef, RECORDING_SPEEDS, speed, setSpeed)
 
   // Its keys, as Guacamole's player would read them from the recording.
   useEffect(() => {
@@ -99,6 +102,7 @@ export default function VideoRecordingPlayer({ recording: rec, settings, onClose
           <KeyboardIcon />
           Keys
         </Button>
+        <RecordingSpeedControl speed={speed} speeds={RECORDING_SPEEDS} onSpeedChange={setSpeed} />
         <Button
           variant="ghost"
           size="icon-xs"
@@ -129,6 +133,7 @@ export default function VideoRecordingPlayer({ recording: rec, settings, onClose
             aria-label={`Recording #${rec.number} of the ${desktopName(rec.front)} desktop`}
             className="max-h-full max-w-full"
             onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime * 1000)}
+            onRateChange={(e) => setSpeed(e.currentTarget.playbackRate)}
           />
         </div>
         {keysOpen && (

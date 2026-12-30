@@ -1,11 +1,12 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import { ArrowLeftIcon, DownloadIcon, ExpandIcon, ShrinkIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useFullscreen } from "@/hooks/use-fullscreen"
 import { formatDateTime } from "@/lib/date-format"
-import { isSoundOnly, recordingFileName, tracksText, type Recording } from "./recording-values"
+import { RecordingSpeedControl } from "./recording-speed-control"
+import { RECORDING_SPEEDS, isSoundOnly, recordingFileName, tracksText, type Recording } from "./recording-values"
 import { SoundRecordingPlayer } from "./sound-recording-player"
-import { usePlayback } from "./use-playback"
+import { usePlayback, useRecordingSpeedKeys } from "./use-playback"
 
 // A media stream's recording, once core encoded it (docs: media_stream,
 // The recording): one MP4, played by the browser's own player as core
@@ -26,7 +27,9 @@ export default function MediaRecordingPlayer({ recording: rec, startedBy, onClos
   const rootRef = useRef<HTMLDivElement>(null)
   const fullscreen = useFullscreen(rootRef)
   const sound = isSoundOnly(rec)
+  const [speed, setSpeed] = useState<number>(1)
   const url = `${API_URL}${rec.path}`
+  useRecordingSpeedKeys(rootRef, sound ? [] : RECORDING_SPEEDS, speed, setSpeed)
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <div className="flex min-h-8 flex-wrap items-center gap-1 border-b px-3 py-1.5 text-xs">
@@ -42,6 +45,7 @@ export default function MediaRecordingPlayer({ recording: rec, startedBy, onClos
             {[startedBy, formatDateTime(rec.startedAt), tracksText(rec)].filter(Boolean).join(" · ")}
           </span>
         </span>
+        {!sound && <RecordingSpeedControl speed={speed} speeds={RECORDING_SPEEDS} onSpeedChange={setSpeed} />}
         <Button
           variant="ghost"
           size="icon-xs"
@@ -68,19 +72,36 @@ export default function MediaRecordingPlayer({ recording: rec, startedBy, onClos
       {sound ? (
         <SoundRecordingPlayer rec={rec} url={url} />
       ) : (
-        <VideoPlayer rec={rec} url={url} />
+        <VideoPlayer rec={rec} url={url} speed={speed} onSpeedChange={setSpeed} />
       )}
     </div>
   )
 }
 
 /** A picture: the browser's own video player. */
-function VideoPlayer({ rec, url }: { rec: Recording; url: string }) {
+function VideoPlayer({
+  rec,
+  url,
+  speed,
+  onSpeedChange,
+}: {
+  rec: Recording
+  url: string
+  speed: number
+  onSpeedChange: (speed: number) => void
+}) {
   const videoRef = useRef<HTMLVideoElement>(null)
-  usePlayback(videoRef, url)
+  usePlayback(videoRef, url, speed)
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
-      <video ref={videoRef} controls preload="metadata" aria-label={`Recording #${rec.number} of the stream`} className="max-h-full max-w-full" />
+      <video
+        ref={videoRef}
+        controls
+        preload="metadata"
+        aria-label={`Recording #${rec.number} of the stream`}
+        className="max-h-full max-w-full"
+        onRateChange={(e) => onSpeedChange(e.currentTarget.playbackRate)}
+      />
     </div>
   )
 }
