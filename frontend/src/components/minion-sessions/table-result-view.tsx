@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react"
-import { CopyIcon, DownloadIcon, ListRestartIcon, PlayIcon, TableIcon } from "lucide-react"
+import { ChevronDownIcon, CopyIcon, DownloadIcon, ListRestartIcon, PlayIcon, TableIcon } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { Draft } from "@/components/modules/management/field-values"
 import { SearchInput } from "@/components/ui/search-input"
 import { SortableHeader } from "@/components/ui/sortable-header"
@@ -33,8 +34,8 @@ import { ErrorBanner } from "@/components/ui/error-banner"
 // goes back to the rows as they came. Each column holds its width as the
 // table scrolls, a value too long for one cut, whole in its title; a click
 // on a row opens it, its values whole and wrapped. A row's context menu
-// copies a cell, as shown or its value, or the row; Download CSV takes the
-// whole table. When the table command declares row_actions whose target
+// copies a cell, as shown or its value, or the row; Download takes the whole
+// table as CSV or TSV. When the table command declares row_actions whose target
 // command is in the session's build, each row also offers those actions.
 
 const API_URL = import.meta.env.VITE_API_URL as string
@@ -147,15 +148,33 @@ export function TableResultView({
           Data order
         </Button>
         <span className="flex-1" />
-        <Button
-          variant="ghost"
-          size="xs"
-          title="The whole table as CSV: each cell's value (a size in bytes, a time in RFC 3339)"
-          render={<a href={`${API_URL}/minion-tasks/${encodeURIComponent(task.id)}/table.csv`} download />}
-        >
-          <DownloadIcon />
-          Download CSV
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="xs"
+                title="Download the whole table as CSV or TSV: each cell's value (a size in bytes, a time in RFC 3339)"
+              >
+                <DownloadIcon />
+                Download
+                <ChevronDownIcon className="size-3 opacity-60" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="end" className="w-auto min-w-36">
+            <DropdownMenuItem
+              render={<a href={`${API_URL}/minion-tasks/${encodeURIComponent(task.id)}/table.csv`} download />}
+            >
+              CSV (.csv)
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              render={<a href={`${API_URL}/minion-tasks/${encodeURIComponent(task.id)}/table.tsv`} download />}
+            >
+              TSV (.tsv)
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {q.error ? (
         <ErrorBanner className="m-3">{q.error.message}</ErrorBanner>

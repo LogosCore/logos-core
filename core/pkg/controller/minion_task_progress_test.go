@@ -20,6 +20,11 @@ import (
 type stubProgressTaskRepo struct {
 	repository.IMinionTaskRepository
 	tasks map[uuid.UUID]*models.MinionTask
+	parts map[uuid.UUID][]models.MinionTaskPart
+}
+
+func (s *stubProgressTaskRepo) Parts(_ context.Context, id uuid.UUID) ([]models.MinionTaskPart, error) {
+	return s.parts[id], nil
 }
 
 func (s *stubProgressTaskRepo) FindByTaskID(_ context.Context, id uuid.UUID) (*models.MinionTask, error) {
@@ -218,5 +223,81 @@ func TestDeletedTaskResultsAndFilesReturn410(t *testing.T) {
 		if w.Code != http.StatusGone {
 			t.Fatalf("GET %s: status = %d, want 410 Gone (body=%s)", path, w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestDownloadTableCSVAndTSV(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	opID := uuid.New()
+	userID := uuid.New()
+	taskID := uuid.New()
+
+	rawTable, err := protocol.ResultData(protocol.Table{
+		Columns: []protocol.TableColumn{
+			{Key: "name", Label: "Name", Type: protocol.FieldString},
+			{Key: "port", Label: "Port", Type: protocol.FieldInt},
+		},
+		Rows: [][]any{
+			{"eth0", uint64(443)},
+			{"=cmd", uint64(80)},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctrl := NewMinionTaskController(
+		&stubProgressTaskRepo{
+			tasks: map[uuid.UUID]*models.MinionTask{
+				taskID: {
+					TaskID:      taskID,
+					OperationID: opID,
+					Command:     "ifaces",
+					Result:      protocol.ResultTable,
+				},
+			},
+			parts: map[uuid.UUID][]models.MinionTaskPart{
+				taskID: {{Seq: 0, DataCBOR: rawTable}},
+			},
+		},
+		&stubProgressFiles{},
+		&stubProgressOpRepo{
+			ops: map[uuid.UUID]models.Operation{
+				opID: {
+					OperationID: opID,
+					Members:     []models.OperationMember{{UserID: userID, Role: models.OperationRoleViewer}},
+				},
+			},
+		},
+		zap.NewNop(),
+	)
+
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		c.Set("userID", userID.String())
+		c.Next()
+	})
+	r.GET("/api/v1/minion-tasks/:id/table.csv", ctrl.DownloadTable)
+	r.GET("/api/v1/minion-tasks/:id/table.tsv", ctrl.DownloadTable)
+
+	wCSV := httptest.NewRecorder()
+	r.ServeHTTP(wCSV, httptest.NewRequest(http.MethodGet, "/api/v1/minion-tasks/"+taskID.String()+"/table.csv", nil))
+	if wCSV.Code != http.StatusOK || !strings.HasPrefix(wCSV.Header().Get("Content-Type"), "text/csv") {
+		t.Fatalf("CSV: code=%d ct=%q body=%q", wCSV.Code, wCSV.Header().Get("Content-Type"), wCSV.Body.String())
+	}
+	if want := "Name,Port\neth0,443\n'=cmd,80\n"; wCSV.Body.String() != want {
+		t.Fatalf("CSV body = %q, want %q", wCSV.Body.String(), want)
+	}
+
+	wTSV := httptest.NewRecorder()
+	r.ServeHTTP(wTSV, httptest.NewRequest(http.MethodGet, "/api/v1/minion-tasks/"+taskID.String()+"/table.tsv", nil))
+	if wTSV.Code != http.StatusOK || !strings.HasPrefix(wTSV.Header().Get("Content-Type"), "text/tab-separated-values") {
+		t.Fatalf("TSV: code=%d ct=%q body=%q", wTSV.Code, wTSV.Header().Get("Content-Type"), wTSV.Body.String())
+	}
+	if !strings.Contains(wTSV.Header().Get("Content-Disposition"), ".tsv") {
+		t.Fatalf("TSV Content-Disposition = %q", wTSV.Header().Get("Content-Disposition"))
+	}
+	if want := "Name\tPort\neth0\t443\n'=cmd\t80\n"; wTSV.Body.String() != want {
+		t.Fatalf("TSV body = %q, want %q", wTSV.Body.String(), want)
 	}
 }

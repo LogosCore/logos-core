@@ -129,3 +129,25 @@ func TestWriteCSV(t *testing.T) {
 		t.Fatalf("csv:\n%s\nwant:\n%s", b.String(), want)
 	}
 }
+
+func TestWriteTSV(t *testing.T) {
+	tb := table()
+	tb.Rows = append(tb.Rows,
+		[]any{"=HYPERLINK(\"http://x\")", uint64(1), true, nil},
+		[]any{"col\twith\ttabs", uint64(2), false, nil},
+	)
+	var b bytes.Buffer
+	if err := WriteTSV(&b, tb); err != nil {
+		t.Fatal(err)
+	}
+	want := "Name\tsize\tadmin\tLast seen\n" +
+		"ann\t300\ttrue\t2026-10-30T08:12:00Z\n" +
+		"Bob\t20\t\t\n" +
+		"carl\t\tfalse\t2026-10-26T07:33:20Z\n" +
+		"dave\t4000\tfalse\t2026-11-06T21:20:00Z\n" +
+		"\"'=HYPERLINK(\"\"http://x\"\")\"\t1\ttrue\t\n" +
+		"\"col\twith\ttabs\"\t2\tfalse\t\n"
+	if b.String() != want {
+		t.Fatalf("tsv:\n%s\nwant:\n%s", b.String(), want)
+	}
+}

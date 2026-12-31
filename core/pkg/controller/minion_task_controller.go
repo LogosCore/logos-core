@@ -455,22 +455,24 @@ func (mc *MinionTaskController) DownloadData(c *gin.Context) {
 	mc.attach(c, t, ".cbor", "application/cbor-seq", data)
 }
 
-// DownloadTable handles GET /api/v1/minion-tasks/{id}/table.csv.
+// DownloadTable handles GET /api/v1/minion-tasks/{id}/table.csv and
+// GET /api/v1/minion-tasks/{id}/table.tsv.
 //
-// A table task's table as CSV (docs: Task Results and Actions, table): a
+// A table task's table as CSV or TSV (docs: Task Results and Actions, table): a
 // header of its columns' labels, then its rows, each cell's value (a
 // datetime as RFC 3339, an empty cell empty); text a spreadsheet would run
 // as a formula starts with a '. As the data, for anyone who can see the
 // operation, and always an attachment.
 //
-//	@Summary		Download a table task's table as CSV
+//	@Summary		Download a table task's table as CSV or TSV
 //	@Tags			Minion tasks
-//	@Produce		text/csv
+//	@Produce		text/csv,text/tab-separated-values
 //	@Security		BearerAuth
 //	@Param			id	path	string	true	"Task ID"
 //	@Failure		404	{object}	responses.ErrorResponse	"no such task, or its result is not a table"
 //	@Failure		422	{object}	responses.ErrorResponse	"its data does not fit table"
 //	@Router			/minion-tasks/{id}/table.csv [get]
+//	@Router			/minion-tasks/{id}/table.tsv [get]
 func (mc *MinionTaskController) DownloadTable(c *gin.Context) {
 	t, parts, ok := mc.taskParts(c)
 	if !ok {
@@ -489,13 +491,22 @@ func (mc *MinionTaskController) DownloadTable(c *gin.Context) {
 		c.JSON(http.StatusUnprocessableEntity, responses.NewErrorResponse("the task's data does not fit table: %s", err.Error()))
 		return
 	}
+	isTSV := strings.HasSuffix(strings.ToLower(c.Request.URL.Path), ".tsv")
 	var b bytes.Buffer
-	if err := tabledata.WriteCSV(&b, tb); err != nil {
-		mc.logger.Error("Failed to write a table task's CSV", zap.String("task_id", t.TaskID.String()), zap.Error(err))
+	writeFn := tabledata.WriteCSV
+	ext := ".csv"
+	contentType := "text/csv; charset=utf-8"
+	if isTSV {
+		writeFn = tabledata.WriteTSV
+		ext = ".tsv"
+		contentType = "text/tab-separated-values; charset=utf-8"
+	}
+	if err := writeFn(&b, tb); err != nil {
+		mc.logger.Error("Failed to write a table task's export", zap.String("task_id", t.TaskID.String()), zap.Error(err))
 		c.JSON(http.StatusInternalServerError, responses.ErrInternalError)
 		return
 	}
-	mc.attach(c, t, ".csv", "text/csv; charset=utf-8", b.Bytes())
+	mc.attach(c, t, ext, contentType, b.Bytes())
 }
 
 // DownloadProgress handles GET /api/v1/minion-tasks/{id}/progress.txt.

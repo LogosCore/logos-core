@@ -255,7 +255,18 @@ func CSVText(typ protocol.FieldType, cell any) string {
 // starts with a ' instead: the table's values are the host's, which nobody
 // here controls.
 func WriteCSV(w io.Writer, t *Table) error {
+	return writeDelimited(w, t, ',')
+}
+
+// WriteTSV writes the table as tab-separated values (TSV) with the same header,
+// cell formatting, quoting, and spreadsheet formula escaping as WriteCSV.
+func WriteTSV(w io.Writer, t *Table) error {
+	return writeDelimited(w, t, '\t')
+}
+
+func writeDelimited(w io.Writer, t *Table, comma rune) error {
 	out := csv.NewWriter(w)
+	out.Comma = comma
 	header := make([]string, len(t.Columns))
 	for i, c := range t.Columns {
 		header[i] = Label(c)
