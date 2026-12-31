@@ -71,6 +71,22 @@ func TestCheckFactoryTaskField(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "lacks machines:write")
 
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "enrichSessionMachine", map[string]any{"sessionId": sessID.String()}))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "lacks machines:write")
+
+	ftMachinesWrite := &gqlctx.FactoryTaskInfo{
+		TaskID:      uuid.New(),
+		OperationID: uuid.New(),
+		SessionID:   sessID,
+		BuildID:     buildID,
+		Scopes:      []string{protocol.ScopeMachinesRead, protocol.ScopeMachinesWrite},
+	}
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ftMachinesWrite, "Mutation", "enrichSessionMachine", map[string]any{"sessionId": sessID.String()})))
+	err = checkFactoryTaskField(factoryFieldCtx(ftMachinesWrite, "Mutation", "enrichSessionMachine", map[string]any{"sessionId": uuid.New().String()}))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "confined to the task's own session")
+
 	// session:read and build:read confined to token's own IDs.
 	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ft, "Query", "minionSession", map[string]any{"id": sessID.String()})))
 	err = checkFactoryTaskField(factoryFieldCtx(ft, "Query", "minionSession", map[string]any{"id": uuid.New().String()}))

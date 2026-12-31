@@ -68,6 +68,11 @@ func (r *mutationResolver) UpdateMachine(ctx context.Context, id string, input m
 	return r.MachineResolver.UpdateMachine(ctx, id, input)
 }
 
+// EnrichSessionMachine is the resolver for the enrichSessionMachine field.
+func (r *mutationResolver) EnrichSessionMachine(ctx context.Context, sessionID string, input model.EnrichSessionMachineInput) (*models.Machine, error) {
+	return r.MachineResolver.EnrichSessionMachine(ctx, sessionID, input)
+}
+
 // DeleteMachine is the resolver for the deleteMachine field.
 func (r *mutationResolver) DeleteMachine(ctx context.Context, id string) (bool, error) {
 	return r.MachineResolver.DeleteMachine(ctx, id)

@@ -129,6 +129,15 @@ input UpdateMachineInput {
   color: String
 }
 
+input EnrichSessionMachineInput {
+  hostname: String
+  os: String
+  interfaces: [NetworkInterfaceInput!]
+  routes: [RouteInput!]
+  logins: [LoginInput!]
+  rawText: String
+}
+
 # --- Queries ---
 
 extend type Query {
@@ -166,6 +175,9 @@ extend type Mutation {
     @hasPermission(permission: "operation:member")
 
   updateMachine(id: ID!, input: UpdateMachineInput!): Machine!
+    @hasPermission(permission: "operation:member")
+
+  enrichSessionMachine(sessionId: ID!, input: EnrichSessionMachineInput!): Machine!
     @hasPermission(permission: "operation:member")
 
   deleteMachine(id: ID!): Boolean!

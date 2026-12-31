@@ -65,9 +65,10 @@ var factoryQueryScopes = map[string]string{
 
 var factoryMutationScopes = map[string]string{
 	// Machines
-	"createMachine":  protocol.ScopeMachinesWrite,
-	"createMachines": protocol.ScopeMachinesWrite,
-	"updateMachine":  protocol.ScopeMachinesWrite,
+	"createMachine":        protocol.ScopeMachinesWrite,
+	"createMachines":       protocol.ScopeMachinesWrite,
+	"updateMachine":        protocol.ScopeMachinesWrite,
+	"enrichSessionMachine": protocol.ScopeMachinesWrite,
 
 	// Credentials
 	"createCredential":     protocol.ScopeCredentialsWrite,
@@ -146,9 +147,9 @@ func checkFactoryTaskField(ctx context.Context) error {
 		if id, _ := fc.Args["id"].(string); id != ft.SessionID.String() {
 			return apierr.Forbidden("session:read is confined to the task's own session")
 		}
-	case "sessionMachine":
+	case "sessionMachine", "enrichSessionMachine":
 		if id, _ := fc.Args["sessionId"].(string); id != ft.SessionID.String() {
-			return apierr.Forbidden("sessionMachine is confined to the task's own session")
+			return apierr.Forbidden("%s is confined to the task's own session", fc.Field.Name)
 		}
 	case "build":
 		if id, _ := fc.Args["id"].(string); id != ft.BuildID.String() {

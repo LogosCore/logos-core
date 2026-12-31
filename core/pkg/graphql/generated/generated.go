@@ -2247,6 +2247,7 @@ type ComplexityRoot struct {
 		DuplicateWikiDocument            func(childComplexity int, id string, withChildren *bool) int
 		EditWikiDocumentContent          func(childComplexity int, id string, oldText string, newText string, replaceAll *bool) int
 		EmptyWikiDocumentTrash           func(childComplexity int, operationID string) int
+		EnrichSessionMachine             func(childComplexity int, sessionID string, input model.EnrichSessionMachineInput) int
 		GrowStorageBucket                func(childComplexity int, bucket string) int
 		ImportLocalPreferences           func(childComplexity int, input model.ImportLocalPreferencesInput) int
 		InstantiateTemplate              func(childComplexity int, templateID string, targetOperationID string, parentDocumentID *string, title *string, emoji *string, icon *string, color *string) int
@@ -3702,6 +3703,7 @@ type MutationResolver interface {
 	MarkHashCracked(ctx context.Context, id string, input model.MarkHashCrackedInput) (*models.Hash, error)
 	CreateMachine(ctx context.Context, operationID string, input model.CreateMachineInput) (*models.Machine, error)
 	UpdateMachine(ctx context.Context, id string, input model.UpdateMachineInput) (*models.Machine, error)
+	EnrichSessionMachine(ctx context.Context, sessionID string, input model.EnrichSessionMachineInput) (*models.Machine, error)
 	DeleteMachine(ctx context.Context, id string) (bool, error)
 	CreateMinionSessionFolder(ctx context.Context, operationID string, input model.MinionSessionFolderInput) (*model.MinionSessionFolder, error)
 	UpdateMinionSessionFolder(ctx context.Context, id string, input model.MinionSessionFolderInput) (*model.MinionSessionFolder, error)
@@ -14091,6 +14093,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.EmptyWikiDocumentTrash(childComplexity, args["operationId"].(string)), true
+	case "Mutation.enrichSessionMachine":
+		if e.ComplexityRoot.Mutation.EnrichSessionMachine == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_enrichSessionMachine_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.EnrichSessionMachine(childComplexity, args["sessionId"].(string), args["input"].(model.EnrichSessionMachineInput)), true
 	case "Mutation.growStorageBucket":
 		if e.ComplexityRoot.Mutation.GrowStorageBucket == nil {
 			break
@@ -20682,6 +20695,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputDistributionRuleInput,
 		ec.unmarshalInputDistributionStrategyInput,
 		ec.unmarshalInputDistributionStrategyPatch,
+		ec.unmarshalInputEnrichSessionMachineInput,
 		ec.unmarshalInputIconUsageInput,
 		ec.unmarshalInputImportLocalPreferencesInput,
 		ec.unmarshalInputLoginInput,
@@ -24072,6 +24086,15 @@ input UpdateMachineInput {
   color: String
 }
 
+input EnrichSessionMachineInput {
+  hostname: String
+  os: String
+  interfaces: [NetworkInterfaceInput!]
+  routes: [RouteInput!]
+  logins: [LoginInput!]
+  rawText: String
+}
+
 # --- Queries ---
 
 extend type Query {
@@ -24109,6 +24132,9 @@ extend type Mutation {
     @hasPermission(permission: "operation:member")
 
   updateMachine(id: ID!, input: UpdateMachineInput!): Machine!
+    @hasPermission(permission: "operation:member")
+
+  enrichSessionMachine(sessionId: ID!, input: EnrichSessionMachineInput!): Machine!
     @hasPermission(permission: "operation:member")
 
   deleteMachine(id: ID!): Boolean!
@@ -30976,6 +31002,22 @@ func (ec *executionContext) field_Mutation_emptyWikiDocumentTrash_args(ctx conte
 		return nil, err
 	}
 	args["operationId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_enrichSessionMachine_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNEnrichSessionMachineInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐEnrichSessionMachineInput)
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
 	return args, nil
 }
 
@@ -91556,6 +91598,101 @@ func (ec *executionContext) fieldContext_Mutation_updateMachine(ctx context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_enrichSessionMachine(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_enrichSessionMachine,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().EnrichSessionMachine(ctx, fc.Args["sessionId"].(string), fc.Args["input"].(model.EnrichSessionMachineInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *models.Machine
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *models.Machine
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_enrichSessionMachine(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Machine_id(ctx, field)
+			case "rev":
+				return ec.fieldContext_Machine_rev(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Machine_operationId(ctx, field)
+			case "operation":
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
+			case "hostname":
+				return ec.fieldContext_Machine_hostname(ctx, field)
+			case "description":
+				return ec.fieldContext_Machine_description(ctx, field)
+			case "interfaces":
+				return ec.fieldContext_Machine_interfaces(ctx, field)
+			case "routes":
+				return ec.fieldContext_Machine_routes(ctx, field)
+			case "logins":
+				return ec.fieldContext_Machine_logins(ctx, field)
+			case "os":
+				return ec.fieldContext_Machine_os(ctx, field)
+			case "emoji":
+				return ec.fieldContext_Machine_emoji(ctx, field)
+			case "icon":
+				return ec.fieldContext_Machine_icon(ctx, field)
+			case "color":
+				return ec.fieldContext_Machine_color(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Machine_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Machine_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_enrichSessionMachine_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_deleteMachine(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -140363,6 +140500,71 @@ func (ec *executionContext) unmarshalInputDistributionStrategyPatch(ctx context.
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputEnrichSessionMachineInput(ctx context.Context, obj any) (model.EnrichSessionMachineInput, error) {
+	var it model.EnrichSessionMachineInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"hostname", "os", "interfaces", "routes", "logins", "rawText"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "hostname":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("hostname"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Hostname = data
+		case "os":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("os"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Os = data
+		case "interfaces":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("interfaces"))
+			data, err := ec.unmarshalONetworkInterfaceInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐNetworkInterfaceInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Interfaces = data
+		case "routes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("routes"))
+			data, err := ec.unmarshalORouteInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐRouteInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Routes = data
+		case "logins":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("logins"))
+			data, err := ec.unmarshalOLoginInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐLoginInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Logins = data
+		case "rawText":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("rawText"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RawText = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputIconUsageInput(ctx context.Context, obj any) (model.IconUsageInput, error) {
 	var it model.IconUsageInput
 	if obj == nil {
@@ -158602,6 +158804,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "enrichSessionMachine":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_enrichSessionMachine(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "deleteMachine":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteMachine(ctx, field)
@@ -173891,6 +174100,11 @@ func (ec *executionContext) marshalNDynamicCommandsPolicy2ᚖgithubᚗcomᚋlogo
 		return graphql.Null
 	}
 	return ec._DynamicCommandsPolicy(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNEnrichSessionMachineInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐEnrichSessionMachineInput(ctx context.Context, v any) (model.EnrichSessionMachineInput, error) {
+	res, err := ec.unmarshalInputEnrichSessionMachineInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNEventAction2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐEventAction(ctx context.Context, v any) (model.EventAction, error) {

@@ -639,11 +639,15 @@ func sessionSchema(built, latest *models.ModuleBuildSchema) *models.ModuleBuildS
 			}
 			// A factory-side postprocess hook whose minion wire contract (no
 			// wire_params, same result/action, not composite) is unchanged runs on
-			// already-deployed sessions of older builds too (contracts/task-processing).
+			// already-deployed sessions of older builds too (contracts/task-processing),
+			// and changing api_scopes takes effect without a new minion (contracts/factory-api).
 			if !out.Commands[idx].Composite && !c.Composite &&
 				len(out.Commands[idx].WireParams) == 0 && len(c.WireParams) == 0 &&
 				out.Commands[idx].Result == c.Result && out.Commands[idx].Action == c.Action {
 				out.Commands[idx].Postprocess = c.Postprocess
+			}
+			if out.Commands[idx].Preprocess || out.Commands[idx].Postprocess || out.Commands[idx].Composite {
+				out.Commands[idx].APIScopes = slices.Clone(c.APIScopes)
 			}
 			continue
 		}

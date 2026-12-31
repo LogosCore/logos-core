@@ -958,6 +958,15 @@ type DynamicCommandsPolicy struct {
 	RemovePrepare bool `json:"removePrepare"`
 }
 
+type EnrichSessionMachineInput struct {
+	Hostname   *string                  `json:"hostname,omitempty"`
+	Os         *string                  `json:"os,omitempty"`
+	Interfaces []*NetworkInterfaceInput `json:"interfaces,omitempty"`
+	Routes     []*RouteInput            `json:"routes,omitempty"`
+	Logins     []*LoginInput            `json:"logins,omitempty"`
+	RawText    *string                  `json:"rawText,omitempty"`
+}
+
 type FactoryInstance struct {
 	Instance      string       `json:"instance"`
 	Version       string       `json:"version"`

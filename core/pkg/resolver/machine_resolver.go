@@ -24,6 +24,7 @@ type IMachineResolver interface {
 	// Mutations
 	CreateMachine(ctx context.Context, operationID string, input model.CreateMachineInput) (*models.Machine, error)
 	UpdateMachine(ctx context.Context, id string, input model.UpdateMachineInput) (*models.Machine, error)
+	EnrichSessionMachine(ctx context.Context, sessionID string, input model.EnrichSessionMachineInput) (*models.Machine, error)
 	DeleteMachine(ctx context.Context, id string) (bool, error)
 
 	// Queries

@@ -1187,6 +1187,15 @@ export type DynamicCommandsPolicy = {
   removePrepare: Scalars['Boolean']['output'];
 };
 
+export type EnrichSessionMachineInput = {
+  hostname?: InputMaybe<Scalars['String']['input']>;
+  interfaces?: InputMaybe<Array<NetworkInterfaceInput>>;
+  logins?: InputMaybe<Array<LoginInput>>;
+  os?: InputMaybe<Scalars['String']['input']>;
+  rawText?: InputMaybe<Scalars['String']['input']>;
+  routes?: InputMaybe<Array<RouteInput>>;
+};
+
 export type EventAction =
   | 'CREATED'
   | 'DELETED'
@@ -2847,6 +2856,7 @@ export type Mutation = {
   duplicateWikiDocument: WikiDocument;
   editWikiDocumentContent: WikiContentEdit;
   emptyWikiDocumentTrash: Scalars['Boolean']['output'];
+  enrichSessionMachine: Machine;
   growStorageBucket: StorageAction;
   importLocalPreferences: User;
   instantiateTemplate: WikiDocument;
@@ -3373,6 +3383,12 @@ export type MutationEditWikiDocumentContentArgs = {
 
 export type MutationEmptyWikiDocumentTrashArgs = {
   operationId: Scalars['ID']['input'];
+};
+
+
+export type MutationEnrichSessionMachineArgs = {
+  input: EnrichSessionMachineInput;
+  sessionId: Scalars['ID']['input'];
 };
 
 

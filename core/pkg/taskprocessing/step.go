@@ -181,7 +181,11 @@ func (s *Service) runPreprocess(ctx context.Context, lk *look) {
 	why := ""
 	for _, inst := range insts {
 		deadline := s.now().Add(s.cfg.CallTimeout)
-		req, err := s.buildPreprocessRequest(ctx, lk, deadline)
+		apiScopes := lk.cmd.APIScopes
+		if ic, ok := inst.Build.Command(lk.t.Command); ok {
+			apiScopes = ic.APIScopes
+		}
+		req, err := s.buildPreprocessRequest(ctx, lk, apiScopes, deadline)
 		if err == nil {
 			err = req.Validate()
 		}
@@ -264,7 +268,11 @@ func (s *Service) runPostprocess(ctx context.Context, lk *look) {
 	why := ""
 	for _, inst := range insts {
 		deadline := s.now().Add(s.cfg.CallTimeout)
-		req, err := s.buildPostprocessRequest(ctx, lk, deadline)
+		apiScopes := lk.cmd.APIScopes
+		if ic, ok := inst.Build.Command(lk.t.Command); ok {
+			apiScopes = ic.APIScopes
+		}
+		req, err := s.buildPostprocessRequest(ctx, lk, apiScopes, deadline)
 		if err == nil {
 			err = req.Validate()
 		}
@@ -605,7 +613,7 @@ func newTaskUpload(f *models.MinionFile) *models.MinionTaskUpload {
 	}
 }
 
-func (s *Service) buildPreprocessRequest(ctx context.Context, lk *look, deadline time.Time) (protocol.PreprocessRequest, error) {
+func (s *Service) buildPreprocessRequest(ctx context.Context, lk *look, apiScopes []string, deadline time.Time) (protocol.PreprocessRequest, error) {
 	t := lk.t
 	expires := deadline.Add(time.Minute)
 	args := protocol.ResolveFieldValues(lk.cmd.Params, map[string]any(t.Args))
@@ -617,7 +625,7 @@ func (s *Service) buildPreprocessRequest(ctx context.Context, lk *look, deadline
 	if actor != nil {
 		actorName = actor.Name
 	}
-	tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, lk.session, lk.build.ModuleName, lk.cmd.APIScopes, actorName, time.Until(expires))
+	tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, lk.session, lk.build.ModuleName, apiScopes, actorName, time.Until(expires))
 	req := protocol.PreprocessRequest{
 		TaskID:      t.TaskID.String(),
 		OperationID: t.OperationID.String(),
@@ -658,7 +666,7 @@ func (s *Service) buildPreprocessRequest(ctx context.Context, lk *look, deadline
 	return req, nil
 }
 
-func (s *Service) buildPostprocessRequest(ctx context.Context, lk *look, deadline time.Time) (protocol.PostprocessRequest, error) {
+func (s *Service) buildPostprocessRequest(ctx context.Context, lk *look, apiScopes []string, deadline time.Time) (protocol.PostprocessRequest, error) {
 	t := lk.t
 	p := t.Processing
 	expires := deadline.Add(time.Minute)
@@ -671,7 +679,7 @@ func (s *Service) buildPostprocessRequest(ctx context.Context, lk *look, deadlin
 	if actor != nil {
 		actorName = actor.Name
 	}
-	tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, lk.session, lk.build.ModuleName, lk.cmd.APIScopes, actorName, time.Until(expires))
+	tok, scopes := factorytokens.MintForTask(ctx, s.tokens, t, lk.session, lk.build.ModuleName, apiScopes, actorName, time.Until(expires))
 	req := protocol.PostprocessRequest{
 		TaskID:      t.TaskID.String(),
 		OperationID: t.OperationID.String(),
