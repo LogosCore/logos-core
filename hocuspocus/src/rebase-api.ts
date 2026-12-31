@@ -7,10 +7,10 @@
 //   Request  (application/json)
 //     { contentState?: <base64>, markdown?: string,
 //       idMap: { "<source uuid>": "<target uuid>" },
-//       drop?: [uuid], dropUnmappedKinds?: ["doc"|"host"|"hash"|"credential"] }
+//       drop?: [uuid], dropUnmappedKinds?: ["doc"|"machine"|"hash"|"credential"] }
 //   Response (application/json)
 //     { contentState: <base64>, content, references, credentialReferences,
-//       hashReferences, hostReferences, imageReferences, fileReferences,
+//       hashReferences, machineReferences, imageReferences, fileReferences,
 //       checklist: { total, required, answered }, schemaVersion,
 //       unmapped: [uuid], dropped, remapped }
 
@@ -30,7 +30,7 @@ const MAX_INPUT_BYTES = 6 * 1024 * 1024;
 // existing references keep working.
 export const REBASE_SCHEMA_VERSION = WIKI_SCHEMA_VERSION;
 
-const VALID_KINDS = new Set<ChipKind>(["doc", "host", "hash", "credential"]);
+const VALID_KINDS = new Set<ChipKind>(["doc", "machine", "hash", "credential"]);
 
 interface WireRequest {
   contentState?: unknown;
