@@ -634,12 +634,12 @@ func (c *HocuspocusClient) ExtractText(ctx context.Context, filename, contentTyp
 
 // ChipKind names a kind of inline reference chip for RebaseRequest.
 // Values mirror the segment names in hocuspocus/src/markdown-serializer.ts
-// (`logos://doc/…`, `logos://host/…`, `logos://hash/…`) plus "credential".
+// (`logos://doc/…`, `logos://machine/…`, `logos://hash/…`) plus "credential".
 type ChipKind string
 
 const (
 	ChipDoc        ChipKind = "doc"
-	ChipHost       ChipKind = "host"
+	ChipMachine    ChipKind = "machine"
 	ChipHash       ChipKind = "hash"
 	ChipCredential ChipKind = "credential"
 )
@@ -680,7 +680,7 @@ type RebaseResult struct {
 	References           []string          `json:"references"`
 	CredentialReferences []string          `json:"credentialReferences"`
 	HashReferences       []string          `json:"hashReferences"`
-	HostReferences       []string          `json:"hostReferences"`
+	MachineReferences    []string          `json:"machineReferences"`
 	ImageReferences      []string          `json:"imageReferences"`
 	FileReferences       []string          `json:"fileReferences"`
 	Checklist            ChecklistCoverage `json:"checklist"`

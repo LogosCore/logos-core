@@ -27,7 +27,7 @@ type OperatorFocus {
   # scoped one, so it is reported separately rather than folded in.
   wikiOperationId: ID
   wikiDocumentId: ID
-  hostId: ID
+  machineId: ID
   credentialId: ID
   hashId: ID
   taskId: ID
@@ -56,7 +56,7 @@ input OperatorFocusInput {
   operationId: ID
   wikiOperationId: ID
   wikiDocumentId: ID
-  hostId: ID
+  machineId: ID
   credentialId: ID
   hashId: ID
   taskId: ID

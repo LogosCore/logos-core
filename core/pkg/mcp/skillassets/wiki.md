@@ -54,10 +54,10 @@ Preserve these:
   every item's key, prompt and state; `set_checklist_answer` fills one or
   many by key — never `edit_wiki_document` on checklists. Multi-line
   answers go in a fenced code block.
-- **References.** Three link kinds: `[host](logos://host/<id>)`,
-  `[hash](logos://hash/<id>)`, `[page](logos://doc/<id>)`. A credential is a
-  block: fence `logos-credential`, body `{"id":"<uuid>"}`, not in a table
-  cell. Any other `logos://` URI is refused.
+- **References.** Three link kinds: `[machine](logos://machine/<id>)`,
+  `[hash](logos://hash/<id>)`, `[page](logos://doc/<id>)`. Credentials use a
+  fence `logos-credential`, body `{"id":"<uuid>"}`, not in a table cell.
+  Other `logos://` URIs are refused.
 - **Notices** (`:::info`, `:::success`, `:::warning`, `:::tip`) carry a key.
   `get_block_status` lists keys; `set_block_content` writes by key.
 - Attachments as `[name bytes](/api/v1/wiki/files/<id>)` alone in a paragraph;

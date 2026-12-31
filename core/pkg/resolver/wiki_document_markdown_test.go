@@ -24,7 +24,7 @@ type markdownWorld struct {
 	viewer   uuid.UUID
 	operator uuid.UUID
 	cred     models.Credential
-	host     models.Host
+	machine  models.Machine
 	linked   models.WikiDocument
 	doc      models.WikiDocument
 	resolver *wikiDocumentResolver
@@ -39,12 +39,12 @@ func newMarkdownWorld(t *testing.T) *markdownWorld {
 		Type: models.CredentialTypePlaintext, Username: "svc", Password: "s3cret",
 		Validity: models.CredentialValidityValid,
 	}
-	w.host = models.Host{HostID: uuid.New(), OperationID: w.op, Hostname: "dc01.meridian.local"}
+	w.machine = models.Machine{MachineID: uuid.New(), OperationID: w.op, Hostname: "dc01.meridian.local"}
 	w.linked = models.WikiDocument{DocumentID: uuid.New(), OperationID: w.op, Title: "Server VLAN"}
 	w.doc = models.WikiDocument{
 		DocumentID: uuid.New(), OperationID: w.op, Title: "dc01",
 		ContentState: []byte(
-			"Runs on [host](logos://host/" + w.host.HostID.String() + "), see " +
+			"Runs on [machine](logos://machine/" + w.machine.MachineID.String() + "), see " +
 				"[page](logos://doc/" + w.linked.DocumentID.String() + ").\n\n" +
 				"```logos-credential\n{\"id\": \"" + w.cred.CredentialID.String() + "\"}\n```\n\n" +
 				":::checklist {\"prompt\":\"Shell accounts?\",\"state\":\"answered\",\"key\":\"shells\"}\nThree.\n:::\n"),
@@ -58,9 +58,9 @@ func newMarkdownWorld(t *testing.T) *markdownWorld {
 		},
 	}
 	w.resolver = &wikiDocumentResolver{
-		docRepo:  &markdownDocRepo{docs: []models.WikiDocument{w.doc, w.linked}},
-		credRepo: &markdownCredRepo{cred: w.cred},
-		hostRepo: &markdownHostRepo{host: w.host},
+		docRepo:     &markdownDocRepo{docs: []models.WikiDocument{w.doc, w.linked}},
+		credRepo:    &markdownCredRepo{cred: w.cred},
+		machineRepo: &markdownMachineRepo{machine: w.machine},
 		operationRepo: &mockOpRepo{
 			findByIDFn: func(context.Context, uuid.UUID) (models.Operation, error) { return op, nil },
 		},
@@ -159,14 +159,14 @@ func (s *markdownCredRepo) FindByID(_ context.Context, id uuid.UUID) (models.Cre
 	return models.Credential{}, repository.ErrNotFound
 }
 
-type markdownHostRepo struct {
-	repository.IHostRepository
-	host models.Host
+type markdownMachineRepo struct {
+	repository.IMachineRepository
+	machine models.Machine
 }
 
-func (s *markdownHostRepo) FindByID(_ context.Context, id uuid.UUID) (models.Host, error) {
-	if id == s.host.HostID {
-		return s.host, nil
+func (s *markdownMachineRepo) FindByID(_ context.Context, id uuid.UUID) (models.Machine, error) {
+	if id == s.machine.MachineID {
+		return s.machine, nil
 	}
-	return models.Host{}, repository.ErrNotFound
+	return models.Machine{}, repository.ErrNotFound
 }

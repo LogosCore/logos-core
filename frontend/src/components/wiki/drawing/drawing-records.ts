@@ -11,18 +11,18 @@ import type { QueryClient } from "@tanstack/react-query"
 import {
   CredentialChipDocument,
   HashChipDocument,
-  HostDocument,
+  MachineDocument,
   TaskDocument,
   WikiDocumentLiteDocument,
-  type HostFieldsFragment,
+  type MachineFieldsFragment,
 } from "@/graphql/gql/graphql"
 import { GraphQLRequestError, graphqlClient } from "@/lib/graphql-client"
-import { hostKeys } from "@/graphql/hooks/hosts"
+import { machineKeys } from "@/graphql/hooks/machines"
 import { credentialKeys } from "@/graphql/hooks/credentials"
 import { hashKeys } from "@/graphql/hooks/hashes"
 import { taskKeys } from "@/graphql/hooks/tasks"
 import { wikiKeys } from "@/graphql/hooks/wiki"
-import { useHostStore } from "@/stores/hosts"
+import { useMachineStore } from "@/stores/machines"
 import { useCredentialStore } from "@/stores/credentials"
 import { useHashStore } from "@/stores/hashes"
 import { useTaskStore } from "@/stores/tasks"
@@ -30,7 +30,8 @@ import { useScopedOperationStore } from "@/stores/scoped-operation"
 import { useWikiTreeModeStore } from "@/stores/wiki-tree-mode"
 import { toast } from "sonner"
 import { truncateHashValue } from "@/components/findings/hash-status-utils"
-import { openHostPicker } from "@/components/wiki/wiki-host-picker"
+import { osLabel } from "@/components/minion-sessions/os-icon"
+import { openMachinePicker } from "@/components/wiki/wiki-machine-picker"
 import { openCredentialPicker } from "@/components/wiki/wiki-credential-picker"
 import { openHashPicker } from "@/components/wiki/wiki-hash-picker"
 import { openWikiDocumentPicker } from "@/components/wiki/wiki-palette-store"
@@ -63,7 +64,7 @@ export interface OpenOptions {
 }
 
 export const REF_LABELS: Record<RefKind, string> = {
-  host: "host",
+  machine: "machine",
   credential: "credential",
   hash: "hash",
   task: "task",
@@ -90,14 +91,14 @@ export async function lookupRecord(queryClient: QueryClient, ref: CardRef): Prom
 async function load(qc: QueryClient, ref: CardRef): Promise<RecordLookup> {
   const { id } = ref
   switch (ref.kind) {
-    case "host": {
-      const { host } = await qc.fetchQuery({
-        queryKey: hostKeys.detail(id),
-        queryFn: () => graphqlClient(HostDocument, { id }),
+    case "machine": {
+      const { machine } = await qc.fetchQuery({
+        queryKey: machineKeys.detail(id),
+        queryFn: () => graphqlClient(MachineDocument, { id }),
         staleTime: STALE_MS,
       })
-      if (!host) return { status: "missing" }
-      return { status: "ok", ...hostWords(host), open: () => openHost(host) }
+      if (!machine) return { status: "missing" }
+      return { status: "ok", ...machineWords(machine), open: () => openMachine(machine) }
     }
     case "credential": {
       const { credential: c } = await qc.fetchQuery({
@@ -172,32 +173,34 @@ async function load(qc: QueryClient, ref: CardRef): Promise<RecordLookup> {
 }
 
 /**
- * The host dialog is an edit form for the operation's hosts, and the wiki
+ * The machine dialog is an edit form for the operation's machines, and the wiki
  * mounts it only while it shows an operation's own tree (pages/wiki.tsx), as
- * a host chip is only clickable there. Elsewhere — the Public tree, or no
+ * a machine chip is only clickable there. Elsewhere — the Public tree, or no
  * operation scoped — say so rather than do nothing.
  */
-function openHost(host: HostFieldsFragment) {
+function openMachine(machine: MachineFieldsFragment) {
   const scoped = useScopedOperationStore.getState().scopedOperation?.id
   const publicTree = useWikiTreeModeStore.getState().mode === "public"
   if (!scoped || publicTree) {
-    toast.info("Hosts open inside their operation", {
-      description: "Switch to this page's operation to see the host's details.",
+    toast.info("Machines open inside their operation", {
+      description: "Switch to this page's operation to see the machine's details.",
     })
     return
   }
-  useHostStore.getState().openEditDialog(host)
+  useMachineStore.getState().openEditDialog(machine)
 }
 
-/** A host's card: its name, and where to find it and what it runs. */
-export function hostWords(host: Pick<HostFieldsFragment, "hostname" | "os" | "interfaces">): RecordWords {
-  const address = host.interfaces
+/** A machine's card: its name, and where to find it, what it runs, and its ID. */
+export function machineWords(
+  machine: Pick<MachineFieldsFragment, "hostname" | "machineKey" | "os" | "interfaces">,
+): RecordWords {
+  const address = machine.interfaces
     .flatMap((i) => i.addresses)
     .map((a) => a.replace(/\/\d+$/, ""))
     .find((a) => a && !a.startsWith("127.") && a !== "::1")
   return {
-    title: host.hostname || "Unnamed host",
-    detail: [address, host.os].filter(Boolean).join(" · "),
+    title: machine.hostname || "Unnamed machine",
+    detail: [address, osLabel(machine.os), machine.machineKey].filter(Boolean).join(" · "),
   }
 }
 
@@ -215,8 +218,8 @@ export function pickRecord(
 ): void {
   const onPick = (id: string) => onPicked({ kind, id })
   switch (kind) {
-    case "host":
-      openHostPicker({ operationId, onPick })
+    case "machine":
+      openMachinePicker({ operationId, onPick })
       return
     case "credential":
       openCredentialPicker({ operationId, onPick })

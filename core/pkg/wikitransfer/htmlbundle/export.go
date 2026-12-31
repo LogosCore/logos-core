@@ -78,7 +78,7 @@ type Exporter struct {
 	imageStore  blob.ObjectStore
 	fileStore   blob.ObjectStore
 	docRepo     repository.IWikiDocumentRepository
-	hostRepo    repository.IHostRepository
+	machineRepo repository.IMachineRepository
 	hashRepo    repository.IHashRepository
 	taskRepo    repository.ITaskRepository
 	renderer    Renderer
@@ -90,16 +90,12 @@ type Exporter struct {
 	now         func() time.Time
 }
 
-// NewExporter wires the exporter. docRepo, hostRepo, hashRepo, taskRepo and
-// credentials may be nil; chips they would have resolved then show their
-// generic label. drawings may be nil, which records each drawing as a skip.
-// viewer nil means the embedded build (see viewer.go).
 func NewExporter(
 	imageRepo repository.IWikiImageRepository,
 	fileRepo repository.IWikiFileRepository,
 	imageStore, fileStore blob.ObjectStore,
 	docRepo repository.IWikiDocumentRepository,
-	hostRepo repository.IHostRepository,
+	machineRepo repository.IMachineRepository,
 	hashRepo repository.IHashRepository,
 	taskRepo repository.ITaskRepository,
 	renderer Renderer,
@@ -117,7 +113,7 @@ func NewExporter(
 	}
 	return &Exporter{
 		imageRepo: imageRepo, fileRepo: fileRepo, imageStore: imageStore, fileStore: fileStore,
-		docRepo: docRepo, hostRepo: hostRepo, hashRepo: hashRepo, taskRepo: taskRepo,
+		docRepo: docRepo, machineRepo: machineRepo, hashRepo: hashRepo, taskRepo: taskRepo,
 		renderer: renderer, drawings: drawings, credentials: credentials,
 		viewer: viewer, logger: logger, cfg: cfg, now: time.Now,
 	}

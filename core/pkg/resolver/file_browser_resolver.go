@@ -59,8 +59,17 @@ func toFsMachineSession(s *models.MinionSession, now time.Time) *model.FsMachine
 		user = s.Acting.User
 	}
 	return &model.FsMachineSession{
-		ID: s.SessionID.String(), Number: int(s.Number),
-		Host: strPtr(s.Hello.Host), User: strPtr(user), State: state, LastSeenAt: taskTime(s.LastSeenAt),
+		ID:         s.SessionID.String(),
+		Number:     int(s.Number),
+		Host:       strPtr(s.Hello.Host),
+		User:       strPtr(user),
+		State:      state,
+		Connected:  s.Connected,
+		Archived:   s.Archived,
+		ConnKind:   strPtr(s.ConnKind),
+		LateAt:     taskTime(s.LateAt),
+		LostAt:     taskTime(s.LostAt),
+		LastSeenAt: taskTime(s.LastSeenAt),
 	}
 }
 

@@ -29,7 +29,7 @@ import { pickAndUploadWikiFile } from "@/components/wiki/wiki-file-upload"
 import { startLinkInsert } from "@/components/wiki/wiki-link-popover"
 import { openCredentialPicker } from "@/components/wiki/wiki-credential-picker"
 import { openHashPicker } from "@/components/wiki/wiki-hash-picker"
-import { openHostPicker } from "@/components/wiki/wiki-host-picker"
+import { openMachinePicker } from "@/components/wiki/wiki-machine-picker"
 import { openDocumentPicker } from "@/components/wiki/wiki-document-picker"
 import type { NoticeVariant } from "@/components/wiki/wiki-notice-node"
 
@@ -367,13 +367,14 @@ export const SLASH_ITEMS: SlashItem[] = [
     },
   },
   {
-    title: "Host reference",
-    description: "Reference a host from this operation",
+    title: "Machine reference",
+    description: "Reference a machine from this operation",
     keywords: [
-      "findings:host",
+      "findings:machine",
+      "machine",
+      "machines",
       "host",
       "hosts",
-      "machine",
       "server",
       "box",
       "ip",
@@ -386,7 +387,7 @@ export const SLASH_ITEMS: SlashItem[] = [
       // Drop the slash trigger first so the chip lands where the user typed.
       editor.chain().focus().deleteRange(range).run()
       const pos = editor.state.selection.from
-      openHostPicker({
+      openMachinePicker({
         editor,
         operationId: context.operationId,
         insertPos: pos,

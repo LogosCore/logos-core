@@ -523,7 +523,7 @@ export function parseDiagram(source: string): Diagram {
         }
         const ref = parseRef(value);
         if (!ref) {
-          fail(`"${value}" is not a record. A ref is KIND:ID, KIND one of ${REF_KINDS.join(", ")}, e.g. ref=host:<the host's id>.`);
+          fail(`"${value}" is not a record. A ref is KIND:ID, KIND one of ${REF_KINDS.join(", ")}, e.g. ref=machine:<the machine's id>.`);
           return false;
         }
         node.ref = ref;

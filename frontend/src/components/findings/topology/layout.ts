@@ -45,6 +45,7 @@ import {
 
 const HOST_W = 180
 const HOST_H = 64
+const HOST_WITH_KEY_H = 80
 const SUBNET_H = 36
 const PHANTOM_W = 160
 const PHANTOM_H = 56
@@ -173,7 +174,7 @@ function framedListSize(rows: string[]) {
 function sizeOf(n: TopoNode): { width: number; height: number } {
   switch (n.kind) {
     case "host":
-      return { width: HOST_W, height: HOST_H }
+      return { width: HOST_W, height: n.host.machineKey ? HOST_WITH_KEY_H : HOST_H }
     case "subnet":
       return { width: subnetWidth(n.cidr, n.hostIds.length), height: SUBNET_H }
     case "leaf-subnets":

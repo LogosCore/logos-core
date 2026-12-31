@@ -8,7 +8,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type { TopologyRelation } from "@/stores/hosts"
+import type { TopologyRelation } from "@/stores/machines"
 import { useTopologyExport } from "@/components/findings/topology/use-topology-export"
 
 interface TopologyExportButtonProps {

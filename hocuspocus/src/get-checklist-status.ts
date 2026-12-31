@@ -33,7 +33,7 @@ interface ChecklistItemStatus {
 }
 
 const ANSWER_BEARING_LEAF_NODES = new Set<string>([
-  "wikiHostReference",
+  "wikiMachineReference",
   "wikiCredentialReference",
   "wikiHashReference",
   "wikiFile",

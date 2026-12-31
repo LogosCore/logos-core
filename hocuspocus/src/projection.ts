@@ -15,7 +15,7 @@ import {
   collectDocReferenceIds,
   collectFileReferenceIds,
   collectHashReferenceIds,
-  collectHostReferenceIds,
+  collectMachineReferenceIds,
   collectImageReferenceIds,
   type ChecklistCoverage,
 } from "./references.js";
@@ -27,7 +27,7 @@ export interface BodyProjection {
   references: string[];
   credentialReferences: string[];
   hashReferences: string[];
-  hostReferences: string[];
+  machineReferences: string[];
   imageReferences: string[];
   fileReferences: string[];
   checklist: ChecklistCoverage;
@@ -90,7 +90,7 @@ export function deriveProjection(
       references: [],
       credentialReferences: [],
       hashReferences: [],
-      hostReferences: [],
+      machineReferences: [],
       imageReferences: [],
       fileReferences: [],
       checklist: { total: 0, required: 0, answered: 0 },
@@ -101,7 +101,7 @@ export function deriveProjection(
     references: [...collectDocReferenceIds(fragment)],
     credentialReferences: [...collectCredentialReferenceIds(fragment)],
     hashReferences: [...collectHashReferenceIds(fragment)],
-    hostReferences: [...collectHostReferenceIds(fragment)],
+    machineReferences: [...collectMachineReferenceIds(fragment)],
     imageReferences: [...collectImageReferenceIds(fragment)],
     fileReferences: [...collectFileReferenceIds(fragment)],
     checklist: collectChecklistCoverage(fragment),

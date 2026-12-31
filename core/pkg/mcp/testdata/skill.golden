@@ -1,9 +1,9 @@
 ==================== logos/SKILL.md
 ---
 name: logos
-description: Work an operation in Logos through its MCP tools: the wiki, tasks, hosts, credentials, hashes and the timeline, and the house rules for all of it. Use when connected to a Logos MCP endpoint or when the user mentions an operation; logos-minions and logos-builds cover minions and builds.
+description: Work an operation in Logos through its MCP tools: the wiki, tasks, machines, credentials, hashes and the timeline, and the house rules for all of it. Use when connected to a Logos MCP endpoint or when the user mentions an operation; logos-minions and logos-builds cover minions and builds.
 metadata:
-  version: "64"
+  version: "65"
 ---
 
 # Logos
@@ -19,8 +19,8 @@ which defaults to whatever the operator has open.
 
 Within an operation:
 
-- **Hosts** are machines; interfaces, routes and logins are what place them
-  on the topology.
+- **Machines** are target boxes (registered automatically from sessions or added
+  during recon); interfaces, routes and logins are what place them on the topology.
 - **Credentials** are the secrets the team holds; **hashes** are material that
   may become one.
 - **Tasks** are the operator's board.
@@ -67,7 +67,7 @@ refuses and says why. If a tool does not exist, say so.
 - `reference/tools.md` — every tool, grouped by task.
 - `reference/structure.md` — one subject per page, placed in the tree.
 - `reference/wiki.md` — reading, editing and templating pages.
-- `reference/findings.md` — recording hosts, credentials and hashes.
+- `reference/findings.md` — recording machines, credentials and hashes.
 - `reference/tasks.md` — proposing, linking and closing tasks.
 - `reference/drawings.md` — drawing pages: draw with a few lines of diagram text, no coordinates.
 - `reference/attachments.md` — reading and adding files on a page.
@@ -90,14 +90,14 @@ Where you are and what you can reach.
 - `get_operation_summary`
 - `get_user_focus`
 
-## Hosts and the network
+## Machines and the network
 
-Interfaces, routes and logins are what the topology view draws from.
+Sessions register their machines automatically; interfaces, routes and logins are what the topology view draws from.
 
-- `find_hosts`
-- `get_host`
-- `create_host` **(write)**
-- `update_host` **(write)**
+- `find_machines`
+- `get_machine`
+- `create_machine` **(write)**
+- `update_machine` **(write)**
 
 ## Credentials
 
@@ -329,10 +329,10 @@ Preserve these:
   every item's key, prompt and state; `set_checklist_answer` fills one or
   many by key — never `edit_wiki_document` on checklists. Multi-line
   answers go in a fenced code block.
-- **References.** Three link kinds: `[host](logos://host/<id>)`,
-  `[hash](logos://hash/<id>)`, `[page](logos://doc/<id>)`. A credential is a
-  block: fence `logos-credential`, body `{"id":"<uuid>"}`, not in a table
-  cell. Any other `logos://` URI is refused.
+- **References.** Three link kinds: `[machine](logos://machine/<id>)`,
+  `[hash](logos://hash/<id>)`, `[page](logos://doc/<id>)`. Credentials use a
+  fence `logos-credential`, body `{"id":"<uuid>"}`, not in a table cell.
+  Other `logos://` URIs are refused.
 - **Notices** (`:::info`, `:::success`, `:::warning`, `:::tip`) carry a key.
   `get_block_status` lists keys; `set_block_content` writes by key.
 - Attachments as `[name bytes](/api/v1/wiki/files/<id>)` alone in a paragraph;
@@ -370,7 +370,7 @@ token as in attachments.md):
 Otherwise `stage_text` in chunks, each with the last `bytes` as `offset`. Pass
 the `stage_id` to the write tool instead of its content.
 ==================== logos/reference/findings.md
-# Findings: hosts, credentials, hashes
+# Findings: machines, credentials, hashes
 
 Findings hold the data; the wiki explains it. Record both.
 
@@ -384,14 +384,11 @@ Findings hold the data; the wiki explains it. Record both.
 
 ## Recording
 
-- **A host**: `create_host` with interfaces, routes and logins where known.
-  Without them it cannot appear on the topology graph. `update_host` REPLACES
-  those lists, so read the host first and send the full set. `description` is
-  what the machine is to the operation — the domain controller holding the
-  PKI role, the jump box the team routes through. `os` is the fingerprint and
-  nothing else: "Windows Server 2019", not "Windows Server 2019, DC, holds
-  PKI". The operator sorts and filters on `os`, so a sentence in it sorts
-  under nothing.
+- **A machine**: sessions register theirs automatically; `create_machine`
+  records recon targets, with interfaces, routes and logins where known (needed
+  for topology). `update_machine` REPLACES those lists — read first and send
+  the full set. `os` is the Go `GOOS` family (`windows`, `linux`, `darwin`,
+  `freebsd`, …); put role and edition/distro notes in `description`.
 - **A secret**: `create_credential` (a dump: `create_credentials`), tagged
   with the host it came from, reusing `list_credential_tags`. Not a wiki
   page. A hash to crack is a hash, not a HASH credential; a domain goes in
@@ -428,7 +425,7 @@ Three things that look right and are not:
 - **A bare uuid in the fence.** The body must parse as JSON with a string
   `id`. Anything else stays an ordinary code block: no error, and it looks
   right in the markdown you sent.
-- **`[credential](logos://credential/<id>)`.** That scheme covers hosts,
+- **`[credential](logos://credential/<id>)`.** That scheme covers machines,
   hashes and pages only; for a credential it renders as a plain link.
 - **A credential in a table.** The fence is a block and cannot sit in a cell.
   Put those rows in prose, or list the credentials under the table.
@@ -563,7 +560,7 @@ Links: `-->` `---` `<-->` `-.->` (dotted) `==>` (thick) `--o` `--x`.
 refused with icons that fit.
 
 **Record cards.** A card can stand for a record of the operation: add
-`%% dc01 ref=host:<id>` (kinds `host` `credential` `hash` `task` `document`,
+`%% dc01 ref=machine:<id>` (kinds `machine` `credential` `hash` `task` `document`,
 ids from the matching list tools). The operator clicks it to open the record,
 and its title and detail follow the record's, so give it the record's name; a
 node with a ref and no class is drawn as its record's card. `%% dc01
@@ -789,7 +786,7 @@ earlier one, though its owner can remove the whole skill.
 name: logos-minions
 description: Work a Logos operation's minions through its MCP tools: sessions, their commands and results, files from targets, the file browser, recordings and tunnels. Use when the user asks to run something on a target, read a command's output, fetch a file from one, or open a proxy.
 metadata:
-  version: "64"
+  version: "65"
 ---
 
 # Logos: minions
@@ -819,7 +816,7 @@ how to record what you find are the `logos` skill's: follow them here too.
 ## What a result is
 
 Evidence, not the finding. A credential in an output goes in Credentials, a
-host in a listing in Hosts (`logos`, findings.md); the file goes onto the
+machine in a listing in Machines (`logos`, findings.md); the file goes onto the
 page that explains it; the task that mattered gets a star
 (`set_task_important`); a foothold goes on the timeline.
 
@@ -847,7 +844,7 @@ Where you are and what you can reach.
 
 ## Minion sessions
 
-The operation's running minions and where each runs; you read them and write a session's description, nothing else. What a session's hello says (host, user, domain, addresses, os) is evidence: a host find_hosts lacks is yours to record with create_host, and a new identity a session runs as (a stolen token, a become) a credential or a timeline milestone.
+The operation's running minions and where each runs; you read them and write a session's description, nothing else. Each new machine in sessions creates a Machine entry automatically; a recon machine find_machines lacks is yours to record with create_machine, and a new identity a session runs as (a stolen token, a become) a credential or a timeline milestone.
 
 - `find_sessions`
 - `get_session`
@@ -972,7 +969,7 @@ Every task you give is the operator's, through you: the console shows
 name: logos-builds
 description: Prepare minions in a Logos operation through its MCP tools: channel endpoints, builds and their artifacts, the targets core calls, and the files the operation keeps and hands out by distribution strategies. Use when the user asks to build a minion, add or call a target, or serve a file.
 metadata:
-  version: "64"
+  version: "65"
 ---
 
 # Logos: builds, targets and kept files

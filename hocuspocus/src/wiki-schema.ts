@@ -287,21 +287,21 @@ export const wikiSchema = new Schema({
       ],
     },
 
-    // Inline atom referencing a host by id. Matches the editor's
-    // wiki-host-reference-node.tsx. Sibling of wikiCredentialReference and
+    // Inline atom referencing a machine by id. Matches the editor's
+    // wiki-machine-reference-node.tsx. Sibling of wikiCredentialReference and
     // wikiHashReference: the only persisted attribute is the id, and the
-    // chip's visible text is hydrated client-side from the hosts API.
-    wikiHostReference: {
+    // chip's visible text is hydrated client-side from the machines API.
+    wikiMachineReference: {
       group: "inline",
       inline: true,
       atom: true,
-      attrs: { hostId: { default: null } },
-      parseDOM: [{ tag: "span[data-wiki-host]" }],
+      attrs: { machineId: { default: null } },
+      parseDOM: [{ tag: "span[data-wiki-machine]" }],
       toDOM: (node) => [
         "span",
         {
-          "data-wiki-host": "true",
-          "data-host-id": node.attrs.hostId,
+          "data-wiki-machine": "true",
+          "data-machine-id": node.attrs.machineId,
         },
       ],
     },

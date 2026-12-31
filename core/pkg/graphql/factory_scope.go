@@ -14,10 +14,11 @@ var factoryQueryScopes = map[string]string{
 	"minionSession": protocol.ScopeSessionRead,
 	"build":         protocol.ScopeBuildRead,
 
-	// Hosts
-	"host":            protocol.ScopeHostsRead,
-	"hosts":           protocol.ScopeHostsRead,
-	"parseHostImport": protocol.ScopeHostsWrite,
+	// Machines
+	"machine":            protocol.ScopeMachinesRead,
+	"machines":           protocol.ScopeMachinesRead,
+	"sessionMachine":     protocol.ScopeMachinesRead,
+	"parseMachineImport": protocol.ScopeMachinesWrite,
 
 	// Credentials
 	"credential":     protocol.ScopeCredentialsRead,
@@ -63,10 +64,10 @@ var factoryQueryScopes = map[string]string{
 }
 
 var factoryMutationScopes = map[string]string{
-	// Hosts
-	"createHost":  protocol.ScopeHostsWrite,
-	"createHosts": protocol.ScopeHostsWrite,
-	"updateHost":  protocol.ScopeHostsWrite,
+	// Machines
+	"createMachine":  protocol.ScopeMachinesWrite,
+	"createMachines": protocol.ScopeMachinesWrite,
+	"updateMachine":  protocol.ScopeMachinesWrite,
 
 	// Credentials
 	"createCredential":     protocol.ScopeCredentialsWrite,
@@ -144,6 +145,10 @@ func checkFactoryTaskField(ctx context.Context) error {
 	case "minionSession":
 		if id, _ := fc.Args["id"].(string); id != ft.SessionID.String() {
 			return apierr.Forbidden("session:read is confined to the task's own session")
+		}
+	case "sessionMachine":
+		if id, _ := fc.Args["sessionId"].(string); id != ft.SessionID.String() {
+			return apierr.Forbidden("sessionMachine is confined to the task's own session")
 		}
 	case "build":
 		if id, _ := fc.Args["id"].(string); id != ft.BuildID.String() {

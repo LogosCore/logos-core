@@ -1,4 +1,5 @@
 import type { TopoNode, Topology } from "@/lib/topology/derive"
+import { osLabel } from "@/components/minion-sessions/os-icon"
 
 // Text search over the topology the user is currently looking at. Pure and
 // framework-free like the rest of lib/topology: the view feeds it the
@@ -50,7 +51,9 @@ function haystack(n: TopoNode): string[] {
     case "host":
       return [
         n.host.hostname,
+        n.host.machineKey ?? "",
         n.host.os ?? "",
+        osLabel(n.host.os),
         n.host.description ?? "",
         ...n.host.interfaces.flatMap((i) => [i.name, ...i.addresses]),
       ]

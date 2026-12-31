@@ -227,7 +227,7 @@ func TestQuotedSearchIsUniformAcrossEntities(t *testing.T) {
 
 	filters := map[string]bson.M{
 		// Previously correct — the baseline the others must match.
-		"host":       buildHostFilter(opID, HostFilter{Search: `"admin"`}),
+		"machine":    buildMachineFilter(opID, MachineFilter{Search: `"admin"`}),
 		"hash":       buildHashFilter(opID, HashFilter{Search: `"admin"`}),
 		"credential": buildCredentialFilter(opID, CredentialFilter{Search: `"admin"`}),
 		// Previously broken — matched the quote characters literally.

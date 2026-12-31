@@ -677,7 +677,7 @@ type CreateHashInput struct {
 	CredentialID *string            `json:"credentialId,omitempty"`
 }
 
-type CreateHostInput struct {
+type CreateMachineInput struct {
 	Hostname    string                   `json:"hostname"`
 	Description *string                  `json:"description,omitempty"`
 	Interfaces  []*NetworkInterfaceInput `json:"interfaces,omitempty"`
@@ -1029,6 +1029,11 @@ type FsMachineSession struct {
 	Host       *string `json:"host,omitempty"`
 	User       *string `json:"user,omitempty"`
 	State      string  `json:"state"`
+	Connected  bool    `json:"connected"`
+	Archived   bool    `json:"archived"`
+	ConnKind   *string `json:"connKind,omitempty"`
+	LateAt     *string `json:"lateAt,omitempty"`
+	LostAt     *string `json:"lostAt,omitempty"`
 	LastSeenAt *string `json:"lastSeenAt,omitempty"`
 }
 
@@ -1087,74 +1092,6 @@ type HashEvent struct {
 	Hash        *models.Hash `json:"hash,omitempty"`
 }
 
-type HostConnection struct {
-	Edges      []*HostEdge          `json:"edges"`
-	Nodes      []*models.Host       `json:"nodes"`
-	PageInfo   *pagination.PageInfo `json:"pageInfo"`
-	TotalCount int                  `json:"totalCount"`
-}
-
-type HostEdge struct {
-	Node   *models.Host `json:"node"`
-	Cursor string       `json:"cursor"`
-}
-
-type HostEvent struct {
-	Action      EventAction  `json:"action"`
-	HostID      string       `json:"hostId"`
-	OperationID string       `json:"operationId"`
-	Host        *models.Host `json:"host,omitempty"`
-}
-
-type HostImport struct {
-	Command      *string                `json:"command,omitempty"`
-	CommandError *string                `json:"commandError,omitempty"`
-	Lines        []*HostImportLine      `json:"lines"`
-	Interfaces   []*HostImportInterface `json:"interfaces"`
-	Routes       []*HostImportRoute     `json:"routes"`
-	Logins       []*HostImportLogin     `json:"logins"`
-	Hostname     string                 `json:"hostname"`
-	ErrorCount   int                    `json:"errorCount"`
-	UsedCount    int                    `json:"usedCount"`
-	SkippedCount int                    `json:"skippedCount"`
-}
-
-type HostImportInterface struct {
-	Name      string   `json:"name"`
-	Mac       string   `json:"mac"`
-	Addresses []string `json:"addresses"`
-}
-
-type HostImportLine struct {
-	Raw      string               `json:"raw"`
-	Segments []*HostImportSegment `json:"segments"`
-	Error    *string              `json:"error,omitempty"`
-}
-
-type HostImportLogin struct {
-	User     string `json:"user"`
-	From     string `json:"from"`
-	Tty      string `json:"tty"`
-	LastSeen string `json:"lastSeen"`
-	Count    int    `json:"count"`
-}
-
-type HostImportRoute struct {
-	Destination string `json:"destination"`
-	Gateway     string `json:"gateway"`
-	Interface   string `json:"interface"`
-}
-
-type HostImportSegment struct {
-	Text string         `json:"text"`
-	Role HostImportRole `json:"role"`
-}
-
-type HostsCreated struct {
-	Hosts  []*models.Host `json:"hosts"`
-	Errors []*BulkError   `json:"errors"`
-}
-
 type IconUsageInput struct {
 	Name       string `json:"name"`
 	Count      int    `json:"count"`
@@ -1178,6 +1115,74 @@ type LoginInput struct {
 	Tty      *string `json:"tty,omitempty"`
 	LastSeen *string `json:"lastSeen,omitempty"`
 	Count    *int    `json:"count,omitempty"`
+}
+
+type MachineConnection struct {
+	Edges      []*MachineEdge       `json:"edges"`
+	Nodes      []*models.Machine    `json:"nodes"`
+	PageInfo   *pagination.PageInfo `json:"pageInfo"`
+	TotalCount int                  `json:"totalCount"`
+}
+
+type MachineEdge struct {
+	Node   *models.Machine `json:"node"`
+	Cursor string          `json:"cursor"`
+}
+
+type MachineEvent struct {
+	Action      EventAction     `json:"action"`
+	MachineID   string          `json:"machineId"`
+	OperationID string          `json:"operationId"`
+	Machine     *models.Machine `json:"machine,omitempty"`
+}
+
+type MachineImport struct {
+	Command      *string                   `json:"command,omitempty"`
+	CommandError *string                   `json:"commandError,omitempty"`
+	Lines        []*MachineImportLine      `json:"lines"`
+	Interfaces   []*MachineImportInterface `json:"interfaces"`
+	Routes       []*MachineImportRoute     `json:"routes"`
+	Logins       []*MachineImportLogin     `json:"logins"`
+	Hostname     string                    `json:"hostname"`
+	ErrorCount   int                       `json:"errorCount"`
+	UsedCount    int                       `json:"usedCount"`
+	SkippedCount int                       `json:"skippedCount"`
+}
+
+type MachineImportInterface struct {
+	Name      string   `json:"name"`
+	Mac       string   `json:"mac"`
+	Addresses []string `json:"addresses"`
+}
+
+type MachineImportLine struct {
+	Raw      string                  `json:"raw"`
+	Segments []*MachineImportSegment `json:"segments"`
+	Error    *string                 `json:"error,omitempty"`
+}
+
+type MachineImportLogin struct {
+	User     string `json:"user"`
+	From     string `json:"from"`
+	Tty      string `json:"tty"`
+	LastSeen string `json:"lastSeen"`
+	Count    int    `json:"count"`
+}
+
+type MachineImportRoute struct {
+	Destination string `json:"destination"`
+	Gateway     string `json:"gateway"`
+	Interface   string `json:"interface"`
+}
+
+type MachineImportSegment struct {
+	Text string            `json:"text"`
+	Role MachineImportRole `json:"role"`
+}
+
+type MachinesCreated struct {
+	Machines []*models.Machine `json:"machines"`
+	Errors   []*BulkError      `json:"errors"`
 }
 
 type MarkHashCrackedInput struct {
@@ -2476,7 +2481,7 @@ type OperatorFocus struct {
 	OperationID           *string `json:"operationId,omitempty"`
 	WikiOperationID       *string `json:"wikiOperationId,omitempty"`
 	WikiDocumentID        *string `json:"wikiDocumentId,omitempty"`
-	HostID                *string `json:"hostId,omitempty"`
+	MachineID             *string `json:"machineId,omitempty"`
 	CredentialID          *string `json:"credentialId,omitempty"`
 	HashID                *string `json:"hashId,omitempty"`
 	TaskID                *string `json:"taskId,omitempty"`
@@ -2497,7 +2502,7 @@ type OperatorFocusInput struct {
 	OperationID           *string `json:"operationId,omitempty"`
 	WikiOperationID       *string `json:"wikiOperationId,omitempty"`
 	WikiDocumentID        *string `json:"wikiDocumentId,omitempty"`
-	HostID                *string `json:"hostId,omitempty"`
+	MachineID             *string `json:"machineId,omitempty"`
 	CredentialID          *string `json:"credentialId,omitempty"`
 	HashID                *string `json:"hashId,omitempty"`
 	TaskID                *string `json:"taskId,omitempty"`
@@ -3026,7 +3031,7 @@ type UpdateHashInput struct {
 	CredentialID *string            `json:"credentialId,omitempty"`
 }
 
-type UpdateHostInput struct {
+type UpdateMachineInput struct {
 	ExpectedRev *int                     `json:"expectedRev,omitempty"`
 	Hostname    *string                  `json:"hostname,omitempty"`
 	Description *string                  `json:"description,omitempty"`
@@ -4001,50 +4006,50 @@ func (e EventAction) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-type HostImportRole string
+type MachineImportRole string
 
 const (
-	HostImportRoleUsed    HostImportRole = "used"
-	HostImportRoleSkipped HostImportRole = "skipped"
-	HostImportRoleError   HostImportRole = "error"
+	MachineImportRoleUsed    MachineImportRole = "used"
+	MachineImportRoleSkipped MachineImportRole = "skipped"
+	MachineImportRoleError   MachineImportRole = "error"
 )
 
-var AllHostImportRole = []HostImportRole{
-	HostImportRoleUsed,
-	HostImportRoleSkipped,
-	HostImportRoleError,
+var AllMachineImportRole = []MachineImportRole{
+	MachineImportRoleUsed,
+	MachineImportRoleSkipped,
+	MachineImportRoleError,
 }
 
-func (e HostImportRole) IsValid() bool {
+func (e MachineImportRole) IsValid() bool {
 	switch e {
-	case HostImportRoleUsed, HostImportRoleSkipped, HostImportRoleError:
+	case MachineImportRoleUsed, MachineImportRoleSkipped, MachineImportRoleError:
 		return true
 	}
 	return false
 }
 
-func (e HostImportRole) String() string {
+func (e MachineImportRole) String() string {
 	return string(e)
 }
 
-func (e *HostImportRole) UnmarshalGQL(v any) error {
+func (e *MachineImportRole) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = HostImportRole(str)
+	*e = MachineImportRole(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid HostImportRole", str)
+		return fmt.Errorf("%s is not a valid MachineImportRole", str)
 	}
 	return nil
 }
 
-func (e HostImportRole) MarshalGQL(w io.Writer) {
+func (e MachineImportRole) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *HostImportRole) UnmarshalJSON(b []byte) error {
+func (e *MachineImportRole) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -4052,56 +4057,56 @@ func (e *HostImportRole) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e HostImportRole) MarshalJSON() ([]byte, error) {
+func (e MachineImportRole) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
 }
 
-type HostSortField string
+type MachineSortField string
 
 const (
-	HostSortFieldHostname  HostSortField = "HOSTNAME"
-	HostSortFieldOs        HostSortField = "OS"
-	HostSortFieldCreatedAt HostSortField = "CREATED_AT"
+	MachineSortFieldHostname  MachineSortField = "HOSTNAME"
+	MachineSortFieldOs        MachineSortField = "OS"
+	MachineSortFieldCreatedAt MachineSortField = "CREATED_AT"
 )
 
-var AllHostSortField = []HostSortField{
-	HostSortFieldHostname,
-	HostSortFieldOs,
-	HostSortFieldCreatedAt,
+var AllMachineSortField = []MachineSortField{
+	MachineSortFieldHostname,
+	MachineSortFieldOs,
+	MachineSortFieldCreatedAt,
 }
 
-func (e HostSortField) IsValid() bool {
+func (e MachineSortField) IsValid() bool {
 	switch e {
-	case HostSortFieldHostname, HostSortFieldOs, HostSortFieldCreatedAt:
+	case MachineSortFieldHostname, MachineSortFieldOs, MachineSortFieldCreatedAt:
 		return true
 	}
 	return false
 }
 
-func (e HostSortField) String() string {
+func (e MachineSortField) String() string {
 	return string(e)
 }
 
-func (e *HostSortField) UnmarshalGQL(v any) error {
+func (e *MachineSortField) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = HostSortField(str)
+	*e = MachineSortField(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid HostSortField", str)
+		return fmt.Errorf("%s is not a valid MachineSortField", str)
 	}
 	return nil
 }
 
-func (e HostSortField) MarshalGQL(w io.Writer) {
+func (e MachineSortField) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (e *HostSortField) UnmarshalJSON(b []byte) error {
+func (e *MachineSortField) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -4109,7 +4114,7 @@ func (e *HostSortField) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e HostSortField) MarshalJSON() ([]byte, error) {
+func (e MachineSortField) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -117,7 +117,7 @@ func newWorld(t *testing.T) *world {
 			node("wikiDocumentReference", map[string]any{"documentId": w.peering.DocumentID.String()}),
 			node("wikiDocumentReference", map[string]any{"documentId": w.outside.DocumentID.String()}),
 			node("wikiDocumentReference", map[string]any{"documentId": w.foreign.DocumentID.String()}),
-			node("wikiHostReference", map[string]any{"hostId": w.hostID.String()}),
+			node("wikiMachineReference", map[string]any{"machineId": w.hostID.String()}),
 			node("wikiHashReference", map[string]any{"hashId": w.hashID.String()}),
 			node("wikiCredentialReference", map[string]any{"credentialId": w.credID.String()}),
 		),
@@ -169,8 +169,8 @@ func newWorld(t *testing.T) *world {
 		FileID: w.notesID, OperationID: w.op, DocumentID: w.network.DocumentID,
 		ObjectKey: "notes-key", Filename: "sweep.txt", ContentType: "text/plain", SizeBytes: 5,
 	})
-	hosts := &transfertest.HostRepo{Hosts: map[uuid.UUID]models.Host{
-		w.hostID: {HostID: w.hostID, OperationID: w.op, Hostname: "in-bgp01", OS: "Linux",
+	machines := &transfertest.MachineRepo{Machines: map[uuid.UUID]models.Machine{
+		w.hostID: {MachineID: w.hostID, OperationID: w.op, Hostname: "in-bgp01", OS: "Linux",
 			Interfaces: []models.Interface{{Name: "eth0", Addresses: []string{"10.0.1.10/24"}}}},
 	}}
 	hashes := &transfertest.HashRepo{Hashes: map[uuid.UUID]models.Hash{
@@ -182,7 +182,7 @@ func newWorld(t *testing.T) *world {
 	creds := transfertest.NewCredentialRepo(models.Credential{
 		CredentialID: w.credID, OperationID: w.op, Name: "svc_backup", Type: models.CredentialTypePlaintext, Username: "backup", Password: "Winter2026!",
 	})
-	w.exporter = NewExporter(images, files, store, store, docs, hosts, hashes, w.tasks, pmRenderer{},
+	w.exporter = NewExporter(images, files, store, store, docs, machines, hashes, w.tasks, pmRenderer{},
 		transfertest.NewDrawingRenderer(images, store), creds, &w.viewer, zap.NewNop(), Config{})
 	return w
 }
@@ -322,9 +322,9 @@ func TestExport_ResolvesChipsAndRewritesLinks(t *testing.T) {
 	if e := exp(pages[2]); e["missing"] != true || e["title"] != nil {
 		t.Errorf("another operation's page must not leak its title: %v", e)
 	}
-	if e := exp(find(doc, "wikiHostReference")[0]); e["hostname"] != "in-bgp01" || e["os"] != "Linux" ||
+	if e := exp(find(doc, "wikiMachineReference")[0]); e["hostname"] != "in-bgp01" || e["os"] != "Linux" ||
 		!strings.Contains(fmt.Sprint(e["interfaces"]), "10.0.1.10/24") {
-		t.Errorf("host chip = %v", e)
+		t.Errorf("machine chip = %v", e)
 	}
 	if e := exp(find(doc, "wikiHashReference")[0]); e["value"] != "aad3b435" || e["status"] != "CRACKED" {
 		t.Errorf("hash chip = %v", e)
@@ -399,8 +399,8 @@ func TestExport_DrawingRecordCardsCarryTheirRecords(t *testing.T) {
 	}
 	gone := uuid.New().String()
 	scene, err := json.Marshal(map[string]any{"elements": []any{
-		frame("a", "host", w.hostID.String()),
-		frame("b", "host", w.hostID.String()), // the same host twice: resolved once
+		frame("a", "machine", w.hostID.String()),
+		frame("b", "machine", w.hostID.String()), // the same machine twice: resolved once
 		frame("c", "task", w.taskID.String()),
 		frame("d", "document", w.peering.DocumentID.String()),
 		frame("e", "credential", w.credID.String()),
@@ -421,8 +421,8 @@ func TestExport_DrawingRecordCardsCarryTheirRecords(t *testing.T) {
 	if len(page.Refs) != 5 {
 		t.Fatalf("refs = %v", page.Refs)
 	}
-	if h := page.Refs["host:"+w.hostID.String()]; h["hostname"] != "in-bgp01" || h["kind"] != "host" {
-		t.Errorf("host = %v", h)
+	if m := page.Refs["machine:"+w.hostID.String()]; m["hostname"] != "in-bgp01" || m["kind"] != "machine" {
+		t.Errorf("machine = %v", m)
 	}
 	if task := page.Refs["task:"+w.taskID.String()]; task["name"] != "Kerberoast" || task["stage"] != "IN_PROCESS" {
 		t.Errorf("task = %v", task)

@@ -29,7 +29,7 @@ type operationSummary struct {
 // operationCounts is the shape of an operation in numbers. Shared by
 // get_operation_summary and get_user_focus, so orienting is one call.
 type operationCounts struct {
-	Hosts       int `json:"hosts"`
+	Machines    int `json:"machines"`
 	Credentials int `json:"credentials"`
 	Hashes      int `json:"hashes"`
 	OpenTasks   int `json:"openTasks"`
@@ -46,7 +46,7 @@ func registerOperationTools(s *Server) {
 
 	register(s, &mcp.Tool{
 		Name:        "get_operation_summary",
-		Description: "Counts of hosts, credentials, hashes, open tasks and wiki pages.",
+		Description: "Counts of machines, credentials, hashes, open tasks and wiki pages.",
 	}, readTool, handleGetOperationSummary)
 }
 
@@ -136,8 +136,8 @@ func (s *Server) countOperation(ctx context.Context, opID uuid.UUID) (operationC
 	}
 	var counts operationCounts
 	counters := []counter{
-		{"hosts", &counts.Hosts, func() (int, error) {
-			conn, err := s.deps.Hosts.Hosts(ctx, idStr, nil, nil, nil, &first, nil, nil, nil)
+		{"machines", &counts.Machines, func() (int, error) {
+			conn, err := s.deps.Machines.Machines(ctx, idStr, nil, nil, nil, &first, nil, nil, nil)
 			if err != nil {
 				return 0, err
 			}

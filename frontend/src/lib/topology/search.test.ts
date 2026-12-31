@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { HostFieldsFragment } from "@/graphql/gql/graphql"
+import type { MachineFieldsFragment } from "@/graphql/gql/graphql"
 import { collapseLeafSubnets } from "@/lib/topology/aggregate"
 import { deriveTopology } from "@/lib/topology/derive"
 import { matchTopology } from "@/lib/topology/search"
@@ -10,11 +10,13 @@ function host(
   os: string,
   interfaces: { name?: string; addresses: string[] }[],
   routes: { destination?: string; gateway?: string }[] = [],
-): HostFieldsFragment {
+  machineKey: string | null = null,
+): MachineFieldsFragment {
   return {
     id,
     rev: 1,
     operationId: "op1",
+    machineKey,
     hostname,
     description: "",
     os,
@@ -40,9 +42,14 @@ function host(
 
 const fixture = deriveTopology([
   host("a", "web-prod-01", "Ubuntu 22.04", [{ addresses: ["10.0.5.10/24"] }]),
-  host("b", "dc01", "Windows Server 2022", [
-    { name: "eth0", addresses: ["10.0.5.20/24"] },
-  ]),
+  host(
+    "b",
+    "dc01",
+    "Windows Server 2022",
+    [{ name: "eth0", addresses: ["10.0.5.20/24"] }],
+    [],
+    "win-machine-guid:4f8c-99aa",
+  ),
   host("c", "edge", "", [{ addresses: ["10.0.5.30/24"] }], [
     { destination: "172.16.0.0/16", gateway: "10.0.5.254" },
   ]),
@@ -53,8 +60,9 @@ describe("matchTopology", () => {
     expect(matchTopology(fixture, "WEB-PROD")).toEqual(["a"])
   })
 
-  it("matches OS substrings", () => {
+  it("matches OS substrings and machineKey", () => {
     expect(matchTopology(fixture, "windows")).toEqual(["b"])
+    expect(matchTopology(fixture, "4f8c-99aa")).toEqual(["b"])
   })
 
   it("matches interface IPs and subnet CIDRs", () => {

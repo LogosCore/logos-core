@@ -18,7 +18,7 @@ func TestCheckReferenceLinks(t *testing.T) {
 	}{
 		{
 			name:     "the three chip kinds",
-			markdown: "see [page](logos://doc/" + testChipID + "), [host](logos://host/" + testChipID + ") and [hash](logos://hash/" + testChipID + ")",
+			markdown: "see [page](logos://doc/" + testChipID + "), [machine](logos://machine/" + testChipID + ") and [hash](logos://hash/" + testChipID + ")",
 		},
 		{
 			name:     "no logos uris at all",

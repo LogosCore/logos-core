@@ -51,7 +51,7 @@ function richDoc(): J {
           { type: "text", text: "see " },
           { type: "wikiDocumentReference", attrs: { documentId: DOC_A } },
           { type: "text", text: " on " },
-          { type: "wikiHostReference", attrs: { hostId: HOST_1 } },
+          { type: "wikiMachineReference", attrs: { machineId: HOST_1 } },
           { type: "text", text: " with " },
           { type: "wikiHashReference", attrs: { hashId: HASH_1 } },
           { type: "text", text: " and " },
@@ -128,7 +128,7 @@ test("projection matches what persistence derives for the same state", () => {
     idMap: { [DOC_A]: DOC_B, [IMG_1]: IMG_2, [FILE_1]: FILE_2 },
   });
   assert.deepEqual(res.references, [DOC_B]);
-  assert.deepEqual(res.hostReferences, [HOST_1]);
+  assert.deepEqual(res.machineReferences, [HOST_1]);
   assert.deepEqual(res.hashReferences, [HASH_1]);
   assert.deepEqual(res.credentialReferences, [CRED_1]);
   assert.deepEqual(res.imageReferences, [IMG_2]);
@@ -146,7 +146,7 @@ test("projection matches what persistence derives for the same state", () => {
     references: res.references,
     credentialReferences: res.credentialReferences,
     hashReferences: res.hashReferences,
-    hostReferences: res.hostReferences,
+    machineReferences: res.machineReferences,
     imageReferences: res.imageReferences,
     fileReferences: res.fileReferences,
     checklist: res.checklist,
@@ -170,10 +170,10 @@ test("dropUnmappedKinds lowers only the named kinds", () => {
   const res = rebaseDocument({
     contentState: encode(richDoc()),
     idMap: { [IMG_1]: IMG_2, [FILE_1]: FILE_2, [DOC_A]: DOC_B },
-    dropUnmappedKinds: ["host", "hash"],
+    dropUnmappedKinds: ["machine", "hash"],
   });
   const out = decode(res.contentState);
-  assert.equal(findNodes(out, "wikiHostReference").length, 0);
+  assert.equal(findNodes(out, "wikiMachineReference").length, 0);
   assert.equal(findNodes(out, "wikiHashReference").length, 0);
   assert.equal(findNodes(out, "wikiCredentialReference").length, 1, "credential kept");
   assert.equal(findNodes(out, "wikiDocumentReference").length, 1, "mapped doc kept");
@@ -183,17 +183,17 @@ test("dropUnmappedKinds lowers only the named kinds", () => {
 
 test("accepts markdown input and lowers reference links the same way", () => {
   const md =
-    `intro [page](logos://doc/${DOC_A}) and [host](logos://host/${HOST_1})\n\n` +
+    `intro [page](logos://doc/${DOC_A}) and [machine](logos://machine/${HOST_1})\n\n` +
     `![](/api/v1/wiki/images/${IMG_1} " =10x5")`;
   const res = rebaseDocument({
     markdown: md,
     idMap: { [DOC_A]: DOC_B, [IMG_1]: IMG_2 },
-    dropUnmappedKinds: ["host"],
+    dropUnmappedKinds: ["machine"],
   });
   const out = decode(res.contentState);
   const docRef = findNodes(out, "wikiDocumentReference")[0] as { attrs: J };
   assert.equal(docRef.attrs.documentId, DOC_B);
-  assert.equal(findNodes(out, "wikiHostReference").length, 0);
+  assert.equal(findNodes(out, "wikiMachineReference").length, 0);
   assert.deepEqual(res.imageReferences, [IMG_2]);
   assert.deepEqual(res.references, [DOC_B]);
 });
@@ -213,14 +213,14 @@ test("a chip with a malformed id is lowered rather than carried forward", () => 
       content: [
         {
           type: "paragraph",
-          content: [{ type: "wikiHostReference", attrs: { hostId: "not-a-uuid" } }],
+          content: [{ type: "wikiMachineReference", attrs: { machineId: "not-a-uuid" } }],
         },
       ],
     }),
     idMap: {},
   });
   assert.equal(res.dropped, 1);
-  assert.deepEqual(res.hostReferences, []);
+  assert.deepEqual(res.machineReferences, []);
 });
 
 test("rejects corrupt Y.js bytes", () => {

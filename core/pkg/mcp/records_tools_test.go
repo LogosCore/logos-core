@@ -80,7 +80,7 @@ func TestGetOperationSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := mustJSON(t, res.Payload)
-	for _, want := range []string{`"name":"Nightfall"`, `"hosts":3`, `"credentials":4`, `"hashes":5`, `"openTasks":6`, `"wikiPages":7`, `"sessions":0`} {
+	for _, want := range []string{`"name":"Nightfall"`, `"machines":3`, `"credentials":4`, `"hashes":5`, `"openTasks":6`, `"wikiPages":7`, `"sessions":0`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in %s", want, got)
 		}
@@ -90,12 +90,12 @@ func TestGetOperationSummary(t *testing.T) {
 	}
 
 	// A count that fails is unknown, not zero, and says so.
-	w.hosts.err = errors.New("socket closed")
+	w.machines.err = errors.New("socket closed")
 	res, err = handleGetOperationSummary(ctx, s, getOperationSummaryArgs{OperationID: w.opA.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mustJSON(t, res.Payload); !strings.Contains(got, "Could not count hosts") {
+	if got := mustJSON(t, res.Payload); !strings.Contains(got, "Could not count machines") {
 		t.Errorf("a failed count went unsaid: %s", got)
 	}
 
@@ -107,16 +107,16 @@ func TestGetOperationSummary(t *testing.T) {
 	}
 }
 
-// --- hosts -------------------------------------------------------------------
+// --- machines ----------------------------------------------------------------
 
-func TestGetHost(t *testing.T) {
+func TestGetMachine(t *testing.T) {
 	s, w, ctx := newRecordsWorld(t, nil)
-	host := &models.Host{HostID: uuid.New(), OperationID: w.opA, Hostname: "dc01",
+	machine := &models.Machine{MachineID: uuid.New(), OperationID: w.opA, Hostname: "dc01",
 		Interfaces: []models.Interface{{Name: "eth0", MAC: "aa:bb", Addresses: []string{"10.0.0.5/24"}}},
 		Routes:     []models.Route{{Destination: "0.0.0.0/0", Gateway: "10.0.0.1", Interface: "eth0"}},
 		Logins:     []models.Login{{User: "root", From: "10.0.0.9", TTY: "pts/0", LastSeen: "Mon", Count: 2}}}
-	w.hosts.byID[host.HostID] = host
-	res, err := handleGetHost(ctx, s, getHostArgs{HostID: host.HostID.String()})
+	w.machines.byID[machine.MachineID] = machine
+	res, err := handleGetMachine(ctx, s, getMachineArgs{MachineID: machine.MachineID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,39 +128,37 @@ func TestGetHost(t *testing.T) {
 		}
 	}
 
-	other := &models.Host{HostID: uuid.New(), OperationID: w.opB}
-	w.hosts.byID[other.HostID] = other
-	if _, err := handleGetHost(ctx, s, getHostArgs{HostID: other.HostID.String()}); err == nil {
-		t.Error("read a host in an operation outside the scope")
+	other := &models.Machine{MachineID: uuid.New(), OperationID: w.opB}
+	w.machines.byID[other.MachineID] = other
+	if _, err := handleGetMachine(ctx, s, getMachineArgs{MachineID: other.MachineID.String()}); err == nil {
+		t.Error("read a machine in an operation outside the scope")
 	}
-	if _, err := handleGetHost(ctx, s, getHostArgs{HostID: uuid.NewString()}); err == nil || err.Error() != "host not found" {
-		t.Errorf("a missing host: %v", err)
+	if _, err := handleGetMachine(ctx, s, getMachineArgs{MachineID: uuid.NewString()}); err == nil || err.Error() != "machine not found" {
+		t.Errorf("a missing machine: %v", err)
 	}
 }
 
-func TestFindHostsPassesTheSearch(t *testing.T) {
+func TestFindMachinesPassesTheSearch(t *testing.T) {
 	s, w, ctx := newRecordsWorld(t, nil)
-	res, err := handleFindHosts(ctx, s, findHostsArgs{Search: "dc", Cursor: "c3"})
+	res, err := handleFindMachines(ctx, s, findMachinesArgs{Search: "dc", Cursor: "c3"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *w.hosts.search != "dc" || *w.hosts.after != "c3" || res.Summary != "searched hosts (0 shown of 3)" {
-		t.Errorf("search %v after %v summary %q", w.hosts.search, w.hosts.after, res.Summary)
+	if *w.machines.search != "dc" || *w.machines.after != "c3" || res.Summary != "searched machines (0 shown of 3)" {
+		t.Errorf("search %v after %v summary %q", w.machines.search, w.machines.after, res.Summary)
 	}
 	if got := mustJSON(t, res.Payload); !strings.Contains(got, "0 of 3 results shown") {
 		t.Errorf("more behind the page went unsaid: %s", got)
 	}
-	w.hosts.err = errors.New("boom")
-	if _, err := handleFindHosts(ctx, s, findHostsArgs{}); err == nil || !strings.Contains(err.Error(), "failed to search hosts") {
+	w.machines.err = errors.New("boom")
+	if _, err := handleFindMachines(ctx, s, findMachinesArgs{}); err == nil || !strings.Contains(err.Error(), "failed to search machines") {
 		t.Errorf("a failed search: %v", err)
 	}
 }
 
-// The network shape an agent sends reaches the resolver whole: what
-// interfaces, routes and logins it gave, and nothing it did not.
-func TestCreateHostCarriesTheNetworkShape(t *testing.T) {
+func TestCreateMachineCarriesTheNetworkShape(t *testing.T) {
 	s, w, ctx := newRecordsWorld(t, nil)
-	_, err := handleCreateHost(ctx, s, createHostArgs{
+	_, err := handleCreateMachine(ctx, s, createMachineArgs{
 		Hostname: "web01", OS: "Debian 12",
 		Interfaces: []interfaceArg{{Name: "eth0", Addresses: []string{"10.0.5.12/24"}}},
 		Routes:     []routeArg{{Destination: "0.0.0.0/0", Gateway: "10.0.5.1"}},
@@ -169,7 +167,7 @@ func TestCreateHostCarriesTheNetworkShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := w.hosts.created
+	in := w.machines.created
 	if in.Hostname != "web01" || *in.Os != "Debian 12" || in.Description != nil {
 		t.Errorf("fields %+v", in)
 	}
@@ -179,48 +177,45 @@ func TestCreateHostCarriesTheNetworkShape(t *testing.T) {
 	if in.Routes[0].Interface != nil || *in.Routes[0].Gateway != "10.0.5.1" {
 		t.Errorf("routes %+v", in.Routes[0])
 	}
-	// A count left out is not a count of zero.
 	if in.Logins[0].Count != nil || in.Logins[0].From != nil || *in.Logins[1].Count != 3 || *in.Logins[1].From != "10.0.5.7" {
 		t.Errorf("logins %+v %+v", in.Logins[0], in.Logins[1])
 	}
 
-	if _, err := handleCreateHost(ctx, s, createHostArgs{Hostname: "x", visualIdentity: visualIdentity{Emoji: "🖥", Icon: "Server"}}); err == nil {
+	if _, err := handleCreateMachine(ctx, s, createMachineArgs{Hostname: "x", visualIdentity: visualIdentity{Emoji: "🖥", Icon: "Server"}}); err == nil {
 		t.Error("emoji and icon together")
 	}
-	if _, err := handleCreateHost(ctx, s, createHostArgs{OperationID: w.opB.String(), Hostname: "x"}); err == nil {
-		t.Error("created a host in an operation outside the scope")
+	if _, err := handleCreateMachine(ctx, s, createMachineArgs{OperationID: w.opB.String(), Hostname: "x"}); err == nil {
+		t.Error("created a machine in an operation outside the scope")
 	}
 }
 
-// update_host's lists replace when given, clear when empty and stay when
-// left out: three answers the resolver tells apart by nil.
-func TestUpdateHostListsReplaceClearOrStay(t *testing.T) {
+func TestUpdateMachineListsReplaceClearOrStay(t *testing.T) {
 	s, w, ctx := newRecordsWorld(t, nil)
-	host := &models.Host{HostID: uuid.New(), OperationID: w.opA, Hostname: "dc01"}
-	w.hosts.byID[host.HostID] = host
+	machine := &models.Machine{MachineID: uuid.New(), OperationID: w.opA, Hostname: "dc01"}
+	w.machines.byID[machine.MachineID] = machine
 
-	res, err := handleUpdateHost(ctx, s, updateHostArgs{HostID: host.HostID.String(), Hostname: "dc02", Routes: []routeArg{}})
+	res, err := handleUpdateMachine(ctx, s, updateMachineArgs{MachineID: machine.MachineID.String(), Hostname: "dc02", Routes: []routeArg{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := w.hosts.updated
+	in := w.machines.updated
 	if in.Interfaces != nil || in.Logins != nil {
 		t.Errorf("lists left out were sent: %+v", in)
 	}
 	if in.Routes == nil || len(in.Routes) != 0 {
 		t.Errorf("an empty list should clear: %+v", in.Routes)
 	}
-	if res.Summary != "updated host dc02" {
+	if res.Summary != "updated machine dc02" {
 		t.Errorf("summary %q", res.Summary)
 	}
 
 	viewer, vw, vctx := newRecordsWorld(t, func(a *gqlctx.AgentInfo) { a.MaxRole = models.OperationRoleViewer })
-	vh := &models.Host{HostID: uuid.New(), OperationID: vw.opA}
-	vw.hosts.byID[vh.HostID] = vh
-	if _, err := handleUpdateHost(vctx, viewer, updateHostArgs{HostID: vh.HostID.String(), Hostname: "x"}); err == nil || vw.hosts.updated != nil {
-		t.Errorf("a viewer-capped key changed a host: %v", err)
+	vm := &models.Machine{MachineID: uuid.New(), OperationID: vw.opA}
+	vw.machines.byID[vm.MachineID] = vm
+	if _, err := handleUpdateMachine(vctx, viewer, updateMachineArgs{MachineID: vm.MachineID.String(), Hostname: "x"}); err == nil || vw.machines.updated != nil {
+		t.Errorf("a viewer-capped key changed a machine: %v", err)
 	}
-	if _, err := handleUpdateHost(ctx, s, updateHostArgs{HostID: host.HostID.String(), visualIdentity: visualIdentity{Icon: "NotARealIcon"}}); err == nil {
+	if _, err := handleUpdateMachine(ctx, s, updateMachineArgs{MachineID: machine.MachineID.String(), visualIdentity: visualIdentity{Icon: "NotARealIcon"}}); err == nil {
 		t.Error("a misspelt icon")
 	}
 }
@@ -619,7 +614,7 @@ func TestPrompts(t *testing.T) {
 	if text := whatsChanged(map[string]string{}); !strings.Contains(text, "the operation the operator currently has open") {
 		t.Errorf("an implicit operation is named as such: %q", text[:80])
 	}
-	if text := engagementNotes(map[string]string{"host_id": "h-1"}); !strings.HasPrefix(text, "Draft notes for host h-1.") {
+	if text := engagementNotes(map[string]string{"machine_id": "m-1"}); !strings.HasPrefix(text, "Draft notes for machine m-1.") {
 		t.Errorf("notes %q", text[:40])
 	}
 }

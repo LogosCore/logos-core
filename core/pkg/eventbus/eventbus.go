@@ -82,15 +82,16 @@ const (
 	TopicHashCracked      Topic = "hash.cracked"
 	TopicHashBulkImported Topic = "hash.bulk_imported"
 
-	// Host events — emitted by HostResolver. Power the real-time Hosts tab on
-	// the Findings page; subscribers refetch the full host on create/update.
 	// TopicBuildChanged: a build was made, moved on (claimed, a step, its
 	// result, its end) or deleted (repository.NewBuildRepositoryPublishing).
 	TopicBuildChanged Topic = "build.changed"
 
-	TopicHostCreated Topic = "host.created"
-	TopicHostUpdated Topic = "host.updated"
-	TopicHostDeleted Topic = "host.deleted"
+	// Machine events — emitted by MachineResolver and minionsync. Power the
+	// real-time Machines tab on the Findings page; subscribers refetch the full
+	// machine on create/update.
+	TopicMachineCreated Topic = "machine.created"
+	TopicMachineUpdated Topic = "machine.updated"
+	TopicMachineDeleted Topic = "machine.deleted"
 
 	// Minion session events — emitted by pkg/minionsync: a hello opened a
 	// session, or a message under it (a check-in, a rehello) changed it.

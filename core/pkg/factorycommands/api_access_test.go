@@ -37,7 +37,7 @@ func TestSlimCommandRequestAndTokenRefresh(t *testing.T) {
 	fc := protocol.FactoryCommand{
 		ID:        "whois",
 		Label:     "Who holds the address",
-		APIScopes: []string{protocol.ScopeHostsWrite, protocol.ScopeSessionRead},
+		APIScopes: []string{protocol.ScopeMachinesWrite, protocol.ScopeSessionRead},
 	}
 	g.mods.mods = []models.Module{factoryModule("example-1", fc)}
 
@@ -58,7 +58,7 @@ func TestSlimCommandRequestAndTokenRefresh(t *testing.T) {
 	require.Equal(t, g.session.Hello.OS, req.OS)
 	require.Equal(t, g.session.Hello.Arch, req.Arch)
 	require.Contains(t, req.APIToken, protocol.FactoryTaskTokenPrefix)
-	require.Equal(t, []string{protocol.ScopeSessionRead, protocol.ScopeHostsRead, protocol.ScopeHostsWrite}, req.APIScopes)
+	require.Equal(t, []string{protocol.ScopeSessionRead, protocol.ScopeMachinesRead, protocol.ScopeMachinesWrite}, req.APIScopes)
 
 	// 2. HandleOutput refreshes APIToken on heartbeat.
 	payload, err := json.Marshal(protocol.FactoryCommandOutput{

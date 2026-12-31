@@ -29,7 +29,7 @@ type recordsWorld struct {
 	opA, opB         uuid.UUID
 
 	ops      *recordsOps
-	hosts    *recordsHosts
+	machines *recordsMachines
 	creds    *recordsCreds
 	hashes   *recordsHashes
 	tasks    *recordsTasks
@@ -48,7 +48,7 @@ func newRecordsWorld(t *testing.T, agent func(*gqlctx.AgentInfo)) (*Server, *rec
 		w.opB: {OperationID: w.opB, Name: "Daybreak", Members: []models.OperationMember{
 			{UserID: w.owner, Role: models.OperationRoleAdmin}}},
 	}}
-	w.hosts = &recordsHosts{byID: map[uuid.UUID]*models.Host{}}
+	w.machines = &recordsMachines{byID: map[uuid.UUID]*models.Machine{}}
 	w.creds = &recordsCreds{byID: map[uuid.UUID]*models.Credential{}}
 	w.hashes = &recordsHashes{byID: map[uuid.UUID]*models.Hash{}}
 	w.tasks = &recordsTasks{byID: map[uuid.UUID]*models.Task{}}
@@ -59,7 +59,7 @@ func newRecordsWorld(t *testing.T, agent func(*gqlctx.AgentInfo)) (*Server, *rec
 
 	s := &Server{
 		deps: Deps{
-			Hosts: w.hosts, Credentials: w.creds, Hashes: w.hashes, Tasks: w.tasks,
+			Machines: w.machines, Credentials: w.creds, Hashes: w.hashes, Tasks: w.tasks,
 			WikiDocs: w.wiki, Timeline: w.timeline, OperationRepo: w.ops,
 			Cache: w.cache, Logger: zap.NewNop(),
 		},
@@ -153,54 +153,54 @@ func (o *recordsOps) FindByMemberID(_ context.Context, user uuid.UUID) ([]models
 	return out, nil
 }
 
-// --- hosts -------------------------------------------------------------------
+// --- machines ----------------------------------------------------------------
 
-type recordsHosts struct {
-	resolver.IHostResolver
-	byID    map[uuid.UUID]*models.Host
-	conn    *model.HostConnection
+type recordsMachines struct {
+	resolver.IMachineResolver
+	byID    map[uuid.UUID]*models.Machine
+	conn    *model.MachineConnection
 	err     error
 	search  *string
 	after   *string
-	created *model.CreateHostInput
-	updated *model.UpdateHostInput
+	created *model.CreateMachineInput
+	updated *model.UpdateMachineInput
 }
 
-func (h *recordsHosts) Host(_ context.Context, id string) (*models.Host, error) {
+func (m *recordsMachines) Machine(_ context.Context, id string) (*models.Machine, error) {
 	uid, err := uuid.Parse(id)
 	if err != nil {
-		return nil, errors.New("invalid host ID")
+		return nil, errors.New("invalid machine ID")
 	}
-	if host, ok := h.byID[uid]; ok {
-		return host, nil
+	if machine, ok := m.byID[uid]; ok {
+		return machine, nil
 	}
-	return nil, errors.New("host not found")
+	return nil, errors.New("machine not found")
 }
 
-func (h *recordsHosts) Hosts(_ context.Context, _ string, search *string, _ *model.HostSortField, _ *model.SortDirection,
-	_ *int, after *string, _ *int, _ *string) (*model.HostConnection, error) {
-	h.search, h.after = search, after
-	if h.err != nil {
-		return nil, h.err
+func (m *recordsMachines) Machines(_ context.Context, _ string, search *string, _ *model.MachineSortField, _ *model.SortDirection,
+	_ *int, after *string, _ *int, _ *string) (*model.MachineConnection, error) {
+	m.search, m.after = search, after
+	if m.err != nil {
+		return nil, m.err
 	}
-	if h.conn == nil {
-		return &model.HostConnection{TotalCount: 3}, nil
+	if m.conn == nil {
+		return &model.MachineConnection{TotalCount: 3}, nil
 	}
-	return h.conn, nil
+	return m.conn, nil
 }
 
-func (h *recordsHosts) CreateHost(_ context.Context, opID string, in model.CreateHostInput) (*models.Host, error) {
-	h.created = &in
-	return &models.Host{HostID: uuid.New(), OperationID: uuid.MustParse(opID), Hostname: in.Hostname}, nil
+func (m *recordsMachines) CreateMachine(_ context.Context, opID string, in model.CreateMachineInput) (*models.Machine, error) {
+	m.created = &in
+	return &models.Machine{MachineID: uuid.New(), OperationID: uuid.MustParse(opID), Hostname: in.Hostname}, nil
 }
 
-func (h *recordsHosts) UpdateHost(_ context.Context, id string, in model.UpdateHostInput) (*models.Host, error) {
-	h.updated = &in
-	host, err := h.Host(context.Background(), id)
+func (m *recordsMachines) UpdateMachine(_ context.Context, id string, in model.UpdateMachineInput) (*models.Machine, error) {
+	m.updated = &in
+	machine, err := m.Machine(context.Background(), id)
 	if err != nil {
 		return nil, err
 	}
-	out := *host
+	out := *machine
 	if in.Hostname != nil {
 		out.Hostname = *in.Hostname
 	}

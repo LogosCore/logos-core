@@ -59,8 +59,8 @@ func (t *transform) node(n map[string]any) {
 		t.wikiFile(attrs)
 	case "wikiDocumentReference":
 		t.pageChip(attrs)
-	case "wikiHostReference":
-		t.hostChip(attrs)
+	case "wikiMachineReference":
+		t.machineChip(attrs)
 	case "wikiHashReference":
 		t.hashChip(attrs)
 	case "wikiCredentialReference":
@@ -226,29 +226,29 @@ func pageChipData(d models.WikiDocument, href string) map[string]any {
 	return out
 }
 
-func (t *transform) hostChip(attrs map[string]any) {
-	id, ok := chipID(attrs, "hostId")
+func (t *transform) machineChip(attrs map[string]any) {
+	id, ok := chipID(attrs, "machineId")
 	if !ok {
 		return
 	}
-	if t.run.e.hostRepo == nil {
+	if t.run.e.machineRepo == nil {
 		return
 	}
-	h, err := t.run.e.hostRepo.FindByID(t.ctx, id)
-	if err != nil || h.OperationID != t.doc.OperationID {
-		t.run.report.Warn(t.label, "host_reference_unresolved: "+id.String())
+	m, err := t.run.e.machineRepo.FindByID(t.ctx, id)
+	if err != nil || m.OperationID != t.doc.OperationID {
+		t.run.report.Warn(t.label, "machine_reference_unresolved: "+id.String())
 		attrs[ExportAttr] = map[string]any{"missing": true}
 		return
 	}
-	ifaces := make([]map[string]any, 0, len(h.Interfaces))
-	for _, i := range h.Interfaces {
+	ifaces := make([]map[string]any, 0, len(m.Interfaces))
+	for _, i := range m.Interfaces {
 		ifaces = append(ifaces, map[string]any{"name": i.Name, "addresses": i.Addresses})
 	}
 	attrs[ExportAttr] = map[string]any{
-		"hostname": strings.TrimSpace(h.Hostname), "description": h.Description, "os": h.OS,
-		"emoji": h.Emoji, "icon": h.Icon, "color": h.Color, "interfaces": ifaces,
+		"hostname": strings.TrimSpace(m.Hostname), "description": m.Description, "os": m.OS,
+		"emoji": m.Emoji, "icon": m.Icon, "color": m.Color, "interfaces": ifaces,
 	}
-	t.text.WriteString(h.Hostname)
+	t.text.WriteString(m.Hostname)
 }
 
 func (t *transform) hashChip(attrs map[string]any) {
@@ -379,9 +379,9 @@ func (r *exportRun) drawingRefs(ctx context.Context, doc models.WikiDocument, la
 func (t *transform) refData(kind, id string) map[string]any {
 	attrs := map[string]any{}
 	switch kind {
-	case "host":
-		attrs["hostId"] = id
-		t.hostChip(attrs)
+	case "machine":
+		attrs["machineId"] = id
+		t.machineChip(attrs)
 	case "hash":
 		attrs["hashId"] = id
 		t.hashChip(attrs)

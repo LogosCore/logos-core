@@ -7,7 +7,7 @@ import "github.com/logoscore/logos-core/core/pkg/wikimd"
 // `logos://` names two unrelated things and only one of them belongs in a
 // page body:
 //
-//   - `[page](logos://doc/<id>)`, `[host](logos://host/<id>)` and
+//   - `[page](logos://doc/<id>)`, `[machine](logos://machine/<id>)` and
 //     `[hash](logos://hash/<id>)` are reference chips. The sidecar's parser
 //     lowers those three links into inline atoms, which render as a live chip
 //     carrying the subject's current title and a link the operator can follow.
@@ -68,7 +68,7 @@ func checkReferenceLinks(markdown string) error {
 	}
 	return refuse(
 		"%s is not a reference chip. Three kinds render as one: "+
-			"[page](logos://doc/<id>), [host](logos://host/<id>) and "+
+			"[page](logos://doc/<id>), [machine](logos://machine/<id>) and "+
 			"[hash](logos://hash/<id>). A credential is a logos-credential block "+
 			"instead; anything else has no chip, so name it in prose or link the page "+
 			"that covers it. Quote the URI in backticks if you meant to write about it.",

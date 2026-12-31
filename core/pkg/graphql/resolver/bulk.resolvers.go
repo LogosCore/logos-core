@@ -12,20 +12,20 @@ import (
 	"github.com/logoscore/logos-core/core/pkg/models"
 )
 
-// CreateHosts is the resolver for the createHosts field.
-func (r *mutationResolver) CreateHosts(ctx context.Context, operationID string, inputs []*model.CreateHostInput) (*model.HostsCreated, error) {
-	hosts, errs, err := bulkDo(ctx, len(inputs), maxBulkItems, func(i int) (*models.Host, error) {
-		return r.HostResolver.CreateHost(ctx, operationID, *inputs[i])
+// CreateMachines is the resolver for the createMachines field.
+func (r *mutationResolver) CreateMachines(ctx context.Context, operationID string, inputs []*model.CreateMachineInput) (*model.MachinesCreated, error) {
+	machines, errs, err := bulkDo(ctx, len(inputs), maxBulkItems, func(i int) (*models.Machine, error) {
+		return r.MachineResolver.CreateMachine(ctx, operationID, *inputs[i])
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &model.HostsCreated{Hosts: hosts, Errors: errs}, nil
+	return &model.MachinesCreated{Machines: machines, Errors: errs}, nil
 }
 
-// DeleteHosts is the resolver for the deleteHosts field.
-func (r *mutationResolver) DeleteHosts(ctx context.Context, ids []string) (*model.BulkDeleted, error) {
-	return bulkDelete(ctx, ids, r.HostResolver.DeleteHost)
+// DeleteMachines is the resolver for the deleteMachines field.
+func (r *mutationResolver) DeleteMachines(ctx context.Context, ids []string) (*model.BulkDeleted, error) {
+	return bulkDelete(ctx, ids, r.MachineResolver.DeleteMachine)
 }
 
 // CreateCredentials is the resolver for the createCredentials field.

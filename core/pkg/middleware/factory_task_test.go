@@ -63,7 +63,7 @@ func TestFactoryTaskAuthNAndRESTGate(t *testing.T) {
 		Command:     "run_script",
 		ActorUserID: userID,
 		ActorAgent:  &models.TaskAgent{KeyID: agentID, Name: "Claude"},
-		Declared:    []string{protocol.ScopeCredentialsWrite, protocol.ScopeHostsRead},
+		Declared:    []string{protocol.ScopeCredentialsWrite, protocol.ScopeMachinesRead},
 		Username:    "alice",
 	}, time.Minute)
 	require.NoError(t, err)

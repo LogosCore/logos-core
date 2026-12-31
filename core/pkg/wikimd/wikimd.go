@@ -28,9 +28,9 @@ const ReferenceLinkScheme = "logos://"
 // to their label. Must stay in step with REFERENCE_CHIP_KINDS in
 // hocuspocus/src/markdown-serializer.ts.
 var ChipSegments = map[string]string{
-	"doc":  "page",
-	"host": "host",
-	"hash": "hash",
+	"doc":     "page",
+	"machine": "machine",
+	"hash":    "hash",
 }
 
 // resourceRoots are the first segments of MCP's resource URIs: how an
@@ -93,7 +93,7 @@ func (p *Problem) Error() string {
 	case ResourceURI:
 		return fmt.Sprintf("%s is an MCP resource address, not a link: link a page as [page](logos://doc/<id>)", p.URI)
 	}
-	return fmt.Sprintf("%s is not a reference: [page](logos://doc/<id>), [host](logos://host/<id>) and [hash](logos://hash/<id>) are; quote it in backticks to write about it", p.URI)
+	return fmt.Sprintf("%s is not a reference: [page](logos://doc/<id>), [machine](logos://machine/<id>) and [hash](logos://hash/<id>) are; quote it in backticks to write about it", p.URI)
 }
 
 // Check is the first problem of a body (credential blocks, then links),

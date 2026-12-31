@@ -2,8 +2,8 @@ import { create } from "zustand"
 import { persist, createJSONStorage } from "zustand/middleware"
 
 // The list of tabs on the Findings page. New finding kinds (hashes, files,
-// hosts, ...) are added here and to the page's tab switcher.
-export type FindingsPageTab = "credentials" | "hashes" | "hosts"
+// machines, ...) are added here and to the page's tab switcher.
+export type FindingsPageTab = "credentials" | "hashes" | "machines"
 
 interface FindingsStoreState {
   activeTab: FindingsPageTab
@@ -13,7 +13,7 @@ interface FindingsStoreState {
 const TABS: readonly FindingsPageTab[] = [
   "credentials",
   "hashes",
-  "hosts",
+  "machines",
 ] as const
 
 export const useFindingsStore = create<FindingsStoreState>()(
@@ -27,11 +27,14 @@ export const useFindingsStore = create<FindingsStoreState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({ activeTab: s.activeTab }),
       merge: (persisted, current) => {
-        const p = persisted as Partial<FindingsStoreState> | undefined
-        const tab = p?.activeTab
+        const p = persisted as { activeTab?: string } | undefined
+        const tab = p?.activeTab === "hosts" ? "machines" : p?.activeTab
         return {
           ...current,
-          activeTab: tab && TABS.includes(tab) ? tab : current.activeTab,
+          activeTab:
+            tab && TABS.includes(tab as FindingsPageTab)
+              ? (tab as FindingsPageTab)
+              : current.activeTab,
         }
       },
     },

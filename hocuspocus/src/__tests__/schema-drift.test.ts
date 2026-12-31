@@ -109,7 +109,7 @@ test("every custom node survives a markdown round trip", async () => {
   const samples: Record<string, string> = {
     wikiChecklistItem:
       ':::checklist {"prompt":"Enumerated SMB?","required":true,"state":"answered"}\nYes.\n\n:::',
-    wikiHostReference: "on [host](logos://host/11111111-1111-1111-1111-111111111111)",
+    wikiMachineReference: "on [machine](logos://machine/11111111-1111-1111-1111-111111111111)",
     wikiHashReference: "cracked [hash](logos://hash/22222222-2222-2222-2222-222222222222)",
     wikiDocumentReference: "see [page](logos://doc/33333333-3333-3333-3333-333333333333)",
     wikiNotice: ":::warning\nmind the gap\n\n:::",

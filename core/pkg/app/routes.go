@@ -146,7 +146,7 @@ func (a *App) mountDAVRoutes(v1 *gin.RouterGroup, c *controllers, factoryTokenAu
 // decision this function exists to make explicit.
 func (a *App) mountAgentRoutes(v1 *gin.RouterGroup, c *controllers, res *resolvers) {
 	mcpServer := mcp.New(mcp.Deps{
-		Hosts:              res.host,
+		Machines:           res.machine,
 		Credentials:        res.credential,
 		Hashes:             res.hash,
 		Tasks:              res.task,
@@ -334,12 +334,12 @@ func (a *App) mountWikiRoutes(v1 *gin.RouterGroup, c *controllers) {
 func (a *App) mountGraphQLRoutes(v1 *gin.RouterGroup, res *resolvers) {
 	gqlHandler := gql.NewHandler(
 		res.user, res.operation, res.session, res.wikiDoc, res.wikiVisit,
-		res.credential, res.hash, res.host, res.task, res.timeline,
+		res.credential, res.hash, res.machine, res.task, res.timeline,
 		res.apiKey, res.agentKey, res.focus, res.agentAction, res.module, res.skill, res.endpoint, res.builds,
 		res.minionSessions, res.minionTasks, res.minionTargets, res.storage, res.operationFiles,
 		a.eventBus,
 		a.repos.User, a.repos.Operation, a.repos.Session, a.repos.WikiDocument,
-		a.repos.Credential, a.repos.Hash, a.repos.Host, a.repos.Task, a.repos.ModuleRegistry,
+		a.repos.Credential, a.repos.Hash, a.repos.Machine, a.repos.Task, a.repos.ModuleRegistry,
 		a.presenceTracker, a.minionSync,
 		a.env.CORSAllowedOrigins,
 	)

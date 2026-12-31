@@ -6,8 +6,9 @@ import {
   RouteIcon,
   UserIcon,
 } from "lucide-react"
-import type { HostFieldsFragment } from "@/graphql/gql/graphql"
-import { HostIcon } from "@/components/findings/host-icon"
+import type { MachineFieldsFragment } from "@/graphql/gql/graphql"
+import { MachineIcon } from "@/components/findings/machine-icon"
+import { osLabel } from "@/components/minion-sessions/os-icon"
 import type { LeafSubnetEntry, LoneSource } from "@/lib/topology/derive"
 import { LEAF_SUBNET_MAX_ROWS } from "@/components/findings/topology/layout"
 import { cn } from "@/lib/utils"
@@ -18,7 +19,7 @@ import { cn } from "@/lib/utils"
 // node for an edge to register — so each node carries an invisible,
 // non-connectable handle pair that serves only that purpose.
 
-export type HostNodeData = { host: HostFieldsFragment }
+export type HostNodeData = { host: MachineFieldsFragment }
 export type SubnetNodeData = { cidr: string; hostCount: number }
 export type PhantomGatewayNodeData = { ip: string }
 export type PhantomSubnetNodeData = { cidr: string }
@@ -67,7 +68,7 @@ export function HostNode({ data }: NodeProps<Node<HostNodeData>>) {
         {/* Operator-assigned emoji/icon, or an OS-derived default (Tux /
             Windows / generic server). text-muted-foreground only tints the
             un-colored default; an assigned color overrides via inline style. */}
-        <HostIcon
+        <MachineIcon
           emoji={host.emoji}
           icon={host.icon}
           color={host.color}
@@ -81,7 +82,15 @@ export function HostNode({ data }: NodeProps<Node<HostNodeData>>) {
       </div>
       {host.os && (
         <span className="truncate text-[11px] text-muted-foreground" title={host.os}>
-          {host.os}
+          {osLabel(host.os)}
+        </span>
+      )}
+      {host.machineKey && (
+        <span
+          className="truncate font-mono text-[10px] text-muted-foreground/80"
+          title={host.machineKey}
+        >
+          {host.machineKey}
         </span>
       )}
       <span className="truncate font-mono text-[11px] text-muted-foreground" title={ips.join("\n")}>
@@ -142,7 +151,7 @@ export function SubnetNode({ data }: NodeProps<Node<SubnetNodeData>>) {
       <span className="font-mono">{data.cidr}</span>
       <span
         className="text-muted-foreground"
-        title={`${data.hostCount} known host${data.hostCount === 1 ? "" : "s"} on this segment`}
+        title={`${data.hostCount} known machine${data.hostCount === 1 ? "" : "s"} on this segment`}
       >
         · {data.hostCount}
       </span>

@@ -23,9 +23,9 @@ func registerPrompts(s *Server) {
 
 	s.server.AddPrompt(&mcp.Prompt{
 		Name:        "engagement_notes",
-		Description: "Draft wiki notes for a host from what is already recorded about it.",
+		Description: "Draft wiki notes for a machine from what is already recorded about it.",
 		Arguments: []*mcp.PromptArgument{
-			{Name: "host_id", Description: "The host to write up.", Required: true},
+			{Name: "machine_id", Description: "The machine to write up.", Required: true},
 		},
 	}, promptHandler(engagementNotes))
 
@@ -65,13 +65,13 @@ func triageFindings(args map[string]string) string {
 Work in this order so you reason over the whole picture rather than the first thing you find:
 
 1. get_operation_summary, to see the shape of what is here.
-2. find_hosts and find_credentials to see what has been collected. If a result says it was
+2. find_machines and find_credentials to see what has been collected. If a result says it was
    truncated, narrow the filter rather than assuming you have seen everything.
 3. find_hashes, and note which ones are already resolved into credentials.
 4. find_tasks, so you do not propose work the operator has already planned.
 
 Then tell the operator, briefly:
-- what stands out — reused credentials, hosts sharing a subnet, resolved hashes nobody acted on;
+- what stands out — reused credentials, machines sharing a subnet, resolved hashes nobody acted on;
 - what is missing that you would expect to see;
 - two or three concrete next steps, ordered by what they would unlock.
 
@@ -79,16 +79,16 @@ Propose. Do not create tasks or edit pages unless the operator asks you to.`, op
 }
 
 func engagementNotes(args map[string]string) string {
-	return fmt.Sprintf(`Draft notes for host %s.
+	return fmt.Sprintf(`Draft notes for machine %s.
 
-Read get_host first, then search_wiki for anything already written about it — do not duplicate a
+Read get_machine first, then search_wiki for anything already written about it — do not duplicate a
 page that exists. Look for credentials and hashes that relate to it.
 
-Write the draft as Markdown: what the host is, how it is reached, what was found on it, and what
+Write the draft as Markdown: what the machine is, how it is reached, what was found on it, and what
 is still unknown. Say plainly what you are inferring rather than reading from a record.
 
 Show it to the operator before writing anything. If they want it saved, create_wiki_document.`,
-		args["host_id"])
+		args["machine_id"])
 }
 
 func whatsChanged(args map[string]string) string {

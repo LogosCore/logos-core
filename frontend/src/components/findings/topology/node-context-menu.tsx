@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react"
 import { CopyIcon, EyeOffIcon, ListIcon, PencilIcon } from "lucide-react"
-import type { HostFieldsFragment } from "@/graphql/gql/graphql"
+import type { MachineFieldsFragment } from "@/graphql/gql/graphql"
 import type { LeafSubnetEntry } from "@/lib/topology/derive"
 
 // A single, graph-level context menu shared by every host card and identity
@@ -20,7 +20,7 @@ export type AggregateMenuData =
 
 export type NodeMenuState = { x: number; y: number } & (
   | { kind: "identity"; user: string }
-  | { kind: "host"; host: HostFieldsFragment }
+  | { kind: "host"; host: MachineFieldsFragment }
   // A single ghost node (phantom gateway/subnet/host): one value worth copying.
   // `copyLabel` names it for both the menu item and the toast.
   | { kind: "copy"; copyLabel: string; value: string }
@@ -31,7 +31,7 @@ export type NodeMenuState = { x: number; y: number } & (
 interface NodeContextMenuProps {
   menu: NodeMenuState
   onHide: (user: string) => void
-  onEdit: (host: HostFieldsFragment) => void
+  onEdit: (host: MachineFieldsFragment) => void
   onCopy: (value: string, label: string) => void
   onView: (menu: Extract<NodeMenuState, { kind: "aggregate" }>) => void
   onClose: () => void
@@ -76,13 +76,24 @@ export function NodeContextMenu({
       style={{ left: menu.x, top: menu.y }}
     >
       {menu.kind === "host" && (
-        <MenuItem
-          Icon={PencilIcon}
-          onClick={() => onEdit(menu.host)}
-          onClose={onClose}
-        >
-          Edit
-        </MenuItem>
+        <>
+          <MenuItem
+            Icon={PencilIcon}
+            onClick={() => onEdit(menu.host)}
+            onClose={onClose}
+          >
+            Edit
+          </MenuItem>
+          {menu.host.machineKey && (
+            <MenuItem
+              Icon={CopyIcon}
+              onClick={() => onCopy(menu.host.machineKey!, "machine ID")}
+              onClose={onClose}
+            >
+              Copy machine ID
+            </MenuItem>
+          )}
+        </>
       )}
       {menu.kind === "identity" && (
         <MenuItem

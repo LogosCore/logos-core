@@ -231,7 +231,7 @@ func TestServer_ToolSurface(t *testing.T) {
 
 	want := []string{
 		"list_operations", "get_operation_summary",
-		"find_hosts", "get_host", "create_host", "update_host",
+		"find_machines", "get_machine", "create_machine", "update_machine",
 		"find_credentials", "get_credential", "create_credential", "add_credential_comment",
 		"find_hashes", "get_hash", "create_hash", "import_hashes", "update_hash",
 		"mark_hash_cracked",
@@ -298,7 +298,7 @@ func TestServer_ResourcesAndPrompts(t *testing.T) {
 	templates := post(t, r, `{"jsonrpc":"2.0","id":2,"method":"resources/templates/list","params":{}}`).Body.String()
 	for _, want := range []string{
 		"logos://op/{operationId}/wiki/{documentId}",
-		"logos://op/{operationId}/host/{hostId}",
+		"logos://op/{operationId}/machine/{machineId}",
 	} {
 		if !strings.Contains(templates, want) {
 			t.Errorf("resource template %q is not registered", want)

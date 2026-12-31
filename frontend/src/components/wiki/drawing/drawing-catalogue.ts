@@ -96,7 +96,7 @@ export interface ShapeTag {
 // element's top-right corner, which is where a card's badges sit, and the
 // two collided. The card opens without it.
 
-export const REF_KINDS = ["host", "credential", "hash", "task", "document"] as const
+export const REF_KINDS = ["machine", "credential", "hash", "task", "document"] as const
 export type RefKind = (typeof REF_KINDS)[number]
 
 export interface CardRef {
@@ -106,7 +106,7 @@ export interface CardRef {
 
 /** The card kind a record is drawn as. */
 export const REF_CARD_KIND: Record<RefKind, string> = {
-  host: "server",
+  machine: "server",
   credential: "credential",
   hash: "hash",
   task: "task",

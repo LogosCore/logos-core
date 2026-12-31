@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { HostFieldsFragment } from "@/graphql/gql/graphql"
+import type { MachineFieldsFragment } from "@/graphql/gql/graphql"
 import { deriveTopology } from "@/lib/topology/derive"
 import { collapsePhantomHosts } from "@/lib/topology/aggregate"
 import {
@@ -17,11 +17,12 @@ function loginHost(
   hostname: string,
   ip: string,
   logins: { user: string; from?: string }[] = [],
-): HostFieldsFragment {
+): MachineFieldsFragment {
   return {
     id,
     rev: 1,
     operationId: "op1",
+    machineKey: null,
     hostname,
     description: "",
     os: "",

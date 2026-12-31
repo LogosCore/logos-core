@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { HostFieldsFragment } from "@/graphql/gql/graphql"
+import type { MachineFieldsFragment } from "@/graphql/gql/graphql"
 import {
   collapseLeafSubnets,
   collapseLocalIdentities,
@@ -15,11 +15,12 @@ function host(
   id: string,
   hostname: string,
   interfaces: IfaceInput[],
-): HostFieldsFragment {
+): MachineFieldsFragment {
   return {
     id,
     rev: 1,
     operationId: "op1",
+    machineKey: null,
     hostname,
     description: "",
     os: "",
@@ -199,11 +200,12 @@ function loginHost(
   hostname: string,
   ip: string,
   logins: { user: string; from?: string }[],
-): HostFieldsFragment {
+): MachineFieldsFragment {
   return {
     id,
     rev: 1,
     operationId: "op1",
+    machineKey: null,
     hostname,
     description: "",
     os: "",

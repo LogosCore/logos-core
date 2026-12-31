@@ -6,12 +6,12 @@ import {
   StaticCredentialChip,
   StaticDocumentChip,
   StaticHashChip,
-  StaticHostChip,
+  StaticMachineChip,
 } from "./viewer-chips"
 
 const STATIC_CHIPS: Record<string, ComponentType<ReactNodeViewProps>> = {
   wikiDocumentReference: StaticDocumentChip,
-  wikiHostReference: StaticHostChip,
+  wikiMachineReference: StaticMachineChip,
   wikiHashReference: StaticHashChip,
   wikiCredentialReference: StaticCredentialChip,
 }

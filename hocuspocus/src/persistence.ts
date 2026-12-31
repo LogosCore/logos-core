@@ -14,7 +14,7 @@ import {
   collectDocReferenceIds,
   collectFileReferenceIds,
   collectHashReferenceIds,
-  collectHostReferenceIds,
+  collectMachineReferenceIds,
   collectImageReferenceIds,
   type ChecklistCoverage,
 } from "./references.js";
@@ -200,7 +200,7 @@ export function createDatabaseExtension(): Database {
             references: 1,
             credential_references: 1,
             hash_references: 1,
-            host_references: 1,
+            machine_references: 1,
             image_references: 1,
             file_references: 1,
             checklist_total: 1,
@@ -219,7 +219,7 @@ export function createDatabaseExtension(): Database {
       let referenceBinaries: Binary[] = [];
       let credentialReferenceBinaries: Binary[] = [];
       let hashReferenceBinaries: Binary[] = [];
-      let hostReferenceBinaries: Binary[] = [];
+      let machineReferenceBinaries: Binary[] = [];
       // Attachment reference indexes. These power the image/file garbage
       // collector on the Go side: a blob is kept alive only while its id is
       // present in some document's image_references / file_references array.
@@ -256,8 +256,8 @@ export function createDatabaseExtension(): Database {
         hashReferenceBinaries = idsToBinaries(
           collectHashReferenceIds(xmlFragment),
         );
-        hostReferenceBinaries = idsToBinaries(
-          collectHostReferenceIds(xmlFragment),
+        machineReferenceBinaries = idsToBinaries(
+          collectMachineReferenceIds(xmlFragment),
         );
         imageReferenceBinaries = idsToBinaries(
           collectImageReferenceIds(xmlFragment),
@@ -293,7 +293,7 @@ export function createDatabaseExtension(): Database {
         // Same boundary for hosts — host identity (hostnames, interfaces,
         // routes) is operation-private, so a /host chip must never seed the
         // inverse index on a world-readable public document.
-        hostReferenceBinaries = [];
+        machineReferenceBinaries = [];
       }
 
       // Distinguish a real human edit from a no-op write triggered purely by
@@ -325,7 +325,7 @@ export function createDatabaseExtension(): Database {
         references: referenceBinaries,
         credential_references: credentialReferenceBinaries,
         hash_references: hashReferenceBinaries,
-        host_references: hostReferenceBinaries,
+        machine_references: machineReferenceBinaries,
         image_references: imageReferenceBinaries,
         file_references: fileReferenceBinaries,
         checklist_total: checklistCoverage.total,
@@ -389,10 +389,10 @@ export function createDatabaseExtension(): Database {
         // credential array above. Powers the "Referenced in" section of the
         // hash details dialog.
         hash_references: hashReferenceBinaries,
-        // Parallel index for host backlinks — same rewrite semantics as the
+        // Parallel index for machine backlinks — same rewrite semantics as the
         // credential/hash arrays. Powers the inverse "which wiki docs reference
-        // this host" lookup.
-        host_references: hostReferenceBinaries,
+        // this machine" lookup.
+        machine_references: machineReferenceBinaries,
         // Attachment liveness indexes for the Go garbage collector. Full
         // rewrite on every save: removing an image/file from the body drops
         // its id here, and once it's referenced by no document the sweeper
@@ -508,7 +508,7 @@ export interface DerivedProjection {
   references: Binary[];
   credential_references: Binary[];
   hash_references: Binary[];
-  host_references: Binary[];
+  machine_references: Binary[];
   image_references: Binary[];
   file_references: Binary[];
   checklist_total: number;
@@ -549,7 +549,7 @@ export function isMeaningfulChange(
       derived.credential_references,
     ) ||
     !binarySetEqual(existing.hash_references, derived.hash_references) ||
-    !binarySetEqual(existing.host_references, derived.host_references) ||
+    !binarySetEqual(existing.machine_references, derived.machine_references) ||
     !binarySetEqual(existing.image_references, derived.image_references) ||
     !binarySetEqual(existing.file_references, derived.file_references) ||
     (existing.checklist_total ?? 0) !== derived.checklist_total ||
@@ -581,7 +581,7 @@ export function projectionShrinks(
     storedLen(existing.credential_references) >
       derived.credential_references.length ||
     storedLen(existing.hash_references) > derived.hash_references.length ||
-    storedLen(existing.host_references) > derived.host_references.length ||
+    storedLen(existing.machine_references) > derived.machine_references.length ||
     storedLen(existing.image_references) > derived.image_references.length ||
     storedLen(existing.file_references) > derived.file_references.length ||
     ((existing.checklist_total as number) ?? 0) > derived.checklist_total ||

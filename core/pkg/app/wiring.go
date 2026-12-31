@@ -75,7 +75,7 @@ type resolvers struct {
 	wikiVisit   resolver.IWikiDocumentVisitResolver
 	credential  resolver.ICredentialResolver
 	hash        resolver.IHashResolver
-	host        resolver.IHostResolver
+	machine     resolver.IMachineResolver
 	task        resolver.ITaskResolver
 	timeline    resolver.ITimelineResolver
 	apiKey      resolver.IAPIKeyResolver
@@ -191,7 +191,7 @@ func (a *App) buildResolvers() *resolvers {
 		a.repos.WikiDocumentVisit,
 		a.repos.Credential,
 		a.repos.Hash,
-		a.repos.Host,
+		a.repos.Machine,
 		a.repos.Task,
 		a.eventBus, a.presenceTracker,
 		a.hpClient,
@@ -215,10 +215,10 @@ func (a *App) buildResolvers() *resolvers {
 		a.repos.Hash, a.repos.Credential, a.repos.Operation, a.repos.User, credential, wikiDoc, a.eventBus,
 	)
 
-	// host depends on wikiDoc only to strip the inverse host_references index
-	// on host hard-delete (mirrors the credential/hash cleanup paths).
-	host := resolver.NewHostResolver(
-		a.repos.Host, a.repos.Operation, a.repos.User, wikiDoc, a.eventBus,
+	// machine depends on wikiDoc only to strip the inverse machine_references
+	// index on machine hard-delete.
+	machine := resolver.NewMachineResolver(
+		a.repos.Machine, a.repos.MinionSession, a.repos.Operation, a.repos.User, wikiDoc, a.eventBus,
 	)
 
 	return &resolvers{
@@ -227,7 +227,7 @@ func (a *App) buildResolvers() *resolvers {
 			resolver.WithWikiDocumentRepo(a.repos.WikiDocument),
 			resolver.WithWikiDocumentBackupRepo(a.repos.WikiDocumentBackup),
 			resolver.WithCredentialRepo(a.repos.Credential),
-			resolver.WithHostRepo(a.repos.Host),
+			resolver.WithMachineRepo(a.repos.Machine),
 			resolver.WithChannelEndpointRepo(a.repos.ChannelEndpoint),
 			resolver.WithMinionTargetRepo(a.repos.MinionTarget),
 			resolver.WithBuildCleanup(a.builds),
@@ -251,7 +251,7 @@ func (a *App) buildResolvers() *resolvers {
 		wikiVisit:  resolver.NewWikiDocumentVisitResolver(a.repos.WikiDocumentVisit, a.repos.WikiDocument, a.repos.Operation),
 		credential: credential,
 		hash:       hash,
-		host:       host,
+		machine:    machine,
 		task: resolver.NewTaskResolver(
 			a.repos.Task, a.repos.Operation, a.repos.User, a.repos.WikiDocument, a.repos.Credential, a.eventBus,
 		),

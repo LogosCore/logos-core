@@ -57,7 +57,7 @@ type Writer struct {
 	fileRepo    repository.IWikiFileRepository
 	imageStore  blob.ObjectStore
 	fileStore   blob.ObjectStore
-	hostRepo    repository.IHostRepository
+	machineRepo repository.IMachineRepository
 	hashRepo    repository.IHashRepository
 	credentials wikitransfer.CredentialLookup
 	renderer    Renderer
@@ -66,14 +66,11 @@ type Writer struct {
 	cfg         Config
 }
 
-// NewWriter wires the writer. hostRepo, hashRepo, credentials, renderer and
-// drawings may be nil: hints, credential payloads and the readable copies
-// are then omitted.
 func NewWriter(
 	imageRepo repository.IWikiImageRepository,
 	fileRepo repository.IWikiFileRepository,
 	imageStore, fileStore blob.ObjectStore,
-	hostRepo repository.IHostRepository,
+	machineRepo repository.IMachineRepository,
 	hashRepo repository.IHashRepository,
 	credentials wikitransfer.CredentialLookup,
 	renderer Renderer,
@@ -86,7 +83,7 @@ func NewWriter(
 	}
 	return &Writer{
 		imageRepo: imageRepo, fileRepo: fileRepo, imageStore: imageStore, fileStore: fileStore,
-		hostRepo: hostRepo, hashRepo: hashRepo, credentials: credentials,
+		machineRepo: machineRepo, hashRepo: hashRepo, credentials: credentials,
 		renderer: renderer, drawings: drawings,
 		logger: logger, cfg: cfg.withDefaults(),
 	}
@@ -106,7 +103,7 @@ type writeRun struct {
 	manifest         *Manifest
 	report           *wikitransfer.ExportReport
 	credentials      map[uuid.UUID]wikitransfer.CredentialPayload
-	hosts            map[uuid.UUID]struct{}
+	machines         map[uuid.UUID]struct{}
 	hashes           map[uuid.UUID]struct{}
 	totalAttachments int64
 	progress         wikitransfer.Progress
@@ -139,7 +136,7 @@ func (w *Writer) Run(ctx context.Context, zw *zip.Writer, scope *wikitransfer.Sc
 			BundleID: id, Format: "bundle", Scope: scope.Label(), RootTitle: scope.Title(), TotalDocs: len(scope.Docs),
 		},
 		credentials: map[uuid.UUID]wikitransfer.CredentialPayload{},
-		hosts:       map[uuid.UUID]struct{}{},
+		machines:    map[uuid.UUID]struct{}{},
 		hashes:      map[uuid.UUID]struct{}{},
 	}
 	if scope.Root != nil {
@@ -194,7 +191,7 @@ func (r *writeRun) writeDocument(ctx context.Context, doc models.WikiDocument, d
 		UpdatedAt:        doc.LastUpdatedAt,
 		References: References{
 			Documents:   nonNil(doc.References),
-			Hosts:       nonNil(doc.HostReferences),
+			Machines:    nonNil(doc.MachineReferences),
 			Hashes:      nonNil(doc.HashReferences),
 			Credentials: nonNil(doc.CredentialReferences),
 			Images:      nonNil(doc.ImageReferences),
@@ -255,8 +252,8 @@ func (r *writeRun) writeDocument(ctx context.Context, doc models.WikiDocument, d
 
 	r.streamAttachments(ctx, doc, entry.References, path)
 	r.collectCredentials(ctx, doc, entry.References.Credentials)
-	for _, id := range entry.References.Hosts {
-		r.hosts[id] = struct{}{}
+	for _, id := range entry.References.Machines {
+		r.machines[id] = struct{}{}
 	}
 	for _, id := range entry.References.Hashes {
 		r.hashes[id] = struct{}{}
@@ -387,14 +384,14 @@ func (r *writeRun) collectCredentials(ctx context.Context, doc models.WikiDocume
 }
 
 func (r *writeRun) collectHints(ctx context.Context) {
-	for id := range r.hosts {
-		hint := HostHint{ID: id}
-		if r.w.hostRepo != nil {
-			if h, err := r.w.hostRepo.FindByID(ctx, id); err == nil {
-				hint.Hostname = h.Hostname
+	for id := range r.machines {
+		hint := MachineHint{ID: id}
+		if r.w.machineRepo != nil {
+			if m, err := r.w.machineRepo.FindByID(ctx, id); err == nil {
+				hint.Hostname = m.Hostname
 			}
 		}
-		r.manifest.Hosts = append(r.manifest.Hosts, hint)
+		r.manifest.Machines = append(r.manifest.Machines, hint)
 	}
 	for id := range r.hashes {
 		hint := HashHint{ID: id}
@@ -411,11 +408,11 @@ func (r *writeRun) collectHints(ctx context.Context) {
 // manifest entry.
 func mergeBodyReferences(refs *References, md string) {
 	images, files := markdown.CollectAttachmentRefs(md)
-	docs, hosts, hashes := markdown.CollectReferenceLinks(md)
+	docs, machines, hashes := markdown.CollectReferenceLinks(md)
 	refs.Images = union(refs.Images, images)
 	refs.Files = union(refs.Files, files)
 	refs.Documents = union(refs.Documents, docs)
-	refs.Hosts = union(refs.Hosts, hosts)
+	refs.Machines = union(refs.Machines, machines)
 	refs.Hashes = union(refs.Hashes, hashes)
 	refs.Credentials = union(refs.Credentials, markdown.CollectCredentialIDs(md))
 }

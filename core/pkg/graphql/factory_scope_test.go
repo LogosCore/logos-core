@@ -40,14 +40,21 @@ func TestCheckFactoryTaskField(t *testing.T) {
 		OperationID: uuid.New(),
 		SessionID:   sessID,
 		BuildID:     buildID,
-		Scopes:      []string{protocol.ScopeHostsRead, protocol.ScopeSessionRead, protocol.ScopeBuildRead},
+		Scopes:      []string{protocol.ScopeMachinesRead, protocol.ScopeSessionRead, protocol.ScopeBuildRead},
 	}
 
 	// Allowed query with matching scope.
-	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ft, "Query", "hosts", nil)))
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ft, "Query", "machines", nil)))
+	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ft, "Query", "sessionMachine", map[string]any{"sessionId": sessID.String()})))
+	err := checkFactoryTaskField(factoryFieldCtx(ft, "Query", "sessionMachine", map[string]any{"sessionId": uuid.New().String()}))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "confined to the task's own session")
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Query", "machineSessions", map[string]any{"machineId": uuid.New().String()}))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "may not access Query.machineSessions")
 
 	// Unlisted query / mutation denied.
-	err := checkFactoryTaskField(factoryFieldCtx(ft, "Query", "users", nil))
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Query", "users", nil))
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "may not access Query.users")
 
@@ -55,14 +62,14 @@ func TestCheckFactoryTaskField(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "may not access Mutation.queueMinionTask")
 
-	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "deleteHost", nil))
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "deleteMachine", nil))
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "may not access Mutation.deleteHost")
+	require.Contains(t, err.Error(), "may not access Mutation.deleteMachine")
 
 	// Listed mutation missing required scope.
-	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "createHost", nil))
+	err = checkFactoryTaskField(factoryFieldCtx(ft, "Mutation", "createMachine", nil))
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "lacks hosts:write")
+	require.Contains(t, err.Error(), "lacks machines:write")
 
 	// session:read and build:read confined to token's own IDs.
 	require.NoError(t, checkFactoryTaskField(factoryFieldCtx(ft, "Query", "minionSession", map[string]any{"id": sessID.String()})))

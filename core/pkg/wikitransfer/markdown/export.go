@@ -53,7 +53,7 @@ type Exporter struct {
 	imageStore  blob.ObjectStore
 	fileStore   blob.ObjectStore
 	docRepo     repository.IWikiDocumentRepository
-	hostRepo    repository.IHostRepository
+	machineRepo repository.IMachineRepository
 	hashRepo    repository.IHashRepository
 	renderer    Renderer
 	drawings    *wiki.DrawingFileRenderer
@@ -62,17 +62,12 @@ type Exporter struct {
 	cfg         Config
 }
 
-// NewExporter wires the exporter. credentials may be nil, leaving every
-// credential fence id-only. docRepo, hostRepo and hashRepo may be nil;
-// chips they would have resolved are then lowered to their generic label.
-// drawings may be nil, which records each drawing page as a skip rather
-// than exporting a scene nothing built.
 func NewExporter(
 	imageRepo repository.IWikiImageRepository,
 	fileRepo repository.IWikiFileRepository,
 	imageStore, fileStore blob.ObjectStore,
 	docRepo repository.IWikiDocumentRepository,
-	hostRepo repository.IHostRepository,
+	machineRepo repository.IMachineRepository,
 	hashRepo repository.IHashRepository,
 	renderer Renderer,
 	drawings *wiki.DrawingFileRenderer,
@@ -85,7 +80,7 @@ func NewExporter(
 	}
 	return &Exporter{
 		imageRepo: imageRepo, fileRepo: fileRepo, imageStore: imageStore, fileStore: fileStore,
-		docRepo: docRepo, hostRepo: hostRepo, hashRepo: hashRepo,
+		docRepo: docRepo, machineRepo: machineRepo, hashRepo: hashRepo,
 		renderer: renderer, drawings: drawings, credentials: credentials,
 		logger: logger, cfg: cfg.withDefaults(),
 	}
@@ -247,8 +242,8 @@ func (r *exportRun) referenceResolver(ctx context.Context, doc models.WikiDocume
 		switch kind {
 		case "doc":
 			return r.resolvePage(ctx, doc, docPath, id)
-		case "host":
-			return r.resolveHost(ctx, doc, docPath, id)
+		case "machine":
+			return r.resolveMachine(ctx, doc, docPath, id)
 		case "hash":
 			return r.resolveHash(ctx, doc, docPath, id)
 		}
@@ -286,17 +281,17 @@ func pageTitleVisibleFrom(from, linked models.WikiDocument) bool {
 	return linked.OperationID == from.OperationID || models.IsPublicOperation(linked.OperationID)
 }
 
-func (r *exportRun) resolveHost(ctx context.Context, doc models.WikiDocument, docPath string, id uuid.UUID) (ReferenceTarget, bool) {
-	if r.e.hostRepo == nil {
-		r.report.Warn(docPath, "host_reference_unresolved: "+id.String())
+func (r *exportRun) resolveMachine(ctx context.Context, doc models.WikiDocument, docPath string, id uuid.UUID) (ReferenceTarget, bool) {
+	if r.e.machineRepo == nil {
+		r.report.Warn(docPath, "machine_reference_unresolved: "+id.String())
 		return ReferenceTarget{}, false
 	}
-	h, err := r.e.hostRepo.FindByID(ctx, id)
-	if err != nil || h.OperationID != doc.OperationID {
-		r.report.Warn(docPath, "host_reference_unresolved: "+id.String())
+	m, err := r.e.machineRepo.FindByID(ctx, id)
+	if err != nil || m.OperationID != doc.OperationID {
+		r.report.Warn(docPath, "machine_reference_unresolved: "+id.String())
 		return ReferenceTarget{}, false
 	}
-	return ReferenceTarget{Text: strings.TrimSpace(h.Hostname)}, true
+	return ReferenceTarget{Text: strings.TrimSpace(m.Hostname)}, true
 }
 
 func (r *exportRun) resolveHash(ctx context.Context, doc models.WikiDocument, docPath string, id uuid.UUID) (ReferenceTarget, bool) {

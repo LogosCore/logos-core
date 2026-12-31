@@ -66,9 +66,9 @@ const HASH_REFERENCE_SELECTOR: NodeAttrSelector = {
   attrName: "hashId",
 };
 
-const HOST_REFERENCE_SELECTOR: NodeAttrSelector = {
-  nodeName: "wikiHostReference",
-  attrName: "hostId",
+const MACHINE_REFERENCE_SELECTOR: NodeAttrSelector = {
+  nodeName: "wikiMachineReference",
+  attrName: "machineId",
 };
 
 // The wikiFile atom carries the attachment's UUID directly in its `fileId`
@@ -125,16 +125,10 @@ export function collectHashReferenceIds(
   return collectNodeAttrIds(node, HASH_REFERENCE_SELECTOR);
 }
 
-/**
- * Walk a Y.js TipTap document and return the deduplicated, lowercase set of
- * `hostId` attributes from every `wikiHostReference` atom node. Drives the host
- * backlinks index — the inverse mapping that lets a host surface "this host is
- * referenced in these wiki docs". Sibling of collectCredentialReferenceIds.
- */
-export function collectHostReferenceIds(
+export function collectMachineReferenceIds(
   node: Y.XmlFragment | Y.XmlElement,
 ): Set<string> {
-  return collectNodeAttrIds(node, HOST_REFERENCE_SELECTOR);
+  return collectNodeAttrIds(node, MACHINE_REFERENCE_SELECTOR);
 }
 
 /**
@@ -199,7 +193,7 @@ const CHECKLIST_ITEM_NODE = "wikiChecklistItem";
 // e.g. an answer that is a single reference chip with no prose. Any of these
 // inside an item's content region marks the item answered.
 const ANSWER_BEARING_LEAF_NODES = new Set<string>([
-  "wikiHostReference",
+  "wikiMachineReference",
   "wikiCredentialReference",
   "wikiHashReference",
   "wikiFile",

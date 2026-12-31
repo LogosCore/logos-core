@@ -51,7 +51,7 @@ Links: `-->` `---` `<-->` `-.->` (dotted) `==>` (thick) `--o` `--x`.
 refused with icons that fit.
 
 **Record cards.** A card can stand for a record of the operation: add
-`%% dc01 ref=host:<id>` (kinds `host` `credential` `hash` `task` `document`,
+`%% dc01 ref=machine:<id>` (kinds `machine` `credential` `hash` `task` `document`,
 ids from the matching list tools). The operator clicks it to open the record,
 and its title and detail follow the record's, so give it the record's name; a
 node with a ref and no class is drawn as its record's card. `%% dc01

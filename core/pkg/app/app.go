@@ -87,7 +87,7 @@ type Repositories struct {
 	WikiFile             repository.IWikiFileRepository
 	Credential           repository.ICredentialRepository
 	Hash                 repository.IHashRepository
-	Host                 repository.IHostRepository
+	Machine              repository.IMachineRepository
 	Task                 repository.ITaskRepository
 	OperationEvent       repository.IOperationEventRepository
 	APIKey               repository.IAPIKeyRepository
@@ -395,6 +395,7 @@ func NewApp() (*App, error) {
 	minionSync := minionsync.NewService(repos.Build, repos.MinionStaging, repos.MinionSession, repos.MinionReservation, infra.cache, bus, l).
 		WithTasks(repos.MinionTask).WithFiles(minionFiles).WithStreams(minionStreams).WithFileBrowser(fileBrowser).WithRegBrowser(regBrowser).
 		WithFeedback(repos.MinionFeedback).WithIdentities(repos.MinionIdentity).WithCredentials(credentialRefs).
+		WithMachines(repos.Machine).
 		WithTunnels(minionTunnels).WithDelegates(repos.ModuleRegistry).
 		WithEvents(taskevents.New(repos.MinionTaskEvent, e.MinionTaskEventsMax)).
 		WithTimeline(sessionTimeline)

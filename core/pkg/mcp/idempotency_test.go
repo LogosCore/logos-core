@@ -131,7 +131,7 @@ func TestIdempotency_ScopeSeparation(t *testing.T) {
 		agent, tool, key string
 	}{
 		{"a different agent key", "key-2", "create_task", "abc"},
-		{"a different tool", "key-1", "create_host", "abc"},
+		{"a different tool", "key-1", "create_machine", "abc"},
 		{"a different idempotency key", "key-1", "create_task", "xyz"},
 	}
 	for _, tc := range cases {

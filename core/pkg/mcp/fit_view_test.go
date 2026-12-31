@@ -11,35 +11,35 @@ import (
 // A host an import filled with thousands of logins was returned whole: one
 // get_host could be hundreds of kilobytes, past the budget every page keeps.
 // It is cut to the budget, logins first, and the agent told.
-func TestGetHostFitsTheBudget(t *testing.T) {
+func TestGetMachineFitsTheBudget(t *testing.T) {
 	s, w, ctx := newRecordsWorld(t, nil)
-	host := &models.Host{HostID: uuid.New(), OperationID: w.opA, Hostname: "jump01",
+	machine := &models.Machine{MachineID: uuid.New(), OperationID: w.opA, Hostname: "jump01",
 		Interfaces: []models.Interface{{Name: "eth0", Addresses: []string{"10.0.0.5/24"}}}}
 	for i := 0; i < 5000; i++ {
-		host.Logins = append(host.Logins, models.Login{User: "svc_backup_" + uuid.NewString(), From: "10.0.0.9", TTY: "pts/0", Count: i})
+		machine.Logins = append(machine.Logins, models.Login{User: "svc_backup_" + uuid.NewString(), From: "10.0.0.9", TTY: "pts/0", Count: i})
 	}
-	w.hosts.byID[host.HostID] = host
+	w.machines.byID[machine.MachineID] = machine
 
-	res, err := handleGetHost(ctx, s, getHostArgs{HostID: host.HostID.String()})
+	res, err := handleGetMachine(ctx, s, getMachineArgs{MachineID: machine.MachineID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := mustJSON(t, res.Payload)
 	if len(got) > MaxResponseBytes {
-		t.Fatalf("get_host returned %d bytes, past the %d budget", len(got), MaxResponseBytes)
+		t.Fatalf("get_machine returned %d bytes, past the %d budget", len(got), MaxResponseBytes)
 	}
 	if !strings.Contains(got, "of 5000 shown, to fit the response budget") || !strings.Contains(got, `"name":"eth0"`) {
 		t.Fatalf("the cut was not said, or the interfaces were cut before the logins: %.300s…", got)
 	}
 
-	small := &models.Host{HostID: uuid.New(), OperationID: w.opA, Hostname: "dc01", Logins: []models.Login{{User: "root"}}}
-	w.hosts.byID[small.HostID] = small
-	res, err = handleGetHost(ctx, s, getHostArgs{HostID: small.HostID.String()})
+	small := &models.Machine{MachineID: uuid.New(), OperationID: w.opA, Hostname: "dc01", Logins: []models.Login{{User: "root"}}}
+	w.machines.byID[small.MachineID] = small
+	res, err = handleGetMachine(ctx, s, getMachineArgs{MachineID: small.MachineID.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := mustJSON(t, res.Payload); strings.Contains(got, "notes") {
-		t.Fatalf("a host within the budget was cut: %s", got)
+		t.Fatalf("a machine within the budget was cut: %s", got)
 	}
 }
 

@@ -25,7 +25,7 @@ function derived(overrides: Partial<DerivedProjection> = {}): DerivedProjection 
     references: [],
     credential_references: [],
     hash_references: [],
-    host_references: [],
+    machine_references: [],
     image_references: [],
     file_references: [],
     checklist_total: 0,
@@ -83,7 +83,7 @@ test("losing any attachment/credential/hash/host index is a shrink", () => {
   for (const key of [
     "credential_references",
     "hash_references",
-    "host_references",
+    "machine_references",
     "image_references",
     "file_references",
   ] as const) {

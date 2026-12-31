@@ -46,7 +46,7 @@ func newExportWorld(t *testing.T) *exportWorld {
 	w.public = models.WikiDocument{DocumentID: uuid.New(), OperationID: models.PublicOperationID, Title: "BGP cheat sheet"}
 	w.foreign = models.WikiDocument{DocumentID: uuid.New(), OperationID: uuid.New(), Title: "Other op secret"}
 
-	w.network.ContentState = []byte("Dual [host](logos://host/" + w.hostID.String() + ") edge peering " +
+	w.network.ContentState = []byte("Dual [machine](logos://machine/" + w.hostID.String() + ") edge peering " +
 		"[page](logos://doc/" + w.peering.DocumentID.String() + ") and " +
 		"[page](logos://doc/" + w.hosts.DocumentID.String() + "), see " +
 		"[page](logos://doc/" + w.outside.DocumentID.String() + "), " +
@@ -81,14 +81,14 @@ func newExportWorld(t *testing.T) *exportWorld {
 		ImageID: w.imageID, OperationID: w.op, DocumentID: w.peering.DocumentID,
 		ObjectKey: "img-key", ContentType: "image/png", SizeBytes: 3,
 	})
-	hostRepo := &transfertest.HostRepo{Hosts: map[uuid.UUID]models.Host{
-		w.hostID: {HostID: w.hostID, OperationID: w.op, Hostname: "in-bgp01"},
+	machineRepo := &transfertest.MachineRepo{Machines: map[uuid.UUID]models.Machine{
+		w.hostID: {MachineID: w.hostID, OperationID: w.op, Hostname: "in-bgp01"},
 	}}
 	hashRepo := &transfertest.HashRepo{Hashes: map[uuid.UUID]models.Hash{
 		w.hashID: {HashID: w.hashID, OperationID: w.op, Value: "aad3b435b51404ee"},
 	}}
 	w.exporter = NewExporter(images, transfertest.NewFileRepo(), imageStore, transfertest.NewStore(),
-		docs, hostRepo, hashRepo, transfertest.Renderer{},
+		docs, machineRepo, hashRepo, transfertest.Renderer{},
 		transfertest.NewDrawingRenderer(images, imageStore), nil, zap.NewNop(), Config{})
 	return w
 }

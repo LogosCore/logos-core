@@ -27,7 +27,7 @@ function emptyDerived(
     references: [],
     credential_references: [],
     hash_references: [],
-    host_references: [],
+    machine_references: [],
     image_references: [],
     file_references: [],
     checklist_total: 0,
@@ -53,7 +53,7 @@ test("opening a pre-checklist doc does not count as a change", () => {
 });
 
 test("opening a pre-attachment-index doc with no attachments is not a change", () => {
-  // image_references / file_references / host_references were added later; a doc
+  // image_references / file_references / machine_references were added later; a doc
   // with none of those chips has the fields absent and the derived sets empty.
   const stale = {
     content: "hello world",
@@ -83,7 +83,7 @@ test("identical fully-populated row is not a change", () => {
     references: [bin(ID)],
     credential_references: [],
     hash_references: [],
-    host_references: [],
+    machine_references: [],
     image_references: [],
     file_references: [],
     checklist_total: 3,

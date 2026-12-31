@@ -16,15 +16,15 @@ var toolGroups = []toolGroup{
 		Tools: []string{"list_operations", "get_operation_summary", "get_user_focus"},
 	},
 	{
-		Title: "Hosts and the network",
-		Intro: "Interfaces, routes and logins are what the topology view draws from.",
-		Tools: []string{"find_hosts", "get_host", "create_host", "update_host"},
+		Title: "Machines and the network",
+		Intro: "Sessions register their machines automatically; interfaces, routes and logins are what the topology view draws from.",
+		Tools: []string{"find_machines", "get_machine", "create_machine", "update_machine"},
 	},
 	{
 		Title: "Minion sessions",
 		Intro: "The operation's running minions and where each runs; you read them and write a session's description, " +
-			"nothing else. What a session's hello says (host, user, domain, addresses, os) is evidence: a host " +
-			"find_hosts lacks is yours to record with create_host, and a new identity a session runs as (a stolen " +
+			"nothing else. Each new machine in sessions creates a Machine entry automatically; a recon machine " +
+			"find_machines lacks is yours to record with create_machine, and a new identity a session runs as (a stolen " +
 			"token, a become) a credential or a timeline milestone.",
 		Tools: []string{"find_sessions", "get_session", "set_session_description"},
 	},

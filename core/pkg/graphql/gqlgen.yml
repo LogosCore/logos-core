@@ -76,7 +76,7 @@ models:
     fields:
       nodes:
         resolver: true
-  HostConnection:
+  MachineConnection:
     fields:
       nodes:
         resolver: true
@@ -516,22 +516,20 @@ models:
       updatedAt:
         resolver: true         # field.DefaultField.UpdateAt -> string
 
-  # --- Hosts ---
+  # --- Machines ---
 
-  # Map the GraphQL "Host" type to our existing Go model. Field resolvers
-  # bridge UUID->string, timestamp->RFC3339, and the createdBy/operation
-  # lookups. interfaces/routes autobind — their struct field names line up
-  # with the GraphQL types (NetworkInterface, Route) so no resolver needed.
-  Host:
+  Machine:
     model:
-      - github.com/logoscore/logos-core/core/pkg/models.Host
+      - github.com/logoscore/logos-core/core/pkg/models.Machine
     fields:
       id:
-        resolver: true         # HostID (uuid.UUID) -> ID (string)
+        resolver: true         # MachineID (uuid.UUID) -> ID (string)
       operationId:
         resolver: true         # OperationID (uuid.UUID) -> ID (string)
       operation:
         resolver: true         # OperationID -> Operation (fetched from DB)
+      machineKey:
+        resolver: true         # "" -> null
       createdBy:
         resolver: true         # CreatedByID -> User (fetched from DB, nullable)
       createdAt:

@@ -62,7 +62,7 @@ type operationResolver struct {
 	wikiDocRepo     repository.IWikiDocumentRepository       // needed for cascade delete
 	wikiBackupRepo  repository.IWikiDocumentBackupRepository // needed for cascade delete
 	credRepo        repository.ICredentialRepository         // needed for cascade delete
-	hostRepo        repository.IHostRepository               // needed for cascade delete
+	machineRepo     repository.IMachineRepository            // needed for cascade delete
 	endpointRepo    repository.IChannelEndpointRepository    // needed for cascade delete
 	targetRepo      repository.IMinionTargetRepository       // needed for cascade delete
 	buildCleanup    BuildCleanup                             // needed for cascade delete
@@ -126,10 +126,10 @@ func WithCredentialRepo(repo repository.ICredentialRepository) OperationResolver
 	}
 }
 
-// WithHostRepo adds the Host repository for cascade delete.
-func WithHostRepo(repo repository.IHostRepository) OperationResolverOption {
+// WithMachineRepo adds the Machine repository for cascade delete.
+func WithMachineRepo(repo repository.IMachineRepository) OperationResolverOption {
 	return func(r *operationResolver) {
-		r.hostRepo = repo
+		r.machineRepo = repo
 	}
 }
 
@@ -417,10 +417,10 @@ func (r *operationResolver) DeleteOperation(ctx context.Context, id string) (boo
 		}
 	}
 
-	// Cascade delete: remove all hosts (findings) belonging to this operation
-	if r.hostRepo != nil {
-		if err := r.hostRepo.DeleteByOperationID(ctx, op.OperationID); err != nil {
-			return false, fmt.Errorf("failed to delete operation's hosts: %w", err)
+	// Cascade delete: remove all machines (findings) belonging to this operation
+	if r.machineRepo != nil {
+		if err := r.machineRepo.DeleteByOperationID(ctx, op.OperationID); err != nil {
+			return false, fmt.Errorf("failed to delete operation's machines: %w", err)
 		}
 	}
 

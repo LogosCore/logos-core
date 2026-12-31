@@ -139,13 +139,13 @@ type WikiDocument struct {
 	// or marked updated.
 	DrawingElementCount int `bson:"drawing_element_count" json:"drawingElementCount"`
 	DrawingVersionSum   int `bson:"drawing_version_sum" json:"-"`
-	// HostReferences lists the host IDs that this document cites inline via the
-	// /host slash command (wikiHostReference nodes). Same rewrite semantics as
-	// CredentialReferences — populated by the Hocuspocus sidecar on every
-	// persist and used to power the inverse "which wiki docs reference this
-	// host" lookup. Hosts are operation-private, so the sidecar drops these on
-	// Public-tree documents (same boundary as credentials/hashes).
-	HostReferences []uuid.UUID `bson:"host_references,omitempty" json:"-"`
+	// MachineReferences lists the machine IDs that this document cites inline
+	// via the /machine slash command (wikiMachineReference nodes). Same rewrite
+	// semantics as CredentialReferences — populated by the Hocuspocus sidecar on
+	// every persist and used to power the inverse "which wiki docs reference this
+	// machine" lookup. Machines are operation-private, so the sidecar drops these
+	// on Public-tree documents (same boundary as credentials/hashes).
+	MachineReferences []uuid.UUID `bson:"machine_references,omitempty" json:"-"`
 	// PageType classifies the page semantically: "Finding", "Playbook",
 	// "Recon Notes", "Host Profile", etc. Distinct from Kind, which is
 	// structural (document vs drawing). Free-form string; agents are guided

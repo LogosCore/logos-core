@@ -25,9 +25,9 @@ func TestUpdateWikiDocument_BodyRefusedBeforeMetadataChanges(t *testing.T) {
 		"a resource URI":     "See [the page](logos://guide).",
 		"a broken fence":     "```logos-credential\nnot json\n```",
 		"a body over 1 MB":   strings.Repeat("x", wiki.MaxMarkdownBytes+1),
-		"a chip with no id":  "[host](logos://host/)",
+		"a chip with no id":  "[machine](logos://machine/)",
 		"a credential link":  "[c](logos://credential/" + uuid.NewString() + ")",
-		"a chip with bad id": "[h](logos://host/web01)",
+		"a chip with bad id": "[m](logos://machine/web01)",
 	}
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {

@@ -19,14 +19,14 @@ import (
 // directly. They read through exactly the same authorization as the tools —
 // a resource URI is not a way around the scope list or the role ceiling.
 const (
-	opResourceScheme    = "logos://op/"
-	focusResourceURI    = "logos://session/focus"
-	guideResourceURI    = "logos://guide"
-	resourceMIMEText    = "text/markdown"
-	resourceMIMEJSON    = "application/json"
-	resourceMIMEPlain   = "text/plain"
-	wikiResourceSegment = "/wiki/"
-	hostResourceSegment = "/host/"
+	opResourceScheme       = "logos://op/"
+	focusResourceURI       = "logos://session/focus"
+	guideResourceURI       = "logos://guide"
+	resourceMIMEText       = "text/markdown"
+	resourceMIMEJSON       = "application/json"
+	resourceMIMEPlain      = "text/plain"
+	wikiResourceSegment    = "/wiki/"
+	machineResourceSegment = "/machine/"
 )
 
 func registerResources(s *Server) {
@@ -39,10 +39,10 @@ func registerResources(s *Server) {
 	}, s.readResource)
 
 	s.server.AddResourceTemplate(&mcp.ResourceTemplate{
-		Name:        "host",
-		Title:       "Host",
-		URITemplate: "logos://op/{operationId}/host/{hostId}",
-		Description: "One host with its interfaces, routes and recorded logins, as JSON.",
+		Name:        "machine",
+		Title:       "Machine",
+		URITemplate: "logos://op/{operationId}/machine/{machineId}",
+		Description: "One machine with its interfaces, routes and recorded logins, as JSON.",
 		MIMEType:    resourceMIMEJSON,
 	}, s.readResource)
 
@@ -172,21 +172,21 @@ func (s *Server) readOperationResource(ctx context.Context, uri string) (*mcp.Re
 		}
 		return textResource(uri, resourceMIMEText, body),
 			toolResult{OperationID: &opID, Summary: fmt.Sprintf("read wiki page %s", doc.Title)}, nil
-	case "host":
-		host, err := s.deps.Hosts.Host(ctx, id)
-		if err != nil || host.OperationID != opID {
-			return nil, toolResult{}, fmt.Errorf("host not found")
+	case "machine":
+		machine, err := s.deps.Machines.Machine(ctx, id)
+		if err != nil || machine.OperationID != opID {
+			return nil, toolResult{}, fmt.Errorf("machine not found")
 		}
-		view, err := fittedHostDetail(host)
+		view, err := fittedMachineDetail(machine)
 		if err != nil {
 			return nil, toolResult{}, err
 		}
 		encoded, err := encodeResult(view)
 		if err != nil {
-			return nil, toolResult{}, fmt.Errorf("failed to encode host: %w", err)
+			return nil, toolResult{}, fmt.Errorf("failed to encode machine: %w", err)
 		}
 		return textResource(uri, resourceMIMEJSON, string(encoded)),
-			toolResult{OperationID: &opID, Summary: fmt.Sprintf("read host %s", host.Hostname)}, nil
+			toolResult{OperationID: &opID, Summary: fmt.Sprintf("read machine %s", machine.Hostname)}, nil
 	}
 
 	return nil, toolResult{}, fmt.Errorf("unknown resource %q", uri)
@@ -230,8 +230,8 @@ func parseLogosURI(uri string) (uuid.UUID, string, string, error) {
 	switch {
 	case strings.Contains(rest, wikiResourceSegment):
 		kind, segment = "wiki", wikiResourceSegment
-	case strings.Contains(rest, hostResourceSegment):
-		kind, segment = "host", hostResourceSegment
+	case strings.Contains(rest, machineResourceSegment):
+		kind, segment = "machine", machineResourceSegment
 	default:
 		return uuid.Nil, "", "", fmt.Errorf("unknown resource %q", uri)
 	}

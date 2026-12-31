@@ -232,6 +232,8 @@ type Service struct {
 	// timeline records historical session spans (standing, route, tunnels,
 	// delegations); nil records none.
 	timeline TimelineRecorder
+	// machines ensures each session's machine has a Findings -> Machines row.
+	machines MachineEnsurer
 }
 
 // TimelineRecorder is what minionsync tells of session, route, and
@@ -950,6 +952,7 @@ func (s *Service) newSession(ctx context.Context, from *sender, peer string, hel
 		zap.String("build_id", b.BuildID.String()), zap.Bool("staged", session.Staged),
 		zap.String("host", hello.Host), zap.Uint64("pid", hello.PID))
 	s.processIdentity(ctx, session, nil)
+	s.ensureMachine(ctx, session)
 	if s.timeline != nil {
 		s.timeline.OnSessionOpened(ctx, session, connChannelOf(b, own, conn.Place))
 		for _, hop := range session.Via {
@@ -1124,6 +1127,7 @@ func (s *Service) claim(ctx context.Context, from *sender, peer string, hello pr
 	// Its hello answers an operator's rehello (the claim forgot the ask).
 	was := sess.Hello
 	sess.Hello, sess.RehelloAt = models.MinionHelloFrom(hello).KeepingRoundtrip(was), nil
+	s.ensureMachine(ctx, sess)
 	s.rehelloAnswered(ctx, sess, was, true)
 	if hookWarn != "" {
 		s.coreFeedback(ctx, sess, protocol.FeedbackWarning, models.FeedbackCodeHelloHookFailed, hookWarn,
@@ -1286,6 +1290,7 @@ func (s *Service) underSession(ctx context.Context, session *models.MinionSessio
 					fmt.Sprintf("machine_id_changed:msg:%x", msg.ID))
 			}
 			s.processIdentity(ctx, session, &was)
+			s.ensureMachine(ctx, session)
 			// The limit of tasks it says now (the operator's goes again
 			// while it says another: the outbox).
 			session.MaxTasks, session.MaxTasksSends = models.MaxTasksOf(hello), 0

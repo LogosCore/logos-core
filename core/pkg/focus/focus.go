@@ -34,7 +34,7 @@ type Focus struct {
 	// scoped one, so it is reported separately rather than folded in.
 	WikiOperationID string `json:"wikiOperationId,omitempty"`
 	WikiDocumentID  string `json:"wikiDocumentId,omitempty"`
-	HostID          string `json:"hostId,omitempty"`
+	MachineID       string `json:"machineId,omitempty"`
 	CredentialID    string `json:"credentialId,omitempty"`
 	HashID          string `json:"hashId,omitempty"`
 	TaskID          string `json:"taskId,omitempty"`

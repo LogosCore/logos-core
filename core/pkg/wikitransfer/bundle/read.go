@@ -68,7 +68,7 @@ func ReadPlan(zr *zip.Reader) (*wikitransfer.Plan, error) {
 			Kind:             d.Kind.Or(),
 			IsTemplate:       d.IsTemplate,
 			SourceTemplateID: d.SourceTemplateID,
-			HostRefs:         d.References.Hosts,
+			MachineRefs:      d.References.Machines,
 			HashRefs:         d.References.Hashes,
 		}
 		if d.ContentStateFile != "" {

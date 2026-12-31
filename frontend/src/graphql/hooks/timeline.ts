@@ -455,6 +455,7 @@ export function useTimelineBucketsWindowed(
     if (!allLoaded) return
     if (buckets.length > 0) return
     if (!hasMoreOlder) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentionally triggers the next older TanStack Query window fetch once the current window settles empty
     loadOlder()
   }, [hasUserFilter, allLoaded, buckets.length, hasMoreOlder, loadOlder])
 

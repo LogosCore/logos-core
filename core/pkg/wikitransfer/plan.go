@@ -84,12 +84,9 @@ type Page struct {
 	// Attachments are the source ids of the attachments this page owns.
 	Attachments []uuid.UUID
 
-	// HostRefs and HashRefs are the ids the source recorded for the page.
-	// Hints only: the sidecar decides what the body really references. The
-	// materialiser uses them to pre-check which cross-operation ids exist
-	// on the target before the body is rebased.
-	HostRefs []uuid.UUID
-	HashRefs []uuid.UUID
+	// MachineRefs and HashRefs are the ids the source recorded for the page.
+	MachineRefs []uuid.UUID
+	HashRefs    []uuid.UUID
 
 	Children []*Page
 }

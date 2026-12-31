@@ -9,7 +9,7 @@ import {
 import { toPng, toSvg } from "html-to-image"
 import { toast } from "sonner"
 import { buildExportFilename, triggerDownload } from "@/lib/file-export"
-import type { TopologyRelation } from "@/stores/hosts"
+import type { TopologyRelation } from "@/stores/machines"
 
 export type TopologyImageFormat = "png" | "svg"
 

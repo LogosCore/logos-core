@@ -649,12 +649,12 @@ describe("record cards", () => {
 
   test("ref= draws the record's card and reads back", () => {
     const { map } = room();
-    apply(map, `dc: ref=host:${HOST} "DC01" "10.0.5.10"\nt: "Kerberoast" ref=task:abc123`);
+    apply(map, `dc: ref=machine:${HOST} "DC01" "10.0.5.10"\nt: "Kerberoast" ref=task:abc123`);
     const elements = live(map);
     const frame = elements.find((el) => tagOf(el)?.part === "frame" && tagOf(el)?.node === "dc");
     assert.ok(frame);
     assert.equal(tagOf(frame)?.shape, "card:server");
-    assert.deepEqual(tagOf(frame)?.ref, { kind: "host", id: HOST });
+    assert.deepEqual(tagOf(frame)?.ref, { kind: "machine", id: HOST });
     // No element link: its handle would sit on the badges' corner.
     assert.ok(!frame.link);
     // Every part says which record it belongs to, as every part carries the tag.
@@ -665,13 +665,13 @@ describe("record cards", () => {
     assert.equal(tagOf(task!)?.shape, "card:task");
 
     const text = read(map);
-    assert.match(text, new RegExp(`dc: server "DC01" "10.0.5.10" ref=host:${HOST}`));
+    assert.match(text, new RegExp(`dc: server "DC01" "10.0.5.10" ref=machine:${HOST}`));
     assert.match(text, /t: task "Kerberoast" ref=task:abc123/);
   });
 
   test("a read text applies back unchanged, and ref=none unlinks", () => {
     const { map } = room();
-    apply(map, `dc: server "DC01" ref=host:${HOST}`);
+    apply(map, `dc: server "DC01" ref=machine:${HOST}`);
     const first = read(map);
     const again = apply(map, first);
     assert.equal(again.updated, 0);
@@ -683,12 +683,12 @@ describe("record cards", () => {
 
   test("a bad ref is refused with what a ref looks like", () => {
     assert.throws(() => parseDiagram("a: server ref=vm:1"), /A ref is KIND:ID/);
-    assert.throws(() => parseDiagram("a: server ref=host"), /A ref is KIND:ID/);
+    assert.throws(() => parseDiagram("a: server ref=machine"), /A ref is KIND:ID/);
   });
 
   test("only cards take a ref", () => {
     const { map } = room();
-    const result = apply(map, `n: note "hi" ref=host:${HOST}`);
+    const result = apply(map, `n: note "hi" ref=machine:${HOST}`);
     assert.match(result.warnings.join("\n"), /only cards stand for a record/);
   });
 });

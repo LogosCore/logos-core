@@ -62,7 +62,7 @@ func New(deps Deps) *Server {
 	go s.runAuditWorker()
 
 	registerOperationTools(s)
-	registerHostTools(s)
+	registerMachineTools(s)
 	registerCredentialTools(s)
 	registerSessionTools(s)
 	registerMinionTaskTools(s)
@@ -100,7 +100,7 @@ func New(deps Deps) *Server {
 // that affordable: it buys the full guide on demand, in any client, instead of
 // paying for it permanently here.
 const serverInstructions = `Logos is a shared workspace where a team keeps track of an operation:
-the hosts involved, credentials, hashes, tasks, wiki pages and a timeline, and the minions it
+the machines involved, credentials, hashes, tasks, wiki pages and a timeline, and the minions it
 runs on targets. You act for one operator and inherit their permissions.
 
 Most tools read and write those records. Only minion commands, tunnels and calls to targets act

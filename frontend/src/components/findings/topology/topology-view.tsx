@@ -23,9 +23,9 @@ import {
   TriangleAlertIcon,
   UsersIcon,
 } from "lucide-react"
-import { MAX_TOPOLOGY_HOSTS, useAllHosts } from "@/graphql/hooks/hosts"
+import { MAX_TOPOLOGY_MACHINES, useAllMachines } from "@/graphql/hooks/machines"
 import { useMe, useSetHiddenIdentities } from "@/graphql/hooks/users"
-import { useHostStore, type TopologyRelation } from "@/stores/hosts"
+import { useMachineStore, type TopologyRelation } from "@/stores/machines"
 import {
   deriveTopology,
   withoutHiddenIdentities,
@@ -224,16 +224,16 @@ const lenses: Record<TopologyRelation, (t: Topology) => Topology> = {
 }
 
 export function TopologyView({ operationId }: TopologyViewProps) {
-  const { data, isLoading, isError } = useAllHosts(operationId)
-  // Persisted in the host store so the choice survives reloads.
-  const relation = useHostStore((s) => s.topologyRelation)
-  const setRelation = useHostStore((s) => s.setTopologyRelation)
+  const { data, isLoading, isError } = useAllMachines(operationId)
+  // Persisted in the machine store so the choice survives reloads.
+  const relation = useMachineStore((s) => s.topologyRelation)
+  const setRelation = useMachineStore((s) => s.setTopologyRelation)
   // Layer 1 (built-in well-known group): a localStorage toggle in the store.
-  const hideWellKnown = useHostStore((s) => s.hideWellKnownIdentities)
-  const setHideWellKnown = useHostStore((s) => s.setHideWellKnownIdentities)
-  const legendOpen = useHostStore((s) => s.topologyLegendOpen)
-  const setLegendOpen = useHostStore((s) => s.setTopologyLegendOpen)
-  const openEditDialog = useHostStore((s) => s.openEditDialog)
+  const hideWellKnown = useMachineStore((s) => s.hideWellKnownIdentities)
+  const setHideWellKnown = useMachineStore((s) => s.setHideWellKnownIdentities)
+  const legendOpen = useMachineStore((s) => s.topologyLegendOpen)
+  const setLegendOpen = useMachineStore((s) => s.setTopologyLegendOpen)
+  const openEditDialog = useMachineStore((s) => s.openEditDialog)
 
   // Layer 2 (per-operator custom list): server state, normalized server-side.
   const { data: meData } = useMe()
@@ -300,8 +300,8 @@ export function TopologyView({ operationId }: TopologyViewProps) {
   const [virtualize, setVirtualize] = useState(true)
 
   const topology = useMemo(
-    () => deriveTopology(data?.hosts ?? []),
-    [data?.hosts],
+    () => deriveTopology(data?.machines ?? []),
+    [data?.machines],
   )
   const targetTopology = useMemo(() => {
     const lensed = lenses[relation](topology)
@@ -390,7 +390,7 @@ export function TopologyView({ operationId }: TopologyViewProps) {
       <Centered>
         <NetworkIcon className="size-8 opacity-50" />
         <p className="text-sm">
-          No hosts yet — add hosts in the table to build the network map.
+          No machines yet — add machines in the table to build the network map.
         </p>
       </Centered>
     )
@@ -401,7 +401,7 @@ export function TopologyView({ operationId }: TopologyViewProps) {
       {data?.truncated && (
         <div className="flex items-center gap-2 border-b bg-amber-500/10 px-4 py-2 text-xs text-amber-700 dark:text-amber-400">
           <TriangleAlertIcon className="size-3.5 shrink-0" />
-          Showing the first {MAX_TOPOLOGY_HOSTS} hosts — the map may be
+          Showing the first {MAX_TOPOLOGY_MACHINES} machines — the map may be
           incomplete.
         </div>
       )}
@@ -640,12 +640,12 @@ function Legend({
     <div className="absolute left-3 top-3 z-10 flex flex-col gap-1 rounded-md border bg-card/90 px-3 py-2 text-[11px] shadow-sm backdrop-blur">
       {relation === "subnets" ? (
         <span className="font-medium">
-          {stats.hosts} hosts · {stats.subnets} subnets
+          {stats.hosts} machines · {stats.subnets} subnets
         </span>
       ) : relation === "identities" ? (
         <>
           <span className="font-medium">
-            {stats.hosts} hosts · {stats.identities} identit
+            {stats.hosts} machines · {stats.identities} identit
             {stats.identities === 1 ? "y" : "ies"}
           </span>
           <LegendRow color="bg-primary" label="logged into" />
@@ -659,7 +659,7 @@ function Legend({
         </>
       ) : (
         <>
-          <span className="font-medium">{stats.hosts} hosts</span>
+          <span className="font-medium">{stats.hosts} machines</span>
           <LegendRow color="bg-primary" label={`${stats.pivots} pivots`} />
           {stats.phantomGateways > 0 && (
             <LegendRow

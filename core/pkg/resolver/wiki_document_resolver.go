@@ -138,11 +138,9 @@ type IWikiDocumentResolver interface {
 	// across the operation's wiki documents. Sibling of
 	// CleanupCredentialReferences.
 	CleanupHashReferences(ctx context.Context, operationID, hashID uuid.UUID) error
-	// CleanupHostReferences strips a deleted host's id from host_references
-	// across the operation's wiki documents. Called from the host delete path
-	// so dangling UUIDs don't accumulate in the inverse index. Sibling of
-	// CleanupCredentialReferences.
-	CleanupHostReferences(ctx context.Context, operationID, hostID uuid.UUID) error
+	// CleanupMachineReferences strips a deleted machine's id from
+	// machine_references across the operation's wiki documents.
+	CleanupMachineReferences(ctx context.Context, operationID, machineID uuid.UUID) error
 	// CleanupCredentialReferences strips a deleted credential's id from
 	// credential_references across the operation's wiki documents. Called
 	// from the credential delete path so dangling UUIDs don't accumulate
@@ -207,10 +205,9 @@ type wikiDocumentResolver struct {
 	// by the standalone `wikiDocumentsReferencingHash` query to resolve a
 	// hash's operation_id before authorizing and querying referrers.
 	hashRepo repository.IHashRepository
-	// hostRepo names the host behind a `logos://host/<id>` chip when a page
-	// is rendered as markdown for somewhere else. Nil is acceptable: the
-	// chip then keeps its generic label.
-	hostRepo repository.IHostRepository
+	// machineRepo names the machine behind a `logos://machine/<id>` chip when a
+	// page is rendered as markdown for somewhere else. Nil is acceptable.
+	machineRepo repository.IMachineRepository
 	// taskRepo (optional) is used by the hard-delete paths to strip the
 	// deleted document's UUID from every task's wiki_references array. Nil
 	// is acceptable for tests and any pre-Tasks wiring.
@@ -274,7 +271,7 @@ func NewWikiDocumentResolver(
 	visitRepo repository.IWikiDocumentVisitRepository,
 	credRepo repository.ICredentialRepository,
 	hashRepo repository.IHashRepository,
-	hostRepo repository.IHostRepository,
+	machineRepo repository.IMachineRepository,
 	taskRepo repository.ITaskRepository,
 	eventBus eventbus.IEventBus,
 	presence *wiki.PresenceTracker,
@@ -291,7 +288,7 @@ func NewWikiDocumentResolver(
 		visitRepo:     visitRepo,
 		credRepo:      credRepo,
 		hashRepo:      hashRepo,
-		hostRepo:      hostRepo,
+		machineRepo:   machineRepo,
 		taskRepo:      taskRepo,
 		eventBus:      eventBus,
 		presence:      presence,
@@ -2216,15 +2213,15 @@ func (r *wikiDocumentResolver) chipResolver(ctx context.Context, doc models.Wiki
 				title = "Untitled"
 			}
 			return transfermd.ReferenceTarget{Text: title, Href: "/wiki/" + id.String()}, true
-		case "host":
-			if r.hostRepo == nil {
+		case "machine":
+			if r.machineRepo == nil {
 				return transfermd.ReferenceTarget{}, false
 			}
-			h, err := r.hostRepo.FindByID(ctx, id)
-			if err != nil || h.OperationID != doc.OperationID {
+			m, err := r.machineRepo.FindByID(ctx, id)
+			if err != nil || m.OperationID != doc.OperationID {
 				return transfermd.ReferenceTarget{}, false
 			}
-			return transfermd.ReferenceTarget{Text: strings.TrimSpace(h.Hostname)}, true
+			return transfermd.ReferenceTarget{Text: strings.TrimSpace(m.Hostname)}, true
 		case "hash":
 			if r.hashRepo == nil {
 				return transfermd.ReferenceTarget{}, false
@@ -2694,11 +2691,10 @@ func (r *wikiDocumentResolver) CleanupHashReferences(ctx context.Context, operat
 	return r.docRepo.PullHashReference(ctx, operationID, hashID)
 }
 
-// CleanupHostReferences pulls hostID from host_references across every document
-// in operationID. Best-effort — a failed cleanup leaves dangling pointers but
-// never blocks the host delete itself. Sibling of CleanupCredentialReferences.
-func (r *wikiDocumentResolver) CleanupHostReferences(ctx context.Context, operationID, hostID uuid.UUID) error {
-	return r.docRepo.PullHostReference(ctx, operationID, hostID)
+// CleanupMachineReferences pulls machineID from machine_references across every
+// document in operationID. Best-effort.
+func (r *wikiDocumentResolver) CleanupMachineReferences(ctx context.Context, operationID, machineID uuid.UUID) error {
+	return r.docRepo.PullMachineReference(ctx, operationID, machineID)
 }
 
 // fetchHashBacklinks is the shared body of the standalone query and the

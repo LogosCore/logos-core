@@ -179,7 +179,7 @@ export function setupRebaseApi(app: Express): void {
           references: result.references,
           credentialReferences: result.credentialReferences,
           hashReferences: result.hashReferences,
-          hostReferences: result.hostReferences,
+          machineReferences: result.machineReferences,
           imageReferences: result.imageReferences,
           fileReferences: result.fileReferences,
           checklist: result.checklist,

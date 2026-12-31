@@ -13,7 +13,7 @@ func TestRewriteReferenceLinks(t *testing.T) {
 		switch {
 		case kind == "doc" && id == page:
 			return ReferenceTarget{Text: "Peering [edge]", Href: "../002-net/003-peering.md"}, true
-		case kind == "host" && id == host:
+		case kind == "machine" && id == host:
 			return ReferenceTarget{Text: "in-bgp01"}, true
 		case kind == "hash" && id == hash:
 			return ReferenceTarget{Text: "aad3b435b51404ee"}, true
@@ -21,7 +21,7 @@ func TestRewriteReferenceLinks(t *testing.T) {
 		return ReferenceTarget{}, false
 	}
 
-	body := "Dual [host](logos://host/" + host.String() + ") edge " +
+	body := "Dual [machine](logos://machine/" + host.String() + ") edge " +
 		"peering [page](logos://doc/" + page.String() + ") + " +
 		"[page](logos://doc/" + unknown.String() + ") " +
 		"hash [hash](logos://hash/" + hash.String() + ") " +
@@ -44,8 +44,8 @@ func TestRewriteReferenceLinks(t *testing.T) {
 func TestRewriteReferenceLinks_EmptyTextFallsBackToLabel(t *testing.T) {
 	id := uuid.New()
 	resolve := func(string, uuid.UUID) (ReferenceTarget, bool) { return ReferenceTarget{Text: ""}, true }
-	got := RewriteReferenceLinks("see [host](logos://host/"+id.String()+")", resolve)
-	if got != "see host" {
+	got := RewriteReferenceLinks("see [machine](logos://machine/"+id.String()+")", resolve)
+	if got != "see machine" {
 		t.Fatalf("got %q", got)
 	}
 }

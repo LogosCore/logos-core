@@ -44,8 +44,8 @@ type ResolverRoot interface {
 	DistributionRecordConnection() DistributionRecordConnectionResolver
 	Hash() HashResolver
 	HashConnection() HashConnectionResolver
-	Host() HostResolver
-	HostConnection() HostConnectionResolver
+	Machine() MachineResolver
+	MachineConnection() MachineConnectionResolver
 	MinionListenerConnection() MinionListenerConnectionResolver
 	MinionProcessConnection() MinionProcessConnectionResolver
 	MinionSession() MinionSessionResolver
@@ -916,9 +916,14 @@ type ComplexityRoot struct {
 	}
 
 	FsMachineSession struct {
+		Archived   func(childComplexity int) int
+		ConnKind   func(childComplexity int) int
+		Connected  func(childComplexity int) int
 		Host       func(childComplexity int) int
 		ID         func(childComplexity int) int
 		LastSeenAt func(childComplexity int) int
+		LateAt     func(childComplexity int) int
+		LostAt     func(childComplexity int) int
 		Number     func(childComplexity int) int
 		State      func(childComplexity int) int
 		User       func(childComplexity int) int
@@ -997,93 +1002,6 @@ type ComplexityRoot struct {
 		OperationID func(childComplexity int) int
 	}
 
-	Host struct {
-		Color       func(childComplexity int) int
-		CreatedAt   func(childComplexity int) int
-		CreatedBy   func(childComplexity int) int
-		Description func(childComplexity int) int
-		Emoji       func(childComplexity int) int
-		Hostname    func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Icon        func(childComplexity int) int
-		Interfaces  func(childComplexity int) int
-		Logins      func(childComplexity int) int
-		OS          func(childComplexity int) int
-		Operation   func(childComplexity int) int
-		OperationID func(childComplexity int) int
-		Rev         func(childComplexity int) int
-		Routes      func(childComplexity int) int
-		UpdatedAt   func(childComplexity int) int
-	}
-
-	HostConnection struct {
-		Edges      func(childComplexity int) int
-		Nodes      func(childComplexity int) int
-		PageInfo   func(childComplexity int) int
-		TotalCount func(childComplexity int) int
-	}
-
-	HostEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
-	}
-
-	HostEvent struct {
-		Action      func(childComplexity int) int
-		Host        func(childComplexity int) int
-		HostID      func(childComplexity int) int
-		OperationID func(childComplexity int) int
-	}
-
-	HostImport struct {
-		Command      func(childComplexity int) int
-		CommandError func(childComplexity int) int
-		ErrorCount   func(childComplexity int) int
-		Hostname     func(childComplexity int) int
-		Interfaces   func(childComplexity int) int
-		Lines        func(childComplexity int) int
-		Logins       func(childComplexity int) int
-		Routes       func(childComplexity int) int
-		SkippedCount func(childComplexity int) int
-		UsedCount    func(childComplexity int) int
-	}
-
-	HostImportInterface struct {
-		Addresses func(childComplexity int) int
-		Mac       func(childComplexity int) int
-		Name      func(childComplexity int) int
-	}
-
-	HostImportLine struct {
-		Error    func(childComplexity int) int
-		Raw      func(childComplexity int) int
-		Segments func(childComplexity int) int
-	}
-
-	HostImportLogin struct {
-		Count    func(childComplexity int) int
-		From     func(childComplexity int) int
-		LastSeen func(childComplexity int) int
-		Tty      func(childComplexity int) int
-		User     func(childComplexity int) int
-	}
-
-	HostImportRoute struct {
-		Destination func(childComplexity int) int
-		Gateway     func(childComplexity int) int
-		Interface   func(childComplexity int) int
-	}
-
-	HostImportSegment struct {
-		Role func(childComplexity int) int
-		Text func(childComplexity int) int
-	}
-
-	HostsCreated struct {
-		Errors func(childComplexity int) int
-		Hosts  func(childComplexity int) int
-	}
-
 	IssuedModuleCredential struct {
 		Credential func(childComplexity int) int
 		Password   func(childComplexity int) int
@@ -1096,6 +1014,94 @@ type ComplexityRoot struct {
 		LastSeen func(childComplexity int) int
 		TTY      func(childComplexity int) int
 		User     func(childComplexity int) int
+	}
+
+	Machine struct {
+		Color       func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		CreatedBy   func(childComplexity int) int
+		Description func(childComplexity int) int
+		Emoji       func(childComplexity int) int
+		Hostname    func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Icon        func(childComplexity int) int
+		Interfaces  func(childComplexity int) int
+		Logins      func(childComplexity int) int
+		MachineKey  func(childComplexity int) int
+		OS          func(childComplexity int) int
+		Operation   func(childComplexity int) int
+		OperationID func(childComplexity int) int
+		Rev         func(childComplexity int) int
+		Routes      func(childComplexity int) int
+		UpdatedAt   func(childComplexity int) int
+	}
+
+	MachineConnection struct {
+		Edges      func(childComplexity int) int
+		Nodes      func(childComplexity int) int
+		PageInfo   func(childComplexity int) int
+		TotalCount func(childComplexity int) int
+	}
+
+	MachineEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	MachineEvent struct {
+		Action      func(childComplexity int) int
+		Machine     func(childComplexity int) int
+		MachineID   func(childComplexity int) int
+		OperationID func(childComplexity int) int
+	}
+
+	MachineImport struct {
+		Command      func(childComplexity int) int
+		CommandError func(childComplexity int) int
+		ErrorCount   func(childComplexity int) int
+		Hostname     func(childComplexity int) int
+		Interfaces   func(childComplexity int) int
+		Lines        func(childComplexity int) int
+		Logins       func(childComplexity int) int
+		Routes       func(childComplexity int) int
+		SkippedCount func(childComplexity int) int
+		UsedCount    func(childComplexity int) int
+	}
+
+	MachineImportInterface struct {
+		Addresses func(childComplexity int) int
+		Mac       func(childComplexity int) int
+		Name      func(childComplexity int) int
+	}
+
+	MachineImportLine struct {
+		Error    func(childComplexity int) int
+		Raw      func(childComplexity int) int
+		Segments func(childComplexity int) int
+	}
+
+	MachineImportLogin struct {
+		Count    func(childComplexity int) int
+		From     func(childComplexity int) int
+		LastSeen func(childComplexity int) int
+		Tty      func(childComplexity int) int
+		User     func(childComplexity int) int
+	}
+
+	MachineImportRoute struct {
+		Destination func(childComplexity int) int
+		Gateway     func(childComplexity int) int
+		Interface   func(childComplexity int) int
+	}
+
+	MachineImportSegment struct {
+		Role func(childComplexity int) int
+		Text func(childComplexity int) int
+	}
+
+	MachinesCreated struct {
+		Errors   func(childComplexity int) int
+		Machines func(childComplexity int) int
 	}
 
 	Minion struct {
@@ -2192,8 +2198,8 @@ type ComplexityRoot struct {
 		CreateCustomTimelineEvent        func(childComplexity int, operationID string, input model.CreateCustomTimelineEventInput) int
 		CreateDistributionStrategy       func(childComplexity int, groupID string, input model.DistributionStrategyInput) int
 		CreateHash                       func(childComplexity int, operationID string, input model.CreateHashInput) int
-		CreateHost                       func(childComplexity int, operationID string, input model.CreateHostInput) int
-		CreateHosts                      func(childComplexity int, operationID string, inputs []*model.CreateHostInput) int
+		CreateMachine                    func(childComplexity int, operationID string, input model.CreateMachineInput) int
+		CreateMachines                   func(childComplexity int, operationID string, inputs []*model.CreateMachineInput) int
 		CreateMinionSessionFolder        func(childComplexity int, operationID string, input model.MinionSessionFolderInput) int
 		CreateMinionVPNKey               func(childComplexity int, taskID string) int
 		CreateModuleCredential           func(childComplexity int, moduleType string, instance string) int
@@ -2219,8 +2225,8 @@ type ComplexityRoot struct {
 		DeleteDistributionStrategy       func(childComplexity int, id string) int
 		DeleteFileBrowserTree            func(childComplexity int, sessionID string, path string, reason string) int
 		DeleteHash                       func(childComplexity int, id string) int
-		DeleteHost                       func(childComplexity int, id string) int
-		DeleteHosts                      func(childComplexity int, ids []string) int
+		DeleteMachine                    func(childComplexity int, id string) int
+		DeleteMachines                   func(childComplexity int, ids []string) int
 		DeleteMinionSessionFolder        func(childComplexity int, id string) int
 		DeleteMinionTaskResult           func(childComplexity int, id string, reason string) int
 		DeleteModule                     func(childComplexity int, instance string) int
@@ -2326,7 +2332,7 @@ type ComplexityRoot struct {
 		UpdateCustomTimelineEvent        func(childComplexity int, id string, input model.UpdateCustomTimelineEventInput) int
 		UpdateDistributionStrategy       func(childComplexity int, id string, input model.DistributionStrategyPatch) int
 		UpdateHash                       func(childComplexity int, id string, input model.UpdateHashInput) int
-		UpdateHost                       func(childComplexity int, id string, input model.UpdateHostInput) int
+		UpdateMachine                    func(childComplexity int, id string, input model.UpdateMachineInput) int
 		UpdateMinionSessionFolder        func(childComplexity int, id string, input model.MinionSessionFolderInput) int
 		UpdateMinionTarget               func(childComplexity int, id string, input model.MinionTargetInput) int
 		UpdateModuleConfig               func(childComplexity int, instance string, values []*model.ModuleConfigValueInput, expectedRevision int) int
@@ -2523,7 +2529,7 @@ type ComplexityRoot struct {
 		FileBrowserPath       func(childComplexity int) int
 		FindingsTab           func(childComplexity int) int
 		HashID                func(childComplexity int) int
-		HostID                func(childComplexity int) int
+		MachineID             func(childComplexity int) int
 		MinionTaskID          func(childComplexity int) int
 		OperationID           func(childComplexity int) int
 		Route                 func(childComplexity int) int
@@ -2573,8 +2579,9 @@ type ComplexityRoot struct {
 		Hash                               func(childComplexity int, id string) int
 		HashTags                           func(childComplexity int, operationID string) int
 		Hashes                             func(childComplexity int, operationID string, search *string, updatedSince *string, statuses []models.HashStatus, tags []string, hasCredential *bool, first *int, after *string, last *int, before *string) int
-		Host                               func(childComplexity int, id string) int
-		Hosts                              func(childComplexity int, operationID string, search *string, updatedSince *string, sortBy *model.HostSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) int
+		Machine                            func(childComplexity int, id string) int
+		MachineSessions                    func(childComplexity int, machineID string) int
+		Machines                           func(childComplexity int, operationID string, search *string, updatedSince *string, sortBy *model.MachineSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) int
 		Me                                 func(childComplexity int) int
 		MinionDesktopSettings              func(childComplexity int, front string) int
 		MinionFeedback                     func(childComplexity int, sessionID string, level *string, search *string, after *string, first *int) int
@@ -2628,13 +2635,14 @@ type ComplexityRoot struct {
 		OperationRecordings                func(childComplexity int, operationID string, machine *string, sessionID *string, front *string, since *string, last *int, before *string) int
 		OperationalPorts                   func(childComplexity int, operationID *string, search *string, first *int, after *string, last *int, before *string) int
 		Operations                         func(childComplexity int, search *string, sortBy *model.OperationSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string, member *bool) int
-		ParseHostImport                    func(childComplexity int, text string) int
+		ParseMachineImport                 func(childComplexity int, text string) int
 		Recordings                         func(childComplexity int, taskID string, last *int, before *string) int
 		RegistryBrowser                    func(childComplexity int, sessionID string) int
 		RegistryBrowserKeys                func(childComplexity int, sessionID string, parentPath string, hkcuScope *string, after *string, first *int, search *string, showDeleted *bool) int
 		RegistryBrowserSearch              func(childComplexity int, sessionID string, query string, rootPath *string, hkcuScope *string, after *string, first *int, showDeleted *bool) int
 		RegistryBrowserValues              func(childComplexity int, sessionID string, keyPath string, hkcuScope *string, after *string, first *int, search *string, sortBy *string, sortDirection *model.SortDirection, showDeleted *bool) int
 		Session                            func(childComplexity int, id string) int
+		SessionMachine                     func(childComplexity int, sessionID string) int
 		Sessions                           func(childComplexity int, userID *string, search *string, activeOnly *bool, first *int, after *string, last *int, before *string) int
 		SkillChangelog                     func(childComplexity int) int
 		SkillRegistry                      func(childComplexity int) int
@@ -3076,7 +3084,7 @@ type ComplexityRoot struct {
 		DistributionChannelChanged  func(childComplexity int) int
 		FileBrowserChanged          func(childComplexity int, sessionID string) int
 		HashChanged                 func(childComplexity int, operationID string) int
-		HostChanged                 func(childComplexity int, operationID string) int
+		MachineChanged              func(childComplexity int, operationID string) int
 		MinionListenerChanged       func(childComplexity int, operationID *string) int
 		MinionSessionChanged        func(childComplexity int, operationID string) int
 		MinionTargetChanged         func(childComplexity int, operationID string) int
@@ -3540,18 +3548,19 @@ type HashResolver interface {
 type HashConnectionResolver interface {
 	Nodes(ctx context.Context, obj *model.HashConnection) ([]*models.Hash, error)
 }
-type HostResolver interface {
-	ID(ctx context.Context, obj *models.Host) (string, error)
+type MachineResolver interface {
+	ID(ctx context.Context, obj *models.Machine) (string, error)
 
-	OperationID(ctx context.Context, obj *models.Host) (string, error)
-	Operation(ctx context.Context, obj *models.Host) (*models.Operation, error)
+	OperationID(ctx context.Context, obj *models.Machine) (string, error)
+	Operation(ctx context.Context, obj *models.Machine) (*models.Operation, error)
+	MachineKey(ctx context.Context, obj *models.Machine) (*string, error)
 
-	CreatedBy(ctx context.Context, obj *models.Host) (*models.User, error)
-	CreatedAt(ctx context.Context, obj *models.Host) (string, error)
-	UpdatedAt(ctx context.Context, obj *models.Host) (string, error)
+	CreatedBy(ctx context.Context, obj *models.Machine) (*models.User, error)
+	CreatedAt(ctx context.Context, obj *models.Machine) (string, error)
+	UpdatedAt(ctx context.Context, obj *models.Machine) (string, error)
 }
-type HostConnectionResolver interface {
-	Nodes(ctx context.Context, obj *model.HostConnection) ([]*models.Host, error)
+type MachineConnectionResolver interface {
+	Nodes(ctx context.Context, obj *model.MachineConnection) ([]*models.Machine, error)
 }
 type MinionListenerConnectionResolver interface {
 	Nodes(ctx context.Context, obj *model.MinionListenerConnection) ([]*model.MinionListener, error)
@@ -3662,8 +3671,8 @@ type MutationResolver interface {
 	UpdateBuildRecipe(ctx context.Context, id string, input model.BuildRecipeInput) (*model.BuildRecipe, error)
 	DeleteBuildRecipe(ctx context.Context, id string) (bool, error)
 	RunBuildRecipe(ctx context.Context, operationID string, input model.RunBuildRecipeInput) (*model.BuildRecipeRunResult, error)
-	CreateHosts(ctx context.Context, operationID string, inputs []*model.CreateHostInput) (*model.HostsCreated, error)
-	DeleteHosts(ctx context.Context, ids []string) (*model.BulkDeleted, error)
+	CreateMachines(ctx context.Context, operationID string, inputs []*model.CreateMachineInput) (*model.MachinesCreated, error)
+	DeleteMachines(ctx context.Context, ids []string) (*model.BulkDeleted, error)
 	CreateCredentials(ctx context.Context, operationID string, inputs []*model.CreateCredentialInput) (*model.CredentialsCreated, error)
 	DeleteCredentials(ctx context.Context, ids []string) (*model.BulkDeleted, error)
 	CreateTasks(ctx context.Context, inputs []*model.CreateTaskInput) (*model.TasksCreated, error)
@@ -3691,9 +3700,9 @@ type MutationResolver interface {
 	DeleteHash(ctx context.Context, id string) (bool, error)
 	BulkImportHashes(ctx context.Context, operationID string, input model.BulkImportHashesInput) (*model.BulkImportHashesResult, error)
 	MarkHashCracked(ctx context.Context, id string, input model.MarkHashCrackedInput) (*models.Hash, error)
-	CreateHost(ctx context.Context, operationID string, input model.CreateHostInput) (*models.Host, error)
-	UpdateHost(ctx context.Context, id string, input model.UpdateHostInput) (*models.Host, error)
-	DeleteHost(ctx context.Context, id string) (bool, error)
+	CreateMachine(ctx context.Context, operationID string, input model.CreateMachineInput) (*models.Machine, error)
+	UpdateMachine(ctx context.Context, id string, input model.UpdateMachineInput) (*models.Machine, error)
+	DeleteMachine(ctx context.Context, id string) (bool, error)
 	CreateMinionSessionFolder(ctx context.Context, operationID string, input model.MinionSessionFolderInput) (*model.MinionSessionFolder, error)
 	UpdateMinionSessionFolder(ctx context.Context, id string, input model.MinionSessionFolderInput) (*model.MinionSessionFolder, error)
 	MoveMinionSessionFolder(ctx context.Context, id string, before *string) ([]*model.MinionSessionFolder, error)
@@ -3866,9 +3875,11 @@ type QueryResolver interface {
 	MyHashes(ctx context.Context, operationIds []string, search *string, statuses []models.HashStatus, tags []string, hasCredential *bool, first *int, after *string, last *int, before *string) (*model.HashConnection, error)
 	MyHashTags(ctx context.Context, operationIds []string) ([]string, error)
 	WikiDocumentsReferencingHash(ctx context.Context, hashID string) ([]*models.WikiDocument, error)
-	Host(ctx context.Context, id string) (*models.Host, error)
-	Hosts(ctx context.Context, operationID string, search *string, updatedSince *string, sortBy *model.HostSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.HostConnection, error)
-	ParseHostImport(ctx context.Context, text string) (*model.HostImport, error)
+	Machine(ctx context.Context, id string) (*models.Machine, error)
+	SessionMachine(ctx context.Context, sessionID string) (*models.Machine, error)
+	MachineSessions(ctx context.Context, machineID string) ([]*model.FsMachineSession, error)
+	Machines(ctx context.Context, operationID string, search *string, updatedSince *string, sortBy *model.MachineSortField, sortDirection *model.SortDirection, first *int, after *string, last *int, before *string) (*model.MachineConnection, error)
+	ParseMachineImport(ctx context.Context, text string) (*model.MachineImport, error)
 	MinionListeners(ctx context.Context, operationID *string, search *string, first *int, after *string, last *int, before *string) (*model.MinionListenerConnection, error)
 	MinionSessionFolders(ctx context.Context, operationID string) ([]*model.MinionSessionFolder, error)
 	MinionSessionCount(ctx context.Context, operationID string) (int, error)
@@ -3990,7 +4001,7 @@ type SubscriptionResolver interface {
 	FileBrowserChanged(ctx context.Context, sessionID string) (<-chan *model.FsChange, error)
 	HashChanged(ctx context.Context, operationID string) (<-chan *model.HashEvent, error)
 	MyHashChanged(ctx context.Context, operationIds []string) (<-chan *model.HashEvent, error)
-	HostChanged(ctx context.Context, operationID string) (<-chan *model.HostEvent, error)
+	MachineChanged(ctx context.Context, operationID string) (<-chan *model.MachineEvent, error)
 	MinionListenerChanged(ctx context.Context, operationID *string) (<-chan *model.MinionListenerEvent, error)
 	MinionSessionChanged(ctx context.Context, operationID string) (<-chan *model.MinionSessionEvent, error)
 	MinionTargetChanged(ctx context.Context, operationID string) (<-chan *model.MinionTargetEvent, error)
@@ -7642,6 +7653,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.FsMachine.ShareCredentials(childComplexity), true
 
+	case "FsMachineSession.archived":
+		if e.ComplexityRoot.FsMachineSession.Archived == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsMachineSession.Archived(childComplexity), true
+	case "FsMachineSession.connKind":
+		if e.ComplexityRoot.FsMachineSession.ConnKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsMachineSession.ConnKind(childComplexity), true
+	case "FsMachineSession.connected":
+		if e.ComplexityRoot.FsMachineSession.Connected == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsMachineSession.Connected(childComplexity), true
 	case "FsMachineSession.host":
 		if e.ComplexityRoot.FsMachineSession.Host == nil {
 			break
@@ -7660,6 +7689,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FsMachineSession.LastSeenAt(childComplexity), true
+	case "FsMachineSession.lateAt":
+		if e.ComplexityRoot.FsMachineSession.LateAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsMachineSession.LateAt(childComplexity), true
+	case "FsMachineSession.lostAt":
+		if e.ComplexityRoot.FsMachineSession.LostAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FsMachineSession.LostAt(childComplexity), true
 	case "FsMachineSession.number":
 		if e.ComplexityRoot.FsMachineSession.Number == nil {
 			break
@@ -7981,341 +8022,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.HashEvent.OperationID(childComplexity), true
 
-	case "Host.color":
-		if e.ComplexityRoot.Host.Color == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Color(childComplexity), true
-	case "Host.createdAt":
-		if e.ComplexityRoot.Host.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.CreatedAt(childComplexity), true
-	case "Host.createdBy":
-		if e.ComplexityRoot.Host.CreatedBy == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.CreatedBy(childComplexity), true
-	case "Host.description":
-		if e.ComplexityRoot.Host.Description == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Description(childComplexity), true
-	case "Host.emoji":
-		if e.ComplexityRoot.Host.Emoji == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Emoji(childComplexity), true
-	case "Host.hostname":
-		if e.ComplexityRoot.Host.Hostname == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Hostname(childComplexity), true
-	case "Host.id":
-		if e.ComplexityRoot.Host.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.ID(childComplexity), true
-	case "Host.icon":
-		if e.ComplexityRoot.Host.Icon == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Icon(childComplexity), true
-	case "Host.interfaces":
-		if e.ComplexityRoot.Host.Interfaces == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Interfaces(childComplexity), true
-	case "Host.logins":
-		if e.ComplexityRoot.Host.Logins == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Logins(childComplexity), true
-	case "Host.os":
-		if e.ComplexityRoot.Host.OS == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.OS(childComplexity), true
-	case "Host.operation":
-		if e.ComplexityRoot.Host.Operation == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Operation(childComplexity), true
-	case "Host.operationId":
-		if e.ComplexityRoot.Host.OperationID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.OperationID(childComplexity), true
-	case "Host.rev":
-		if e.ComplexityRoot.Host.Rev == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Rev(childComplexity), true
-	case "Host.routes":
-		if e.ComplexityRoot.Host.Routes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.Routes(childComplexity), true
-	case "Host.updatedAt":
-		if e.ComplexityRoot.Host.UpdatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Host.UpdatedAt(childComplexity), true
-
-	case "HostConnection.edges":
-		if e.ComplexityRoot.HostConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostConnection.Edges(childComplexity), true
-	case "HostConnection.nodes":
-		if e.ComplexityRoot.HostConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostConnection.Nodes(childComplexity), true
-	case "HostConnection.pageInfo":
-		if e.ComplexityRoot.HostConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostConnection.PageInfo(childComplexity), true
-	case "HostConnection.totalCount":
-		if e.ComplexityRoot.HostConnection.TotalCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostConnection.TotalCount(childComplexity), true
-
-	case "HostEdge.cursor":
-		if e.ComplexityRoot.HostEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostEdge.Cursor(childComplexity), true
-	case "HostEdge.node":
-		if e.ComplexityRoot.HostEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostEdge.Node(childComplexity), true
-
-	case "HostEvent.action":
-		if e.ComplexityRoot.HostEvent.Action == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostEvent.Action(childComplexity), true
-	case "HostEvent.host":
-		if e.ComplexityRoot.HostEvent.Host == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostEvent.Host(childComplexity), true
-	case "HostEvent.hostId":
-		if e.ComplexityRoot.HostEvent.HostID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostEvent.HostID(childComplexity), true
-	case "HostEvent.operationId":
-		if e.ComplexityRoot.HostEvent.OperationID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostEvent.OperationID(childComplexity), true
-
-	case "HostImport.command":
-		if e.ComplexityRoot.HostImport.Command == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.Command(childComplexity), true
-	case "HostImport.commandError":
-		if e.ComplexityRoot.HostImport.CommandError == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.CommandError(childComplexity), true
-	case "HostImport.errorCount":
-		if e.ComplexityRoot.HostImport.ErrorCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.ErrorCount(childComplexity), true
-	case "HostImport.hostname":
-		if e.ComplexityRoot.HostImport.Hostname == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.Hostname(childComplexity), true
-	case "HostImport.interfaces":
-		if e.ComplexityRoot.HostImport.Interfaces == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.Interfaces(childComplexity), true
-	case "HostImport.lines":
-		if e.ComplexityRoot.HostImport.Lines == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.Lines(childComplexity), true
-	case "HostImport.logins":
-		if e.ComplexityRoot.HostImport.Logins == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.Logins(childComplexity), true
-	case "HostImport.routes":
-		if e.ComplexityRoot.HostImport.Routes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.Routes(childComplexity), true
-	case "HostImport.skippedCount":
-		if e.ComplexityRoot.HostImport.SkippedCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.SkippedCount(childComplexity), true
-	case "HostImport.usedCount":
-		if e.ComplexityRoot.HostImport.UsedCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImport.UsedCount(childComplexity), true
-
-	case "HostImportInterface.addresses":
-		if e.ComplexityRoot.HostImportInterface.Addresses == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportInterface.Addresses(childComplexity), true
-	case "HostImportInterface.mac":
-		if e.ComplexityRoot.HostImportInterface.Mac == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportInterface.Mac(childComplexity), true
-	case "HostImportInterface.name":
-		if e.ComplexityRoot.HostImportInterface.Name == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportInterface.Name(childComplexity), true
-
-	case "HostImportLine.error":
-		if e.ComplexityRoot.HostImportLine.Error == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportLine.Error(childComplexity), true
-	case "HostImportLine.raw":
-		if e.ComplexityRoot.HostImportLine.Raw == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportLine.Raw(childComplexity), true
-	case "HostImportLine.segments":
-		if e.ComplexityRoot.HostImportLine.Segments == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportLine.Segments(childComplexity), true
-
-	case "HostImportLogin.count":
-		if e.ComplexityRoot.HostImportLogin.Count == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportLogin.Count(childComplexity), true
-	case "HostImportLogin.from":
-		if e.ComplexityRoot.HostImportLogin.From == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportLogin.From(childComplexity), true
-	case "HostImportLogin.lastSeen":
-		if e.ComplexityRoot.HostImportLogin.LastSeen == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportLogin.LastSeen(childComplexity), true
-	case "HostImportLogin.tty":
-		if e.ComplexityRoot.HostImportLogin.Tty == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportLogin.Tty(childComplexity), true
-	case "HostImportLogin.user":
-		if e.ComplexityRoot.HostImportLogin.User == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportLogin.User(childComplexity), true
-
-	case "HostImportRoute.destination":
-		if e.ComplexityRoot.HostImportRoute.Destination == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportRoute.Destination(childComplexity), true
-	case "HostImportRoute.gateway":
-		if e.ComplexityRoot.HostImportRoute.Gateway == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportRoute.Gateway(childComplexity), true
-	case "HostImportRoute.interface":
-		if e.ComplexityRoot.HostImportRoute.Interface == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportRoute.Interface(childComplexity), true
-
-	case "HostImportSegment.role":
-		if e.ComplexityRoot.HostImportSegment.Role == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportSegment.Role(childComplexity), true
-	case "HostImportSegment.text":
-		if e.ComplexityRoot.HostImportSegment.Text == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostImportSegment.Text(childComplexity), true
-
-	case "HostsCreated.errors":
-		if e.ComplexityRoot.HostsCreated.Errors == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostsCreated.Errors(childComplexity), true
-	case "HostsCreated.hosts":
-		if e.ComplexityRoot.HostsCreated.Hosts == nil {
-			break
-		}
-
-		return e.ComplexityRoot.HostsCreated.Hosts(childComplexity), true
-
 	case "IssuedModuleCredential.credential":
 		if e.ComplexityRoot.IssuedModuleCredential.Credential == nil {
 			break
@@ -8365,6 +8071,347 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Login.User(childComplexity), true
+
+	case "Machine.color":
+		if e.ComplexityRoot.Machine.Color == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Color(childComplexity), true
+	case "Machine.createdAt":
+		if e.ComplexityRoot.Machine.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.CreatedAt(childComplexity), true
+	case "Machine.createdBy":
+		if e.ComplexityRoot.Machine.CreatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.CreatedBy(childComplexity), true
+	case "Machine.description":
+		if e.ComplexityRoot.Machine.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Description(childComplexity), true
+	case "Machine.emoji":
+		if e.ComplexityRoot.Machine.Emoji == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Emoji(childComplexity), true
+	case "Machine.hostname":
+		if e.ComplexityRoot.Machine.Hostname == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Hostname(childComplexity), true
+	case "Machine.id":
+		if e.ComplexityRoot.Machine.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.ID(childComplexity), true
+	case "Machine.icon":
+		if e.ComplexityRoot.Machine.Icon == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Icon(childComplexity), true
+	case "Machine.interfaces":
+		if e.ComplexityRoot.Machine.Interfaces == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Interfaces(childComplexity), true
+	case "Machine.logins":
+		if e.ComplexityRoot.Machine.Logins == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Logins(childComplexity), true
+	case "Machine.machineKey":
+		if e.ComplexityRoot.Machine.MachineKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.MachineKey(childComplexity), true
+	case "Machine.os":
+		if e.ComplexityRoot.Machine.OS == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.OS(childComplexity), true
+	case "Machine.operation":
+		if e.ComplexityRoot.Machine.Operation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Operation(childComplexity), true
+	case "Machine.operationId":
+		if e.ComplexityRoot.Machine.OperationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.OperationID(childComplexity), true
+	case "Machine.rev":
+		if e.ComplexityRoot.Machine.Rev == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Rev(childComplexity), true
+	case "Machine.routes":
+		if e.ComplexityRoot.Machine.Routes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.Routes(childComplexity), true
+	case "Machine.updatedAt":
+		if e.ComplexityRoot.Machine.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Machine.UpdatedAt(childComplexity), true
+
+	case "MachineConnection.edges":
+		if e.ComplexityRoot.MachineConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineConnection.Edges(childComplexity), true
+	case "MachineConnection.nodes":
+		if e.ComplexityRoot.MachineConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineConnection.Nodes(childComplexity), true
+	case "MachineConnection.pageInfo":
+		if e.ComplexityRoot.MachineConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineConnection.PageInfo(childComplexity), true
+	case "MachineConnection.totalCount":
+		if e.ComplexityRoot.MachineConnection.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineConnection.TotalCount(childComplexity), true
+
+	case "MachineEdge.cursor":
+		if e.ComplexityRoot.MachineEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineEdge.Cursor(childComplexity), true
+	case "MachineEdge.node":
+		if e.ComplexityRoot.MachineEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineEdge.Node(childComplexity), true
+
+	case "MachineEvent.action":
+		if e.ComplexityRoot.MachineEvent.Action == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineEvent.Action(childComplexity), true
+	case "MachineEvent.machine":
+		if e.ComplexityRoot.MachineEvent.Machine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineEvent.Machine(childComplexity), true
+	case "MachineEvent.machineId":
+		if e.ComplexityRoot.MachineEvent.MachineID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineEvent.MachineID(childComplexity), true
+	case "MachineEvent.operationId":
+		if e.ComplexityRoot.MachineEvent.OperationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineEvent.OperationID(childComplexity), true
+
+	case "MachineImport.command":
+		if e.ComplexityRoot.MachineImport.Command == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.Command(childComplexity), true
+	case "MachineImport.commandError":
+		if e.ComplexityRoot.MachineImport.CommandError == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.CommandError(childComplexity), true
+	case "MachineImport.errorCount":
+		if e.ComplexityRoot.MachineImport.ErrorCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.ErrorCount(childComplexity), true
+	case "MachineImport.hostname":
+		if e.ComplexityRoot.MachineImport.Hostname == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.Hostname(childComplexity), true
+	case "MachineImport.interfaces":
+		if e.ComplexityRoot.MachineImport.Interfaces == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.Interfaces(childComplexity), true
+	case "MachineImport.lines":
+		if e.ComplexityRoot.MachineImport.Lines == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.Lines(childComplexity), true
+	case "MachineImport.logins":
+		if e.ComplexityRoot.MachineImport.Logins == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.Logins(childComplexity), true
+	case "MachineImport.routes":
+		if e.ComplexityRoot.MachineImport.Routes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.Routes(childComplexity), true
+	case "MachineImport.skippedCount":
+		if e.ComplexityRoot.MachineImport.SkippedCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.SkippedCount(childComplexity), true
+	case "MachineImport.usedCount":
+		if e.ComplexityRoot.MachineImport.UsedCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImport.UsedCount(childComplexity), true
+
+	case "MachineImportInterface.addresses":
+		if e.ComplexityRoot.MachineImportInterface.Addresses == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportInterface.Addresses(childComplexity), true
+	case "MachineImportInterface.mac":
+		if e.ComplexityRoot.MachineImportInterface.Mac == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportInterface.Mac(childComplexity), true
+	case "MachineImportInterface.name":
+		if e.ComplexityRoot.MachineImportInterface.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportInterface.Name(childComplexity), true
+
+	case "MachineImportLine.error":
+		if e.ComplexityRoot.MachineImportLine.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportLine.Error(childComplexity), true
+	case "MachineImportLine.raw":
+		if e.ComplexityRoot.MachineImportLine.Raw == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportLine.Raw(childComplexity), true
+	case "MachineImportLine.segments":
+		if e.ComplexityRoot.MachineImportLine.Segments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportLine.Segments(childComplexity), true
+
+	case "MachineImportLogin.count":
+		if e.ComplexityRoot.MachineImportLogin.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportLogin.Count(childComplexity), true
+	case "MachineImportLogin.from":
+		if e.ComplexityRoot.MachineImportLogin.From == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportLogin.From(childComplexity), true
+	case "MachineImportLogin.lastSeen":
+		if e.ComplexityRoot.MachineImportLogin.LastSeen == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportLogin.LastSeen(childComplexity), true
+	case "MachineImportLogin.tty":
+		if e.ComplexityRoot.MachineImportLogin.Tty == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportLogin.Tty(childComplexity), true
+	case "MachineImportLogin.user":
+		if e.ComplexityRoot.MachineImportLogin.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportLogin.User(childComplexity), true
+
+	case "MachineImportRoute.destination":
+		if e.ComplexityRoot.MachineImportRoute.Destination == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportRoute.Destination(childComplexity), true
+	case "MachineImportRoute.gateway":
+		if e.ComplexityRoot.MachineImportRoute.Gateway == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportRoute.Gateway(childComplexity), true
+	case "MachineImportRoute.interface":
+		if e.ComplexityRoot.MachineImportRoute.Interface == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportRoute.Interface(childComplexity), true
+
+	case "MachineImportSegment.role":
+		if e.ComplexityRoot.MachineImportSegment.Role == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportSegment.Role(childComplexity), true
+	case "MachineImportSegment.text":
+		if e.ComplexityRoot.MachineImportSegment.Text == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachineImportSegment.Text(childComplexity), true
+
+	case "MachinesCreated.errors":
+		if e.ComplexityRoot.MachinesCreated.Errors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachinesCreated.Errors(childComplexity), true
+	case "MachinesCreated.machines":
+		if e.ComplexityRoot.MachinesCreated.Machines == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MachinesCreated.Machines(childComplexity), true
 
 	case "Minion.commands":
 		if e.ComplexityRoot.Minion.Commands == nil {
@@ -13510,28 +13557,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateHash(childComplexity, args["operationId"].(string), args["input"].(model.CreateHashInput)), true
-	case "Mutation.createHost":
-		if e.ComplexityRoot.Mutation.CreateHost == nil {
+	case "Mutation.createMachine":
+		if e.ComplexityRoot.Mutation.CreateMachine == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_createHost_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_createMachine_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateHost(childComplexity, args["operationId"].(string), args["input"].(model.CreateHostInput)), true
-	case "Mutation.createHosts":
-		if e.ComplexityRoot.Mutation.CreateHosts == nil {
+		return e.ComplexityRoot.Mutation.CreateMachine(childComplexity, args["operationId"].(string), args["input"].(model.CreateMachineInput)), true
+	case "Mutation.createMachines":
+		if e.ComplexityRoot.Mutation.CreateMachines == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_createHosts_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_createMachines_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateHosts(childComplexity, args["operationId"].(string), args["inputs"].([]*model.CreateHostInput)), true
+		return e.ComplexityRoot.Mutation.CreateMachines(childComplexity, args["operationId"].(string), args["inputs"].([]*model.CreateMachineInput)), true
 	case "Mutation.createMinionSessionFolder":
 		if e.ComplexityRoot.Mutation.CreateMinionSessionFolder == nil {
 			break
@@ -13807,28 +13854,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteHash(childComplexity, args["id"].(string)), true
-	case "Mutation.deleteHost":
-		if e.ComplexityRoot.Mutation.DeleteHost == nil {
+	case "Mutation.deleteMachine":
+		if e.ComplexityRoot.Mutation.DeleteMachine == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_deleteHost_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_deleteMachine_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteHost(childComplexity, args["id"].(string)), true
-	case "Mutation.deleteHosts":
-		if e.ComplexityRoot.Mutation.DeleteHosts == nil {
+		return e.ComplexityRoot.Mutation.DeleteMachine(childComplexity, args["id"].(string)), true
+	case "Mutation.deleteMachines":
+		if e.ComplexityRoot.Mutation.DeleteMachines == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_deleteHosts_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_deleteMachines_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteHosts(childComplexity, args["ids"].([]string)), true
+		return e.ComplexityRoot.Mutation.DeleteMachines(childComplexity, args["ids"].([]string)), true
 	case "Mutation.deleteMinionSessionFolder":
 		if e.ComplexityRoot.Mutation.DeleteMinionSessionFolder == nil {
 			break
@@ -14964,17 +15011,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateHash(childComplexity, args["id"].(string), args["input"].(model.UpdateHashInput)), true
-	case "Mutation.updateHost":
-		if e.ComplexityRoot.Mutation.UpdateHost == nil {
+	case "Mutation.updateMachine":
+		if e.ComplexityRoot.Mutation.UpdateMachine == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_updateHost_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_updateMachine_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateHost(childComplexity, args["id"].(string), args["input"].(model.UpdateHostInput)), true
+		return e.ComplexityRoot.Mutation.UpdateMachine(childComplexity, args["id"].(string), args["input"].(model.UpdateMachineInput)), true
 	case "Mutation.updateMinionSessionFolder":
 		if e.ComplexityRoot.Mutation.UpdateMinionSessionFolder == nil {
 			break
@@ -15788,12 +15835,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.OperatorFocus.HashID(childComplexity), true
-	case "OperatorFocus.hostId":
-		if e.ComplexityRoot.OperatorFocus.HostID == nil {
+	case "OperatorFocus.machineId":
+		if e.ComplexityRoot.OperatorFocus.MachineID == nil {
 			break
 		}
 
-		return e.ComplexityRoot.OperatorFocus.HostID(childComplexity), true
+		return e.ComplexityRoot.OperatorFocus.MachineID(childComplexity), true
 	case "OperatorFocus.minionTaskId":
 		if e.ComplexityRoot.OperatorFocus.MinionTaskID == nil {
 			break
@@ -16164,29 +16211,40 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Hashes(childComplexity, args["operationId"].(string), args["search"].(*string), args["updatedSince"].(*string), args["statuses"].([]models.HashStatus), args["tags"].([]string), args["hasCredential"].(*bool), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
-	case "Query.host":
-		if e.ComplexityRoot.Query.Host == nil {
+
+	case "Query.machine":
+		if e.ComplexityRoot.Query.Machine == nil {
 			break
 		}
 
-		args, err := ec.field_Query_host_args(ctx, rawArgs)
+		args, err := ec.field_Query_machine_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Host(childComplexity, args["id"].(string)), true
-	case "Query.hosts":
-		if e.ComplexityRoot.Query.Hosts == nil {
+		return e.ComplexityRoot.Query.Machine(childComplexity, args["id"].(string)), true
+	case "Query.machineSessions":
+		if e.ComplexityRoot.Query.MachineSessions == nil {
 			break
 		}
 
-		args, err := ec.field_Query_hosts_args(ctx, rawArgs)
+		args, err := ec.field_Query_machineSessions_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Hosts(childComplexity, args["operationId"].(string), args["search"].(*string), args["updatedSince"].(*string), args["sortBy"].(*model.HostSortField), args["sortDirection"].(*model.SortDirection), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
+		return e.ComplexityRoot.Query.MachineSessions(childComplexity, args["machineId"].(string)), true
+	case "Query.machines":
+		if e.ComplexityRoot.Query.Machines == nil {
+			break
+		}
 
+		args, err := ec.field_Query_machines_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Machines(childComplexity, args["operationId"].(string), args["search"].(*string), args["updatedSince"].(*string), args["sortBy"].(*model.MachineSortField), args["sortDirection"].(*model.SortDirection), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string)), true
 	case "Query.me":
 		if e.ComplexityRoot.Query.Me == nil {
 			break
@@ -16730,17 +16788,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Operations(childComplexity, args["search"].(*string), args["sortBy"].(*model.OperationSortField), args["sortDirection"].(*model.SortDirection), args["first"].(*int), args["after"].(*string), args["last"].(*int), args["before"].(*string), args["member"].(*bool)), true
-	case "Query.parseHostImport":
-		if e.ComplexityRoot.Query.ParseHostImport == nil {
+	case "Query.parseMachineImport":
+		if e.ComplexityRoot.Query.ParseMachineImport == nil {
 			break
 		}
 
-		args, err := ec.field_Query_parseHostImport_args(ctx, rawArgs)
+		args, err := ec.field_Query_parseMachineImport_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.ParseHostImport(childComplexity, args["text"].(string)), true
+		return e.ComplexityRoot.Query.ParseMachineImport(childComplexity, args["text"].(string)), true
 	case "Query.recordings":
 		if e.ComplexityRoot.Query.Recordings == nil {
 			break
@@ -16807,6 +16865,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Session(childComplexity, args["id"].(string)), true
+	case "Query.sessionMachine":
+		if e.ComplexityRoot.Query.SessionMachine == nil {
+			break
+		}
+
+		args, err := ec.field_Query_sessionMachine_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.SessionMachine(childComplexity, args["sessionId"].(string)), true
 	case "Query.sessions":
 		if e.ComplexityRoot.Query.Sessions == nil {
 			break
@@ -18959,17 +19028,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Subscription.HashChanged(childComplexity, args["operationId"].(string)), true
-	case "Subscription.hostChanged":
-		if e.ComplexityRoot.Subscription.HostChanged == nil {
+	case "Subscription.machineChanged":
+		if e.ComplexityRoot.Subscription.MachineChanged == nil {
 			break
 		}
 
-		args, err := ec.field_Subscription_hostChanged_args(ctx, rawArgs)
+		args, err := ec.field_Subscription_machineChanged_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Subscription.HostChanged(childComplexity, args["operationId"].(string)), true
+		return e.ComplexityRoot.Subscription.MachineChanged(childComplexity, args["operationId"].(string)), true
 	case "Subscription.minionListenerChanged":
 		if e.ComplexityRoot.Subscription.MinionListenerChanged == nil {
 			break
@@ -20603,7 +20672,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputCreateCredentialInput,
 		ec.unmarshalInputCreateCustomTimelineEventInput,
 		ec.unmarshalInputCreateHashInput,
-		ec.unmarshalInputCreateHostInput,
+		ec.unmarshalInputCreateMachineInput,
 		ec.unmarshalInputCreateOperationInput,
 		ec.unmarshalInputCreateTaskInput,
 		ec.unmarshalInputCreateUserInput,
@@ -20638,7 +20707,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputUpdateCredentialInput,
 		ec.unmarshalInputUpdateCustomTimelineEventInput,
 		ec.unmarshalInputUpdateHashInput,
-		ec.unmarshalInputUpdateHostInput,
+		ec.unmarshalInputUpdateMachineInput,
 		ec.unmarshalInputUpdateOperationInput,
 		ec.unmarshalInputUpdateOwnProfileInput,
 		ec.unmarshalInputUpdateTaskInput,
@@ -22135,9 +22204,9 @@ type BulkError {
   message: String!
 }
 
-type HostsCreated {
-  # The hosts made, in input order (those that failed left out).
-  hosts: [Host!]!
+type MachinesCreated {
+  # The machines made, in input order (those that failed left out).
+  machines: [Machine!]!
   errors: [BulkError!]!
 }
 
@@ -22164,9 +22233,9 @@ type MinionTasksQueued {
 }
 
 extend type Mutation {
-  createHosts(operationId: ID!, inputs: [CreateHostInput!]!): HostsCreated!
+  createMachines(operationId: ID!, inputs: [CreateMachineInput!]!): MachinesCreated!
     @hasPermission(permission: "operation:member")
-  deleteHosts(ids: [ID!]!): BulkDeleted!
+  deleteMachines(ids: [ID!]!): BulkDeleted!
     @hasPermission(permission: "operation:member")
   createCredentials(operationId: ID!, inputs: [CreateCredentialInput!]!): CredentialsCreated!
     @hasPermission(permission: "operation:member")
@@ -23393,6 +23462,11 @@ type FsMachineSession {
   user: String
   # CLOSED sessions run no tasks.
   state: String!
+  connected: Boolean!
+  archived: Boolean!
+  connKind: String
+  lateAt: DateTime
+  lostAt: DateTime
   lastSeenAt: DateTime
 }
 
@@ -23568,7 +23642,7 @@ type OperatorFocus {
   # scoped one, so it is reported separately rather than folded in.
   wikiOperationId: ID
   wikiDocumentId: ID
-  hostId: ID
+  machineId: ID
   credentialId: ID
   hashId: ID
   taskId: ID
@@ -23597,7 +23671,7 @@ input OperatorFocusInput {
   operationId: ID
   wikiOperationId: ID
   wikiDocumentId: ID
-  hostId: ID
+  machineId: ID
   credentialId: ID
   hashId: ID
   taskId: ID
@@ -23867,24 +23941,22 @@ extend type Credential {
   sourceHashes: [Hash!]!
 }
 `, BuiltIn: false},
-	{Name: "../schema/hosts.graphql", Input: `# =============================================================================
-# Findings — Hosts
+	{Name: "../schema/machines.graphql", Input: `# =============================================================================
+# Findings — Machines
 # =============================================================================
 #
-# Hosts are an operation-scoped record of discovered machines on a target
-# network. They carry just enough structure — interfaces (network segments) and
-# routes (pivots/gateways) — for the frontend to derive a network topology.
+# Machines are an operation-scoped record of target machines — auto-registered
+# when a minion session checks in (keyed by machineKey) or manually recorded
+# during recon. They carry interfaces (network segments), routes (pivots /
+# gateways), and logins (identity footprints) for the frontend to derive a
+# network topology.
 #
 # Edges are never stored. The topology graph is a projection the client
-# computes: hosts sharing an interface subnet (same CIDR) sit on the same
-# segment, and a route whose gateway IP is owned by another host reveals a
-# pivot. Because edges are derived, the graph can never go stale relative to
-# its hosts.
+# computes: machines sharing an interface subnet (same CIDR) sit on the same
+# segment, and a route whose gateway IP is owned by another machine reveals a
+# pivot.
 
-# Sortable columns for the ` + "`" + `hosts` + "`" + ` query. Only the columns the UI exposes as
-# sortable are listed; the default (and the historical order) is CREATED_AT
-# descending. HOSTNAME and OS sort case-insensitively.
-enum HostSortField {
+enum MachineSortField {
   HOSTNAME
   OS
   CREATED_AT
@@ -23892,28 +23964,18 @@ enum HostSortField {
 
 # --- Types ---
 
-# A single network interface on a host. Addresses are in CIDR form
-# ("10.0.5.12/24") — the prefix length is what lets the client cluster hosts
-# into subnets.
 type NetworkInterface {
   name: String!
   mac: String!
   addresses: [String!]!
 }
 
-# A single routing-table entry. A route's gateway is the next-hop IP used to
-# reach destination; when that gateway belongs to another host it surfaces as a
-# pivot edge. Destination "0.0.0.0/0" is the default route.
 type Route {
   destination: String!
   gateway: String!
   interface: String!
 }
 
-# A user footprint parsed from ` + "`" + `last` + "`" + ` output — the identity layer of the
-# topology. The same ` + "`" + `user` + "`" + ` across hosts is a credential-reuse lead; ` + "`" + `from` + "`" + `
-# (the source host a session came from) is an observed access path. ` + "`" + `count` + "`" + `
-# collapses repeated sessions of the same (user, from) pair.
 type Login {
   user: String!
   from: String!
@@ -23922,29 +23984,20 @@ type Login {
   count: Int!
 }
 
-type Host {
+type Machine {
   id: ID!
-  # Counts the row's changes: of two copies, the one with the higher rev is
-  # the newer (a mutation's answer can come after live updates).
   rev: Int!
   operationId: ID!
-  # Full parent Operation. Used by views where a row may belong to any
-  # operation. In scoped views the operation is implicit — skip this field to
-  # avoid a DB round-trip per row.
   operation: Operation!
+  # Stable machine key from minion sessions (FsMachineKey), or null when
+  # manually created during recon.
+  machineKey: String
   hostname: String!
-  # What the machine is to the engagement — its role, why it matters, what is
-  # notable about it. Distinct from ` + "`" + `os` + "`" + `, which is only a fingerprint. Empty
-  # string when unset.
   description: String!
   interfaces: [NetworkInterface!]!
   routes: [Route!]!
   logins: [Login!]!
-  # Free-text OS fingerprint, e.g. "Windows Server 2019". Empty string when unset.
   os: String!
-  # Visual identity, same triple as WikiDocument: emoji glyph OR lucide icon
-  # name (mutually exclusive), plus an optional color for the icon variant.
-  # All empty = default — the client derives a glyph from the OS field.
   emoji: String!
   icon: String!
   color: String!
@@ -23953,24 +24006,23 @@ type Host {
   updatedAt: DateTime!
 }
 
-type HostEdge {
-  node: Host!
+type MachineEdge {
+  node: Machine!
   cursor: String!
 }
 
-type HostConnection {
-  edges: [HostEdge!]!
-  # The edges' nodes: what most reads want.
-  nodes: [Host!]!
+type MachineConnection {
+  edges: [MachineEdge!]!
+  nodes: [Machine!]!
   pageInfo: PageInfo!
   totalCount: Int!
 }
 
-type HostEvent {
+type MachineEvent {
   action: EventAction!
-  hostId: ID!
+  machineId: ID!
   operationId: ID!
-  host: Host
+  machine: Machine
 }
 
 # --- Inputs ---
@@ -23987,8 +24039,6 @@ input RouteInput {
   interface: String
 }
 
-# A user footprint to record on a host. Only ` + "`" + `user` + "`" + ` is required; ` + "`" + `from` + "`" + `/` + "`" + `tty` + "`" + `/
-# ` + "`" + `lastSeen` + "`" + ` are optional context and ` + "`" + `count` + "`" + ` defaults to 1 when omitted.
 input LoginInput {
   user: String!
   from: String
@@ -23997,7 +24047,7 @@ input LoginInput {
   count: Int
 }
 
-input CreateHostInput {
+input CreateMachineInput {
   hostname: String!
   description: String
   interfaces: [NetworkInterfaceInput!]
@@ -24009,11 +24059,7 @@ input CreateHostInput {
   color: String
 }
 
-# UpdateHostInput is a partial update — every field is nullable. Omit a field to
-# leave it unchanged; pass interfaces/routes/logins to replace the whole list.
-input UpdateHostInput {
-  # The rev it was read at: when given, a row another write moved past it
-  # is not changed (CONFLICT), so no write is lost to another.
+input UpdateMachineInput {
   expectedRev: Int
   hostname: String
   description: String
@@ -24021,8 +24067,6 @@ input UpdateHostInput {
   routes: [RouteInput!]
   logins: [LoginInput!]
   os: String
-  # Pass an explicit empty string to clear emoji/icon/color back to the
-  # OS-derived default; omit (null) to leave unchanged.
   emoji: String
   icon: String
   color: String
@@ -24031,101 +24075,98 @@ input UpdateHostInput {
 # --- Queries ---
 
 extend type Query {
-  host(id: ID!): Host!
+  machine(id: ID!): Machine!
     @hasPermission(permission: "operation:member")
 
-  hosts(
+  # Resolves the Findings Machine linked to a minion session (null only for a
+  # reserved session that has not checked in yet).
+  sessionMachine(sessionId: ID!): Machine
+    @hasPermission(permission: "operation:member")
+
+  # Lists minion sessions belonging to a session-backed Machine (empty for
+  # manual recon entries).
+  machineSessions(machineId: ID!): [FsMachineSession!]!
+    @hasPermission(permission: "operation:member")
+
+  machines(
     operationId: ID!
     search: String
-    # Only rows made or changed at or after this time (ISO 8601): a change
-    # feed, read with the newest updatedAt seen. A deletion is not a row:
-    # the *Changed subscriptions say it (DELETED).
     updatedSince: DateTime
-    # Sort column + direction. Cursors are minted per sort mode, so
-    # changing the sort restarts pagination (see SortDirection).
-    sortBy: HostSortField = CREATED_AT
+    sortBy: MachineSortField = CREATED_AT
     sortDirection: SortDirection = DESC
     first: Int = 20
     after: String
     last: Int
     before: String
-  ): HostConnection!
+  ): MachineConnection!
     @hasPermission(permission: "operation:member")
 }
 
 # --- Mutations ---
 
 extend type Mutation {
-  createHost(operationId: ID!, input: CreateHostInput!): Host!
+  createMachine(operationId: ID!, input: CreateMachineInput!): Machine!
     @hasPermission(permission: "operation:member")
 
-  updateHost(id: ID!, input: UpdateHostInput!): Host!
+  updateMachine(id: ID!, input: UpdateMachineInput!): Machine!
     @hasPermission(permission: "operation:member")
 
-  deleteHost(id: ID!): Boolean!
+  deleteMachine(id: ID!): Boolean!
     @hasPermission(permission: "operation:member")
 }
 
 # --- Subscriptions ---
 
 extend type Subscription {
-  hostChanged(operationId: ID!): HostEvent!
+  machineChanged(operationId: ID!): MachineEvent!
     @hasPermission(permission: "operation:member")
 }
 
-# What parseHostImport read of a command's output: ` + "`" + `ip a` + "`" + `, ` + "`" + `ip ro` + "`" + `, ` + "`" + `last` + "`" + `,
-# or Windows's ` + "`" + `ipconfig /all` + "`" + ` (English or Russian). The host's interfaces,
-# routes, logins and name, and each line as it was read, for showing which
-# parts were taken.
-type HostImport {
-  # ip-addr, ip-route, last or ipconfig; null when the output is none of them.
+# What parseMachineImport read of a command's output: ` + "`" + `ip a` + "`" + `, ` + "`" + `ip ro` + "`" + `, ` + "`" + `last` + "`" + `,
+# or Windows's ` + "`" + `ipconfig /all` + "`" + ` (English or Russian).
+type MachineImport {
   command: String
-  # Why no command was recognised; null when one was.
   commandError: String
-  lines: [HostImportLine!]!
-  interfaces: [HostImportInterface!]!
-  routes: [HostImportRoute!]!
-  logins: [HostImportLogin!]!
-  # The machine's name, when the command says it (ipconfig's Host Name).
+  lines: [MachineImportLine!]!
+  interfaces: [MachineImportInterface!]!
+  routes: [MachineImportRoute!]!
+  logins: [MachineImportLogin!]!
   hostname: String!
   errorCount: Int!
   usedCount: Int!
   skippedCount: Int!
 }
 
-# A line of the output: its text in segments (together, the line), each
-# with how it was read; error says why the line was refused.
-type HostImportLine {
+type MachineImportLine {
   raw: String!
-  segments: [HostImportSegment!]!
+  segments: [MachineImportSegment!]!
   error: String
 }
 
-type HostImportSegment {
+type MachineImportSegment {
   text: String!
-  role: HostImportRole!
+  role: MachineImportRole!
 }
 
-enum HostImportRole {
+enum MachineImportRole {
   used
   skipped
   error
 }
 
-type HostImportInterface {
+type MachineImportInterface {
   name: String!
   mac: String!
   addresses: [String!]!
 }
 
-type HostImportRoute {
+type MachineImportRoute {
   destination: String!
   gateway: String!
   interface: String!
 }
 
-# A user's logins from one place ("" from: local), counted.
-type HostImportLogin {
+type MachineImportLogin {
   user: String!
   from: String!
   tty: String!
@@ -24134,9 +24175,7 @@ type HostImportLogin {
 }
 
 extend type Query {
-  # parseHostImport reads a command's output (1 MiB at most) into what
-  # createHost and updateHost take: the host form's Magic import.
-  parseHostImport(text: String!): HostImport!
+  parseMachineImport(text: String!): MachineImport!
     @hasPermission(permission: "operation:member")
 }
 `, BuiltIn: false},
@@ -30312,7 +30351,7 @@ func (ec *executionContext) field_Mutation_createHash_args(ctx context.Context, 
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_createHost_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_createMachine_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "operationId", ec.unmarshalNID2string)
@@ -30320,7 +30359,7 @@ func (ec *executionContext) field_Mutation_createHost_args(ctx context.Context, 
 		return nil, err
 	}
 	args["operationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNCreateHostInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateHostInput)
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNCreateMachineInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateMachineInput)
 	if err != nil {
 		return nil, err
 	}
@@ -30328,7 +30367,7 @@ func (ec *executionContext) field_Mutation_createHost_args(ctx context.Context, 
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_createHosts_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_createMachines_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "operationId", ec.unmarshalNID2string)
@@ -30336,7 +30375,7 @@ func (ec *executionContext) field_Mutation_createHosts_args(ctx context.Context,
 		return nil, err
 	}
 	args["operationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "inputs", ec.unmarshalNCreateHostInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateHostInputᚄ)
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "inputs", ec.unmarshalNCreateMachineInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateMachineInputᚄ)
 	if err != nil {
 		return nil, err
 	}
@@ -30664,7 +30703,7 @@ func (ec *executionContext) field_Mutation_deleteHash_args(ctx context.Context, 
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_deleteHost_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_deleteMachine_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
@@ -30675,7 +30714,7 @@ func (ec *executionContext) field_Mutation_deleteHost_args(ctx context.Context, 
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_deleteHosts_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_deleteMachines_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "ids", ec.unmarshalNID2ᚕstringᚄ)
@@ -32247,7 +32286,7 @@ func (ec *executionContext) field_Mutation_updateHash_args(ctx context.Context, 
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_updateHost_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_updateMachine_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
@@ -32255,7 +32294,7 @@ func (ec *executionContext) field_Mutation_updateHost_args(ctx context.Context, 
 		return nil, err
 	}
 	args["id"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNUpdateHostInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐUpdateHostInput)
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input", ec.unmarshalNUpdateMachineInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐUpdateMachineInput)
 	if err != nil {
 		return nil, err
 	}
@@ -32990,7 +33029,18 @@ func (ec *executionContext) field_Query_hashes_args(ctx context.Context, rawArgs
 	return args, nil
 }
 
-func (ec *executionContext) field_Query_host_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Query_machineSessions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "machineId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["machineId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_machine_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
@@ -33001,7 +33051,7 @@ func (ec *executionContext) field_Query_host_args(ctx context.Context, rawArgs m
 	return args, nil
 }
 
-func (ec *executionContext) field_Query_hosts_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Query_machines_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "operationId", ec.unmarshalNID2string)
@@ -33019,7 +33069,7 @@ func (ec *executionContext) field_Query_hosts_args(ctx context.Context, rawArgs 
 		return nil, err
 	}
 	args["updatedSince"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "sortBy", ec.unmarshalOHostSortField2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostSortField)
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "sortBy", ec.unmarshalOMachineSortField2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineSortField)
 	if err != nil {
 		return nil, err
 	}
@@ -34247,7 +34297,7 @@ func (ec *executionContext) field_Query_operations_args(ctx context.Context, raw
 	return args, nil
 }
 
-func (ec *executionContext) field_Query_parseHostImport_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Query_parseMachineImport_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "text", ec.unmarshalNString2string)
@@ -34413,6 +34463,17 @@ func (ec *executionContext) field_Query_registryBrowserValues_args(ctx context.C
 }
 
 func (ec *executionContext) field_Query_registryBrowser_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["sessionId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_sessionMachine_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sessionId", ec.unmarshalNID2string)
@@ -35308,7 +35369,7 @@ func (ec *executionContext) field_Subscription_hashChanged_args(ctx context.Cont
 	return args, nil
 }
 
-func (ec *executionContext) field_Subscription_hostChanged_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Subscription_machineChanged_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "operationId", ec.unmarshalNID2string)
@@ -55127,6 +55188,16 @@ func (ec *executionContext) fieldContext_FsMachine_sessions(_ context.Context, f
 				return ec.fieldContext_FsMachineSession_user(ctx, field)
 			case "state":
 				return ec.fieldContext_FsMachineSession_state(ctx, field)
+			case "connected":
+				return ec.fieldContext_FsMachineSession_connected(ctx, field)
+			case "archived":
+				return ec.fieldContext_FsMachineSession_archived(ctx, field)
+			case "connKind":
+				return ec.fieldContext_FsMachineSession_connKind(ctx, field)
+			case "lateAt":
+				return ec.fieldContext_FsMachineSession_lateAt(ctx, field)
+			case "lostAt":
+				return ec.fieldContext_FsMachineSession_lostAt(ctx, field)
 			case "lastSeenAt":
 				return ec.fieldContext_FsMachineSession_lastSeenAt(ctx, field)
 			}
@@ -55342,6 +55413,151 @@ func (ec *executionContext) fieldContext_FsMachineSession_state(_ context.Contex
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsMachineSession_connected(ctx context.Context, field graphql.CollectedField, obj *model.FsMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsMachineSession_connected,
+		func(ctx context.Context) (any, error) {
+			return obj.Connected, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsMachineSession_connected(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsMachineSession_archived(ctx context.Context, field graphql.CollectedField, obj *model.FsMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsMachineSession_archived,
+		func(ctx context.Context) (any, error) {
+			return obj.Archived, nil
+		},
+		nil,
+		ec.marshalNBoolean2bool,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsMachineSession_archived(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsMachineSession_connKind(ctx context.Context, field graphql.CollectedField, obj *model.FsMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsMachineSession_connKind,
+		func(ctx context.Context) (any, error) {
+			return obj.ConnKind, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsMachineSession_connKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsMachineSession_lateAt(ctx context.Context, field graphql.CollectedField, obj *model.FsMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsMachineSession_lateAt,
+		func(ctx context.Context) (any, error) {
+			return obj.LateAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsMachineSession_lateAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _FsMachineSession_lostAt(ctx context.Context, field graphql.CollectedField, obj *model.FsMachineSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_FsMachineSession_lostAt,
+		func(ctx context.Context) (any, error) {
+			return obj.LostAt, nil
+		},
+		nil,
+		ec.marshalODateTime2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_FsMachineSession_lostAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "FsMachineSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
 		},
 	}
 	return fc, nil
@@ -57105,1848 +57321,6 @@ func (ec *executionContext) fieldContext_HashEvent_hash(_ context.Context, field
 	return fc, nil
 }
 
-func (ec *executionContext) _Host_id(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_id,
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Host().ID(ctx, obj)
-		},
-		nil,
-		ec.marshalNID2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type ID does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_rev(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_rev,
-		func(ctx context.Context) (any, error) {
-			return obj.Rev, nil
-		},
-		nil,
-		ec.marshalNInt2int64,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_rev(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Int does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_operationId(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_operationId,
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Host().OperationID(ctx, obj)
-		},
-		nil,
-		ec.marshalNID2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_operationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type ID does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_operation(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_operation,
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Host().Operation(ctx, obj)
-		},
-		nil,
-		ec.marshalNOperation2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐOperation,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_operation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "id":
-				return ec.fieldContext_Operation_id(ctx, field)
-			case "name":
-				return ec.fieldContext_Operation_name(ctx, field)
-			case "description":
-				return ec.fieldContext_Operation_description(ctx, field)
-			case "members":
-				return ec.fieldContext_Operation_members(ctx, field)
-			case "createdAt":
-				return ec.fieldContext_Operation_createdAt(ctx, field)
-			case "updatedAt":
-				return ec.fieldContext_Operation_updatedAt(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type Operation", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_hostname(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_hostname,
-		func(ctx context.Context) (any, error) {
-			return obj.Hostname, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_hostname(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_description(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_description,
-		func(ctx context.Context) (any, error) {
-			return obj.Description, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_interfaces(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_interfaces,
-		func(ctx context.Context) (any, error) {
-			return obj.Interfaces, nil
-		},
-		nil,
-		ec.marshalNNetworkInterface2ᚕgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐInterfaceᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_interfaces(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "name":
-				return ec.fieldContext_NetworkInterface_name(ctx, field)
-			case "mac":
-				return ec.fieldContext_NetworkInterface_mac(ctx, field)
-			case "addresses":
-				return ec.fieldContext_NetworkInterface_addresses(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type NetworkInterface", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_routes(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_routes,
-		func(ctx context.Context) (any, error) {
-			return obj.Routes, nil
-		},
-		nil,
-		ec.marshalNRoute2ᚕgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐRouteᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_routes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "destination":
-				return ec.fieldContext_Route_destination(ctx, field)
-			case "gateway":
-				return ec.fieldContext_Route_gateway(ctx, field)
-			case "interface":
-				return ec.fieldContext_Route_interface(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type Route", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_logins(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_logins,
-		func(ctx context.Context) (any, error) {
-			return obj.Logins, nil
-		},
-		nil,
-		ec.marshalNLogin2ᚕgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐLoginᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_logins(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "user":
-				return ec.fieldContext_Login_user(ctx, field)
-			case "from":
-				return ec.fieldContext_Login_from(ctx, field)
-			case "tty":
-				return ec.fieldContext_Login_tty(ctx, field)
-			case "lastSeen":
-				return ec.fieldContext_Login_lastSeen(ctx, field)
-			case "count":
-				return ec.fieldContext_Login_count(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type Login", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_os(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_os,
-		func(ctx context.Context) (any, error) {
-			return obj.OS, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_os(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_emoji(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_emoji,
-		func(ctx context.Context) (any, error) {
-			return obj.Emoji, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_emoji(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_icon(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_icon,
-		func(ctx context.Context) (any, error) {
-			return obj.Icon, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_icon(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_color(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_color,
-		func(ctx context.Context) (any, error) {
-			return obj.Color, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_color(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_createdBy(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_createdBy,
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Host().CreatedBy(ctx, obj)
-		},
-		nil,
-		ec.marshalOUser2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐUser,
-		true,
-		false,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_createdBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "id":
-				return ec.fieldContext_User_id(ctx, field)
-			case "username":
-				return ec.fieldContext_User_username(ctx, field)
-			case "roles":
-				return ec.fieldContext_User_roles(ctx, field)
-			case "active":
-				return ec.fieldContext_User_active(ctx, field)
-			case "authSource":
-				return ec.fieldContext_User_authSource(ctx, field)
-			case "createdAt":
-				return ec.fieldContext_User_createdAt(ctx, field)
-			case "updatedAt":
-				return ec.fieldContext_User_updatedAt(ctx, field)
-			case "hiddenIdentities":
-				return ec.fieldContext_User_hiddenIdentities(ctx, field)
-			case "skillDownloadedVersion":
-				return ec.fieldContext_User_skillDownloadedVersion(ctx, field)
-			case "skillDownloadedAt":
-				return ec.fieldContext_User_skillDownloadedAt(ctx, field)
-			case "skillUpdateSnoozedVersion":
-				return ec.fieldContext_User_skillUpdateSnoozedVersion(ctx, field)
-			case "completedGuides":
-				return ec.fieldContext_User_completedGuides(ctx, field)
-			case "frequentIcons":
-				return ec.fieldContext_User_frequentIcons(ctx, field)
-			case "recentOperations":
-				return ec.fieldContext_User_recentOperations(ctx, field)
-			case "apiKey":
-				return ec.fieldContext_User_apiKey(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type User", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_createdAt(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_createdAt,
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Host().CreatedAt(ctx, obj)
-		},
-		nil,
-		ec.marshalNDateTime2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type DateTime does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Host_updatedAt(ctx context.Context, field graphql.CollectedField, obj *models.Host) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_Host_updatedAt,
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Host().UpdatedAt(ctx, obj)
-		},
-		nil,
-		ec.marshalNDateTime2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_Host_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Host",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type DateTime does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.HostConnection) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostConnection_edges,
-		func(ctx context.Context) (any, error) {
-			return obj.Edges, nil
-		},
-		nil,
-		ec.marshalNHostEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostEdgeᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostConnection_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostConnection",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "node":
-				return ec.fieldContext_HostEdge_node(ctx, field)
-			case "cursor":
-				return ec.fieldContext_HostEdge_cursor(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type HostEdge", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *model.HostConnection) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostConnection_nodes,
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.HostConnection().Nodes(ctx, obj)
-		},
-		nil,
-		ec.marshalNHost2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHostᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostConnection_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostConnection",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "id":
-				return ec.fieldContext_Host_id(ctx, field)
-			case "rev":
-				return ec.fieldContext_Host_rev(ctx, field)
-			case "operationId":
-				return ec.fieldContext_Host_operationId(ctx, field)
-			case "operation":
-				return ec.fieldContext_Host_operation(ctx, field)
-			case "hostname":
-				return ec.fieldContext_Host_hostname(ctx, field)
-			case "description":
-				return ec.fieldContext_Host_description(ctx, field)
-			case "interfaces":
-				return ec.fieldContext_Host_interfaces(ctx, field)
-			case "routes":
-				return ec.fieldContext_Host_routes(ctx, field)
-			case "logins":
-				return ec.fieldContext_Host_logins(ctx, field)
-			case "os":
-				return ec.fieldContext_Host_os(ctx, field)
-			case "emoji":
-				return ec.fieldContext_Host_emoji(ctx, field)
-			case "icon":
-				return ec.fieldContext_Host_icon(ctx, field)
-			case "color":
-				return ec.fieldContext_Host_color(ctx, field)
-			case "createdBy":
-				return ec.fieldContext_Host_createdBy(ctx, field)
-			case "createdAt":
-				return ec.fieldContext_Host_createdAt(ctx, field)
-			case "updatedAt":
-				return ec.fieldContext_Host_updatedAt(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type Host", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.HostConnection) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostConnection_pageInfo,
-		func(ctx context.Context) (any, error) {
-			return obj.PageInfo, nil
-		},
-		nil,
-		ec.marshalNPageInfo2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋpaginationᚐPageInfo,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostConnection_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostConnection",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "hasNextPage":
-				return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
-			case "hasPreviousPage":
-				return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
-			case "startCursor":
-				return ec.fieldContext_PageInfo_startCursor(ctx, field)
-			case "endCursor":
-				return ec.fieldContext_PageInfo_endCursor(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostConnection_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.HostConnection) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostConnection_totalCount,
-		func(ctx context.Context) (any, error) {
-			return obj.TotalCount, nil
-		},
-		nil,
-		ec.marshalNInt2int,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostConnection_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostConnection",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Int does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostEdge_node(ctx context.Context, field graphql.CollectedField, obj *model.HostEdge) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostEdge_node,
-		func(ctx context.Context) (any, error) {
-			return obj.Node, nil
-		},
-		nil,
-		ec.marshalNHost2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostEdge_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostEdge",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "id":
-				return ec.fieldContext_Host_id(ctx, field)
-			case "rev":
-				return ec.fieldContext_Host_rev(ctx, field)
-			case "operationId":
-				return ec.fieldContext_Host_operationId(ctx, field)
-			case "operation":
-				return ec.fieldContext_Host_operation(ctx, field)
-			case "hostname":
-				return ec.fieldContext_Host_hostname(ctx, field)
-			case "description":
-				return ec.fieldContext_Host_description(ctx, field)
-			case "interfaces":
-				return ec.fieldContext_Host_interfaces(ctx, field)
-			case "routes":
-				return ec.fieldContext_Host_routes(ctx, field)
-			case "logins":
-				return ec.fieldContext_Host_logins(ctx, field)
-			case "os":
-				return ec.fieldContext_Host_os(ctx, field)
-			case "emoji":
-				return ec.fieldContext_Host_emoji(ctx, field)
-			case "icon":
-				return ec.fieldContext_Host_icon(ctx, field)
-			case "color":
-				return ec.fieldContext_Host_color(ctx, field)
-			case "createdBy":
-				return ec.fieldContext_Host_createdBy(ctx, field)
-			case "createdAt":
-				return ec.fieldContext_Host_createdAt(ctx, field)
-			case "updatedAt":
-				return ec.fieldContext_Host_updatedAt(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type Host", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostEdge_cursor(ctx context.Context, field graphql.CollectedField, obj *model.HostEdge) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostEdge_cursor,
-		func(ctx context.Context) (any, error) {
-			return obj.Cursor, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostEdge",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostEvent_action(ctx context.Context, field graphql.CollectedField, obj *model.HostEvent) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostEvent_action,
-		func(ctx context.Context) (any, error) {
-			return obj.Action, nil
-		},
-		nil,
-		ec.marshalNEventAction2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐEventAction,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostEvent_action(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostEvent",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type EventAction does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostEvent_hostId(ctx context.Context, field graphql.CollectedField, obj *model.HostEvent) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostEvent_hostId,
-		func(ctx context.Context) (any, error) {
-			return obj.HostID, nil
-		},
-		nil,
-		ec.marshalNID2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostEvent_hostId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostEvent",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type ID does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostEvent_operationId(ctx context.Context, field graphql.CollectedField, obj *model.HostEvent) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostEvent_operationId,
-		func(ctx context.Context) (any, error) {
-			return obj.OperationID, nil
-		},
-		nil,
-		ec.marshalNID2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostEvent_operationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostEvent",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type ID does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostEvent_host(ctx context.Context, field graphql.CollectedField, obj *model.HostEvent) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostEvent_host,
-		func(ctx context.Context) (any, error) {
-			return obj.Host, nil
-		},
-		nil,
-		ec.marshalOHost2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost,
-		true,
-		false,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostEvent_host(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostEvent",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "id":
-				return ec.fieldContext_Host_id(ctx, field)
-			case "rev":
-				return ec.fieldContext_Host_rev(ctx, field)
-			case "operationId":
-				return ec.fieldContext_Host_operationId(ctx, field)
-			case "operation":
-				return ec.fieldContext_Host_operation(ctx, field)
-			case "hostname":
-				return ec.fieldContext_Host_hostname(ctx, field)
-			case "description":
-				return ec.fieldContext_Host_description(ctx, field)
-			case "interfaces":
-				return ec.fieldContext_Host_interfaces(ctx, field)
-			case "routes":
-				return ec.fieldContext_Host_routes(ctx, field)
-			case "logins":
-				return ec.fieldContext_Host_logins(ctx, field)
-			case "os":
-				return ec.fieldContext_Host_os(ctx, field)
-			case "emoji":
-				return ec.fieldContext_Host_emoji(ctx, field)
-			case "icon":
-				return ec.fieldContext_Host_icon(ctx, field)
-			case "color":
-				return ec.fieldContext_Host_color(ctx, field)
-			case "createdBy":
-				return ec.fieldContext_Host_createdBy(ctx, field)
-			case "createdAt":
-				return ec.fieldContext_Host_createdAt(ctx, field)
-			case "updatedAt":
-				return ec.fieldContext_Host_updatedAt(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type Host", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_command(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_command,
-		func(ctx context.Context) (any, error) {
-			return obj.Command, nil
-		},
-		nil,
-		ec.marshalOString2ᚖstring,
-		true,
-		false,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_command(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_commandError(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_commandError,
-		func(ctx context.Context) (any, error) {
-			return obj.CommandError, nil
-		},
-		nil,
-		ec.marshalOString2ᚖstring,
-		true,
-		false,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_commandError(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_lines(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_lines,
-		func(ctx context.Context) (any, error) {
-			return obj.Lines, nil
-		},
-		nil,
-		ec.marshalNHostImportLine2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportLineᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_lines(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "raw":
-				return ec.fieldContext_HostImportLine_raw(ctx, field)
-			case "segments":
-				return ec.fieldContext_HostImportLine_segments(ctx, field)
-			case "error":
-				return ec.fieldContext_HostImportLine_error(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type HostImportLine", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_interfaces(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_interfaces,
-		func(ctx context.Context) (any, error) {
-			return obj.Interfaces, nil
-		},
-		nil,
-		ec.marshalNHostImportInterface2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportInterfaceᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_interfaces(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "name":
-				return ec.fieldContext_HostImportInterface_name(ctx, field)
-			case "mac":
-				return ec.fieldContext_HostImportInterface_mac(ctx, field)
-			case "addresses":
-				return ec.fieldContext_HostImportInterface_addresses(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type HostImportInterface", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_routes(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_routes,
-		func(ctx context.Context) (any, error) {
-			return obj.Routes, nil
-		},
-		nil,
-		ec.marshalNHostImportRoute2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportRouteᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_routes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "destination":
-				return ec.fieldContext_HostImportRoute_destination(ctx, field)
-			case "gateway":
-				return ec.fieldContext_HostImportRoute_gateway(ctx, field)
-			case "interface":
-				return ec.fieldContext_HostImportRoute_interface(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type HostImportRoute", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_logins(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_logins,
-		func(ctx context.Context) (any, error) {
-			return obj.Logins, nil
-		},
-		nil,
-		ec.marshalNHostImportLogin2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportLoginᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_logins(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "user":
-				return ec.fieldContext_HostImportLogin_user(ctx, field)
-			case "from":
-				return ec.fieldContext_HostImportLogin_from(ctx, field)
-			case "tty":
-				return ec.fieldContext_HostImportLogin_tty(ctx, field)
-			case "lastSeen":
-				return ec.fieldContext_HostImportLogin_lastSeen(ctx, field)
-			case "count":
-				return ec.fieldContext_HostImportLogin_count(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type HostImportLogin", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_hostname(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_hostname,
-		func(ctx context.Context) (any, error) {
-			return obj.Hostname, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_hostname(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_errorCount(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_errorCount,
-		func(ctx context.Context) (any, error) {
-			return obj.ErrorCount, nil
-		},
-		nil,
-		ec.marshalNInt2int,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_errorCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Int does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_usedCount(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_usedCount,
-		func(ctx context.Context) (any, error) {
-			return obj.UsedCount, nil
-		},
-		nil,
-		ec.marshalNInt2int,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_usedCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Int does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImport_skippedCount(ctx context.Context, field graphql.CollectedField, obj *model.HostImport) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImport_skippedCount,
-		func(ctx context.Context) (any, error) {
-			return obj.SkippedCount, nil
-		},
-		nil,
-		ec.marshalNInt2int,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImport_skippedCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImport",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Int does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportInterface_name(ctx context.Context, field graphql.CollectedField, obj *model.HostImportInterface) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportInterface_name,
-		func(ctx context.Context) (any, error) {
-			return obj.Name, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportInterface_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportInterface",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportInterface_mac(ctx context.Context, field graphql.CollectedField, obj *model.HostImportInterface) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportInterface_mac,
-		func(ctx context.Context) (any, error) {
-			return obj.Mac, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportInterface_mac(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportInterface",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportInterface_addresses(ctx context.Context, field graphql.CollectedField, obj *model.HostImportInterface) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportInterface_addresses,
-		func(ctx context.Context) (any, error) {
-			return obj.Addresses, nil
-		},
-		nil,
-		ec.marshalNString2ᚕstringᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportInterface_addresses(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportInterface",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportLine_raw(ctx context.Context, field graphql.CollectedField, obj *model.HostImportLine) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportLine_raw,
-		func(ctx context.Context) (any, error) {
-			return obj.Raw, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportLine_raw(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportLine",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportLine_segments(ctx context.Context, field graphql.CollectedField, obj *model.HostImportLine) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportLine_segments,
-		func(ctx context.Context) (any, error) {
-			return obj.Segments, nil
-		},
-		nil,
-		ec.marshalNHostImportSegment2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportSegmentᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportLine_segments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportLine",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "text":
-				return ec.fieldContext_HostImportSegment_text(ctx, field)
-			case "role":
-				return ec.fieldContext_HostImportSegment_role(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type HostImportSegment", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportLine_error(ctx context.Context, field graphql.CollectedField, obj *model.HostImportLine) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportLine_error,
-		func(ctx context.Context) (any, error) {
-			return obj.Error, nil
-		},
-		nil,
-		ec.marshalOString2ᚖstring,
-		true,
-		false,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportLine_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportLine",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportLogin_user(ctx context.Context, field graphql.CollectedField, obj *model.HostImportLogin) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportLogin_user,
-		func(ctx context.Context) (any, error) {
-			return obj.User, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportLogin_user(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportLogin",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportLogin_from(ctx context.Context, field graphql.CollectedField, obj *model.HostImportLogin) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportLogin_from,
-		func(ctx context.Context) (any, error) {
-			return obj.From, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportLogin_from(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportLogin",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportLogin_tty(ctx context.Context, field graphql.CollectedField, obj *model.HostImportLogin) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportLogin_tty,
-		func(ctx context.Context) (any, error) {
-			return obj.Tty, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportLogin_tty(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportLogin",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportLogin_lastSeen(ctx context.Context, field graphql.CollectedField, obj *model.HostImportLogin) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportLogin_lastSeen,
-		func(ctx context.Context) (any, error) {
-			return obj.LastSeen, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportLogin_lastSeen(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportLogin",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportLogin_count(ctx context.Context, field graphql.CollectedField, obj *model.HostImportLogin) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportLogin_count,
-		func(ctx context.Context) (any, error) {
-			return obj.Count, nil
-		},
-		nil,
-		ec.marshalNInt2int,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportLogin_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportLogin",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Int does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportRoute_destination(ctx context.Context, field graphql.CollectedField, obj *model.HostImportRoute) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportRoute_destination,
-		func(ctx context.Context) (any, error) {
-			return obj.Destination, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportRoute_destination(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportRoute",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportRoute_gateway(ctx context.Context, field graphql.CollectedField, obj *model.HostImportRoute) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportRoute_gateway,
-		func(ctx context.Context) (any, error) {
-			return obj.Gateway, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportRoute_gateway(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportRoute",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportRoute_interface(ctx context.Context, field graphql.CollectedField, obj *model.HostImportRoute) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportRoute_interface,
-		func(ctx context.Context) (any, error) {
-			return obj.Interface, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportRoute_interface(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportRoute",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportSegment_text(ctx context.Context, field graphql.CollectedField, obj *model.HostImportSegment) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportSegment_text,
-		func(ctx context.Context) (any, error) {
-			return obj.Text, nil
-		},
-		nil,
-		ec.marshalNString2string,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportSegment_text(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportSegment",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type String does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostImportSegment_role(ctx context.Context, field graphql.CollectedField, obj *model.HostImportSegment) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostImportSegment_role,
-		func(ctx context.Context) (any, error) {
-			return obj.Role, nil
-		},
-		nil,
-		ec.marshalNHostImportRole2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportRole,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostImportSegment_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostImportSegment",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type HostImportRole does not have child fields")
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostsCreated_hosts(ctx context.Context, field graphql.CollectedField, obj *model.HostsCreated) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostsCreated_hosts,
-		func(ctx context.Context) (any, error) {
-			return obj.Hosts, nil
-		},
-		nil,
-		ec.marshalNHost2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHostᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostsCreated_hosts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostsCreated",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "id":
-				return ec.fieldContext_Host_id(ctx, field)
-			case "rev":
-				return ec.fieldContext_Host_rev(ctx, field)
-			case "operationId":
-				return ec.fieldContext_Host_operationId(ctx, field)
-			case "operation":
-				return ec.fieldContext_Host_operation(ctx, field)
-			case "hostname":
-				return ec.fieldContext_Host_hostname(ctx, field)
-			case "description":
-				return ec.fieldContext_Host_description(ctx, field)
-			case "interfaces":
-				return ec.fieldContext_Host_interfaces(ctx, field)
-			case "routes":
-				return ec.fieldContext_Host_routes(ctx, field)
-			case "logins":
-				return ec.fieldContext_Host_logins(ctx, field)
-			case "os":
-				return ec.fieldContext_Host_os(ctx, field)
-			case "emoji":
-				return ec.fieldContext_Host_emoji(ctx, field)
-			case "icon":
-				return ec.fieldContext_Host_icon(ctx, field)
-			case "color":
-				return ec.fieldContext_Host_color(ctx, field)
-			case "createdBy":
-				return ec.fieldContext_Host_createdBy(ctx, field)
-			case "createdAt":
-				return ec.fieldContext_Host_createdAt(ctx, field)
-			case "updatedAt":
-				return ec.fieldContext_Host_updatedAt(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type Host", field.Name)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _HostsCreated_errors(ctx context.Context, field graphql.CollectedField, obj *model.HostsCreated) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		ec.fieldContext_HostsCreated_errors,
-		func(ctx context.Context) (any, error) {
-			return obj.Errors, nil
-		},
-		nil,
-		ec.marshalNBulkError2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBulkErrorᚄ,
-		true,
-		true,
-	)
-}
-
-func (ec *executionContext) fieldContext_HostsCreated_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "HostsCreated",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			switch field.Name {
-			case "index":
-				return ec.fieldContext_BulkError_index(ctx, field)
-			case "code":
-				return ec.fieldContext_BulkError_code(ctx, field)
-			case "message":
-				return ec.fieldContext_BulkError_message(ctx, field)
-			}
-			return nil, fmt.Errorf("no field named %q was found under type BulkError", field.Name)
-		},
-	}
-	return fc, nil
-}
-
 func (ec *executionContext) _IssuedModuleCredential_credential(ctx context.Context, field graphql.CollectedField, obj *model.IssuedModuleCredential) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -59198,6 +57572,1885 @@ func (ec *executionContext) fieldContext_Login_count(_ context.Context, field gr
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_id(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_id,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Machine().ID(ctx, obj)
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_rev(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_rev,
+		func(ctx context.Context) (any, error) {
+			return obj.Rev, nil
+		},
+		nil,
+		ec.marshalNInt2int64,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_rev(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_operationId(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_operationId,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Machine().OperationID(ctx, obj)
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_operationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_operation(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_operation,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Machine().Operation(ctx, obj)
+		},
+		nil,
+		ec.marshalNOperation2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐOperation,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_operation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Operation_id(ctx, field)
+			case "name":
+				return ec.fieldContext_Operation_name(ctx, field)
+			case "description":
+				return ec.fieldContext_Operation_description(ctx, field)
+			case "members":
+				return ec.fieldContext_Operation_members(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Operation_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Operation_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Operation", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_machineKey(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_machineKey,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Machine().MachineKey(ctx, obj)
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_machineKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_hostname(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_hostname,
+		func(ctx context.Context) (any, error) {
+			return obj.Hostname, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_hostname(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_description(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_description,
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_interfaces(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_interfaces,
+		func(ctx context.Context) (any, error) {
+			return obj.Interfaces, nil
+		},
+		nil,
+		ec.marshalNNetworkInterface2ᚕgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐInterfaceᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_interfaces(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "name":
+				return ec.fieldContext_NetworkInterface_name(ctx, field)
+			case "mac":
+				return ec.fieldContext_NetworkInterface_mac(ctx, field)
+			case "addresses":
+				return ec.fieldContext_NetworkInterface_addresses(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type NetworkInterface", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_routes(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_routes,
+		func(ctx context.Context) (any, error) {
+			return obj.Routes, nil
+		},
+		nil,
+		ec.marshalNRoute2ᚕgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐRouteᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_routes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "destination":
+				return ec.fieldContext_Route_destination(ctx, field)
+			case "gateway":
+				return ec.fieldContext_Route_gateway(ctx, field)
+			case "interface":
+				return ec.fieldContext_Route_interface(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Route", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_logins(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_logins,
+		func(ctx context.Context) (any, error) {
+			return obj.Logins, nil
+		},
+		nil,
+		ec.marshalNLogin2ᚕgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐLoginᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_logins(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "user":
+				return ec.fieldContext_Login_user(ctx, field)
+			case "from":
+				return ec.fieldContext_Login_from(ctx, field)
+			case "tty":
+				return ec.fieldContext_Login_tty(ctx, field)
+			case "lastSeen":
+				return ec.fieldContext_Login_lastSeen(ctx, field)
+			case "count":
+				return ec.fieldContext_Login_count(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Login", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_os(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_os,
+		func(ctx context.Context) (any, error) {
+			return obj.OS, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_os(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_emoji(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_emoji,
+		func(ctx context.Context) (any, error) {
+			return obj.Emoji, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_emoji(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_icon(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_icon,
+		func(ctx context.Context) (any, error) {
+			return obj.Icon, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_icon(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_color(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_color,
+		func(ctx context.Context) (any, error) {
+			return obj.Color, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_color(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_createdBy(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_createdBy,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Machine().CreatedBy(ctx, obj)
+		},
+		nil,
+		ec.marshalOUser2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐUser,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_createdBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_User_id(ctx, field)
+			case "username":
+				return ec.fieldContext_User_username(ctx, field)
+			case "roles":
+				return ec.fieldContext_User_roles(ctx, field)
+			case "active":
+				return ec.fieldContext_User_active(ctx, field)
+			case "authSource":
+				return ec.fieldContext_User_authSource(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_User_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_User_updatedAt(ctx, field)
+			case "hiddenIdentities":
+				return ec.fieldContext_User_hiddenIdentities(ctx, field)
+			case "skillDownloadedVersion":
+				return ec.fieldContext_User_skillDownloadedVersion(ctx, field)
+			case "skillDownloadedAt":
+				return ec.fieldContext_User_skillDownloadedAt(ctx, field)
+			case "skillUpdateSnoozedVersion":
+				return ec.fieldContext_User_skillUpdateSnoozedVersion(ctx, field)
+			case "completedGuides":
+				return ec.fieldContext_User_completedGuides(ctx, field)
+			case "frequentIcons":
+				return ec.fieldContext_User_frequentIcons(ctx, field)
+			case "recentOperations":
+				return ec.fieldContext_User_recentOperations(ctx, field)
+			case "apiKey":
+				return ec.fieldContext_User_apiKey(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type User", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_createdAt(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_createdAt,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Machine().CreatedAt(ctx, obj)
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Machine_updatedAt(ctx context.Context, field graphql.CollectedField, obj *models.Machine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Machine_updatedAt,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Machine().UpdatedAt(ctx, obj)
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Machine_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Machine",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineConnection_edges(ctx context.Context, field graphql.CollectedField, obj *model.MachineConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineConnection_edges,
+		func(ctx context.Context) (any, error) {
+			return obj.Edges, nil
+		},
+		nil,
+		ec.marshalNMachineEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineEdgeᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineConnection_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "node":
+				return ec.fieldContext_MachineEdge_node(ctx, field)
+			case "cursor":
+				return ec.fieldContext_MachineEdge_cursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MachineEdge", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *model.MachineConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineConnection_nodes,
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.MachineConnection().Nodes(ctx, obj)
+		},
+		nil,
+		ec.marshalNMachine2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachineᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineConnection_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineConnection",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Machine_id(ctx, field)
+			case "rev":
+				return ec.fieldContext_Machine_rev(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Machine_operationId(ctx, field)
+			case "operation":
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
+			case "hostname":
+				return ec.fieldContext_Machine_hostname(ctx, field)
+			case "description":
+				return ec.fieldContext_Machine_description(ctx, field)
+			case "interfaces":
+				return ec.fieldContext_Machine_interfaces(ctx, field)
+			case "routes":
+				return ec.fieldContext_Machine_routes(ctx, field)
+			case "logins":
+				return ec.fieldContext_Machine_logins(ctx, field)
+			case "os":
+				return ec.fieldContext_Machine_os(ctx, field)
+			case "emoji":
+				return ec.fieldContext_Machine_emoji(ctx, field)
+			case "icon":
+				return ec.fieldContext_Machine_icon(ctx, field)
+			case "color":
+				return ec.fieldContext_Machine_color(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Machine_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Machine_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *model.MachineConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineConnection_pageInfo,
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		ec.marshalNPageInfo2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋpaginationᚐPageInfo,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineConnection_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "hasNextPage":
+				return ec.fieldContext_PageInfo_hasNextPage(ctx, field)
+			case "hasPreviousPage":
+				return ec.fieldContext_PageInfo_hasPreviousPage(ctx, field)
+			case "startCursor":
+				return ec.fieldContext_PageInfo_startCursor(ctx, field)
+			case "endCursor":
+				return ec.fieldContext_PageInfo_endCursor(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type PageInfo", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineConnection_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.MachineConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineConnection_totalCount,
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineConnection_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineEdge_node(ctx context.Context, field graphql.CollectedField, obj *model.MachineEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineEdge_node,
+		func(ctx context.Context) (any, error) {
+			return obj.Node, nil
+		},
+		nil,
+		ec.marshalNMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineEdge_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Machine_id(ctx, field)
+			case "rev":
+				return ec.fieldContext_Machine_rev(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Machine_operationId(ctx, field)
+			case "operation":
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
+			case "hostname":
+				return ec.fieldContext_Machine_hostname(ctx, field)
+			case "description":
+				return ec.fieldContext_Machine_description(ctx, field)
+			case "interfaces":
+				return ec.fieldContext_Machine_interfaces(ctx, field)
+			case "routes":
+				return ec.fieldContext_Machine_routes(ctx, field)
+			case "logins":
+				return ec.fieldContext_Machine_logins(ctx, field)
+			case "os":
+				return ec.fieldContext_Machine_os(ctx, field)
+			case "emoji":
+				return ec.fieldContext_Machine_emoji(ctx, field)
+			case "icon":
+				return ec.fieldContext_Machine_icon(ctx, field)
+			case "color":
+				return ec.fieldContext_Machine_color(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Machine_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Machine_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineEdge_cursor(ctx context.Context, field graphql.CollectedField, obj *model.MachineEdge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineEdge_cursor,
+		func(ctx context.Context) (any, error) {
+			return obj.Cursor, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineEvent_action(ctx context.Context, field graphql.CollectedField, obj *model.MachineEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineEvent_action,
+		func(ctx context.Context) (any, error) {
+			return obj.Action, nil
+		},
+		nil,
+		ec.marshalNEventAction2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐEventAction,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineEvent_action(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type EventAction does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineEvent_machineId(ctx context.Context, field graphql.CollectedField, obj *model.MachineEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineEvent_machineId,
+		func(ctx context.Context) (any, error) {
+			return obj.MachineID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineEvent_machineId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineEvent_operationId(ctx context.Context, field graphql.CollectedField, obj *model.MachineEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineEvent_operationId,
+		func(ctx context.Context) (any, error) {
+			return obj.OperationID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineEvent_operationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineEvent_machine(ctx context.Context, field graphql.CollectedField, obj *model.MachineEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineEvent_machine,
+		func(ctx context.Context) (any, error) {
+			return obj.Machine, nil
+		},
+		nil,
+		ec.marshalOMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineEvent_machine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Machine_id(ctx, field)
+			case "rev":
+				return ec.fieldContext_Machine_rev(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Machine_operationId(ctx, field)
+			case "operation":
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
+			case "hostname":
+				return ec.fieldContext_Machine_hostname(ctx, field)
+			case "description":
+				return ec.fieldContext_Machine_description(ctx, field)
+			case "interfaces":
+				return ec.fieldContext_Machine_interfaces(ctx, field)
+			case "routes":
+				return ec.fieldContext_Machine_routes(ctx, field)
+			case "logins":
+				return ec.fieldContext_Machine_logins(ctx, field)
+			case "os":
+				return ec.fieldContext_Machine_os(ctx, field)
+			case "emoji":
+				return ec.fieldContext_Machine_emoji(ctx, field)
+			case "icon":
+				return ec.fieldContext_Machine_icon(ctx, field)
+			case "color":
+				return ec.fieldContext_Machine_color(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Machine_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Machine_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_command(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_command,
+		func(ctx context.Context) (any, error) {
+			return obj.Command, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_command(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_commandError(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_commandError,
+		func(ctx context.Context) (any, error) {
+			return obj.CommandError, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_commandError(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_lines(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_lines,
+		func(ctx context.Context) (any, error) {
+			return obj.Lines, nil
+		},
+		nil,
+		ec.marshalNMachineImportLine2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportLineᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_lines(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "raw":
+				return ec.fieldContext_MachineImportLine_raw(ctx, field)
+			case "segments":
+				return ec.fieldContext_MachineImportLine_segments(ctx, field)
+			case "error":
+				return ec.fieldContext_MachineImportLine_error(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MachineImportLine", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_interfaces(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_interfaces,
+		func(ctx context.Context) (any, error) {
+			return obj.Interfaces, nil
+		},
+		nil,
+		ec.marshalNMachineImportInterface2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportInterfaceᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_interfaces(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "name":
+				return ec.fieldContext_MachineImportInterface_name(ctx, field)
+			case "mac":
+				return ec.fieldContext_MachineImportInterface_mac(ctx, field)
+			case "addresses":
+				return ec.fieldContext_MachineImportInterface_addresses(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MachineImportInterface", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_routes(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_routes,
+		func(ctx context.Context) (any, error) {
+			return obj.Routes, nil
+		},
+		nil,
+		ec.marshalNMachineImportRoute2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportRouteᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_routes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "destination":
+				return ec.fieldContext_MachineImportRoute_destination(ctx, field)
+			case "gateway":
+				return ec.fieldContext_MachineImportRoute_gateway(ctx, field)
+			case "interface":
+				return ec.fieldContext_MachineImportRoute_interface(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MachineImportRoute", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_logins(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_logins,
+		func(ctx context.Context) (any, error) {
+			return obj.Logins, nil
+		},
+		nil,
+		ec.marshalNMachineImportLogin2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportLoginᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_logins(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "user":
+				return ec.fieldContext_MachineImportLogin_user(ctx, field)
+			case "from":
+				return ec.fieldContext_MachineImportLogin_from(ctx, field)
+			case "tty":
+				return ec.fieldContext_MachineImportLogin_tty(ctx, field)
+			case "lastSeen":
+				return ec.fieldContext_MachineImportLogin_lastSeen(ctx, field)
+			case "count":
+				return ec.fieldContext_MachineImportLogin_count(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MachineImportLogin", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_hostname(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_hostname,
+		func(ctx context.Context) (any, error) {
+			return obj.Hostname, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_hostname(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_errorCount(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_errorCount,
+		func(ctx context.Context) (any, error) {
+			return obj.ErrorCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_errorCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_usedCount(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_usedCount,
+		func(ctx context.Context) (any, error) {
+			return obj.UsedCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_usedCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImport_skippedCount(ctx context.Context, field graphql.CollectedField, obj *model.MachineImport) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImport_skippedCount,
+		func(ctx context.Context) (any, error) {
+			return obj.SkippedCount, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImport_skippedCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImport",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportInterface_name(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportInterface) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportInterface_name,
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportInterface_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportInterface",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportInterface_mac(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportInterface) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportInterface_mac,
+		func(ctx context.Context) (any, error) {
+			return obj.Mac, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportInterface_mac(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportInterface",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportInterface_addresses(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportInterface) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportInterface_addresses,
+		func(ctx context.Context) (any, error) {
+			return obj.Addresses, nil
+		},
+		nil,
+		ec.marshalNString2ᚕstringᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportInterface_addresses(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportInterface",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportLine_raw(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportLine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportLine_raw,
+		func(ctx context.Context) (any, error) {
+			return obj.Raw, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportLine_raw(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportLine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportLine_segments(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportLine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportLine_segments,
+		func(ctx context.Context) (any, error) {
+			return obj.Segments, nil
+		},
+		nil,
+		ec.marshalNMachineImportSegment2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportSegmentᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportLine_segments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportLine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "text":
+				return ec.fieldContext_MachineImportSegment_text(ctx, field)
+			case "role":
+				return ec.fieldContext_MachineImportSegment_role(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MachineImportSegment", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportLine_error(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportLine) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportLine_error,
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportLine_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportLine",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportLogin_user(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportLogin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportLogin_user,
+		func(ctx context.Context) (any, error) {
+			return obj.User, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportLogin_user(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportLogin",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportLogin_from(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportLogin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportLogin_from,
+		func(ctx context.Context) (any, error) {
+			return obj.From, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportLogin_from(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportLogin",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportLogin_tty(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportLogin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportLogin_tty,
+		func(ctx context.Context) (any, error) {
+			return obj.Tty, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportLogin_tty(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportLogin",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportLogin_lastSeen(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportLogin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportLogin_lastSeen,
+		func(ctx context.Context) (any, error) {
+			return obj.LastSeen, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportLogin_lastSeen(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportLogin",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportLogin_count(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportLogin) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportLogin_count,
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
+		},
+		nil,
+		ec.marshalNInt2int,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportLogin_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportLogin",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Int does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportRoute_destination(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportRoute) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportRoute_destination,
+		func(ctx context.Context) (any, error) {
+			return obj.Destination, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportRoute_destination(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportRoute",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportRoute_gateway(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportRoute) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportRoute_gateway,
+		func(ctx context.Context) (any, error) {
+			return obj.Gateway, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportRoute_gateway(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportRoute",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportRoute_interface(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportRoute) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportRoute_interface,
+		func(ctx context.Context) (any, error) {
+			return obj.Interface, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportRoute_interface(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportRoute",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportSegment_text(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportSegment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportSegment_text,
+		func(ctx context.Context) (any, error) {
+			return obj.Text, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportSegment_text(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportSegment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachineImportSegment_role(ctx context.Context, field graphql.CollectedField, obj *model.MachineImportSegment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachineImportSegment_role,
+		func(ctx context.Context) (any, error) {
+			return obj.Role, nil
+		},
+		nil,
+		ec.marshalNMachineImportRole2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportRole,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachineImportSegment_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachineImportSegment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type MachineImportRole does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachinesCreated_machines(ctx context.Context, field graphql.CollectedField, obj *model.MachinesCreated) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachinesCreated_machines,
+		func(ctx context.Context) (any, error) {
+			return obj.Machines, nil
+		},
+		nil,
+		ec.marshalNMachine2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachineᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachinesCreated_machines(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachinesCreated",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Machine_id(ctx, field)
+			case "rev":
+				return ec.fieldContext_Machine_rev(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Machine_operationId(ctx, field)
+			case "operation":
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
+			case "hostname":
+				return ec.fieldContext_Machine_hostname(ctx, field)
+			case "description":
+				return ec.fieldContext_Machine_description(ctx, field)
+			case "interfaces":
+				return ec.fieldContext_Machine_interfaces(ctx, field)
+			case "routes":
+				return ec.fieldContext_Machine_routes(ctx, field)
+			case "logins":
+				return ec.fieldContext_Machine_logins(ctx, field)
+			case "os":
+				return ec.fieldContext_Machine_os(ctx, field)
+			case "emoji":
+				return ec.fieldContext_Machine_emoji(ctx, field)
+			case "icon":
+				return ec.fieldContext_Machine_icon(ctx, field)
+			case "color":
+				return ec.fieldContext_Machine_color(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Machine_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Machine_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MachinesCreated_errors(ctx context.Context, field graphql.CollectedField, obj *model.MachinesCreated) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MachinesCreated_errors,
+		func(ctx context.Context) (any, error) {
+			return obj.Errors, nil
+		},
+		nil,
+		ec.marshalNBulkError2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐBulkErrorᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MachinesCreated_errors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MachinesCreated",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "index":
+				return ec.fieldContext_BulkError_index(ctx, field)
+			case "code":
+				return ec.fieldContext_BulkError_code(ctx, field)
+			case "message":
+				return ec.fieldContext_BulkError_message(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type BulkError", field.Name)
 		},
 	}
 	return fc, nil
@@ -88650,15 +88903,15 @@ func (ec *executionContext) fieldContext_Mutation_runBuildRecipe(ctx context.Con
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_createHosts(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_createMachines(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Mutation_createHosts,
+		ec.fieldContext_Mutation_createMachines,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateHosts(ctx, fc.Args["operationId"].(string), fc.Args["inputs"].([]*model.CreateHostInput))
+			return ec.Resolvers.Mutation().CreateMachines(ctx, fc.Args["operationId"].(string), fc.Args["inputs"].([]*model.CreateMachineInput))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -88666,11 +88919,11 @@ func (ec *executionContext) _Mutation_createHosts(ctx context.Context, field gra
 			directive1 := func(ctx context.Context) (any, error) {
 				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
 				if err != nil {
-					var zeroVal *model.HostsCreated
+					var zeroVal *model.MachinesCreated
 					return zeroVal, err
 				}
 				if ec.Directives.HasPermission == nil {
-					var zeroVal *model.HostsCreated
+					var zeroVal *model.MachinesCreated
 					return zeroVal, errors.New("directive hasPermission is not implemented")
 				}
 				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
@@ -88679,13 +88932,13 @@ func (ec *executionContext) _Mutation_createHosts(ctx context.Context, field gra
 			next = directive1
 			return next
 		},
-		ec.marshalNHostsCreated2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostsCreated,
+		ec.marshalNMachinesCreated2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachinesCreated,
 		true,
 		true,
 	)
 }
 
-func (ec *executionContext) fieldContext_Mutation_createHosts(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_createMachines(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -88693,12 +88946,12 @@ func (ec *executionContext) fieldContext_Mutation_createHosts(ctx context.Contex
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			switch field.Name {
-			case "hosts":
-				return ec.fieldContext_HostsCreated_hosts(ctx, field)
+			case "machines":
+				return ec.fieldContext_MachinesCreated_machines(ctx, field)
 			case "errors":
-				return ec.fieldContext_HostsCreated_errors(ctx, field)
+				return ec.fieldContext_MachinesCreated_errors(ctx, field)
 			}
-			return nil, fmt.Errorf("no field named %q was found under type HostsCreated", field.Name)
+			return nil, fmt.Errorf("no field named %q was found under type MachinesCreated", field.Name)
 		},
 	}
 	defer func() {
@@ -88708,22 +88961,22 @@ func (ec *executionContext) fieldContext_Mutation_createHosts(ctx context.Contex
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_createHosts_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_createMachines_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_deleteHosts(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_deleteMachines(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Mutation_deleteHosts,
+		ec.fieldContext_Mutation_deleteMachines,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteHosts(ctx, fc.Args["ids"].([]string))
+			return ec.Resolvers.Mutation().DeleteMachines(ctx, fc.Args["ids"].([]string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -88750,7 +89003,7 @@ func (ec *executionContext) _Mutation_deleteHosts(ctx context.Context, field gra
 	)
 }
 
-func (ec *executionContext) fieldContext_Mutation_deleteHosts(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_deleteMachines(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -88773,7 +89026,7 @@ func (ec *executionContext) fieldContext_Mutation_deleteHosts(ctx context.Contex
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_deleteHosts_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_deleteMachines_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -91113,15 +91366,15 @@ func (ec *executionContext) fieldContext_Mutation_markHashCracked(ctx context.Co
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_createHost(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_createMachine(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Mutation_createHost,
+		ec.fieldContext_Mutation_createMachine,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateHost(ctx, fc.Args["operationId"].(string), fc.Args["input"].(model.CreateHostInput))
+			return ec.Resolvers.Mutation().CreateMachine(ctx, fc.Args["operationId"].(string), fc.Args["input"].(model.CreateMachineInput))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -91129,11 +91382,11 @@ func (ec *executionContext) _Mutation_createHost(ctx context.Context, field grap
 			directive1 := func(ctx context.Context) (any, error) {
 				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
 				if err != nil {
-					var zeroVal *models.Host
+					var zeroVal *models.Machine
 					return zeroVal, err
 				}
 				if ec.Directives.HasPermission == nil {
-					var zeroVal *models.Host
+					var zeroVal *models.Machine
 					return zeroVal, errors.New("directive hasPermission is not implemented")
 				}
 				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
@@ -91142,13 +91395,13 @@ func (ec *executionContext) _Mutation_createHost(ctx context.Context, field grap
 			next = directive1
 			return next
 		},
-		ec.marshalNHost2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost,
+		ec.marshalNMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine,
 		true,
 		true,
 	)
 }
 
-func (ec *executionContext) fieldContext_Mutation_createHost(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_createMachine(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -91157,39 +91410,41 @@ func (ec *executionContext) fieldContext_Mutation_createHost(ctx context.Context
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			switch field.Name {
 			case "id":
-				return ec.fieldContext_Host_id(ctx, field)
+				return ec.fieldContext_Machine_id(ctx, field)
 			case "rev":
-				return ec.fieldContext_Host_rev(ctx, field)
+				return ec.fieldContext_Machine_rev(ctx, field)
 			case "operationId":
-				return ec.fieldContext_Host_operationId(ctx, field)
+				return ec.fieldContext_Machine_operationId(ctx, field)
 			case "operation":
-				return ec.fieldContext_Host_operation(ctx, field)
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
 			case "hostname":
-				return ec.fieldContext_Host_hostname(ctx, field)
+				return ec.fieldContext_Machine_hostname(ctx, field)
 			case "description":
-				return ec.fieldContext_Host_description(ctx, field)
+				return ec.fieldContext_Machine_description(ctx, field)
 			case "interfaces":
-				return ec.fieldContext_Host_interfaces(ctx, field)
+				return ec.fieldContext_Machine_interfaces(ctx, field)
 			case "routes":
-				return ec.fieldContext_Host_routes(ctx, field)
+				return ec.fieldContext_Machine_routes(ctx, field)
 			case "logins":
-				return ec.fieldContext_Host_logins(ctx, field)
+				return ec.fieldContext_Machine_logins(ctx, field)
 			case "os":
-				return ec.fieldContext_Host_os(ctx, field)
+				return ec.fieldContext_Machine_os(ctx, field)
 			case "emoji":
-				return ec.fieldContext_Host_emoji(ctx, field)
+				return ec.fieldContext_Machine_emoji(ctx, field)
 			case "icon":
-				return ec.fieldContext_Host_icon(ctx, field)
+				return ec.fieldContext_Machine_icon(ctx, field)
 			case "color":
-				return ec.fieldContext_Host_color(ctx, field)
+				return ec.fieldContext_Machine_color(ctx, field)
 			case "createdBy":
-				return ec.fieldContext_Host_createdBy(ctx, field)
+				return ec.fieldContext_Machine_createdBy(ctx, field)
 			case "createdAt":
-				return ec.fieldContext_Host_createdAt(ctx, field)
+				return ec.fieldContext_Machine_createdAt(ctx, field)
 			case "updatedAt":
-				return ec.fieldContext_Host_updatedAt(ctx, field)
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
 			}
-			return nil, fmt.Errorf("no field named %q was found under type Host", field.Name)
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
 		},
 	}
 	defer func() {
@@ -91199,22 +91454,22 @@ func (ec *executionContext) fieldContext_Mutation_createHost(ctx context.Context
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_createHost_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_createMachine_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_updateHost(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_updateMachine(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Mutation_updateHost,
+		ec.fieldContext_Mutation_updateMachine,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateHost(ctx, fc.Args["id"].(string), fc.Args["input"].(model.UpdateHostInput))
+			return ec.Resolvers.Mutation().UpdateMachine(ctx, fc.Args["id"].(string), fc.Args["input"].(model.UpdateMachineInput))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -91222,11 +91477,11 @@ func (ec *executionContext) _Mutation_updateHost(ctx context.Context, field grap
 			directive1 := func(ctx context.Context) (any, error) {
 				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
 				if err != nil {
-					var zeroVal *models.Host
+					var zeroVal *models.Machine
 					return zeroVal, err
 				}
 				if ec.Directives.HasPermission == nil {
-					var zeroVal *models.Host
+					var zeroVal *models.Machine
 					return zeroVal, errors.New("directive hasPermission is not implemented")
 				}
 				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
@@ -91235,13 +91490,13 @@ func (ec *executionContext) _Mutation_updateHost(ctx context.Context, field grap
 			next = directive1
 			return next
 		},
-		ec.marshalNHost2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost,
+		ec.marshalNMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine,
 		true,
 		true,
 	)
 }
 
-func (ec *executionContext) fieldContext_Mutation_updateHost(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_updateMachine(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -91250,39 +91505,41 @@ func (ec *executionContext) fieldContext_Mutation_updateHost(ctx context.Context
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			switch field.Name {
 			case "id":
-				return ec.fieldContext_Host_id(ctx, field)
+				return ec.fieldContext_Machine_id(ctx, field)
 			case "rev":
-				return ec.fieldContext_Host_rev(ctx, field)
+				return ec.fieldContext_Machine_rev(ctx, field)
 			case "operationId":
-				return ec.fieldContext_Host_operationId(ctx, field)
+				return ec.fieldContext_Machine_operationId(ctx, field)
 			case "operation":
-				return ec.fieldContext_Host_operation(ctx, field)
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
 			case "hostname":
-				return ec.fieldContext_Host_hostname(ctx, field)
+				return ec.fieldContext_Machine_hostname(ctx, field)
 			case "description":
-				return ec.fieldContext_Host_description(ctx, field)
+				return ec.fieldContext_Machine_description(ctx, field)
 			case "interfaces":
-				return ec.fieldContext_Host_interfaces(ctx, field)
+				return ec.fieldContext_Machine_interfaces(ctx, field)
 			case "routes":
-				return ec.fieldContext_Host_routes(ctx, field)
+				return ec.fieldContext_Machine_routes(ctx, field)
 			case "logins":
-				return ec.fieldContext_Host_logins(ctx, field)
+				return ec.fieldContext_Machine_logins(ctx, field)
 			case "os":
-				return ec.fieldContext_Host_os(ctx, field)
+				return ec.fieldContext_Machine_os(ctx, field)
 			case "emoji":
-				return ec.fieldContext_Host_emoji(ctx, field)
+				return ec.fieldContext_Machine_emoji(ctx, field)
 			case "icon":
-				return ec.fieldContext_Host_icon(ctx, field)
+				return ec.fieldContext_Machine_icon(ctx, field)
 			case "color":
-				return ec.fieldContext_Host_color(ctx, field)
+				return ec.fieldContext_Machine_color(ctx, field)
 			case "createdBy":
-				return ec.fieldContext_Host_createdBy(ctx, field)
+				return ec.fieldContext_Machine_createdBy(ctx, field)
 			case "createdAt":
-				return ec.fieldContext_Host_createdAt(ctx, field)
+				return ec.fieldContext_Machine_createdAt(ctx, field)
 			case "updatedAt":
-				return ec.fieldContext_Host_updatedAt(ctx, field)
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
 			}
-			return nil, fmt.Errorf("no field named %q was found under type Host", field.Name)
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
 		},
 	}
 	defer func() {
@@ -91292,22 +91549,22 @@ func (ec *executionContext) fieldContext_Mutation_updateHost(ctx context.Context
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_updateHost_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_updateMachine_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_deleteHost(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_deleteMachine(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Mutation_deleteHost,
+		ec.fieldContext_Mutation_deleteMachine,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteHost(ctx, fc.Args["id"].(string))
+			return ec.Resolvers.Mutation().DeleteMachine(ctx, fc.Args["id"].(string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -91334,7 +91591,7 @@ func (ec *executionContext) _Mutation_deleteHost(ctx context.Context, field grap
 	)
 }
 
-func (ec *executionContext) fieldContext_Mutation_deleteHost(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_deleteMachine(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -91351,7 +91608,7 @@ func (ec *executionContext) fieldContext_Mutation_deleteHost(ctx context.Context
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_deleteHost_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_deleteMachine_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -106609,14 +106866,14 @@ func (ec *executionContext) fieldContext_OperatorFocus_wikiDocumentId(_ context.
 	return fc, nil
 }
 
-func (ec *executionContext) _OperatorFocus_hostId(ctx context.Context, field graphql.CollectedField, obj *model.OperatorFocus) (ret graphql.Marshaler) {
+func (ec *executionContext) _OperatorFocus_machineId(ctx context.Context, field graphql.CollectedField, obj *model.OperatorFocus) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_OperatorFocus_hostId,
+		ec.fieldContext_OperatorFocus_machineId,
 		func(ctx context.Context) (any, error) {
-			return obj.HostID, nil
+			return obj.MachineID, nil
 		},
 		nil,
 		ec.marshalOID2ᚖstring,
@@ -106625,7 +106882,7 @@ func (ec *executionContext) _OperatorFocus_hostId(ctx context.Context, field gra
 	)
 }
 
-func (ec *executionContext) fieldContext_OperatorFocus_hostId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_OperatorFocus_machineId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "OperatorFocus",
 		Field:      field,
@@ -109842,8 +110099,8 @@ func (ec *executionContext) fieldContext_Query_myOperatorFocus(_ context.Context
 				return ec.fieldContext_OperatorFocus_wikiOperationId(ctx, field)
 			case "wikiDocumentId":
 				return ec.fieldContext_OperatorFocus_wikiDocumentId(ctx, field)
-			case "hostId":
-				return ec.fieldContext_OperatorFocus_hostId(ctx, field)
+			case "machineId":
+				return ec.fieldContext_OperatorFocus_machineId(ctx, field)
 			case "credentialId":
 				return ec.fieldContext_OperatorFocus_credentialId(ctx, field)
 			case "hashId":
@@ -110317,15 +110574,15 @@ func (ec *executionContext) fieldContext_Query_wikiDocumentsReferencingHash(ctx 
 	return fc, nil
 }
 
-func (ec *executionContext) _Query_host(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Query_machine(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Query_host,
+		ec.fieldContext_Query_machine,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Host(ctx, fc.Args["id"].(string))
+			return ec.Resolvers.Query().Machine(ctx, fc.Args["id"].(string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -110333,11 +110590,11 @@ func (ec *executionContext) _Query_host(ctx context.Context, field graphql.Colle
 			directive1 := func(ctx context.Context) (any, error) {
 				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
 				if err != nil {
-					var zeroVal *models.Host
+					var zeroVal *models.Machine
 					return zeroVal, err
 				}
 				if ec.Directives.HasPermission == nil {
-					var zeroVal *models.Host
+					var zeroVal *models.Machine
 					return zeroVal, errors.New("directive hasPermission is not implemented")
 				}
 				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
@@ -110346,13 +110603,13 @@ func (ec *executionContext) _Query_host(ctx context.Context, field graphql.Colle
 			next = directive1
 			return next
 		},
-		ec.marshalNHost2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost,
+		ec.marshalNMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine,
 		true,
 		true,
 	)
 }
 
-func (ec *executionContext) fieldContext_Query_host(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Query_machine(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
@@ -110361,39 +110618,41 @@ func (ec *executionContext) fieldContext_Query_host(ctx context.Context, field g
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			switch field.Name {
 			case "id":
-				return ec.fieldContext_Host_id(ctx, field)
+				return ec.fieldContext_Machine_id(ctx, field)
 			case "rev":
-				return ec.fieldContext_Host_rev(ctx, field)
+				return ec.fieldContext_Machine_rev(ctx, field)
 			case "operationId":
-				return ec.fieldContext_Host_operationId(ctx, field)
+				return ec.fieldContext_Machine_operationId(ctx, field)
 			case "operation":
-				return ec.fieldContext_Host_operation(ctx, field)
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
 			case "hostname":
-				return ec.fieldContext_Host_hostname(ctx, field)
+				return ec.fieldContext_Machine_hostname(ctx, field)
 			case "description":
-				return ec.fieldContext_Host_description(ctx, field)
+				return ec.fieldContext_Machine_description(ctx, field)
 			case "interfaces":
-				return ec.fieldContext_Host_interfaces(ctx, field)
+				return ec.fieldContext_Machine_interfaces(ctx, field)
 			case "routes":
-				return ec.fieldContext_Host_routes(ctx, field)
+				return ec.fieldContext_Machine_routes(ctx, field)
 			case "logins":
-				return ec.fieldContext_Host_logins(ctx, field)
+				return ec.fieldContext_Machine_logins(ctx, field)
 			case "os":
-				return ec.fieldContext_Host_os(ctx, field)
+				return ec.fieldContext_Machine_os(ctx, field)
 			case "emoji":
-				return ec.fieldContext_Host_emoji(ctx, field)
+				return ec.fieldContext_Machine_emoji(ctx, field)
 			case "icon":
-				return ec.fieldContext_Host_icon(ctx, field)
+				return ec.fieldContext_Machine_icon(ctx, field)
 			case "color":
-				return ec.fieldContext_Host_color(ctx, field)
+				return ec.fieldContext_Machine_color(ctx, field)
 			case "createdBy":
-				return ec.fieldContext_Host_createdBy(ctx, field)
+				return ec.fieldContext_Machine_createdBy(ctx, field)
 			case "createdAt":
-				return ec.fieldContext_Host_createdAt(ctx, field)
+				return ec.fieldContext_Machine_createdAt(ctx, field)
 			case "updatedAt":
-				return ec.fieldContext_Host_updatedAt(ctx, field)
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
 			}
-			return nil, fmt.Errorf("no field named %q was found under type Host", field.Name)
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
 		},
 	}
 	defer func() {
@@ -110403,22 +110662,22 @@ func (ec *executionContext) fieldContext_Query_host(ctx context.Context, field g
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_host_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Query_machine_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Query_hosts(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Query_sessionMachine(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Query_hosts,
+		ec.fieldContext_Query_sessionMachine,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Hosts(ctx, fc.Args["operationId"].(string), fc.Args["search"].(*string), fc.Args["updatedSince"].(*string), fc.Args["sortBy"].(*model.HostSortField), fc.Args["sortDirection"].(*model.SortDirection), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+			return ec.Resolvers.Query().SessionMachine(ctx, fc.Args["sessionId"].(string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -110426,11 +110685,11 @@ func (ec *executionContext) _Query_hosts(ctx context.Context, field graphql.Coll
 			directive1 := func(ctx context.Context) (any, error) {
 				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
 				if err != nil {
-					var zeroVal *model.HostConnection
+					var zeroVal *models.Machine
 					return zeroVal, err
 				}
 				if ec.Directives.HasPermission == nil {
-					var zeroVal *model.HostConnection
+					var zeroVal *models.Machine
 					return zeroVal, errors.New("directive hasPermission is not implemented")
 				}
 				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
@@ -110439,13 +110698,191 @@ func (ec *executionContext) _Query_hosts(ctx context.Context, field graphql.Coll
 			next = directive1
 			return next
 		},
-		ec.marshalNHostConnection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostConnection,
+		ec.marshalOMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_sessionMachine(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_Machine_id(ctx, field)
+			case "rev":
+				return ec.fieldContext_Machine_rev(ctx, field)
+			case "operationId":
+				return ec.fieldContext_Machine_operationId(ctx, field)
+			case "operation":
+				return ec.fieldContext_Machine_operation(ctx, field)
+			case "machineKey":
+				return ec.fieldContext_Machine_machineKey(ctx, field)
+			case "hostname":
+				return ec.fieldContext_Machine_hostname(ctx, field)
+			case "description":
+				return ec.fieldContext_Machine_description(ctx, field)
+			case "interfaces":
+				return ec.fieldContext_Machine_interfaces(ctx, field)
+			case "routes":
+				return ec.fieldContext_Machine_routes(ctx, field)
+			case "logins":
+				return ec.fieldContext_Machine_logins(ctx, field)
+			case "os":
+				return ec.fieldContext_Machine_os(ctx, field)
+			case "emoji":
+				return ec.fieldContext_Machine_emoji(ctx, field)
+			case "icon":
+				return ec.fieldContext_Machine_icon(ctx, field)
+			case "color":
+				return ec.fieldContext_Machine_color(ctx, field)
+			case "createdBy":
+				return ec.fieldContext_Machine_createdBy(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_Machine_createdAt(ctx, field)
+			case "updatedAt":
+				return ec.fieldContext_Machine_updatedAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type Machine", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_sessionMachine_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_machineSessions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_machineSessions,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().MachineSessions(ctx, fc.Args["machineId"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal []*model.FsMachineSession
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal []*model.FsMachineSession
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNFsMachineSession2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐFsMachineSessionᚄ,
 		true,
 		true,
 	)
 }
 
-func (ec *executionContext) fieldContext_Query_hosts(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Query_machineSessions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_FsMachineSession_id(ctx, field)
+			case "number":
+				return ec.fieldContext_FsMachineSession_number(ctx, field)
+			case "host":
+				return ec.fieldContext_FsMachineSession_host(ctx, field)
+			case "user":
+				return ec.fieldContext_FsMachineSession_user(ctx, field)
+			case "state":
+				return ec.fieldContext_FsMachineSession_state(ctx, field)
+			case "connected":
+				return ec.fieldContext_FsMachineSession_connected(ctx, field)
+			case "archived":
+				return ec.fieldContext_FsMachineSession_archived(ctx, field)
+			case "connKind":
+				return ec.fieldContext_FsMachineSession_connKind(ctx, field)
+			case "lateAt":
+				return ec.fieldContext_FsMachineSession_lateAt(ctx, field)
+			case "lostAt":
+				return ec.fieldContext_FsMachineSession_lostAt(ctx, field)
+			case "lastSeenAt":
+				return ec.fieldContext_FsMachineSession_lastSeenAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type FsMachineSession", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_machineSessions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_machines(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Query_machines,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().Machines(ctx, fc.Args["operationId"].(string), fc.Args["search"].(*string), fc.Args["updatedSince"].(*string), fc.Args["sortBy"].(*model.MachineSortField), fc.Args["sortDirection"].(*model.SortDirection), fc.Args["first"].(*int), fc.Args["after"].(*string), fc.Args["last"].(*int), fc.Args["before"].(*string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MachineConnection
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MachineConnection
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMachineConnection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineConnection,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Query_machines(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
@@ -110454,15 +110891,15 @@ func (ec *executionContext) fieldContext_Query_hosts(ctx context.Context, field 
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			switch field.Name {
 			case "edges":
-				return ec.fieldContext_HostConnection_edges(ctx, field)
+				return ec.fieldContext_MachineConnection_edges(ctx, field)
 			case "nodes":
-				return ec.fieldContext_HostConnection_nodes(ctx, field)
+				return ec.fieldContext_MachineConnection_nodes(ctx, field)
 			case "pageInfo":
-				return ec.fieldContext_HostConnection_pageInfo(ctx, field)
+				return ec.fieldContext_MachineConnection_pageInfo(ctx, field)
 			case "totalCount":
-				return ec.fieldContext_HostConnection_totalCount(ctx, field)
+				return ec.fieldContext_MachineConnection_totalCount(ctx, field)
 			}
-			return nil, fmt.Errorf("no field named %q was found under type HostConnection", field.Name)
+			return nil, fmt.Errorf("no field named %q was found under type MachineConnection", field.Name)
 		},
 	}
 	defer func() {
@@ -110472,22 +110909,22 @@ func (ec *executionContext) fieldContext_Query_hosts(ctx context.Context, field 
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_hosts_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Query_machines_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Query_parseHostImport(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Query_parseMachineImport(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Query_parseHostImport,
+		ec.fieldContext_Query_parseMachineImport,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().ParseHostImport(ctx, fc.Args["text"].(string))
+			return ec.Resolvers.Query().ParseMachineImport(ctx, fc.Args["text"].(string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -110495,11 +110932,11 @@ func (ec *executionContext) _Query_parseHostImport(ctx context.Context, field gr
 			directive1 := func(ctx context.Context) (any, error) {
 				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
 				if err != nil {
-					var zeroVal *model.HostImport
+					var zeroVal *model.MachineImport
 					return zeroVal, err
 				}
 				if ec.Directives.HasPermission == nil {
-					var zeroVal *model.HostImport
+					var zeroVal *model.MachineImport
 					return zeroVal, errors.New("directive hasPermission is not implemented")
 				}
 				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
@@ -110508,13 +110945,13 @@ func (ec *executionContext) _Query_parseHostImport(ctx context.Context, field gr
 			next = directive1
 			return next
 		},
-		ec.marshalNHostImport2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImport,
+		ec.marshalNMachineImport2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImport,
 		true,
 		true,
 	)
 }
 
-func (ec *executionContext) fieldContext_Query_parseHostImport(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Query_parseMachineImport(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
@@ -110523,27 +110960,27 @@ func (ec *executionContext) fieldContext_Query_parseHostImport(ctx context.Conte
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			switch field.Name {
 			case "command":
-				return ec.fieldContext_HostImport_command(ctx, field)
+				return ec.fieldContext_MachineImport_command(ctx, field)
 			case "commandError":
-				return ec.fieldContext_HostImport_commandError(ctx, field)
+				return ec.fieldContext_MachineImport_commandError(ctx, field)
 			case "lines":
-				return ec.fieldContext_HostImport_lines(ctx, field)
+				return ec.fieldContext_MachineImport_lines(ctx, field)
 			case "interfaces":
-				return ec.fieldContext_HostImport_interfaces(ctx, field)
+				return ec.fieldContext_MachineImport_interfaces(ctx, field)
 			case "routes":
-				return ec.fieldContext_HostImport_routes(ctx, field)
+				return ec.fieldContext_MachineImport_routes(ctx, field)
 			case "logins":
-				return ec.fieldContext_HostImport_logins(ctx, field)
+				return ec.fieldContext_MachineImport_logins(ctx, field)
 			case "hostname":
-				return ec.fieldContext_HostImport_hostname(ctx, field)
+				return ec.fieldContext_MachineImport_hostname(ctx, field)
 			case "errorCount":
-				return ec.fieldContext_HostImport_errorCount(ctx, field)
+				return ec.fieldContext_MachineImport_errorCount(ctx, field)
 			case "usedCount":
-				return ec.fieldContext_HostImport_usedCount(ctx, field)
+				return ec.fieldContext_MachineImport_usedCount(ctx, field)
 			case "skippedCount":
-				return ec.fieldContext_HostImport_skippedCount(ctx, field)
+				return ec.fieldContext_MachineImport_skippedCount(ctx, field)
 			}
-			return nil, fmt.Errorf("no field named %q was found under type HostImport", field.Name)
+			return nil, fmt.Errorf("no field named %q was found under type MachineImport", field.Name)
 		},
 	}
 	defer func() {
@@ -110553,7 +110990,7 @@ func (ec *executionContext) fieldContext_Query_parseHostImport(ctx context.Conte
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_parseHostImport_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Query_parseMachineImport_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -126796,15 +127233,15 @@ func (ec *executionContext) fieldContext_Subscription_myHashChanged(ctx context.
 	return fc, nil
 }
 
-func (ec *executionContext) _Subscription_hostChanged(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
+func (ec *executionContext) _Subscription_machineChanged(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
 	return graphql.ResolveFieldStream(
 		ctx,
 		ec.OperationContext,
 		field,
-		ec.fieldContext_Subscription_hostChanged,
+		ec.fieldContext_Subscription_machineChanged,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Subscription().HostChanged(ctx, fc.Args["operationId"].(string))
+			return ec.Resolvers.Subscription().MachineChanged(ctx, fc.Args["operationId"].(string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -126812,11 +127249,11 @@ func (ec *executionContext) _Subscription_hostChanged(ctx context.Context, field
 			directive1 := func(ctx context.Context) (any, error) {
 				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
 				if err != nil {
-					var zeroVal *model.HostEvent
+					var zeroVal *model.MachineEvent
 					return zeroVal, err
 				}
 				if ec.Directives.HasPermission == nil {
-					var zeroVal *model.HostEvent
+					var zeroVal *model.MachineEvent
 					return zeroVal, errors.New("directive hasPermission is not implemented")
 				}
 				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
@@ -126825,13 +127262,13 @@ func (ec *executionContext) _Subscription_hostChanged(ctx context.Context, field
 			next = directive1
 			return next
 		},
-		ec.marshalNHostEvent2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostEvent,
+		ec.marshalNMachineEvent2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineEvent,
 		true,
 		true,
 	)
 }
 
-func (ec *executionContext) fieldContext_Subscription_hostChanged(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Subscription_machineChanged(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Subscription",
 		Field:      field,
@@ -126840,15 +127277,15 @@ func (ec *executionContext) fieldContext_Subscription_hostChanged(ctx context.Co
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			switch field.Name {
 			case "action":
-				return ec.fieldContext_HostEvent_action(ctx, field)
-			case "hostId":
-				return ec.fieldContext_HostEvent_hostId(ctx, field)
+				return ec.fieldContext_MachineEvent_action(ctx, field)
+			case "machineId":
+				return ec.fieldContext_MachineEvent_machineId(ctx, field)
 			case "operationId":
-				return ec.fieldContext_HostEvent_operationId(ctx, field)
-			case "host":
-				return ec.fieldContext_HostEvent_host(ctx, field)
+				return ec.fieldContext_MachineEvent_operationId(ctx, field)
+			case "machine":
+				return ec.fieldContext_MachineEvent_machine(ctx, field)
 			}
-			return nil, fmt.Errorf("no field named %q was found under type HostEvent", field.Name)
+			return nil, fmt.Errorf("no field named %q was found under type MachineEvent", field.Name)
 		},
 	}
 	defer func() {
@@ -126858,7 +127295,7 @@ func (ec *executionContext) fieldContext_Subscription_hostChanged(ctx context.Co
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Subscription_hostChanged_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Subscription_machineChanged_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -139219,8 +139656,8 @@ func (ec *executionContext) unmarshalInputCreateHashInput(ctx context.Context, o
 	return it, nil
 }
 
-func (ec *executionContext) unmarshalInputCreateHostInput(ctx context.Context, obj any) (model.CreateHostInput, error) {
-	var it model.CreateHostInput
+func (ec *executionContext) unmarshalInputCreateMachineInput(ctx context.Context, obj any) (model.CreateMachineInput, error) {
+	var it model.CreateMachineInput
 	if obj == nil {
 		return it, nil
 	}
@@ -140743,7 +141180,7 @@ func (ec *executionContext) unmarshalInputOperatorFocusInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"route", "operationId", "wikiOperationId", "wikiDocumentId", "hostId", "credentialId", "hashId", "taskId", "sessionId", "sessionView", "minionTaskId", "fileBrowserPath", "findingsTab", "topologyLens", "topologyFocusedNodeId", "topologyFocusedEdgeId", "searchSummary"}
+	fieldsInOrder := [...]string{"route", "operationId", "wikiOperationId", "wikiDocumentId", "machineId", "credentialId", "hashId", "taskId", "sessionId", "sessionView", "minionTaskId", "fileBrowserPath", "findingsTab", "topologyLens", "topologyFocusedNodeId", "topologyFocusedEdgeId", "searchSummary"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -140778,13 +141215,13 @@ func (ec *executionContext) unmarshalInputOperatorFocusInput(ctx context.Context
 				return it, err
 			}
 			it.WikiDocumentID = data
-		case "hostId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("hostId"))
+		case "machineId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("machineId"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.HostID = data
+			it.MachineID = data
 		case "credentialId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("credentialId"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
@@ -141436,8 +141873,8 @@ func (ec *executionContext) unmarshalInputUpdateHashInput(ctx context.Context, o
 	return it, nil
 }
 
-func (ec *executionContext) unmarshalInputUpdateHostInput(ctx context.Context, obj any) (model.UpdateHostInput, error) {
-	var it model.UpdateHostInput
+func (ec *executionContext) unmarshalInputUpdateMachineInput(ctx context.Context, obj any) (model.UpdateMachineInput, error) {
+	var it model.UpdateMachineInput
 	if obj == nil {
 		return it, nil
 	}
@@ -148610,6 +149047,22 @@ func (ec *executionContext) _FsMachineSession(ctx context.Context, sel ast.Selec
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "connected":
+			out.Values[i] = ec._FsMachineSession_connected(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "archived":
+			out.Values[i] = ec._FsMachineSession_archived(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "connKind":
+			out.Values[i] = ec._FsMachineSession_connKind(ctx, field, obj)
+		case "lateAt":
+			out.Values[i] = ec._FsMachineSession_lateAt(ctx, field, obj)
+		case "lostAt":
+			out.Values[i] = ec._FsMachineSession_lostAt(ctx, field, obj)
 		case "lastSeenAt":
 			out.Values[i] = ec._FsMachineSession_lastSeenAt(ctx, field, obj)
 		default:
@@ -149448,852 +149901,6 @@ func (ec *executionContext) _HashEvent(ctx context.Context, sel ast.SelectionSet
 	return out
 }
 
-var hostImplementors = []string{"Host"}
-
-func (ec *executionContext) _Host(ctx context.Context, sel ast.SelectionSet, obj *models.Host) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("Host")
-		case "id":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._Host_id(ctx, field, obj)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
-			}
-
-			if field.Deferrable != nil {
-				dfs, ok := deferred[field.Deferrable.Label]
-				di := 0
-				if ok {
-					dfs.AddField(field)
-					di = len(dfs.Values) - 1
-				} else {
-					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
-					deferred[field.Deferrable.Label] = dfs
-				}
-				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
-					return innerFunc(ctx, dfs)
-				})
-
-				// don't run the out.Concurrently() call below
-				out.Values[i] = graphql.Null
-				continue
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-		case "rev":
-			out.Values[i] = ec._Host_rev(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "operationId":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._Host_operationId(ctx, field, obj)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
-			}
-
-			if field.Deferrable != nil {
-				dfs, ok := deferred[field.Deferrable.Label]
-				di := 0
-				if ok {
-					dfs.AddField(field)
-					di = len(dfs.Values) - 1
-				} else {
-					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
-					deferred[field.Deferrable.Label] = dfs
-				}
-				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
-					return innerFunc(ctx, dfs)
-				})
-
-				// don't run the out.Concurrently() call below
-				out.Values[i] = graphql.Null
-				continue
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-		case "operation":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._Host_operation(ctx, field, obj)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
-			}
-
-			if field.Deferrable != nil {
-				dfs, ok := deferred[field.Deferrable.Label]
-				di := 0
-				if ok {
-					dfs.AddField(field)
-					di = len(dfs.Values) - 1
-				} else {
-					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
-					deferred[field.Deferrable.Label] = dfs
-				}
-				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
-					return innerFunc(ctx, dfs)
-				})
-
-				// don't run the out.Concurrently() call below
-				out.Values[i] = graphql.Null
-				continue
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-		case "hostname":
-			out.Values[i] = ec._Host_hostname(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "description":
-			out.Values[i] = ec._Host_description(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "interfaces":
-			out.Values[i] = ec._Host_interfaces(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "routes":
-			out.Values[i] = ec._Host_routes(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "logins":
-			out.Values[i] = ec._Host_logins(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "os":
-			out.Values[i] = ec._Host_os(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "emoji":
-			out.Values[i] = ec._Host_emoji(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "icon":
-			out.Values[i] = ec._Host_icon(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "color":
-			out.Values[i] = ec._Host_color(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "createdBy":
-			field := field
-
-			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._Host_createdBy(ctx, field, obj)
-				return res
-			}
-
-			if field.Deferrable != nil {
-				dfs, ok := deferred[field.Deferrable.Label]
-				di := 0
-				if ok {
-					dfs.AddField(field)
-					di = len(dfs.Values) - 1
-				} else {
-					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
-					deferred[field.Deferrable.Label] = dfs
-				}
-				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
-					return innerFunc(ctx, dfs)
-				})
-
-				// don't run the out.Concurrently() call below
-				out.Values[i] = graphql.Null
-				continue
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-		case "createdAt":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._Host_createdAt(ctx, field, obj)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
-			}
-
-			if field.Deferrable != nil {
-				dfs, ok := deferred[field.Deferrable.Label]
-				di := 0
-				if ok {
-					dfs.AddField(field)
-					di = len(dfs.Values) - 1
-				} else {
-					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
-					deferred[field.Deferrable.Label] = dfs
-				}
-				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
-					return innerFunc(ctx, dfs)
-				})
-
-				// don't run the out.Concurrently() call below
-				out.Values[i] = graphql.Null
-				continue
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-		case "updatedAt":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._Host_updatedAt(ctx, field, obj)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
-			}
-
-			if field.Deferrable != nil {
-				dfs, ok := deferred[field.Deferrable.Label]
-				di := 0
-				if ok {
-					dfs.AddField(field)
-					di = len(dfs.Values) - 1
-				} else {
-					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
-					deferred[field.Deferrable.Label] = dfs
-				}
-				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
-					return innerFunc(ctx, dfs)
-				})
-
-				// don't run the out.Concurrently() call below
-				out.Values[i] = graphql.Null
-				continue
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostConnectionImplementors = []string{"HostConnection"}
-
-func (ec *executionContext) _HostConnection(ctx context.Context, sel ast.SelectionSet, obj *model.HostConnection) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostConnectionImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostConnection")
-		case "edges":
-			out.Values[i] = ec._HostConnection_edges(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "nodes":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._HostConnection_nodes(ctx, field, obj)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
-			}
-
-			if field.Deferrable != nil {
-				dfs, ok := deferred[field.Deferrable.Label]
-				di := 0
-				if ok {
-					dfs.AddField(field)
-					di = len(dfs.Values) - 1
-				} else {
-					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
-					deferred[field.Deferrable.Label] = dfs
-				}
-				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
-					return innerFunc(ctx, dfs)
-				})
-
-				// don't run the out.Concurrently() call below
-				out.Values[i] = graphql.Null
-				continue
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-		case "pageInfo":
-			out.Values[i] = ec._HostConnection_pageInfo(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "totalCount":
-			out.Values[i] = ec._HostConnection_totalCount(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostEdgeImplementors = []string{"HostEdge"}
-
-func (ec *executionContext) _HostEdge(ctx context.Context, sel ast.SelectionSet, obj *model.HostEdge) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostEdgeImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostEdge")
-		case "node":
-			out.Values[i] = ec._HostEdge_node(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "cursor":
-			out.Values[i] = ec._HostEdge_cursor(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostEventImplementors = []string{"HostEvent"}
-
-func (ec *executionContext) _HostEvent(ctx context.Context, sel ast.SelectionSet, obj *model.HostEvent) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostEventImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostEvent")
-		case "action":
-			out.Values[i] = ec._HostEvent_action(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "hostId":
-			out.Values[i] = ec._HostEvent_hostId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "operationId":
-			out.Values[i] = ec._HostEvent_operationId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "host":
-			out.Values[i] = ec._HostEvent_host(ctx, field, obj)
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostImportImplementors = []string{"HostImport"}
-
-func (ec *executionContext) _HostImport(ctx context.Context, sel ast.SelectionSet, obj *model.HostImport) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostImportImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostImport")
-		case "command":
-			out.Values[i] = ec._HostImport_command(ctx, field, obj)
-		case "commandError":
-			out.Values[i] = ec._HostImport_commandError(ctx, field, obj)
-		case "lines":
-			out.Values[i] = ec._HostImport_lines(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "interfaces":
-			out.Values[i] = ec._HostImport_interfaces(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "routes":
-			out.Values[i] = ec._HostImport_routes(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "logins":
-			out.Values[i] = ec._HostImport_logins(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "hostname":
-			out.Values[i] = ec._HostImport_hostname(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "errorCount":
-			out.Values[i] = ec._HostImport_errorCount(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "usedCount":
-			out.Values[i] = ec._HostImport_usedCount(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "skippedCount":
-			out.Values[i] = ec._HostImport_skippedCount(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostImportInterfaceImplementors = []string{"HostImportInterface"}
-
-func (ec *executionContext) _HostImportInterface(ctx context.Context, sel ast.SelectionSet, obj *model.HostImportInterface) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostImportInterfaceImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostImportInterface")
-		case "name":
-			out.Values[i] = ec._HostImportInterface_name(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "mac":
-			out.Values[i] = ec._HostImportInterface_mac(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "addresses":
-			out.Values[i] = ec._HostImportInterface_addresses(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostImportLineImplementors = []string{"HostImportLine"}
-
-func (ec *executionContext) _HostImportLine(ctx context.Context, sel ast.SelectionSet, obj *model.HostImportLine) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostImportLineImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostImportLine")
-		case "raw":
-			out.Values[i] = ec._HostImportLine_raw(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "segments":
-			out.Values[i] = ec._HostImportLine_segments(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "error":
-			out.Values[i] = ec._HostImportLine_error(ctx, field, obj)
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostImportLoginImplementors = []string{"HostImportLogin"}
-
-func (ec *executionContext) _HostImportLogin(ctx context.Context, sel ast.SelectionSet, obj *model.HostImportLogin) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostImportLoginImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostImportLogin")
-		case "user":
-			out.Values[i] = ec._HostImportLogin_user(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "from":
-			out.Values[i] = ec._HostImportLogin_from(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "tty":
-			out.Values[i] = ec._HostImportLogin_tty(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "lastSeen":
-			out.Values[i] = ec._HostImportLogin_lastSeen(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "count":
-			out.Values[i] = ec._HostImportLogin_count(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostImportRouteImplementors = []string{"HostImportRoute"}
-
-func (ec *executionContext) _HostImportRoute(ctx context.Context, sel ast.SelectionSet, obj *model.HostImportRoute) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostImportRouteImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostImportRoute")
-		case "destination":
-			out.Values[i] = ec._HostImportRoute_destination(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "gateway":
-			out.Values[i] = ec._HostImportRoute_gateway(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "interface":
-			out.Values[i] = ec._HostImportRoute_interface(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostImportSegmentImplementors = []string{"HostImportSegment"}
-
-func (ec *executionContext) _HostImportSegment(ctx context.Context, sel ast.SelectionSet, obj *model.HostImportSegment) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostImportSegmentImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostImportSegment")
-		case "text":
-			out.Values[i] = ec._HostImportSegment_text(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "role":
-			out.Values[i] = ec._HostImportSegment_role(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var hostsCreatedImplementors = []string{"HostsCreated"}
-
-func (ec *executionContext) _HostsCreated(ctx context.Context, sel ast.SelectionSet, obj *model.HostsCreated) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, hostsCreatedImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("HostsCreated")
-		case "hosts":
-			out.Values[i] = ec._HostsCreated_hosts(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "errors":
-			out.Values[i] = ec._HostsCreated_errors(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
 var issuedModuleCredentialImplementors = []string{"IssuedModuleCredential"}
 
 func (ec *executionContext) _IssuedModuleCredential(ctx context.Context, sel ast.SelectionSet, obj *model.IssuedModuleCredential) graphql.Marshaler {
@@ -150376,6 +149983,885 @@ func (ec *executionContext) _Login(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "count":
 			out.Values[i] = ec._Login_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineImplementors = []string{"Machine"}
+
+func (ec *executionContext) _Machine(ctx context.Context, sel ast.SelectionSet, obj *models.Machine) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Machine")
+		case "id":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Machine_id(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "rev":
+			out.Values[i] = ec._Machine_rev(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "operationId":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Machine_operationId(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "operation":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Machine_operation(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "machineKey":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Machine_machineKey(ctx, field, obj)
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "hostname":
+			out.Values[i] = ec._Machine_hostname(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "description":
+			out.Values[i] = ec._Machine_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "interfaces":
+			out.Values[i] = ec._Machine_interfaces(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "routes":
+			out.Values[i] = ec._Machine_routes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "logins":
+			out.Values[i] = ec._Machine_logins(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "os":
+			out.Values[i] = ec._Machine_os(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "emoji":
+			out.Values[i] = ec._Machine_emoji(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "icon":
+			out.Values[i] = ec._Machine_icon(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "color":
+			out.Values[i] = ec._Machine_color(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "createdBy":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Machine_createdBy(ctx, field, obj)
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "createdAt":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Machine_createdAt(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "updatedAt":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Machine_updatedAt(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineConnectionImplementors = []string{"MachineConnection"}
+
+func (ec *executionContext) _MachineConnection(ctx context.Context, sel ast.SelectionSet, obj *model.MachineConnection) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineConnectionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineConnection")
+		case "edges":
+			out.Values[i] = ec._MachineConnection_edges(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "nodes":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._MachineConnection_nodes(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "pageInfo":
+			out.Values[i] = ec._MachineConnection_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "totalCount":
+			out.Values[i] = ec._MachineConnection_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineEdgeImplementors = []string{"MachineEdge"}
+
+func (ec *executionContext) _MachineEdge(ctx context.Context, sel ast.SelectionSet, obj *model.MachineEdge) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineEdgeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineEdge")
+		case "node":
+			out.Values[i] = ec._MachineEdge_node(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cursor":
+			out.Values[i] = ec._MachineEdge_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineEventImplementors = []string{"MachineEvent"}
+
+func (ec *executionContext) _MachineEvent(ctx context.Context, sel ast.SelectionSet, obj *model.MachineEvent) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineEventImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineEvent")
+		case "action":
+			out.Values[i] = ec._MachineEvent_action(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "machineId":
+			out.Values[i] = ec._MachineEvent_machineId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "operationId":
+			out.Values[i] = ec._MachineEvent_operationId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "machine":
+			out.Values[i] = ec._MachineEvent_machine(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineImportImplementors = []string{"MachineImport"}
+
+func (ec *executionContext) _MachineImport(ctx context.Context, sel ast.SelectionSet, obj *model.MachineImport) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineImportImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineImport")
+		case "command":
+			out.Values[i] = ec._MachineImport_command(ctx, field, obj)
+		case "commandError":
+			out.Values[i] = ec._MachineImport_commandError(ctx, field, obj)
+		case "lines":
+			out.Values[i] = ec._MachineImport_lines(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "interfaces":
+			out.Values[i] = ec._MachineImport_interfaces(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "routes":
+			out.Values[i] = ec._MachineImport_routes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "logins":
+			out.Values[i] = ec._MachineImport_logins(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hostname":
+			out.Values[i] = ec._MachineImport_hostname(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "errorCount":
+			out.Values[i] = ec._MachineImport_errorCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "usedCount":
+			out.Values[i] = ec._MachineImport_usedCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "skippedCount":
+			out.Values[i] = ec._MachineImport_skippedCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineImportInterfaceImplementors = []string{"MachineImportInterface"}
+
+func (ec *executionContext) _MachineImportInterface(ctx context.Context, sel ast.SelectionSet, obj *model.MachineImportInterface) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineImportInterfaceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineImportInterface")
+		case "name":
+			out.Values[i] = ec._MachineImportInterface_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mac":
+			out.Values[i] = ec._MachineImportInterface_mac(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "addresses":
+			out.Values[i] = ec._MachineImportInterface_addresses(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineImportLineImplementors = []string{"MachineImportLine"}
+
+func (ec *executionContext) _MachineImportLine(ctx context.Context, sel ast.SelectionSet, obj *model.MachineImportLine) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineImportLineImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineImportLine")
+		case "raw":
+			out.Values[i] = ec._MachineImportLine_raw(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "segments":
+			out.Values[i] = ec._MachineImportLine_segments(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "error":
+			out.Values[i] = ec._MachineImportLine_error(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineImportLoginImplementors = []string{"MachineImportLogin"}
+
+func (ec *executionContext) _MachineImportLogin(ctx context.Context, sel ast.SelectionSet, obj *model.MachineImportLogin) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineImportLoginImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineImportLogin")
+		case "user":
+			out.Values[i] = ec._MachineImportLogin_user(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "from":
+			out.Values[i] = ec._MachineImportLogin_from(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tty":
+			out.Values[i] = ec._MachineImportLogin_tty(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastSeen":
+			out.Values[i] = ec._MachineImportLogin_lastSeen(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "count":
+			out.Values[i] = ec._MachineImportLogin_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineImportRouteImplementors = []string{"MachineImportRoute"}
+
+func (ec *executionContext) _MachineImportRoute(ctx context.Context, sel ast.SelectionSet, obj *model.MachineImportRoute) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineImportRouteImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineImportRoute")
+		case "destination":
+			out.Values[i] = ec._MachineImportRoute_destination(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gateway":
+			out.Values[i] = ec._MachineImportRoute_gateway(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "interface":
+			out.Values[i] = ec._MachineImportRoute_interface(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machineImportSegmentImplementors = []string{"MachineImportSegment"}
+
+func (ec *executionContext) _MachineImportSegment(ctx context.Context, sel ast.SelectionSet, obj *model.MachineImportSegment) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machineImportSegmentImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachineImportSegment")
+		case "text":
+			out.Values[i] = ec._MachineImportSegment_text(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "role":
+			out.Values[i] = ec._MachineImportSegment_role(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var machinesCreatedImplementors = []string{"MachinesCreated"}
+
+func (ec *executionContext) _MachinesCreated(ctx context.Context, sel ast.SelectionSet, obj *model.MachinesCreated) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, machinesCreatedImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MachinesCreated")
+		case "machines":
+			out.Values[i] = ec._MachinesCreated_machines(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "errors":
+			out.Values[i] = ec._MachinesCreated_errors(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -157899,16 +158385,16 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "createHosts":
+		case "createMachines":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_createHosts(ctx, field)
+				return ec._Mutation_createMachines(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "deleteHosts":
+		case "deleteMachines":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_deleteHosts(ctx, field)
+				return ec._Mutation_deleteMachines(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -158102,23 +158588,23 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "createHost":
+		case "createMachine":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_createHost(ctx, field)
+				return ec._Mutation_createMachine(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "updateHost":
+		case "updateMachine":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_updateHost(ctx, field)
+				return ec._Mutation_updateMachine(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "deleteHost":
+		case "deleteMachine":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_deleteHost(ctx, field)
+				return ec._Mutation_deleteMachine(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -160461,8 +160947,8 @@ func (ec *executionContext) _OperatorFocus(ctx context.Context, sel ast.Selectio
 			out.Values[i] = ec._OperatorFocus_wikiOperationId(ctx, field, obj)
 		case "wikiDocumentId":
 			out.Values[i] = ec._OperatorFocus_wikiDocumentId(ctx, field, obj)
-		case "hostId":
-			out.Values[i] = ec._OperatorFocus_hostId(ctx, field, obj)
+		case "machineId":
+			out.Values[i] = ec._OperatorFocus_machineId(ctx, field, obj)
 		case "credentialId":
 			out.Values[i] = ec._OperatorFocus_credentialId(ctx, field, obj)
 		case "hashId":
@@ -161526,7 +162012,7 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
-		case "host":
+		case "machine":
 			field := field
 
 			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
@@ -161535,7 +162021,7 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 						ec.Error(ctx, ec.Recover(ctx, r))
 					}
 				}()
-				res = ec._Query_host(ctx, field)
+				res = ec._Query_machine(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -161548,7 +162034,26 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
-		case "hosts":
+		case "sessionMachine":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_sessionMachine(ctx, field)
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "machineSessions":
 			field := field
 
 			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
@@ -161557,7 +162062,7 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 						ec.Error(ctx, ec.Recover(ctx, r))
 					}
 				}()
-				res = ec._Query_hosts(ctx, field)
+				res = ec._Query_machineSessions(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -161570,7 +162075,7 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
-		case "parseHostImport":
+		case "machines":
 			field := field
 
 			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
@@ -161579,7 +162084,29 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 						ec.Error(ctx, ec.Recover(ctx, r))
 					}
 				}()
-				res = ec._Query_parseHostImport(ctx, field)
+				res = ec._Query_machines(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "parseMachineImport":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_parseMachineImport(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -166343,8 +166870,8 @@ func (ec *executionContext) _Subscription(ctx context.Context, sel ast.Selection
 		return ec._Subscription_hashChanged(ctx, fields[0])
 	case "myHashChanged":
 		return ec._Subscription_myHashChanged(ctx, fields[0])
-	case "hostChanged":
-		return ec._Subscription_hostChanged(ctx, fields[0])
+	case "machineChanged":
+		return ec._Subscription_machineChanged(ctx, fields[0])
 	case "minionListenerChanged":
 		return ec._Subscription_minionListenerChanged(ctx, fields[0])
 	case "minionSessionChanged":
@@ -172515,19 +173042,19 @@ func (ec *executionContext) unmarshalNCreateHashInput2githubᚗcomᚋlogoscore�
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) unmarshalNCreateHostInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateHostInput(ctx context.Context, v any) (model.CreateHostInput, error) {
-	res, err := ec.unmarshalInputCreateHostInput(ctx, v)
+func (ec *executionContext) unmarshalNCreateMachineInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateMachineInput(ctx context.Context, v any) (model.CreateMachineInput, error) {
+	res, err := ec.unmarshalInputCreateMachineInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) unmarshalNCreateHostInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateHostInputᚄ(ctx context.Context, v any) ([]*model.CreateHostInput, error) {
+func (ec *executionContext) unmarshalNCreateMachineInput2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateMachineInputᚄ(ctx context.Context, v any) ([]*model.CreateMachineInput, error) {
 	var vSlice []any
 	vSlice = graphql.CoerceList(v)
 	var err error
-	res := make([]*model.CreateHostInput, len(vSlice))
+	res := make([]*model.CreateMachineInput, len(vSlice))
 	for i := range vSlice {
 		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
-		res[i], err = ec.unmarshalNCreateHostInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateHostInput(ctx, vSlice[i])
+		res[i], err = ec.unmarshalNCreateMachineInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateMachineInput(ctx, vSlice[i])
 		if err != nil {
 			return nil, err
 		}
@@ -172535,8 +173062,8 @@ func (ec *executionContext) unmarshalNCreateHostInput2ᚕᚖgithubᚗcomᚋlogos
 	return res, nil
 }
 
-func (ec *executionContext) unmarshalNCreateHostInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateHostInput(ctx context.Context, v any) (*model.CreateHostInput, error) {
-	res, err := ec.unmarshalInputCreateHostInput(ctx, v)
+func (ec *executionContext) unmarshalNCreateMachineInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐCreateMachineInput(ctx context.Context, v any) (*model.CreateMachineInput, error) {
+	res, err := ec.unmarshalInputCreateMachineInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
@@ -173705,258 +174232,6 @@ func (ec *executionContext) marshalNHashStatus2githubᚗcomᚋlogoscoreᚋlogos�
 	return res
 }
 
-func (ec *executionContext) marshalNHost2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost(ctx context.Context, sel ast.SelectionSet, v models.Host) graphql.Marshaler {
-	return ec._Host(ctx, sel, &v)
-}
-
-func (ec *executionContext) marshalNHost2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHostᚄ(ctx context.Context, sel ast.SelectionSet, v []*models.Host) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNHost2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNHost2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost(ctx context.Context, sel ast.SelectionSet, v *models.Host) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._Host(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostConnection2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostConnection(ctx context.Context, sel ast.SelectionSet, v model.HostConnection) graphql.Marshaler {
-	return ec._HostConnection(ctx, sel, &v)
-}
-
-func (ec *executionContext) marshalNHostConnection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostConnection(ctx context.Context, sel ast.SelectionSet, v *model.HostConnection) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostConnection(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.HostEdge) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNHostEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostEdge(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNHostEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostEdge(ctx context.Context, sel ast.SelectionSet, v *model.HostEdge) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostEdge(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostEvent2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostEvent(ctx context.Context, sel ast.SelectionSet, v model.HostEvent) graphql.Marshaler {
-	return ec._HostEvent(ctx, sel, &v)
-}
-
-func (ec *executionContext) marshalNHostEvent2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostEvent(ctx context.Context, sel ast.SelectionSet, v *model.HostEvent) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostEvent(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostImport2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImport(ctx context.Context, sel ast.SelectionSet, v model.HostImport) graphql.Marshaler {
-	return ec._HostImport(ctx, sel, &v)
-}
-
-func (ec *executionContext) marshalNHostImport2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImport(ctx context.Context, sel ast.SelectionSet, v *model.HostImport) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostImport(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostImportInterface2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportInterfaceᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.HostImportInterface) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNHostImportInterface2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportInterface(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNHostImportInterface2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportInterface(ctx context.Context, sel ast.SelectionSet, v *model.HostImportInterface) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostImportInterface(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostImportLine2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportLineᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.HostImportLine) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNHostImportLine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportLine(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNHostImportLine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportLine(ctx context.Context, sel ast.SelectionSet, v *model.HostImportLine) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostImportLine(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostImportLogin2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportLoginᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.HostImportLogin) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNHostImportLogin2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportLogin(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNHostImportLogin2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportLogin(ctx context.Context, sel ast.SelectionSet, v *model.HostImportLogin) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostImportLogin(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalNHostImportRole2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportRole(ctx context.Context, v any) (model.HostImportRole, error) {
-	var res model.HostImportRole
-	err := res.UnmarshalGQL(v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalNHostImportRole2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportRole(ctx context.Context, sel ast.SelectionSet, v model.HostImportRole) graphql.Marshaler {
-	return v
-}
-
-func (ec *executionContext) marshalNHostImportRoute2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportRouteᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.HostImportRoute) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNHostImportRoute2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportRoute(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNHostImportRoute2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportRoute(ctx context.Context, sel ast.SelectionSet, v *model.HostImportRoute) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostImportRoute(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostImportSegment2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportSegmentᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.HostImportSegment) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNHostImportSegment2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportSegment(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNHostImportSegment2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostImportSegment(ctx context.Context, sel ast.SelectionSet, v *model.HostImportSegment) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostImportSegment(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNHostsCreated2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostsCreated(ctx context.Context, sel ast.SelectionSet, v model.HostsCreated) graphql.Marshaler {
-	return ec._HostsCreated(ctx, sel, &v)
-}
-
-func (ec *executionContext) marshalNHostsCreated2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostsCreated(ctx context.Context, sel ast.SelectionSet, v *model.HostsCreated) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._HostsCreated(ctx, sel, v)
-}
-
 func (ec *executionContext) unmarshalNID2string(ctx context.Context, v any) (string, error) {
 	res, err := graphql.UnmarshalID(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -174173,6 +174448,258 @@ func (ec *executionContext) marshalNLogin2ᚕgithubᚗcomᚋlogoscoreᚋlogosᚑ
 func (ec *executionContext) unmarshalNLoginInput2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐLoginInput(ctx context.Context, v any) (*model.LoginInput, error) {
 	res, err := ec.unmarshalInputLoginInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMachine2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine(ctx context.Context, sel ast.SelectionSet, v models.Machine) graphql.Marshaler {
+	return ec._Machine(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMachine2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachineᚄ(ctx context.Context, sel ast.SelectionSet, v []*models.Machine) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine(ctx context.Context, sel ast.SelectionSet, v *models.Machine) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._Machine(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachineConnection2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineConnection(ctx context.Context, sel ast.SelectionSet, v model.MachineConnection) graphql.Marshaler {
+	return ec._MachineConnection(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMachineConnection2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineConnection(ctx context.Context, sel ast.SelectionSet, v *model.MachineConnection) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineConnection(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachineEdge2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MachineEdge) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMachineEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineEdge(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMachineEdge2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineEdge(ctx context.Context, sel ast.SelectionSet, v *model.MachineEdge) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineEdge(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachineEvent2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineEvent(ctx context.Context, sel ast.SelectionSet, v model.MachineEvent) graphql.Marshaler {
+	return ec._MachineEvent(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMachineEvent2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineEvent(ctx context.Context, sel ast.SelectionSet, v *model.MachineEvent) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineEvent(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachineImport2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImport(ctx context.Context, sel ast.SelectionSet, v model.MachineImport) graphql.Marshaler {
+	return ec._MachineImport(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMachineImport2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImport(ctx context.Context, sel ast.SelectionSet, v *model.MachineImport) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineImport(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachineImportInterface2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportInterfaceᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MachineImportInterface) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMachineImportInterface2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportInterface(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMachineImportInterface2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportInterface(ctx context.Context, sel ast.SelectionSet, v *model.MachineImportInterface) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineImportInterface(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachineImportLine2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportLineᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MachineImportLine) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMachineImportLine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportLine(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMachineImportLine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportLine(ctx context.Context, sel ast.SelectionSet, v *model.MachineImportLine) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineImportLine(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachineImportLogin2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportLoginᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MachineImportLogin) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMachineImportLogin2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportLogin(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMachineImportLogin2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportLogin(ctx context.Context, sel ast.SelectionSet, v *model.MachineImportLogin) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineImportLogin(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMachineImportRole2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportRole(ctx context.Context, v any) (model.MachineImportRole, error) {
+	var res model.MachineImportRole
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMachineImportRole2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportRole(ctx context.Context, sel ast.SelectionSet, v model.MachineImportRole) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNMachineImportRoute2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportRouteᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MachineImportRoute) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMachineImportRoute2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportRoute(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMachineImportRoute2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportRoute(ctx context.Context, sel ast.SelectionSet, v *model.MachineImportRoute) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineImportRoute(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachineImportSegment2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportSegmentᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MachineImportSegment) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMachineImportSegment2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportSegment(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMachineImportSegment2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineImportSegment(ctx context.Context, sel ast.SelectionSet, v *model.MachineImportSegment) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachineImportSegment(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMachinesCreated2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachinesCreated(ctx context.Context, sel ast.SelectionSet, v model.MachinesCreated) graphql.Marshaler {
+	return ec._MachinesCreated(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMachinesCreated2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachinesCreated(ctx context.Context, sel ast.SelectionSet, v *model.MachinesCreated) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MachinesCreated(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNMarkHashCrackedInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMarkHashCrackedInput(ctx context.Context, v any) (model.MarkHashCrackedInput, error) {
@@ -177933,8 +178460,8 @@ func (ec *executionContext) unmarshalNUpdateHashInput2githubᚗcomᚋlogoscore�
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) unmarshalNUpdateHostInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐUpdateHostInput(ctx context.Context, v any) (model.UpdateHostInput, error) {
-	res, err := ec.unmarshalInputUpdateHostInput(ctx, v)
+func (ec *executionContext) unmarshalNUpdateMachineInput2githubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐUpdateMachineInput(ctx context.Context, v any) (model.UpdateMachineInput, error) {
+	res, err := ec.unmarshalInputUpdateMachineInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
@@ -179510,29 +180037,6 @@ func (ec *executionContext) marshalOHashStatus2ᚖgithubᚗcomᚋlogoscoreᚋlog
 	return res
 }
 
-func (ec *executionContext) marshalOHost2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐHost(ctx context.Context, sel ast.SelectionSet, v *models.Host) graphql.Marshaler {
-	if v == nil {
-		return graphql.Null
-	}
-	return ec._Host(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalOHostSortField2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostSortField(ctx context.Context, v any) (*model.HostSortField, error) {
-	if v == nil {
-		return nil, nil
-	}
-	var res = new(model.HostSortField)
-	err := res.UnmarshalGQL(v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalOHostSortField2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐHostSortField(ctx context.Context, sel ast.SelectionSet, v *model.HostSortField) graphql.Marshaler {
-	if v == nil {
-		return graphql.Null
-	}
-	return v
-}
-
 func (ec *executionContext) unmarshalOID2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {
 	if v == nil {
 		return nil, nil
@@ -179675,6 +180179,29 @@ func (ec *executionContext) unmarshalOLoginInput2ᚕᚖgithubᚗcomᚋlogoscore�
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) marshalOMachine2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋmodelsᚐMachine(ctx context.Context, sel ast.SelectionSet, v *models.Machine) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._Machine(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOMachineSortField2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineSortField(ctx context.Context, v any) (*model.MachineSortField, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.MachineSortField)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMachineSortField2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMachineSortField(ctx context.Context, sel ast.SelectionSet, v *model.MachineSortField) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalOMinionComposeOwnEnd2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionComposeOwnEnd(ctx context.Context, sel ast.SelectionSet, v *model.MinionComposeOwnEnd) graphql.Marshaler {

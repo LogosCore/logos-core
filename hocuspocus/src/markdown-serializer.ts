@@ -59,7 +59,7 @@ export interface ReferenceChipKind {
 }
 
 export const REFERENCE_CHIP_KINDS: ReferenceChipKind[] = [
-  { segment: "host", node: "wikiHostReference", idAttr: "hostId", label: "host" },
+  { segment: "machine", node: "wikiMachineReference", idAttr: "machineId", label: "machine" },
   { segment: "hash", node: "wikiHashReference", idAttr: "hashId", label: "hash" },
   { segment: "doc", node: "wikiDocumentReference", idAttr: "documentId", label: "page" },
 ];
@@ -318,7 +318,7 @@ function buildSerializer(): MarkdownSerializer {
       state.closeBlock(node);
     },
 
-    wikiHostReference(state, node) {
+    wikiMachineReference(state, node) {
       writeReferenceChip(state, node);
     },
 

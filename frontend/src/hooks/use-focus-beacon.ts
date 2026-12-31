@@ -12,7 +12,7 @@ import { useEffectiveWikiOperation } from "@/hooks/use-effective-wiki-operation-
 import { useCredentialStore } from "@/stores/credentials"
 import { useFindingsStore } from "@/stores/findings"
 import { useHashStore } from "@/stores/hashes"
-import { useHostStore } from "@/stores/hosts"
+import { useMachineStore } from "@/stores/machines"
 import { useTaskStore } from "@/stores/tasks"
 import { useWikiStore } from "@/stores/wiki"
 import { recordModalOf } from "@/lib/record-modals"
@@ -51,12 +51,12 @@ export function useFocusBeacon() {
 
   const wikiDocumentId = useWikiStore((s) => s.selectedDocumentId)
   const findingsTab = useFindingsStore((s) => s.activeTab)
-  const selectedHost = useHostStore((s) => s.selected)
-  const topologyRelation = useHostStore((s) => s.topologyRelation)
-  const topologyView = useHostStore((s) => s.view)
-  const topologyFocusedNodeId = useHostStore((s) => s.topologyFocusedNodeId)
-  const topologyFocusedEdgeId = useHostStore((s) => s.topologyFocusedEdgeId)
-  const hostSearch = useHostStore((s) => s.filters.search)
+  const selectedMachine = useMachineStore((s) => s.selected)
+  const topologyRelation = useMachineStore((s) => s.topologyRelation)
+  const topologyView = useMachineStore((s) => s.view)
+  const topologyFocusedNodeId = useMachineStore((s) => s.topologyFocusedNodeId)
+  const topologyFocusedEdgeId = useMachineStore((s) => s.topologyFocusedEdgeId)
+  const machineSearch = useMachineStore((s) => s.filters.search)
   const selectedCredential = useCredentialStore((s) => s.selected)
   const credentialSearch = useCredentialStore((s) => s.filters.search)
   const selectedHash = useHashStore((s) => s.selected)
@@ -86,7 +86,7 @@ export function useFocusBeacon() {
       // operation would look for a page in the wrong place.
       wikiOperationId: wikiOperationId || null,
       wikiDocumentId: wikiDocumentId ?? null,
-      hostId: selectedHost?.id ?? null,
+      machineId: selectedMachine?.id ?? null,
       credentialId: selectedCredential?.id ?? null,
       hashId: selectedHash?.id ?? null,
       taskId: selectedTask?.id ?? null,
@@ -99,7 +99,7 @@ export function useFocusBeacon() {
       topologyFocusedNodeId: onTopology ? topologyFocusedNodeId : null,
       topologyFocusedEdgeId: onTopology ? topologyFocusedEdgeId : null,
       searchSummary: summarizeSearch(location.pathname, {
-        hostSearch,
+        machineSearch,
         credentialSearch,
       }),
     }
@@ -110,7 +110,7 @@ export function useFocusBeacon() {
     scopedOperationId,
     wikiOperationId,
     wikiDocumentId,
-    selectedHost?.id,
+    selectedMachine?.id,
     selectedCredential?.id,
     selectedHash?.id,
     selectedTask?.id,
@@ -119,7 +119,7 @@ export function useFocusBeacon() {
     topologyRelation,
     topologyFocusedNodeId,
     topologyFocusedEdgeId,
-    hostSearch,
+    machineSearch,
     credentialSearch,
   ])
 
@@ -174,11 +174,11 @@ export function useFocusBeacon() {
 // narrowed; it does not need to reconstruct the query.
 function summarizeSearch(
   pathname: string,
-  searches: { hostSearch: string; credentialSearch: string },
+  searches: { machineSearch: string; credentialSearch: string },
 ): string | null {
   if (pathname.startsWith("/findings")) {
     if (searches.credentialSearch) return `credentials matching "${searches.credentialSearch}"`
-    if (searches.hostSearch) return `hosts matching "${searches.hostSearch}"`
+    if (searches.machineSearch) return `machines matching "${searches.machineSearch}"`
   }
   return null
 }

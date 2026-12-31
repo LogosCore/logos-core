@@ -63,8 +63,8 @@ type Manifest struct {
 	Attachments []Attachment `json:"attachments"`
 	// Hosts and Hashes are identity hints for the ids the pages reference,
 	// so a target can decide what to do with a cross-operation chip.
-	Hosts  []HostHint `json:"hosts,omitempty"`
-	Hashes []HashHint `json:"hashes,omitempty"`
+	Machines []MachineHint `json:"machines,omitempty"`
+	Hashes   []HashHint    `json:"hashes,omitempty"`
 }
 
 // Source says where the bundle came from.
@@ -107,7 +107,7 @@ type Document struct {
 // References copies the source document's inverse indexes.
 type References struct {
 	Documents   []uuid.UUID `json:"documents"`
-	Hosts       []uuid.UUID `json:"hosts"`
+	Machines    []uuid.UUID `json:"machines"`
 	Hashes      []uuid.UUID `json:"hashes"`
 	Credentials []uuid.UUID `json:"credentials"`
 	Images      []uuid.UUID `json:"images"`
@@ -133,8 +133,8 @@ type Attachment struct {
 	File            string    `json:"file"`
 }
 
-// HostHint identifies a referenced host well enough to match by identity.
-type HostHint struct {
+// MachineHint identifies a referenced machine well enough to match by identity.
+type MachineHint struct {
 	ID       uuid.UUID `json:"id"`
 	Hostname string    `json:"hostname,omitempty"`
 }

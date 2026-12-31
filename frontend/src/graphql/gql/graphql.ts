@@ -752,7 +752,7 @@ export type CreateHashInput = {
   value: Scalars['String']['input'];
 };
 
-export type CreateHostInput = {
+export type CreateMachineInput = {
   color?: InputMaybe<Scalars['String']['input']>;
   description?: InputMaybe<Scalars['String']['input']>;
   emoji?: InputMaybe<Scalars['String']['input']>;
@@ -1258,9 +1258,14 @@ export type FsMachine = {
 };
 
 export type FsMachineSession = {
+  archived: Scalars['Boolean']['output'];
+  connKind?: Maybe<Scalars['String']['output']>;
+  connected: Scalars['Boolean']['output'];
   host?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   lastSeenAt?: Maybe<Scalars['DateTime']['output']>;
+  lateAt?: Maybe<Scalars['DateTime']['output']>;
+  lostAt?: Maybe<Scalars['DateTime']['output']>;
   number: Scalars['Int']['output'];
   state: Scalars['String']['output'];
   user?: Maybe<Scalars['String']['output']>;
@@ -1346,103 +1351,6 @@ export type HashStatus =
   | 'NOT_PROCESSED'
   | 'QUEUED';
 
-export type Host = {
-  color: Scalars['String']['output'];
-  createdAt: Scalars['DateTime']['output'];
-  createdBy?: Maybe<User>;
-  description: Scalars['String']['output'];
-  emoji: Scalars['String']['output'];
-  hostname: Scalars['String']['output'];
-  icon: Scalars['String']['output'];
-  id: Scalars['ID']['output'];
-  interfaces: Array<NetworkInterface>;
-  logins: Array<Login>;
-  operation: Operation;
-  operationId: Scalars['ID']['output'];
-  os: Scalars['String']['output'];
-  rev: Scalars['Int']['output'];
-  routes: Array<Route>;
-  updatedAt: Scalars['DateTime']['output'];
-};
-
-export type HostConnection = {
-  edges: Array<HostEdge>;
-  nodes: Array<Host>;
-  pageInfo: PageInfo;
-  totalCount: Scalars['Int']['output'];
-};
-
-export type HostEdge = {
-  cursor: Scalars['String']['output'];
-  node: Host;
-};
-
-export type HostEvent = {
-  action: EventAction;
-  host?: Maybe<Host>;
-  hostId: Scalars['ID']['output'];
-  operationId: Scalars['ID']['output'];
-};
-
-export type HostImport = {
-  command?: Maybe<Scalars['String']['output']>;
-  commandError?: Maybe<Scalars['String']['output']>;
-  errorCount: Scalars['Int']['output'];
-  hostname: Scalars['String']['output'];
-  interfaces: Array<HostImportInterface>;
-  lines: Array<HostImportLine>;
-  logins: Array<HostImportLogin>;
-  routes: Array<HostImportRoute>;
-  skippedCount: Scalars['Int']['output'];
-  usedCount: Scalars['Int']['output'];
-};
-
-export type HostImportInterface = {
-  addresses: Array<Scalars['String']['output']>;
-  mac: Scalars['String']['output'];
-  name: Scalars['String']['output'];
-};
-
-export type HostImportLine = {
-  error?: Maybe<Scalars['String']['output']>;
-  raw: Scalars['String']['output'];
-  segments: Array<HostImportSegment>;
-};
-
-export type HostImportLogin = {
-  count: Scalars['Int']['output'];
-  from: Scalars['String']['output'];
-  lastSeen: Scalars['String']['output'];
-  tty: Scalars['String']['output'];
-  user: Scalars['String']['output'];
-};
-
-export type HostImportRole =
-  | 'error'
-  | 'skipped'
-  | 'used';
-
-export type HostImportRoute = {
-  destination: Scalars['String']['output'];
-  gateway: Scalars['String']['output'];
-  interface: Scalars['String']['output'];
-};
-
-export type HostImportSegment = {
-  role: HostImportRole;
-  text: Scalars['String']['output'];
-};
-
-export type HostSortField =
-  | 'CREATED_AT'
-  | 'HOSTNAME'
-  | 'OS';
-
-export type HostsCreated = {
-  errors: Array<BulkError>;
-  hosts: Array<Host>;
-};
-
 export type IconUsageInput = {
   count: Scalars['Int']['input'];
   lastUsedAt: Scalars['DateTime']['input'];
@@ -1474,6 +1382,104 @@ export type LoginInput = {
   lastSeen?: InputMaybe<Scalars['String']['input']>;
   tty?: InputMaybe<Scalars['String']['input']>;
   user: Scalars['String']['input'];
+};
+
+export type Machine = {
+  color: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
+  createdBy?: Maybe<User>;
+  description: Scalars['String']['output'];
+  emoji: Scalars['String']['output'];
+  hostname: Scalars['String']['output'];
+  icon: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  interfaces: Array<NetworkInterface>;
+  logins: Array<Login>;
+  machineKey?: Maybe<Scalars['String']['output']>;
+  operation: Operation;
+  operationId: Scalars['ID']['output'];
+  os: Scalars['String']['output'];
+  rev: Scalars['Int']['output'];
+  routes: Array<Route>;
+  updatedAt: Scalars['DateTime']['output'];
+};
+
+export type MachineConnection = {
+  edges: Array<MachineEdge>;
+  nodes: Array<Machine>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int']['output'];
+};
+
+export type MachineEdge = {
+  cursor: Scalars['String']['output'];
+  node: Machine;
+};
+
+export type MachineEvent = {
+  action: EventAction;
+  machine?: Maybe<Machine>;
+  machineId: Scalars['ID']['output'];
+  operationId: Scalars['ID']['output'];
+};
+
+export type MachineImport = {
+  command?: Maybe<Scalars['String']['output']>;
+  commandError?: Maybe<Scalars['String']['output']>;
+  errorCount: Scalars['Int']['output'];
+  hostname: Scalars['String']['output'];
+  interfaces: Array<MachineImportInterface>;
+  lines: Array<MachineImportLine>;
+  logins: Array<MachineImportLogin>;
+  routes: Array<MachineImportRoute>;
+  skippedCount: Scalars['Int']['output'];
+  usedCount: Scalars['Int']['output'];
+};
+
+export type MachineImportInterface = {
+  addresses: Array<Scalars['String']['output']>;
+  mac: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type MachineImportLine = {
+  error?: Maybe<Scalars['String']['output']>;
+  raw: Scalars['String']['output'];
+  segments: Array<MachineImportSegment>;
+};
+
+export type MachineImportLogin = {
+  count: Scalars['Int']['output'];
+  from: Scalars['String']['output'];
+  lastSeen: Scalars['String']['output'];
+  tty: Scalars['String']['output'];
+  user: Scalars['String']['output'];
+};
+
+export type MachineImportRole =
+  | 'error'
+  | 'skipped'
+  | 'used';
+
+export type MachineImportRoute = {
+  destination: Scalars['String']['output'];
+  gateway: Scalars['String']['output'];
+  interface: Scalars['String']['output'];
+};
+
+export type MachineImportSegment = {
+  role: MachineImportRole;
+  text: Scalars['String']['output'];
+};
+
+export type MachineSortField =
+  | 'CREATED_AT'
+  | 'HOSTNAME'
+  | 'OS';
+
+export type MachinesCreated = {
+  errors: Array<BulkError>;
+  machines: Array<Machine>;
 };
 
 export type MarkHashCrackedInput = {
@@ -2792,8 +2798,8 @@ export type Mutation = {
   createCustomTimelineEvent: TimelineEvent;
   createDistributionStrategy: DistributionStrategy;
   createHash: Hash;
-  createHost: Host;
-  createHosts: HostsCreated;
+  createMachine: Machine;
+  createMachines: MachinesCreated;
   createMinionSessionFolder: MinionSessionFolder;
   createMinionVPNKey: MinionVpnKey;
   createModuleCredential: IssuedModuleCredential;
@@ -2819,8 +2825,8 @@ export type Mutation = {
   deleteDistributionStrategy: Scalars['Boolean']['output'];
   deleteFileBrowserTree: DeleteFsSnapshotTreeResult;
   deleteHash: Scalars['Boolean']['output'];
-  deleteHost: Scalars['Boolean']['output'];
-  deleteHosts: BulkDeleted;
+  deleteMachine: Scalars['Boolean']['output'];
+  deleteMachines: BulkDeleted;
   deleteMinionSessionFolder: Scalars['Boolean']['output'];
   deleteMinionTaskResult: MinionTask;
   deleteModule: Scalars['Boolean']['output'];
@@ -2926,7 +2932,7 @@ export type Mutation = {
   updateCustomTimelineEvent: TimelineEvent;
   updateDistributionStrategy: DistributionStrategy;
   updateHash: Hash;
-  updateHost: Host;
+  updateMachine: Machine;
   updateMinionSessionFolder: MinionSessionFolder;
   updateMinionTarget: MinionTarget;
   updateModuleConfig: Module;
@@ -3110,14 +3116,14 @@ export type MutationCreateHashArgs = {
 };
 
 
-export type MutationCreateHostArgs = {
-  input: CreateHostInput;
+export type MutationCreateMachineArgs = {
+  input: CreateMachineInput;
   operationId: Scalars['ID']['input'];
 };
 
 
-export type MutationCreateHostsArgs = {
-  inputs: Array<CreateHostInput>;
+export type MutationCreateMachinesArgs = {
+  inputs: Array<CreateMachineInput>;
   operationId: Scalars['ID']['input'];
 };
 
@@ -3256,12 +3262,12 @@ export type MutationDeleteHashArgs = {
 };
 
 
-export type MutationDeleteHostArgs = {
+export type MutationDeleteMachineArgs = {
   id: Scalars['ID']['input'];
 };
 
 
-export type MutationDeleteHostsArgs = {
+export type MutationDeleteMachinesArgs = {
   ids: Array<Scalars['ID']['input']>;
 };
 
@@ -3861,9 +3867,9 @@ export type MutationUpdateHashArgs = {
 };
 
 
-export type MutationUpdateHostArgs = {
+export type MutationUpdateMachineArgs = {
   id: Scalars['ID']['input'];
-  input: UpdateHostInput;
+  input: UpdateMachineInput;
 };
 
 
@@ -4126,7 +4132,7 @@ export type OperatorFocus = {
   fileBrowserPath?: Maybe<Scalars['String']['output']>;
   findingsTab?: Maybe<Scalars['String']['output']>;
   hashId?: Maybe<Scalars['ID']['output']>;
-  hostId?: Maybe<Scalars['ID']['output']>;
+  machineId?: Maybe<Scalars['ID']['output']>;
   minionTaskId?: Maybe<Scalars['ID']['output']>;
   operationId?: Maybe<Scalars['ID']['output']>;
   route: Scalars['String']['output'];
@@ -4147,7 +4153,7 @@ export type OperatorFocusInput = {
   fileBrowserPath?: InputMaybe<Scalars['String']['input']>;
   findingsTab?: InputMaybe<Scalars['String']['input']>;
   hashId?: InputMaybe<Scalars['ID']['input']>;
-  hostId?: InputMaybe<Scalars['ID']['input']>;
+  machineId?: InputMaybe<Scalars['ID']['input']>;
   minionTaskId?: InputMaybe<Scalars['ID']['input']>;
   operationId?: InputMaybe<Scalars['ID']['input']>;
   route: Scalars['String']['input'];
@@ -4200,8 +4206,9 @@ export type Query = {
   hash: Hash;
   hashTags: Array<Scalars['String']['output']>;
   hashes: HashConnection;
-  host: Host;
-  hosts: HostConnection;
+  machine: Machine;
+  machineSessions: Array<FsMachineSession>;
+  machines: MachineConnection;
   me: User;
   minionDesktopSettings: Array<ModuleField>;
   minionFeedback: MinionFeedbackPage;
@@ -4255,13 +4262,14 @@ export type Query = {
   operationRecordings: RecordingPage;
   operationalPorts: OperationalPortConnection;
   operations: OperationConnection;
-  parseHostImport: HostImport;
+  parseMachineImport: MachineImport;
   recordings: RecordingPage;
   registryBrowser: RegMachine;
   registryBrowserKeys: RegKeyPage;
   registryBrowserSearch: RegSearchPage;
   registryBrowserValues: RegValuePage;
   session: Session;
+  sessionMachine?: Maybe<Machine>;
   sessions: SessionConnection;
   skillChangelog: SkillChangelog;
   skillRegistry: SkillRegistry;
@@ -4483,19 +4491,24 @@ export type QueryHashesArgs = {
 };
 
 
-export type QueryHostArgs = {
+export type QueryMachineArgs = {
   id: Scalars['ID']['input'];
 };
 
 
-export type QueryHostsArgs = {
+export type QueryMachineSessionsArgs = {
+  machineId: Scalars['ID']['input'];
+};
+
+
+export type QueryMachinesArgs = {
   after?: InputMaybe<Scalars['String']['input']>;
   before?: InputMaybe<Scalars['String']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
   last?: InputMaybe<Scalars['Int']['input']>;
   operationId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
-  sortBy?: InputMaybe<HostSortField>;
+  sortBy?: InputMaybe<MachineSortField>;
   sortDirection?: InputMaybe<SortDirection>;
   updatedSince?: InputMaybe<Scalars['DateTime']['input']>;
 };
@@ -4866,7 +4879,7 @@ export type QueryOperationsArgs = {
 };
 
 
-export type QueryParseHostImportArgs = {
+export type QueryParseMachineImportArgs = {
   text: Scalars['String']['input'];
 };
 
@@ -4920,6 +4933,11 @@ export type QueryRegistryBrowserValuesArgs = {
 
 export type QuerySessionArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QuerySessionMachineArgs = {
+  sessionId: Scalars['ID']['input'];
 };
 
 
@@ -5630,7 +5648,7 @@ export type Subscription = {
   distributionChannelChanged: DistributionChannelEvent;
   fileBrowserChanged: FsChange;
   hashChanged: HashEvent;
-  hostChanged: HostEvent;
+  machineChanged: MachineEvent;
   minionListenerChanged: MinionListenerEvent;
   minionSessionChanged: MinionSessionEvent;
   minionTargetChanged: MinionTargetEvent;
@@ -5682,7 +5700,7 @@ export type SubscriptionHashChangedArgs = {
 };
 
 
-export type SubscriptionHostChangedArgs = {
+export type SubscriptionMachineChangedArgs = {
   operationId: Scalars['ID']['input'];
 };
 
@@ -5948,7 +5966,7 @@ export type UpdateHashInput = {
   value?: InputMaybe<Scalars['String']['input']>;
 };
 
-export type UpdateHostInput = {
+export type UpdateMachineInput = {
   color?: InputMaybe<Scalars['String']['input']>;
   description?: InputMaybe<Scalars['String']['input']>;
   emoji?: InputMaybe<Scalars['String']['input']>;
@@ -6872,7 +6890,7 @@ export type PublishOperatorFocusMutation = { publishOperatorFocus: boolean };
 export type MyOperatorFocusQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type MyOperatorFocusQuery = { myOperatorFocus?: { route: string, operationId?: string | null, wikiOperationId?: string | null, wikiDocumentId?: string | null, hostId?: string | null, credentialId?: string | null, hashId?: string | null, taskId?: string | null, findingsTab?: string | null, topologyLens?: string | null, topologyFocusedNodeId?: string | null, topologyFocusedEdgeId?: string | null, searchSummary?: string | null, updatedAt?: string | null } | null };
+export type MyOperatorFocusQuery = { myOperatorFocus?: { route: string, operationId?: string | null, wikiOperationId?: string | null, wikiDocumentId?: string | null, machineId?: string | null, credentialId?: string | null, hashId?: string | null, taskId?: string | null, findingsTab?: string | null, topologyLens?: string | null, topologyFocusedNodeId?: string | null, topologyFocusedEdgeId?: string | null, searchSummary?: string | null, updatedAt?: string | null } | null };
 
 export type HashFieldsFragment = { id: string, rev: number, operationId: string, value: string, status: HashStatus, comment: string, tags: Array<string>, credentialId?: string | null, createdAt: string, updatedAt: string, createdBy?: { id: string, username: string } | null };
 
@@ -6996,63 +7014,77 @@ export type MyHashChangedSubscriptionVariables = Exact<{
 
 export type MyHashChangedSubscription = { myHashChanged: { action: EventAction, hashId: string, operationId: string, hash?: { id: string, rev: number, operationId: string, value: string, status: HashStatus, comment: string, tags: Array<string>, credentialId?: string | null, createdAt: string, updatedAt: string, operation: { id: string, name: string }, createdBy?: { id: string, username: string } | null } | null } };
 
-export type HostFieldsFragment = { id: string, rev: number, operationId: string, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null };
+export type MachineFieldsFragment = { id: string, rev: number, operationId: string, machineKey?: string | null, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null };
 
-export type HostsQueryVariables = Exact<{
+export type MachinesQueryVariables = Exact<{
   operationId: Scalars['ID']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
-  sortBy?: InputMaybe<HostSortField>;
+  sortBy?: InputMaybe<MachineSortField>;
   sortDirection?: InputMaybe<SortDirection>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
 }>;
 
 
-export type HostsQuery = { hosts: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, rev: number, operationId: string, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
+export type MachinesQuery = { machines: { totalCount: number, edges: Array<{ cursor: string, node: { id: string, rev: number, operationId: string, machineKey?: string | null, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } }>, pageInfo: { hasNextPage: boolean, endCursor?: string | null } } };
 
-export type HostQueryVariables = Exact<{
+export type MachineQueryVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type HostQuery = { host: { id: string, rev: number, operationId: string, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } };
+export type MachineQuery = { machine: { id: string, rev: number, operationId: string, machineKey?: string | null, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } };
 
-export type CreateHostMutationVariables = Exact<{
+export type SessionMachineQueryVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+}>;
+
+
+export type SessionMachineQuery = { sessionMachine?: { id: string, rev: number, operationId: string, machineKey?: string | null, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } | null };
+
+export type MachineSessionsQueryVariables = Exact<{
+  machineId: Scalars['ID']['input'];
+}>;
+
+
+export type MachineSessionsQuery = { machineSessions: Array<{ id: string, number: number, host?: string | null, user?: string | null, state: string, connected: boolean, archived: boolean, connKind?: string | null, lateAt?: string | null, lostAt?: string | null, lastSeenAt?: string | null }> };
+
+export type CreateMachineMutationVariables = Exact<{
   operationId: Scalars['ID']['input'];
-  input: CreateHostInput;
+  input: CreateMachineInput;
 }>;
 
 
-export type CreateHostMutation = { createHost: { id: string, rev: number, operationId: string, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } };
+export type CreateMachineMutation = { createMachine: { id: string, rev: number, operationId: string, machineKey?: string | null, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } };
 
-export type UpdateHostMutationVariables = Exact<{
+export type UpdateMachineMutationVariables = Exact<{
   id: Scalars['ID']['input'];
-  input: UpdateHostInput;
+  input: UpdateMachineInput;
 }>;
 
 
-export type UpdateHostMutation = { updateHost: { id: string, rev: number, operationId: string, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } };
+export type UpdateMachineMutation = { updateMachine: { id: string, rev: number, operationId: string, machineKey?: string | null, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } };
 
-export type DeleteHostMutationVariables = Exact<{
+export type DeleteMachineMutationVariables = Exact<{
   id: Scalars['ID']['input'];
 }>;
 
 
-export type DeleteHostMutation = { deleteHost: boolean };
+export type DeleteMachineMutation = { deleteMachine: boolean };
 
-export type HostChangedSubscriptionVariables = Exact<{
+export type MachineChangedSubscriptionVariables = Exact<{
   operationId: Scalars['ID']['input'];
 }>;
 
 
-export type HostChangedSubscription = { hostChanged: { action: EventAction, hostId: string, host?: { id: string, rev: number, operationId: string, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } | null } };
+export type MachineChangedSubscription = { machineChanged: { action: EventAction, machineId: string, machine?: { id: string, rev: number, operationId: string, machineKey?: string | null, hostname: string, description: string, os: string, emoji: string, icon: string, color: string, createdAt: string, updatedAt: string, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }>, createdBy?: { id: string, username: string } | null } | null } };
 
-export type ParseHostImportQueryVariables = Exact<{
+export type ParseMachineImportQueryVariables = Exact<{
   text: Scalars['String']['input'];
 }>;
 
 
-export type ParseHostImportQuery = { parseHostImport: { command?: string | null, commandError?: string | null, hostname: string, errorCount: number, usedCount: number, skippedCount: number, lines: Array<{ raw: string, error?: string | null, segments: Array<{ text: string, role: HostImportRole }> }>, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }> } };
+export type ParseMachineImportQuery = { parseMachineImport: { command?: string | null, commandError?: string | null, hostname: string, errorCount: number, usedCount: number, skippedCount: number, lines: Array<{ raw: string, error?: string | null, segments: Array<{ text: string, role: MachineImportRole }> }>, interfaces: Array<{ name: string, mac: string, addresses: Array<string> }>, routes: Array<{ destination: string, gateway: string, interface: string }>, logins: Array<{ user: string, from: string, tty: string, lastSeen: string, count: number }> } };
 
 export type MinionListenerFieldsFragment = { id: string, operationId: string, operationName: string, bind: string, listen: number, bound?: string | null, udp: boolean, front: string, to?: string | null, sessionId: string, sessionNumber: number, taskId: string, openedBy: string, openedByName?: string | null, openedAt: string, listening: boolean, open: number, streams: number, stopsAt?: string | null };
 
@@ -9700,11 +9732,12 @@ export const HashChipFieldsFragmentDoc = new TypedDocumentString(`
   credentialId
 }
     `, {"fragmentName":"HashChipFields"}) as unknown as TypedDocumentString<HashChipFieldsFragment, unknown>;
-export const HostFieldsFragmentDoc = new TypedDocumentString(`
-    fragment HostFields on Host {
+export const MachineFieldsFragmentDoc = new TypedDocumentString(`
+    fragment MachineFields on Machine {
   id
   rev
   operationId
+  machineKey
   hostname
   description
   os
@@ -9735,7 +9768,7 @@ export const HostFieldsFragmentDoc = new TypedDocumentString(`
   createdAt
   updatedAt
 }
-    `, {"fragmentName":"HostFields"}) as unknown as TypedDocumentString<HostFieldsFragment, unknown>;
+    `, {"fragmentName":"MachineFields"}) as unknown as TypedDocumentString<MachineFieldsFragment, unknown>;
 export const MinionListenerFieldsFragmentDoc = new TypedDocumentString(`
     fragment MinionListenerFields on MinionListener {
   id
@@ -15098,7 +15131,7 @@ export const MyOperatorFocusDocument = new TypedDocumentString(`
     operationId
     wikiOperationId
     wikiDocumentId
-    hostId
+    machineId
     credentialId
     hashId
     taskId
@@ -15443,9 +15476,9 @@ fragment HashFieldsWithOperation on Hash {
     name
   }
 }`) as unknown as TypedDocumentString<MyHashChangedSubscription, MyHashChangedSubscriptionVariables>;
-export const HostsDocument = new TypedDocumentString(`
-    query Hosts($operationId: ID!, $search: String, $sortBy: HostSortField, $sortDirection: SortDirection, $first: Int, $after: String) {
-  hosts(
+export const MachinesDocument = new TypedDocumentString(`
+    query Machines($operationId: ID!, $search: String, $sortBy: MachineSortField, $sortDirection: SortDirection, $first: Int, $after: String) {
+  machines(
     operationId: $operationId
     search: $search
     sortBy: $sortBy
@@ -15455,7 +15488,7 @@ export const HostsDocument = new TypedDocumentString(`
   ) {
     edges {
       node {
-        ...HostFields
+        ...MachineFields
       }
       cursor
     }
@@ -15466,10 +15499,11 @@ export const HostsDocument = new TypedDocumentString(`
     totalCount
   }
 }
-    fragment HostFields on Host {
+    fragment MachineFields on Machine {
   id
   rev
   operationId
+  machineKey
   hostname
   description
   os
@@ -15499,17 +15533,18 @@ export const HostsDocument = new TypedDocumentString(`
   }
   createdAt
   updatedAt
-}`) as unknown as TypedDocumentString<HostsQuery, HostsQueryVariables>;
-export const HostDocument = new TypedDocumentString(`
-    query Host($id: ID!) {
-  host(id: $id) {
-    ...HostFields
+}`) as unknown as TypedDocumentString<MachinesQuery, MachinesQueryVariables>;
+export const MachineDocument = new TypedDocumentString(`
+    query Machine($id: ID!) {
+  machine(id: $id) {
+    ...MachineFields
   }
 }
-    fragment HostFields on Host {
+    fragment MachineFields on Machine {
   id
   rev
   operationId
+  machineKey
   hostname
   description
   os
@@ -15539,17 +15574,18 @@ export const HostDocument = new TypedDocumentString(`
   }
   createdAt
   updatedAt
-}`) as unknown as TypedDocumentString<HostQuery, HostQueryVariables>;
-export const CreateHostDocument = new TypedDocumentString(`
-    mutation CreateHost($operationId: ID!, $input: CreateHostInput!) {
-  createHost(operationId: $operationId, input: $input) {
-    ...HostFields
+}`) as unknown as TypedDocumentString<MachineQuery, MachineQueryVariables>;
+export const SessionMachineDocument = new TypedDocumentString(`
+    query SessionMachine($sessionId: ID!) {
+  sessionMachine(sessionId: $sessionId) {
+    ...MachineFields
   }
 }
-    fragment HostFields on Host {
+    fragment MachineFields on Machine {
   id
   rev
   operationId
+  machineKey
   hostname
   description
   os
@@ -15579,17 +15615,35 @@ export const CreateHostDocument = new TypedDocumentString(`
   }
   createdAt
   updatedAt
-}`) as unknown as TypedDocumentString<CreateHostMutation, CreateHostMutationVariables>;
-export const UpdateHostDocument = new TypedDocumentString(`
-    mutation UpdateHost($id: ID!, $input: UpdateHostInput!) {
-  updateHost(id: $id, input: $input) {
-    ...HostFields
+}`) as unknown as TypedDocumentString<SessionMachineQuery, SessionMachineQueryVariables>;
+export const MachineSessionsDocument = new TypedDocumentString(`
+    query MachineSessions($machineId: ID!) {
+  machineSessions(machineId: $machineId) {
+    id
+    number
+    host
+    user
+    state
+    connected
+    archived
+    connKind
+    lateAt
+    lostAt
+    lastSeenAt
   }
 }
-    fragment HostFields on Host {
+    `) as unknown as TypedDocumentString<MachineSessionsQuery, MachineSessionsQueryVariables>;
+export const CreateMachineDocument = new TypedDocumentString(`
+    mutation CreateMachine($operationId: ID!, $input: CreateMachineInput!) {
+  createMachine(operationId: $operationId, input: $input) {
+    ...MachineFields
+  }
+}
+    fragment MachineFields on Machine {
   id
   rev
   operationId
+  machineKey
   hostname
   description
   os
@@ -15619,26 +15673,68 @@ export const UpdateHostDocument = new TypedDocumentString(`
   }
   createdAt
   updatedAt
-}`) as unknown as TypedDocumentString<UpdateHostMutation, UpdateHostMutationVariables>;
-export const DeleteHostDocument = new TypedDocumentString(`
-    mutation DeleteHost($id: ID!) {
-  deleteHost(id: $id)
+}`) as unknown as TypedDocumentString<CreateMachineMutation, CreateMachineMutationVariables>;
+export const UpdateMachineDocument = new TypedDocumentString(`
+    mutation UpdateMachine($id: ID!, $input: UpdateMachineInput!) {
+  updateMachine(id: $id, input: $input) {
+    ...MachineFields
+  }
 }
-    `) as unknown as TypedDocumentString<DeleteHostMutation, DeleteHostMutationVariables>;
-export const HostChangedDocument = new TypedDocumentString(`
-    subscription HostChanged($operationId: ID!) {
-  hostChanged(operationId: $operationId) {
+    fragment MachineFields on Machine {
+  id
+  rev
+  operationId
+  machineKey
+  hostname
+  description
+  os
+  emoji
+  icon
+  color
+  interfaces {
+    name
+    mac
+    addresses
+  }
+  routes {
+    destination
+    gateway
+    interface
+  }
+  logins {
+    user
+    from
+    tty
+    lastSeen
+    count
+  }
+  createdBy {
+    id
+    username
+  }
+  createdAt
+  updatedAt
+}`) as unknown as TypedDocumentString<UpdateMachineMutation, UpdateMachineMutationVariables>;
+export const DeleteMachineDocument = new TypedDocumentString(`
+    mutation DeleteMachine($id: ID!) {
+  deleteMachine(id: $id)
+}
+    `) as unknown as TypedDocumentString<DeleteMachineMutation, DeleteMachineMutationVariables>;
+export const MachineChangedDocument = new TypedDocumentString(`
+    subscription MachineChanged($operationId: ID!) {
+  machineChanged(operationId: $operationId) {
     action
-    hostId
-    host {
-      ...HostFields
+    machineId
+    machine {
+      ...MachineFields
     }
   }
 }
-    fragment HostFields on Host {
+    fragment MachineFields on Machine {
   id
   rev
   operationId
+  machineKey
   hostname
   description
   os
@@ -15668,10 +15764,10 @@ export const HostChangedDocument = new TypedDocumentString(`
   }
   createdAt
   updatedAt
-}`) as unknown as TypedDocumentString<HostChangedSubscription, HostChangedSubscriptionVariables>;
-export const ParseHostImportDocument = new TypedDocumentString(`
-    query ParseHostImport($text: String!) {
-  parseHostImport(text: $text) {
+}`) as unknown as TypedDocumentString<MachineChangedSubscription, MachineChangedSubscriptionVariables>;
+export const ParseMachineImportDocument = new TypedDocumentString(`
+    query ParseMachineImport($text: String!) {
+  parseMachineImport(text: $text) {
     command
     commandError
     hostname
@@ -15705,7 +15801,7 @@ export const ParseHostImportDocument = new TypedDocumentString(`
     }
   }
 }
-    `) as unknown as TypedDocumentString<ParseHostImportQuery, ParseHostImportQueryVariables>;
+    `) as unknown as TypedDocumentString<ParseMachineImportQuery, ParseMachineImportQueryVariables>;
 export const MinionListenersDocument = new TypedDocumentString(`
     query MinionListeners($operationId: ID, $search: String, $first: Int, $after: String) {
   minionListeners(

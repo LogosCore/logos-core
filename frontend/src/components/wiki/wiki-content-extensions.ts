@@ -18,7 +18,7 @@ import { normalizeWikiImageSrc } from "@/components/wiki/wiki-absolute-urls"
 import { WikiFileExtension } from "@/components/wiki/wiki-file-node"
 import { WikiCredentialReferenceExtension } from "@/components/wiki/wiki-credential-reference-node"
 import { WikiHashReferenceExtension } from "@/components/wiki/wiki-hash-reference-node"
-import { WikiHostReferenceExtension } from "@/components/wiki/wiki-host-reference-node"
+import { WikiMachineReferenceExtension } from "@/components/wiki/wiki-machine-reference-node"
 import { WikiDocumentReferenceExtension } from "@/components/wiki/wiki-document-reference-node"
 import { WikiHeadingLevel } from "@/components/wiki/wiki-heading-level"
 import { WikiNoticeExtension } from "@/components/wiki/wiki-notice-node"
@@ -251,7 +251,7 @@ export function wikiContentExtensions(): AnyExtension[] {
     WikiFileExtension,
     WikiCredentialReferenceExtension,
     WikiHashReferenceExtension,
-    WikiHostReferenceExtension,
+    WikiMachineReferenceExtension,
     WikiDocumentReferenceExtension,
     WikiNoticeExtension,
     WikiChecklistItemExtension,

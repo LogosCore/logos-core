@@ -31,7 +31,7 @@ const STAGE_LABEL: Record<string, string> = {
 
 const STATUS_LABEL: Record<string, string> = { SUCCESS: "Succeeded", FAIL: "Failed" }
 
-export type RecordKind = "host" | "hash" | "credential" | "task"
+export type RecordKind = "machine" | "hash" | "credential" | "task"
 
 interface RecordDialogForProps {
   kind: RecordKind
@@ -43,8 +43,8 @@ interface RecordDialogForProps {
 export function RecordDialogFor({ kind, data: e, open, onOpenChange }: RecordDialogForProps) {
   const common = { open, onOpenChange }
   switch (kind) {
-    case "host": {
-      const label = str(e.hostname) || "Unnamed host"
+    case "machine": {
+      const label = str(e.hostname) || "Unnamed machine"
       const interfaces = (Array.isArray(e.interfaces) ? e.interfaces : []) as { name?: string; addresses?: string[] }[]
       return (
         <RecordDialog

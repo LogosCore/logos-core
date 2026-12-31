@@ -48,6 +48,7 @@ import {
   MessageSquareWarningIcon,
   PencilIcon,
   PinIcon,
+  ServerIcon,
   SquareTerminalIcon,
   FolderTreeIcon,
   DatabaseIcon,
@@ -84,6 +85,7 @@ import { PLACEHOLDER_DELAY_MS, useDelayedFlag } from "@/hooks/use-delayed-flag"
 import { cn } from "@/lib/utils"
 import { copyToClipboard } from "@/lib/copy-to-clipboard"
 import { useRecordModals } from "@/hooks/use-record-modals"
+import { useOpenSessionMachine } from "@/graphql/hooks/machines"
 import { useFactoryKinds } from "@/graphql/hooks/builds"
 import { factoryKindsByName } from "@/components/builds/build-values"
 import {
@@ -1257,6 +1259,7 @@ function SessionMenu({
   selected: boolean
 }) {
   const modals = useRecordModals()
+  const openMachine = useOpenSessionMachine()
   const archive = useSetMinionSessionArchived()
   // Fetched as the menu opens (it mounts then), so Details knows by the time it is pointed at.
   const hasTargets = (useBindConnections(s.buildId).data ?? []).length > 0
@@ -1315,10 +1318,20 @@ function SessionMenu({
           Details
         </ContextMenuSubTrigger>
         <ContextMenuSubContent>
+          <ContextMenuItem onClick={() => modals.open({ kind: "build", id: s.buildId })}>
+            <HammerIcon />
+            Build details
+          </ContextMenuItem>
           <ContextMenuItem onClick={() => modals.open({ kind: "session", id: s.id })}>
             <MonitorDotIcon />
             Session details
           </ContextMenuItem>
+          {s.state !== "RESERVED" && (
+            <ContextMenuItem onClick={() => openMachine(s.id)}>
+              <ServerIcon />
+              Machine details
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={() => modals.open({ kind: "session", id: s.id, tab: "timeline" })}>
             <ChartNoAxesGanttIcon />
             Timeline
@@ -1335,10 +1348,6 @@ function SessionMenu({
             <MessageSquareWarningIcon />
             Feedback
             <FeedbackCounts errors={s.feedbackErrors} warnings={s.feedbackWarnings} infos={s.feedbackInfos} className="ml-auto pl-4 text-xs" />
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => modals.open({ kind: "build", id: s.buildId })}>
-            <HammerIcon />
-            Build details
           </ContextMenuItem>
           {hasTargets && (
             <ContextMenuItem onClick={() => modals.open({ kind: "build", id: s.buildId, tab: "targets" })}>

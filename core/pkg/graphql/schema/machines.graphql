@@ -1,0 +1,237 @@
+# =============================================================================
+# Findings — Machines
+# =============================================================================
+#
+# Machines are an operation-scoped record of target machines — auto-registered
+# when a minion session checks in (keyed by machineKey) or manually recorded
+# during recon. They carry interfaces (network segments), routes (pivots /
+# gateways), and logins (identity footprints) for the frontend to derive a
+# network topology.
+#
+# Edges are never stored. The topology graph is a projection the client
+# computes: machines sharing an interface subnet (same CIDR) sit on the same
+# segment, and a route whose gateway IP is owned by another machine reveals a
+# pivot.
+
+enum MachineSortField {
+  HOSTNAME
+  OS
+  CREATED_AT
+}
+
+# --- Types ---
+
+type NetworkInterface {
+  name: String!
+  mac: String!
+  addresses: [String!]!
+}
+
+type Route {
+  destination: String!
+  gateway: String!
+  interface: String!
+}
+
+type Login {
+  user: String!
+  from: String!
+  tty: String!
+  lastSeen: String!
+  count: Int!
+}
+
+type Machine {
+  id: ID!
+  rev: Int!
+  operationId: ID!
+  operation: Operation!
+  # Stable machine key from minion sessions (FsMachineKey), or null when
+  # manually created during recon.
+  machineKey: String
+  hostname: String!
+  description: String!
+  interfaces: [NetworkInterface!]!
+  routes: [Route!]!
+  logins: [Login!]!
+  os: String!
+  emoji: String!
+  icon: String!
+  color: String!
+  createdBy: User
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type MachineEdge {
+  node: Machine!
+  cursor: String!
+}
+
+type MachineConnection {
+  edges: [MachineEdge!]!
+  nodes: [Machine!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type MachineEvent {
+  action: EventAction!
+  machineId: ID!
+  operationId: ID!
+  machine: Machine
+}
+
+# --- Inputs ---
+
+input NetworkInterfaceInput {
+  name: String!
+  mac: String
+  addresses: [String!]
+}
+
+input RouteInput {
+  destination: String!
+  gateway: String
+  interface: String
+}
+
+input LoginInput {
+  user: String!
+  from: String
+  tty: String
+  lastSeen: String
+  count: Int
+}
+
+input CreateMachineInput {
+  hostname: String!
+  description: String
+  interfaces: [NetworkInterfaceInput!]
+  routes: [RouteInput!]
+  logins: [LoginInput!]
+  os: String
+  emoji: String
+  icon: String
+  color: String
+}
+
+input UpdateMachineInput {
+  expectedRev: Int
+  hostname: String
+  description: String
+  interfaces: [NetworkInterfaceInput!]
+  routes: [RouteInput!]
+  logins: [LoginInput!]
+  os: String
+  emoji: String
+  icon: String
+  color: String
+}
+
+# --- Queries ---
+
+extend type Query {
+  machine(id: ID!): Machine!
+    @hasPermission(permission: "operation:member")
+
+  # Resolves the Findings Machine linked to a minion session (null only for a
+  # reserved session that has not checked in yet).
+  sessionMachine(sessionId: ID!): Machine
+    @hasPermission(permission: "operation:member")
+
+  # Lists minion sessions belonging to a session-backed Machine (empty for
+  # manual recon entries).
+  machineSessions(machineId: ID!): [FsMachineSession!]!
+    @hasPermission(permission: "operation:member")
+
+  machines(
+    operationId: ID!
+    search: String
+    updatedSince: DateTime
+    sortBy: MachineSortField = CREATED_AT
+    sortDirection: SortDirection = DESC
+    first: Int = 20
+    after: String
+    last: Int
+    before: String
+  ): MachineConnection!
+    @hasPermission(permission: "operation:member")
+}
+
+# --- Mutations ---
+
+extend type Mutation {
+  createMachine(operationId: ID!, input: CreateMachineInput!): Machine!
+    @hasPermission(permission: "operation:member")
+
+  updateMachine(id: ID!, input: UpdateMachineInput!): Machine!
+    @hasPermission(permission: "operation:member")
+
+  deleteMachine(id: ID!): Boolean!
+    @hasPermission(permission: "operation:member")
+}
+
+# --- Subscriptions ---
+
+extend type Subscription {
+  machineChanged(operationId: ID!): MachineEvent!
+    @hasPermission(permission: "operation:member")
+}
+
+# What parseMachineImport read of a command's output: `ip a`, `ip ro`, `last`,
+# or Windows's `ipconfig /all` (English or Russian).
+type MachineImport {
+  command: String
+  commandError: String
+  lines: [MachineImportLine!]!
+  interfaces: [MachineImportInterface!]!
+  routes: [MachineImportRoute!]!
+  logins: [MachineImportLogin!]!
+  hostname: String!
+  errorCount: Int!
+  usedCount: Int!
+  skippedCount: Int!
+}
+
+type MachineImportLine {
+  raw: String!
+  segments: [MachineImportSegment!]!
+  error: String
+}
+
+type MachineImportSegment {
+  text: String!
+  role: MachineImportRole!
+}
+
+enum MachineImportRole {
+  used
+  skipped
+  error
+}
+
+type MachineImportInterface {
+  name: String!
+  mac: String!
+  addresses: [String!]!
+}
+
+type MachineImportRoute {
+  destination: String!
+  gateway: String!
+  interface: String!
+}
+
+type MachineImportLogin {
+  user: String!
+  from: String!
+  tty: String!
+  lastSeen: String!
+  count: Int!
+}
+
+extend type Query {
+  parseMachineImport(text: String!): MachineImport!
+    @hasPermission(permission: "operation:member")
+}

@@ -97,7 +97,7 @@ func TestMintAndVerifyScopes(t *testing.T) {
 		BuildID:     uuid.New(),
 		Module:      "bob",
 		Command:     "ls",
-		Declared:    []string{protocol.ScopeSessionRead, protocol.ScopeHostsWrite},
+		Declared:    []string{protocol.ScopeSessionRead, protocol.ScopeMachinesWrite},
 	}, time.Minute)
 	require.NoError(t, err)
 	require.Equal(t, []string{protocol.ScopeSessionRead}, coreScopes)

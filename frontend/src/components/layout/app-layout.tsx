@@ -11,7 +11,9 @@ import {
 } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useAppStore } from "@/stores/app"
+import { useMachineStore } from "@/stores/machines"
 import { useTaskDeepLink } from "@/hooks/use-task-deep-link"
+import { useMachineDeepLink } from "@/hooks/use-machine-deep-link"
 import { useFocusBeacon } from "@/hooks/use-focus-beacon"
 import { useResumeRefetch } from "@/hooks/use-resume-refetch"
 import {
@@ -72,6 +74,17 @@ const TaskPickerDialog = deferOverlay(
   "TaskPickerDialog",
   () => useTaskPickerStore((s) => s.open),
 )
+const MachineFormDialog = deferOverlay(
+  () => import("@/components/findings/machine-form-dialog"),
+  "MachineFormDialog",
+  () => useMachineStore((s) => s.formDialogOpen),
+  { warm: true },
+)
+const DeleteMachineDialog = deferOverlay(
+  () => import("@/components/findings/delete-machine-dialog"),
+  "DeleteMachineDialog",
+  () => useMachineStore((s) => s.deleteDialogOpen),
+)
 
 export function AppLayout() {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
@@ -88,6 +101,7 @@ export function AppLayout() {
   // stays on the tasks page — it needs the page's scoped operation context
   // and there's no cross-domain entry point for it.
   useTaskDeepLink()
+  useMachineDeepLink()
 
   // The attention channel. Publishes what the operator is currently looking
   // at so an AI agent connected over MCP can follow along rather than asking
@@ -150,6 +164,8 @@ export function AppLayout() {
         <DeleteTaskDialog />
         <StatusRequiredDialog />
         <ReopenTaskDialog />
+        <MachineFormDialog />
+        <DeleteMachineDialog />
         {/* Unified wiki search/picker palette, mounted globally. Drives both
             the Cmd+K / "search within" navigate surface (openWikiSearch) and
             every document-reference picker (openWikiDocumentPicker): the /doc

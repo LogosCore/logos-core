@@ -23,7 +23,7 @@ import { deriveProjection, type BodyProjection } from "./projection.js";
 export const Y_FRAGMENT_FIELD = "default";
 
 /** Reference kinds a caller may name in `dropUnmappedKinds`. */
-export type ChipKind = "doc" | "host" | "hash" | "credential";
+export type ChipKind = "doc" | "machine" | "hash" | "credential";
 
 export interface RebaseRequest {
   /** Existing Y.js state to rebase. Exactly one of contentState / markdown. */

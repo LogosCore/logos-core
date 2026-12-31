@@ -31,7 +31,7 @@ func TestRecord_AfterCloseDoesNotPanic(t *testing.T) {
 		}
 	}()
 	ctx := agentCtx(&gqlctx.AgentInfo{AgentKeyID: "k1", Name: "agent"})
-	s.record(ctx, auditEntry{tool: "find_hosts", kind: readTool})
+	s.record(ctx, auditEntry{tool: "find_machines", kind: readTool})
 }
 
 // idemProbeArgs is a write tool's args with a key, for the tests below.

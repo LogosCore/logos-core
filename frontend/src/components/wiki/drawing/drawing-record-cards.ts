@@ -135,7 +135,7 @@ export function refsInPaste(html: string, text: string, origin: string): CardRef
     out.push(ref)
   }
   const attrs: [RegExp, CardRef["kind"]][] = [
-    [/data-host-id="([0-9A-Za-z_-]{1,64})"/g, "host"],
+    [/data-machine-id="([0-9A-Za-z_-]{1,64})"/g, "machine"],
     [/data-credential-id="([0-9A-Za-z_-]{1,64})"/g, "credential"],
     [/data-hash-id="([0-9A-Za-z_-]{1,64})"/g, "hash"],
     [/data-document-id="([0-9A-Za-z_-]{1,64})"/g, "document"],
@@ -151,7 +151,7 @@ export function refsInPaste(html: string, text: string, origin: string): CardRef
     ["task", "task"],
     ["credential", "credential"],
     ["hash", "hash"],
-    ["host", "host"],
+    ["machine", "machine"],
   ]
   for (const word of text.split(/\s+/).filter(Boolean)) {
     let url: URL

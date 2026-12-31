@@ -27,7 +27,7 @@ import {
   type FilledCredentialField,
 } from "@/lib/credential-fields"
 import { DocumentIcon } from "@/components/wiki/document-icon"
-import { HostIcon } from "@/components/findings/host-icon"
+import { MachineIcon } from "@/components/findings/machine-icon"
 import { hashStatusLabel, truncateHashValue } from "@/components/findings/hash-status-utils"
 import type { HashStatus } from "@/graphql/gql/graphql"
 import "@/components/wiki/wiki-chips.css"
@@ -102,35 +102,35 @@ function useOpen() {
   return { open, setOpen, onClick }
 }
 
-export function StaticHostChip(props: NodeViewProps) {
+export function StaticMachineChip(props: NodeViewProps) {
   const e = exported(props)
   const dialog = useOpen()
   if (!e || e.missing) {
     return (
       <Missing
-        className="wiki-host-chip"
+        className="wiki-machine-chip"
         icon={<ServerIcon className="size-3.5" />}
-        label="Host unavailable"
-        title="This host was not part of the export"
+        label="Machine unavailable"
+        title="This machine was not part of the export"
       />
     )
   }
-  const label = str(e.hostname) || "Unnamed host"
+  const label = str(e.hostname) || "Unnamed machine"
   const icon = (
-    <HostIcon emoji={str(e.emoji)} icon={str(e.icon)} color={str(e.color)} os={str(e.os)} size={14} className="wiki-host-chip__icon" />
+    <MachineIcon emoji={str(e.emoji)} icon={str(e.icon)} color={str(e.color)} os={str(e.os)} size={14} className="wiki-machine-chip__icon" />
   )
   return (
     <NodeViewWrapper as="span">
       <button
         type="button"
         onClick={dialog.onClick}
-        className="wiki-host-chip"
+        className="wiki-machine-chip"
         title={[label, str(e.description), str(e.os)].filter(Boolean).join("\n")}
       >
         {icon}
-        <span className="wiki-host-chip__name">{label}</span>
+        <span className="wiki-machine-chip__name">{label}</span>
       </button>
-      <RecordDialogFor kind="host" data={e} open={dialog.open} onOpenChange={dialog.setOpen} />
+      <RecordDialogFor kind="machine" data={e} open={dialog.open} onOpenChange={dialog.setOpen} />
     </NodeViewWrapper>
   )
 }

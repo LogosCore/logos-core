@@ -20,15 +20,15 @@ import (
 // key may not reach: telling an agent which ids exist outside its scope is a
 // leak in its own right.
 
-func (s *Server) loadHost(ctx context.Context, id string, minRole models.OperationRole) (*models.Host, error) {
-	host, err := s.deps.Hosts.Host(ctx, id)
+func (s *Server) loadMachine(ctx context.Context, id string, minRole models.OperationRole) (*models.Machine, error) {
+	machine, err := s.deps.Machines.Machine(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("host not found")
+		return nil, fmt.Errorf("machine not found")
 	}
-	if _, err := s.authorizeOperation(ctx, host.OperationID, minRole); err != nil {
+	if _, err := s.authorizeOperation(ctx, machine.OperationID, minRole); err != nil {
 		return nil, err
 	}
-	return host, nil
+	return machine, nil
 }
 
 func (s *Server) loadCredential(ctx context.Context, id string, minRole models.OperationRole) (*models.Credential, error) {

@@ -23,13 +23,13 @@ func TestParseLogosURI(t *testing.T) {
 		}
 	})
 
-	t.Run("host", func(t *testing.T) {
-		hostID := uuid.New().String()
-		gotOp, kind, id, err := parseLogosURI("logos://op/" + opID.String() + "/host/" + hostID)
+	t.Run("machine", func(t *testing.T) {
+		machineID := uuid.New().String()
+		gotOp, kind, id, err := parseLogosURI("logos://op/" + opID.String() + "/machine/" + machineID)
 		if err != nil {
 			t.Fatalf("parseLogosURI: %v", err)
 		}
-		if gotOp != opID || kind != "host" || id != hostID {
+		if gotOp != opID || kind != "machine" || id != machineID {
 			t.Fatalf("got (%s, %s, %s)", gotOp, kind, id)
 		}
 	})

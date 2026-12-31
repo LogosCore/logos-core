@@ -316,17 +316,17 @@
  * OS-derived), so the accent does not tint it.
  */
 
-.wiki-host-chip {
+.wiki-machine-chip {
   --chip-accent: oklch(0.56 0.06 230);
   --chip-fg: oklch(0.4 0.05 232);
 }
 
-.dark .wiki-host-chip {
+.dark .wiki-machine-chip {
   --chip-accent: oklch(0.78 0.06 232);
   --chip-fg: oklch(0.86 0.04 235);
 }
 
-.wiki-host-chip {
+.wiki-machine-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -351,40 +351,40 @@
     box-shadow 120ms ease-out;
 }
 
-.wiki-host-chip__icon {
+.wiki-machine-chip__icon {
   flex-shrink: 0;
 }
 
-.wiki-host-chip:hover {
+.wiki-machine-chip:hover {
   background: color-mix(in oklch, var(--chip-accent) 22%, transparent);
   border-color: color-mix(in oklch, var(--chip-accent) 52%, transparent);
 }
 
-.wiki-host-chip:focus-visible {
+.wiki-machine-chip:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-.wiki-host-chip.is-selected,
-.tiptap .ProseMirror-selectednode .wiki-host-chip,
-.tiptap .ProseMirror-selectednode.wiki-host-chip-wrapper .wiki-host-chip {
+.wiki-machine-chip.is-selected,
+.tiptap .ProseMirror-selectednode .wiki-machine-chip,
+.tiptap .ProseMirror-selectednode.wiki-machine-chip-wrapper .wiki-machine-chip {
   background: color-mix(in oklch, var(--chip-accent) 26%, transparent);
   box-shadow: 0 0 0 2px var(--ring);
 }
 
-.wiki-host-chip--missing {
+.wiki-machine-chip--missing {
   color: var(--destructive);
   background: color-mix(in oklch, var(--destructive) 12%, transparent);
   border-color: color-mix(in oklch, var(--destructive) 32%, transparent);
   cursor: default;
 }
 
-.wiki-host-chip--loading {
+.wiki-machine-chip--loading {
   cursor: progress;
   opacity: 0.75;
 }
 
-.wiki-host-chip__name {
+.wiki-machine-chip__name {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -392,7 +392,7 @@
   font-family: var(--font-mono);
 }
 
-.wiki-host-chip__skel {
+.wiki-machine-chip__skel {
   display: inline-block;
   width: 7ch;
   height: 0.9em;

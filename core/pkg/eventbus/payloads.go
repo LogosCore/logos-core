@@ -262,24 +262,24 @@ func NewHashBulkImportedEvent(actor Actor, p HashBulkImportPayload) Event {
 	return NewEvent(TopicHashBulkImported, actor, p)
 }
 
-// --- Host event payloads ---
+// --- Machine event payloads ---
 
-// HostEventPayload is the payload for host create/update/delete events.
-type HostEventPayload struct {
-	HostID      string
+// MachineEventPayload is the payload for machine create/update/delete events.
+type MachineEventPayload struct {
+	MachineID   string
 	OperationID string
 }
 
-func NewHostCreatedEvent(actor Actor, p HostEventPayload) Event {
-	return NewEvent(TopicHostCreated, actor, p)
+func NewMachineCreatedEvent(actor Actor, p MachineEventPayload) Event {
+	return NewEvent(TopicMachineCreated, actor, p)
 }
 
-func NewHostUpdatedEvent(actor Actor, p HostEventPayload) Event {
-	return NewEvent(TopicHostUpdated, actor, p)
+func NewMachineUpdatedEvent(actor Actor, p MachineEventPayload) Event {
+	return NewEvent(TopicMachineUpdated, actor, p)
 }
 
-func NewHostDeletedEvent(actor Actor, p HostEventPayload) Event {
-	return NewEvent(TopicHostDeleted, actor, p)
+func NewMachineDeletedEvent(actor Actor, p MachineEventPayload) Event {
+	return NewEvent(TopicMachineDeleted, actor, p)
 }
 
 // --- Minion session event payloads ---

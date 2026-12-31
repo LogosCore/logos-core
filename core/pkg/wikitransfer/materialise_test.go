@@ -18,7 +18,7 @@ import (
 type harness struct {
 	docs     *transfertest.DocRepo
 	creds    *transfertest.CredentialRepo
-	hosts    *transfertest.HostRepo
+	machines *transfertest.MachineRepo
 	ingestor *transfertest.Ingestor
 	rebaser  *transfertest.Rebaser
 	m        *wikitransfer.Materialiser
@@ -28,11 +28,11 @@ func newHarness() *harness {
 	h := &harness{
 		docs:     transfertest.NewDocRepo(),
 		creds:    transfertest.NewCredentialRepo(),
-		hosts:    &transfertest.HostRepo{Hosts: map[uuid.UUID]models.Host{}},
+		machines: &transfertest.MachineRepo{Machines: map[uuid.UUID]models.Machine{}},
 		ingestor: transfertest.NewIngestor(),
 		rebaser:  &transfertest.Rebaser{},
 	}
-	h.m = wikitransfer.NewMaterialiser(h.docs, h.creds, h.hosts, nil, h.ingestor, h.rebaser, nil, zap.NewNop())
+	h.m = wikitransfer.NewMaterialiser(h.docs, h.creds, h.machines, nil, h.ingestor, h.rebaser, nil, zap.NewNop())
 	return h
 }
 
@@ -48,13 +48,13 @@ func blobAttachment(id uuid.UUID, kind wikitransfer.AttachmentKind, name, body s
 func twoPagePlan(sourceOp uuid.UUID) (*wikitransfer.Plan, map[string]uuid.UUID) {
 	ids := map[string]uuid.UUID{
 		"root": uuid.New(), "child": uuid.New(), "img": uuid.New(), "file": uuid.New(),
-		"host": uuid.New(), "cred": uuid.New(),
+		"machine": uuid.New(), "cred": uuid.New(),
 	}
 	child := &wikitransfer.Page{
 		SourceID: ids["child"], Title: "Child", SortOrder: "b",
-		ContentState: []byte("file /api/v1/wiki/files/" + ids["file"].String() + " host:" + ids["host"].String() + " cred:" + ids["cred"].String() + " checklist"),
+		ContentState: []byte("file /api/v1/wiki/files/" + ids["file"].String() + " machine:" + ids["machine"].String() + " cred:" + ids["cred"].String() + " checklist"),
 		Attachments:  []uuid.UUID{ids["file"]},
-		HostRefs:     []uuid.UUID{ids["host"]},
+		MachineRefs:  []uuid.UUID{ids["machine"]},
 	}
 	root := &wikitransfer.Page{
 		SourceID: ids["root"], Title: "Root", Emoji: "🚀", SortOrder: "a",
@@ -146,11 +146,11 @@ func TestMaterialise_CrossOperation_RemapsAndIndexes(t *testing.T) {
 
 	// Cross-operation host chip dropped (unknown on target); credential
 	// created on target and remapped.
-	if strings.Contains(child.Content, "host:") {
-		t.Errorf("host chip should have been dropped: %s", child.Content)
+	if strings.Contains(child.Content, "machine:") {
+		t.Errorf("machine chip should have been dropped: %s", child.Content)
 	}
-	if len(child.HostReferences) != 0 {
-		t.Errorf("host refs = %v", child.HostReferences)
+	if len(child.MachineReferences) != 0 {
+		t.Errorf("machine refs = %v", child.MachineReferences)
 	}
 	if report.CredentialsCreated != 1 || len(child.CredentialReferences) != 1 {
 		t.Fatalf("credentials created=%d refs=%v", report.CredentialsCreated, child.CredentialReferences)
@@ -170,7 +170,7 @@ func TestMaterialise_CrossOperation_RemapsAndIndexes(t *testing.T) {
 	}
 }
 
-func TestMaterialise_SameOperation_KeepsHostAndReusesCredential(t *testing.T) {
+func TestMaterialise_SameOperation_KeepsMachineAndReusesCredential(t *testing.T) {
 	h := newHarness()
 	op, caller := uuid.New(), uuid.New()
 	plan, ids := twoPagePlan(op)
@@ -181,8 +181,8 @@ func TestMaterialise_SameOperation_KeepsHostAndReusesCredential(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	child, _ := h.docs.ByTitle("Child")
-	if !strings.Contains(child.Content, "host:"+ids["host"].String()) {
-		t.Errorf("same-op host chip should be kept: %s", child.Content)
+	if !strings.Contains(child.Content, "machine:"+ids["machine"].String()) {
+		t.Errorf("same-op machine chip should be kept: %s", child.Content)
 	}
 	if report.CredentialsReused != 1 || report.CredentialsCreated != 0 {
 		t.Errorf("reused=%d created=%d", report.CredentialsReused, report.CredentialsCreated)
@@ -192,18 +192,18 @@ func TestMaterialise_SameOperation_KeepsHostAndReusesCredential(t *testing.T) {
 	}
 }
 
-func TestMaterialise_CrossOperation_KeepsHostThatExistsOnTarget(t *testing.T) {
+func TestMaterialise_CrossOperation_KeepsMachineThatExistsOnTarget(t *testing.T) {
 	h := newHarness()
 	targetOp := uuid.New()
 	plan, ids := twoPagePlan(uuid.New())
-	h.hosts.Hosts[ids["host"]] = models.Host{HostID: ids["host"], OperationID: targetOp}
+	h.machines.Machines[ids["machine"]] = models.Machine{MachineID: ids["machine"], OperationID: targetOp}
 
 	if _, err := h.m.Run(context.Background(), plan, wikitransfer.Target{OperationID: targetOp, CallerID: uuid.New()}, nil); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	child, _ := h.docs.ByTitle("Child")
-	if len(child.HostReferences) != 1 || child.HostReferences[0] != ids["host"] {
-		t.Errorf("host that exists on target should be kept: %v", child.HostReferences)
+	if len(child.MachineReferences) != 1 || child.MachineReferences[0] != ids["machine"] {
+		t.Errorf("machine that exists on target should be kept: %v", child.MachineReferences)
 	}
 }
 
@@ -218,7 +218,7 @@ func TestMaterialise_PublicOperation_DropsCredentialsAndPrivateIndexes(t *testin
 	if strings.Contains(child.Content, "cred:") {
 		t.Errorf("credential chip must be dropped on the public tree: %s", child.Content)
 	}
-	if len(child.CredentialReferences) != 0 || len(child.HostReferences) != 0 || len(child.HashReferences) != 0 {
+	if len(child.CredentialReferences) != 0 || len(child.MachineReferences) != 0 || len(child.HashReferences) != 0 {
 		t.Error("private indexes must stay empty on the public tree")
 	}
 	if report.CredentialsCreated != 0 || len(h.creds.Creds) != 0 {
@@ -467,7 +467,7 @@ func TestMaterialise_CreatedCredentialsArePublished(t *testing.T) {
 	bus.Subscribe([]eventbus.Topic{eventbus.TopicCredentialCreated}, func(_ context.Context, e eventbus.Event) { got <- e })
 	bus.Start()
 	defer bus.Stop(context.Background())
-	h.m = wikitransfer.NewMaterialiser(h.docs, h.creds, h.hosts, nil, h.ingestor, h.rebaser, bus, zap.NewNop())
+	h.m = wikitransfer.NewMaterialiser(h.docs, h.creds, h.machines, nil, h.ingestor, h.rebaser, bus, zap.NewNop())
 
 	targetOp := uuid.New()
 	plan, _ := twoPagePlan(uuid.New()) // cross-operation: the credential is created on target

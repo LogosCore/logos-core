@@ -17,9 +17,9 @@ type BulkError {
   message: String!
 }
 
-type HostsCreated {
-  # The hosts made, in input order (those that failed left out).
-  hosts: [Host!]!
+type MachinesCreated {
+  # The machines made, in input order (those that failed left out).
+  machines: [Machine!]!
   errors: [BulkError!]!
 }
 
@@ -46,9 +46,9 @@ type MinionTasksQueued {
 }
 
 extend type Mutation {
-  createHosts(operationId: ID!, inputs: [CreateHostInput!]!): HostsCreated!
+  createMachines(operationId: ID!, inputs: [CreateMachineInput!]!): MachinesCreated!
     @hasPermission(permission: "operation:member")
-  deleteHosts(ids: [ID!]!): BulkDeleted!
+  deleteMachines(ids: [ID!]!): BulkDeleted!
     @hasPermission(permission: "operation:member")
   createCredentials(operationId: ID!, inputs: [CreateCredentialInput!]!): CredentialsCreated!
     @hasPermission(permission: "operation:member")

@@ -253,7 +253,7 @@ func extractOperationID(event eventbus.Event) string {
 		return p.OperationID
 	case eventbus.HashBulkImportPayload:
 		return p.OperationID
-	case eventbus.HostEventPayload:
+	case eventbus.MachineEventPayload:
 		return p.OperationID
 	case eventbus.MinionSessionEventPayload:
 		return p.OperationID
@@ -458,27 +458,27 @@ func toHashEvent(event eventbus.Event) *model.HashEvent {
 	return evt
 }
 
-// hostTopics is the list of host event bus topics for subscriptions.
-var hostTopics = []eventbus.Topic{
-	eventbus.TopicHostCreated,
-	eventbus.TopicHostUpdated,
-	eventbus.TopicHostDeleted,
+// machineTopics is the list of machine event bus topics for subscriptions.
+var machineTopics = []eventbus.Topic{
+	eventbus.TopicMachineCreated,
+	eventbus.TopicMachineUpdated,
+	eventbus.TopicMachineDeleted,
 }
 
-// toHostEvent converts an event bus Event to a GraphQL HostEvent.
-func toHostEvent(event eventbus.Event) *model.HostEvent {
+// toMachineEvent converts an event bus Event to a GraphQL MachineEvent.
+func toMachineEvent(event eventbus.Event) *model.MachineEvent {
 	var action model.EventAction
 	switch event.Topic {
-	case eventbus.TopicHostCreated:
+	case eventbus.TopicMachineCreated:
 		action = model.EventActionCreated
-	case eventbus.TopicHostDeleted:
+	case eventbus.TopicMachineDeleted:
 		action = model.EventActionDeleted
 	default:
 		action = model.EventActionUpdated
 	}
-	evt := &model.HostEvent{Action: action}
-	if p, ok := event.Payload.(eventbus.HostEventPayload); ok {
-		evt.HostID = p.HostID
+	evt := &model.MachineEvent{Action: action}
+	if p, ok := event.Payload.(eventbus.MachineEventPayload); ok {
+		evt.MachineID = p.MachineID
 		evt.OperationID = p.OperationID
 	}
 	return evt
@@ -806,10 +806,10 @@ func (r *subscriptionResolver) hashEvent(ctx context.Context, event eventbus.Eve
 	return evt
 }
 
-func (r *subscriptionResolver) hostEvent(ctx context.Context, event eventbus.Event) *model.HostEvent {
-	evt := toHostEvent(event)
-	if evt.Action != model.EventActionDeleted && r.HostRepo != nil {
-		evt.Host = load(ctx, evt.HostID, r.HostRepo.FindByID)
+func (r *subscriptionResolver) machineEvent(ctx context.Context, event eventbus.Event) *model.MachineEvent {
+	evt := toMachineEvent(event)
+	if evt.Action != model.EventActionDeleted && r.MachineRepo != nil {
+		evt.Machine = load(ctx, evt.MachineID, r.MachineRepo.FindByID)
 	}
 	return evt
 }

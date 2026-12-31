@@ -42,9 +42,7 @@ import { WikiHashPickerDialog } from "@/components/wiki/wiki-hash-picker"
 import { HashDetailsDialog } from "@/components/findings/hash-details-dialog"
 import { DeleteHashDialog } from "@/components/findings/delete-hash-dialog"
 import { MarkHashCrackedDialog } from "@/components/findings/mark-hash-cracked-dialog"
-import { WikiHostPickerDialog } from "@/components/wiki/wiki-host-picker"
-import { HostFormDialog } from "@/components/findings/host-form-dialog"
-import { DeleteHostDialog } from "@/components/findings/delete-host-dialog"
+import { WikiMachinePickerDialog } from "@/components/wiki/wiki-machine-picker"
 
 export function WikiPage() {
   const { effectiveOperationId, isPublicMode, hasRealScope } =
@@ -364,17 +362,9 @@ function WikiPageInner({
       <DeleteHashDialog />
       <MarkHashCrackedDialog />
       <WikiHashPickerDialog />
-      {/* Host reference chips: the picker inserts the /host node, and the host
-          form / delete dialogs (the app's host detail surface) back the chip
-          click. Store-driven, so dormant until a chip or slash command opens
-          them. The picker/delete are harmless under a synthetic sentinel (no
-          hosts to list), but HostFormDialog's create path would post that
-          sentinel as a real operationId — so it's mounted only for a real
-          operation. Host chips are only clickable there anyway (refs are
-          dropped on the Public tree). */}
-      <DeleteHostDialog />
-      <WikiHostPickerDialog />
-      {!isPublicMode && <HostFormDialog operationId={operationId} />}
+      {/* Machine reference chips: the picker inserts the /machine node; the
+          machine form / delete dialogs are mounted globally in AppLayout. */}
+      <WikiMachinePickerDialog />
     </div>
   )
 }

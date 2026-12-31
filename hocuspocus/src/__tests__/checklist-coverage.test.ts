@@ -42,9 +42,9 @@ function para(text?: string): Y.XmlElement {
   return el;
 }
 
-function hostChip(hostId: string): Y.XmlElement {
-  const el = new Y.XmlElement("wikiHostReference");
-  el.setAttribute("hostId", hostId);
+function hostChip(machineId: string): Y.XmlElement {
+  const el = new Y.XmlElement("wikiMachineReference");
+  el.setAttribute("machineId", machineId);
   return el;
 }
 

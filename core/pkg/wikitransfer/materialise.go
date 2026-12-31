@@ -59,23 +59,20 @@ type Progress func(done, total int)
 // Materialiser turns a Plan into documents. Holds long-lived dependencies;
 // per-run state lives in a run.
 type Materialiser struct {
-	docRepo  repository.IWikiDocumentRepository
-	credRepo repository.ICredentialRepository
-	hostRepo repository.IHostRepository
-	hashRepo repository.IHashRepository
-	ingestor Ingestor
-	rebaser  Rebaser
-	bus      eventbus.IEventBus
-	logger   *zap.Logger
+	docRepo     repository.IWikiDocumentRepository
+	credRepo    repository.ICredentialRepository
+	machineRepo repository.IMachineRepository
+	hashRepo    repository.IHashRepository
+	ingestor    Ingestor
+	rebaser     Rebaser
+	bus         eventbus.IEventBus
+	logger      *zap.Logger
 }
 
-// NewMaterialiser wires the materialiser. credRepo, hostRepo, hashRepo and
-// bus may be nil: without them credentials are dropped, cross-operation
-// host and hash chips are dropped, and no events are published.
 func NewMaterialiser(
 	docRepo repository.IWikiDocumentRepository,
 	credRepo repository.ICredentialRepository,
-	hostRepo repository.IHostRepository,
+	machineRepo repository.IMachineRepository,
 	hashRepo repository.IHashRepository,
 	ingestor Ingestor,
 	rebaser Rebaser,
@@ -86,7 +83,7 @@ func NewMaterialiser(
 		logger = zap.NewNop()
 	}
 	return &Materialiser{
-		docRepo: docRepo, credRepo: credRepo, hostRepo: hostRepo, hashRepo: hashRepo,
+		docRepo: docRepo, credRepo: credRepo, machineRepo: machineRepo, hashRepo: hashRepo,
 		ingestor: ingestor, rebaser: rebaser, bus: bus, logger: logger,
 	}
 }
@@ -252,23 +249,23 @@ func (r *run) resolveCrossOperationChips(ctx context.Context) {
 	if r.plan.SourceOperationID != uuid.Nil && r.plan.SourceOperationID == r.target.OperationID {
 		return
 	}
-	r.kinds = append(r.kinds, wiki.ChipDoc, wiki.ChipHost, wiki.ChipHash)
+	r.kinds = append(r.kinds, wiki.ChipDoc, wiki.ChipMachine, wiki.ChipHash)
 
-	hosts := map[uuid.UUID]struct{}{}
+	machines := map[uuid.UUID]struct{}{}
 	hashes := map[uuid.UUID]struct{}{}
 	r.plan.Walk(func(p *Page, _ int) {
-		for _, id := range p.HostRefs {
-			hosts[id] = struct{}{}
+		for _, id := range p.MachineRefs {
+			machines[id] = struct{}{}
 		}
 		for _, id := range p.HashRefs {
 			hashes[id] = struct{}{}
 		}
 	})
-	for id := range hosts {
-		if r.m.hostRepo == nil {
+	for id := range machines {
+		if r.m.machineRepo == nil {
 			break
 		}
-		if h, err := r.m.hostRepo.FindByID(ctx, id); err == nil && h.OperationID == r.target.OperationID {
+		if m, err := r.m.machineRepo.FindByID(ctx, id); err == nil && m.OperationID == r.target.OperationID {
 			r.idMap[id.String()] = id.String()
 		}
 	}
@@ -553,7 +550,7 @@ func applyProjection(doc *models.WikiDocument, res wiki.RebaseResult, operationI
 	}
 	doc.CredentialReferences = parseIDs(res.CredentialReferences)
 	doc.HashReferences = parseIDs(res.HashReferences)
-	doc.HostReferences = parseIDs(res.HostReferences)
+	doc.MachineReferences = parseIDs(res.MachineReferences)
 }
 
 // applyDrawingProjection is applyProjection's counterpart for a scene.

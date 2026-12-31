@@ -1,4 +1,4 @@
-import type { HostFieldsFragment } from "@/graphql/gql/graphql"
+import type { MachineFieldsFragment } from "@/graphql/gql/graphql"
 import { hostAddr, isValidCidr, networkKey } from "@/lib/topology/cidr"
 
 // Pure network-topology derivation. Given the operation's full host set, it
@@ -73,7 +73,7 @@ export type LeafSubnetEntry = { cidr: string; iface: string; ip: string }
 export type LoneSource = { id: string; label: string }
 
 export type TopoNode =
-  | { kind: "host"; id: string; host: HostFieldsFragment }
+  | { kind: "host"; id: string; host: MachineFieldsFragment }
   | { kind: "subnet"; id: string; cidr: string; hostIds: string[] }
   | { kind: "phantom-gateway"; id: string; ip: string }
   | { kind: "phantom-subnet"; id: string; cidr: string }
@@ -208,7 +208,7 @@ export type Topology = {
   stats: TopologyStats
 }
 
-export function deriveTopology(hosts: HostFieldsFragment[]): Topology {
+export function deriveTopology(hosts: MachineFieldsFragment[]): Topology {
   // 1. IP index: every interface IP -> its owning host. First writer wins so
   //    duplicate IPs across hosts (bad data) resolve deterministically by input
   //    order rather than crashing or flapping.

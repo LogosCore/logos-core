@@ -103,7 +103,7 @@ func TestWebAppQueriesWithinLimits(t *testing.T) {
 func TestPageSizeCosts(t *testing.T) {
 	es := costedSchema{generated.NewExecutableSchema(generated.Config{Resolvers: &gqlresolver.Resolver{}})}
 	cost := func(n int) int {
-		doc, err := gqlparser.LoadQueryWithRules(es.Schema(), `query($n: Int) { hosts(operationId: "x", first: $n) { edges { node { id hostname os description } } } }`, nil)
+		doc, err := gqlparser.LoadQueryWithRules(es.Schema(), `query($n: Int) { machines(operationId: "x", first: $n) { edges { node { id hostname os description } } } }`, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

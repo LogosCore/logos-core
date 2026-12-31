@@ -558,6 +558,13 @@ var releases = []Release{
 			"Bundle builds and self-describing artifacts: factories may declare bundle targets (kind: \"bundle\") with artifact input slots (get_build_schema: inputs). create_build takes inputs by slot key — a succeeded build ID, {build_id, filename}, or {file_id, filename, platform, metadata} when allowFiles is true. Succeeded artifacts carry format, platform, traits, and structured metadata, and get_build reports inputs, bundledInto lineage, and recipe summaries.",
 		},
 	},
+	{
+		Version: 65,
+		Date:    "2026-12-31",
+		Notes: []string{
+			"Findings -> Hosts is now Findings -> Machines: find_machines, get_machine, create_machine, update_machine, resource logos://op/{operationId}/machine/{machineId}, wiki chips [machine](logos://machine/<id>), and drawing refs ref=machine:<id>. Each new machine seen in minion sessions registers a Machine record automatically; create_machine remains available for recon targets.",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

@@ -32,6 +32,11 @@ type FsMachineSession {
   user: String
   # CLOSED sessions run no tasks.
   state: String!
+  connected: Boolean!
+  archived: Boolean!
+  connKind: String
+  lateAt: DateTime
+  lostAt: DateTime
   lastSeenAt: DateTime
 }
 

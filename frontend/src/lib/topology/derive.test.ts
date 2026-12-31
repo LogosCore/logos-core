@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { HostFieldsFragment } from "@/graphql/gql/graphql"
+import type { MachineFieldsFragment } from "@/graphql/gql/graphql"
 import { hostAddr, isValidCidr, networkKey } from "@/lib/topology/cidr"
 import {
   deriveTopology,
@@ -26,11 +26,12 @@ function host(
   interfaces: IfaceInput[],
   routes: RouteInput[] = [],
   logins: LoginInput[] = [],
-): HostFieldsFragment {
+): MachineFieldsFragment {
   return {
     id,
     rev: 1,
     operationId: "op1",
+    machineKey: null,
     hostname,
     description: "",
     os: "",

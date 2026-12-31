@@ -165,11 +165,11 @@ func CollectAttachmentRefs(body string) (images, files []uuid.UUID) {
 // referenceLinkPattern matches the `logos://<kind>/<id>` links the sidecar
 // serializer emits for inline chips (see REFERENCE_CHIP_KINDS in
 // hocuspocus/src/markdown-serializer.ts).
-var referenceLinkPattern = regexp.MustCompile(`\]\(logos://(doc|host|hash)/([0-9a-fA-F-]{36})\)`)
+var referenceLinkPattern = regexp.MustCompile(`\]\(logos://(doc|machine|hash)/([0-9a-fA-F-]{36})\)`)
 
-// CollectReferenceLinks returns the distinct page, host and hash ids a
+// CollectReferenceLinks returns the distinct page, machine and hash ids a
 // rendered body links to.
-func CollectReferenceLinks(body string) (docs, hosts, hashes []uuid.UUID) {
+func CollectReferenceLinks(body string) (docs, machines, hashes []uuid.UUID) {
 	seen := map[uuid.UUID]struct{}{}
 	for _, m := range referenceLinkPattern.FindAllStringSubmatch(body, -1) {
 		id, err := uuid.Parse(m[2])
@@ -183,13 +183,13 @@ func CollectReferenceLinks(body string) (docs, hosts, hashes []uuid.UUID) {
 		switch m[1] {
 		case "doc":
 			docs = append(docs, id)
-		case "host":
-			hosts = append(hosts, id)
+		case "machine":
+			machines = append(machines, id)
 		case "hash":
 			hashes = append(hashes, id)
 		}
 	}
-	return docs, hosts, hashes
+	return docs, machines, hashes
 }
 
 // SanitizeFilename is sanitizeFilename for the other export formats.

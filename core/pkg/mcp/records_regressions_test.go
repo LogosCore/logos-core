@@ -29,15 +29,15 @@ func TestListCursorFollowsTheTrimmedPage(t *testing.T) {
 		fill func(w *recordsWorld)
 		call func(ctx context.Context, s *Server, w *recordsWorld) (toolResult, error)
 	}{
-		{"find_hosts", func(w *recordsWorld) {
-			conn := &model.HostConnection{PageInfo: pageInfo(n - 1), TotalCount: 400}
+		{"find_machines", func(w *recordsWorld) {
+			conn := &model.MachineConnection{PageInfo: pageInfo(n - 1), TotalCount: 400}
 			for i := 0; i < n; i++ {
-				conn.Edges = append(conn.Edges, &model.HostEdge{Cursor: cursorAt(i),
-					Node: &models.Host{HostID: uuid.New(), Hostname: cursorAt(i), Description: big}})
+				conn.Edges = append(conn.Edges, &model.MachineEdge{Cursor: cursorAt(i),
+					Node: &models.Machine{MachineID: uuid.New(), Hostname: cursorAt(i), Description: big}})
 			}
-			w.hosts.conn = conn
+			w.machines.conn = conn
 		}, func(ctx context.Context, s *Server, w *recordsWorld) (toolResult, error) {
-			return handleFindHosts(ctx, s, findHostsArgs{Limit: n})
+			return handleFindMachines(ctx, s, findMachinesArgs{Limit: n})
 		}},
 		{"find_credentials", func(w *recordsWorld) {
 			conn := &model.CredentialConnection{PageInfo: pageInfo(n - 1), TotalCount: 400}
@@ -103,12 +103,12 @@ func TestListCursorFollowsTheTrimmedPage(t *testing.T) {
 // A page that fits keeps the connection's own cursor.
 func TestListCursorUntrimmedIsTheConnections(t *testing.T) {
 	s, w, ctx := newRecordsWorld(t, nil)
-	w.hosts.conn = &model.HostConnection{PageInfo: pageInfo(9), TotalCount: 30}
+	w.machines.conn = &model.MachineConnection{PageInfo: pageInfo(9), TotalCount: 30}
 	for i := 0; i < 2; i++ {
-		w.hosts.conn.Edges = append(w.hosts.conn.Edges, &model.HostEdge{Cursor: cursorAt(i),
-			Node: &models.Host{HostID: uuid.New(), Hostname: "web"}})
+		w.machines.conn.Edges = append(w.machines.conn.Edges, &model.MachineEdge{Cursor: cursorAt(i),
+			Node: &models.Machine{MachineID: uuid.New(), Hostname: "web"}})
 	}
-	res, err := handleFindHosts(ctx, s, findHostsArgs{})
+	res, err := handleFindMachines(ctx, s, findMachinesArgs{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestGetUserFocusWithholdsAnOperationOutsideTheKey(t *testing.T) {
 	focusIn(t, w, focus.Focus{
 		Route: "/sessions", OperationID: w.opB.String(), SessionID: uuid.NewString(),
 		FileBrowserPath: `C:\Users\ceo\Desktop`, SearchSummary: `credentials matching "vpn"`,
-		HostID: uuid.NewString(), UpdatedAt: "2026-12-10T01:00:00Z",
+		MachineID: uuid.NewString(), UpdatedAt: "2026-12-10T01:00:00Z",
 	})
 
 	res, err := handleGetUserFocus(ctx, s, getUserFocusArgs{})
@@ -152,7 +152,7 @@ func TestGetUserFocusWithholdsAnOperationOutsideTheKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := mustJSON(t, res.Payload)
-	for _, leaked := range []string{w.opB.String(), "sessionId", "fileBrowserPath", "Desktop", "vpn", "hostId", "/sessions"} {
+	for _, leaked := range []string{w.opB.String(), "sessionId", "fileBrowserPath", "Desktop", "vpn", "machineId", "/sessions"} {
 		if strings.Contains(got, leaked) {
 			t.Errorf("%q reached the agent: %s", leaked, got)
 		}
@@ -178,7 +178,7 @@ func TestGetUserFocusInScope(t *testing.T) {
 	}
 	got := mustJSON(t, res.Payload)
 	for _, want := range []string{session, `"route":"/sessions"`, `"wikiDocumentId":"doc-1"`,
-		`"hosts":3`, `"credentials":4`, `"hashes":5`, `"openTasks":6`, `"wikiPages":7`} {
+		`"machines":3`, `"credentials":4`, `"hashes":5`, `"openTasks":6`, `"wikiPages":7`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in %s", want, got)
 		}
@@ -253,23 +253,23 @@ func TestFocusResourceWithholdsAnOperationOutsideTheKey(t *testing.T) {
 func TestResourceReadsAreAuditedAndLimited(t *testing.T) {
 	s, w, ctx := newRecordsWorld(t, nil)
 	s.limits = rateLimits{calls: 2}
-	host := &models.Host{HostID: uuid.New(), OperationID: w.opA, Hostname: "dc01"}
-	w.hosts.byID[host.HostID] = host
-	uri := opResourceScheme + w.opA.String() + hostResourceSegment + host.HostID.String()
+	machine := &models.Machine{MachineID: uuid.New(), OperationID: w.opA, Hostname: "dc01"}
+	w.machines.byID[machine.MachineID] = machine
+	uri := opResourceScheme + w.opA.String() + machineResourceSegment + machine.MachineID.String()
 
 	res, err := readURI(ctx, s, uri)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(res.Contents[0].Text, `"hostname":"dc01"`) {
-		t.Fatalf("host resource: %s", res.Contents[0].Text)
+		t.Fatalf("machine resource: %s", res.Contents[0].Text)
 	}
 	jobs := w.audited()
 	if len(jobs) != 1 || jobs[0].action.Tool != readResourceToolName || jobs[0].action.OperationID == nil ||
-		*jobs[0].action.OperationID != w.opA || !strings.Contains(jobs[0].action.Arguments, host.HostID.String()) {
+		*jobs[0].action.OperationID != w.opA || !strings.Contains(jobs[0].action.Arguments, machine.MachineID.String()) {
 		t.Fatalf("audit = %+v", jobs)
 	}
-	if jobs[0].summary != "read host dc01" {
+	if jobs[0].summary != "read machine dc01" {
 		t.Errorf("summary = %q", jobs[0].summary)
 	}
 
@@ -290,13 +290,13 @@ func TestResourceReadsAreAuditedAndLimited(t *testing.T) {
 // and so is one whose record sits in another operation than its URI names.
 func TestResourceReadsAreScoped(t *testing.T) {
 	s, w, ctx := newRecordsWorld(t, nil)
-	inB := &models.Host{HostID: uuid.New(), OperationID: w.opB, Hostname: "secret"}
-	w.hosts.byID[inB.HostID] = inB
-	if _, err := readURI(ctx, s, opResourceScheme+w.opB.String()+hostResourceSegment+inB.HostID.String()); err == nil {
-		t.Error("read a host in an operation outside the key's scope")
+	inB := &models.Machine{MachineID: uuid.New(), OperationID: w.opB, Hostname: "secret"}
+	w.machines.byID[inB.MachineID] = inB
+	if _, err := readURI(ctx, s, opResourceScheme+w.opB.String()+machineResourceSegment+inB.MachineID.String()); err == nil {
+		t.Error("read a machine in an operation outside the key's scope")
 	}
-	if _, err := readURI(ctx, s, opResourceScheme+w.opA.String()+hostResourceSegment+inB.HostID.String()); err == nil {
-		t.Error("read another operation's host through the key's own operation")
+	if _, err := readURI(ctx, s, opResourceScheme+w.opA.String()+machineResourceSegment+inB.MachineID.String()); err == nil {
+		t.Error("read another operation's machine through the key's own operation")
 	}
 	doc := &models.WikiDocument{DocumentID: uuid.New(), OperationID: w.opB, Title: "x"}
 	w.wiki.byID[doc.DocumentID] = doc

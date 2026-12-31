@@ -256,9 +256,9 @@ test("checklist item round-trips with its attributes and answer", () => {
 
 // A chip that does not survive stops resolving, and the reverse lookups that
 // hang off it ("which pages reference this host?") go quiet.
-test("host, hash and page chips survive the yjs pipeline", () => {
+test("machine, hash and page chips survive the yjs pipeline", () => {
   const md =
-    "reached [host](logos://host/11111111-1111-1111-1111-111111111111) " +
+    "reached [machine](logos://machine/11111111-1111-1111-1111-111111111111) " +
     "with [hash](logos://hash/22222222-2222-2222-2222-222222222222), " +
     "see [page](logos://doc/33333333-3333-3333-3333-333333333333)";
   const out = roundTripViaYjs(md);
@@ -269,7 +269,7 @@ test("host, hash and page chips survive the yjs pipeline", () => {
     kinds.push(node.type.name);
     return true;
   });
-  for (const node of ["wikiHostReference", "wikiHashReference", "wikiDocumentReference"]) {
+  for (const node of ["wikiMachineReference", "wikiHashReference", "wikiDocumentReference"]) {
     assert.ok(kinds.includes(node), `${node} did not survive: ${kinds.join(",")}`);
   }
 });

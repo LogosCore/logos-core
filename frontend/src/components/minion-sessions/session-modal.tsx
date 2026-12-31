@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react"
 import { MonitorDotIcon, SquareTerminalIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useOpenSessionMachine } from "@/graphql/hooks/machines"
 import { CardColumns } from "@/components/ui/card-columns"
 import { FormattedDateTimeText } from "@/components/ui/formatted-date-time-text"
 import { IdRows, InfoCard, LabelRow, NoteRow } from "@/components/ui/info-card"
@@ -88,6 +89,7 @@ function SessionDetails({ id, tab }: { id: string; tab: SessionTab }) {
 
 function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
   const { open } = useRecordModals()
+  const openMachine = useOpenSessionMachine()
   const icons = useFactoryIcons()
   const json = useMemo(() => formatJson(s), [s])
   const connections = useMinionSessionConnections(s.id).data?.minionSession?.connections.length ?? 0
@@ -182,7 +184,12 @@ function SessionDetail({ s, tab }: { s: Session; tab: SessionTab }) {
         <RecordModalBody cards>
           <CardColumns className="p-4">
             <SessionCard s={s} />
-            <HostCard s={s} />
+            <HostCard
+              s={s}
+              onOpenMachine={
+                s.state !== "RESERVED" ? () => openMachine(s.id) : undefined
+              }
+            />
             <BuildCard s={s} onOpenBuild={() => open({ kind: "build", id: s.buildId })} icons={icons} />
             <AddressesCard s={s} />
             {s.restarts.length > 0 && <RestartsCard s={s} />}
@@ -367,10 +374,25 @@ function SessionCard({ s }: { s: Session }) {
   )
 }
 
-function HostCard({ s }: { s: Session }) {
+function HostCard({
+  s,
+  onOpenMachine,
+}: {
+  s: Session
+  onOpenMachine?: () => void
+}) {
   const user = userOf(s)
   return (
-    <InfoCard title="Host">
+    <InfoCard
+      title="Host"
+      actions={
+        onOpenMachine ? (
+          <Button variant="ghost" size="xs" onClick={onOpenMachine}>
+            Open machine
+          </Button>
+        ) : undefined
+      }
+    >
       <LabelRow label="Host">{s.host || none}</LabelRow>
       <LabelRow label="Machine">{s.machineId ? <span className="font-mono text-xs break-all">{s.machineId}</span> : none}</LabelRow>
       <LabelRow label="User">{user || none}</LabelRow>

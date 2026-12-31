@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react"
 import { FeedbackCounts } from "./feedback-parts"
-import { AArrowDownIcon, AArrowUpIcon, DatabaseIcon, FolderTreeIcon, ImagesIcon, LoaderIcon, SquareTerminalIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
+import { AArrowDownIcon, AArrowUpIcon, DatabaseIcon, FolderTreeIcon, ImagesIcon, LoaderIcon, ServerIcon, SquareTerminalIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import { preloadable, useLoaded, whenIdle } from "@/lib/preloadable"
 import { Button } from "@/components/ui/button"
 import { WorkPane } from "@/components/work-pane/work-pane"
@@ -10,6 +10,7 @@ import { dropRegistryBrowserState, moveRegistryBrowserState, setRegistryBrowserS
 import { ModuleIcon } from "@/components/modules/module-icon"
 import { MarkIcon } from "./mark-icon"
 import { useFactoryIcons } from "@/graphql/hooks/builds"
+import { useOpenSessionMachine } from "@/graphql/hooks/machines"
 import { useMinionSession, useMinionSessions, useMinionSessionsLayout } from "@/graphql/hooks/minion-sessions"
 import { DEFAULT_PANE_TEXT, PANE_TEXT_SIZES, PaneTextContext, paneTextStyle } from "./pane-text"
 import { markColorVars, markRowClass } from "./session-mark-colors"
@@ -60,6 +61,8 @@ export function SessionWorkspace({
   const sessionIds = [...new Set(tabs.ids.map((id) => workspaceTab(id).sessionId))]
   const loaded = useMinionSessions(sessionIds)
   const sessionOf = (id: string) => loaded[sessionIds.indexOf(workspaceTab(id).sessionId)]
+  const activeSession = tabs.active ? sessionOf(tabs.active) : undefined
+  const openMachine = useOpenSessionMachine()
   // A closed file browser's state goes with it.
   const change = (next: WorkPaneTabs) => {
     for (const id of tabs.ids) {
@@ -118,6 +121,17 @@ export function SessionWorkspace({
       end={
         // Icons at the tab row's size (its tabs' 16px), the size between them.
         <>
+          {activeSession && activeSession.state !== "RESERVED" && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Open machine details"
+              title="Open this session's machine in Findings (interfaces, routes, Magic paste)"
+              onClick={() => openMachine(activeSession.id)}
+            >
+              <ServerIcon className="size-4" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"

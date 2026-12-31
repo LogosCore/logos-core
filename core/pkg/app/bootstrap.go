@@ -77,7 +77,7 @@ func newInfrastructure(ctx context.Context, e *environment.EnvironmentSettings, 
 		SkillSubscription:    repository.NewSkillSubscriptionRepository(db),
 		Credential:           repository.NewCredentialRepository(db),
 		Hash:                 repository.NewHashRepository(db),
-		Host:                 repository.NewHostRepository(db),
+		Machine:              repository.NewMachineRepository(db),
 		Task:                 repository.NewTaskRepository(db),
 		OperationEvent:       repository.NewOperationEventRepository(db),
 		APIKey:               repository.NewAPIKeyRepository(db),
@@ -352,7 +352,7 @@ func newTransferStack(
 		},
 	)
 	materialiser := wikitransfer.NewMaterialiser(
-		repos.WikiDocument, repos.Credential, repos.Host, repos.Hash,
+		repos.WikiDocument, repos.Credential, repos.Machine, repos.Hash,
 		controller.NewWikiTransferIngestor(imageCtrl, fileCtrl),
 		w.hpClient, bus, l,
 	)
@@ -362,17 +362,17 @@ func newTransferStack(
 	drawings := wiki.NewDrawingFileRenderer(w.hpClient, repos.WikiImage, w.imageStore)
 	bundleWriter := bundle.NewWriter(
 		repos.WikiImage, repos.WikiFile, w.imageStore, w.fileStore,
-		repos.Host, repos.Hash, repos.Credential, w.hpClient, drawings, l,
+		repos.Machine, repos.Hash, repos.Credential, w.hpClient, drawings, l,
 		bundle.Config{InstallationID: e.InstallationID},
 	)
 	mdExporter := transfermd.NewExporter(
 		repos.WikiImage, repos.WikiFile, w.imageStore, w.fileStore,
-		repos.WikiDocument, repos.Host, repos.Hash,
+		repos.WikiDocument, repos.Machine, repos.Hash,
 		w.hpClient, drawings, repos.Credential, l, transfermd.Config{},
 	)
 	htmlExporter := htmlbundle.NewExporter(
 		repos.WikiImage, repos.WikiFile, w.imageStore, w.fileStore,
-		repos.WikiDocument, repos.Host, repos.Hash, repos.Task,
+		repos.WikiDocument, repos.Machine, repos.Hash, repos.Task,
 		w.hpClient, drawings, repos.Credential, nil, l, htmlbundle.Config{},
 	)
 
@@ -457,6 +457,22 @@ func loadBuiltinProcessMarks(path string, l *zap.Logger) models.BuiltinProcessMa
 // subsequent boots do no work. A failure is logged, never fatal: a backfill
 // that cannot run is a degraded view of old data, not a reason to stay down.
 func runStartupBackfills(ctx context.Context, l *zap.Logger, repos *Repositories) {
+	// Retire legacy Findings -> Hosts data and backfill Findings -> Machines
+	// from existing minion sessions.
+	if err := repos.Machine.DropLegacyHosts(ctx); err != nil {
+		l.Warn("drop legacy hosts collection failed", zap.Error(err))
+	}
+	if n, err := repos.WikiDocument.ClearLegacyHostReferences(ctx); err != nil {
+		l.Warn("clear legacy wiki host_references failed", zap.Error(err))
+	} else if n > 0 {
+		l.Info("cleared legacy wiki host_references", zap.Int64("rows", n))
+	}
+	if n, err := repos.Machine.BackfillFromSessions(ctx); err != nil {
+		l.Warn("machines backfill from minion sessions failed", zap.Error(err))
+	} else if n > 0 {
+		l.Info("machines backfill from minion sessions complete", zap.Int64("rows", n))
+	}
+
 	// Stamp done_at on any legacy DONE-stage task that predates the field.
 	if n, err := repos.Task.BackfillDoneAt(ctx); err != nil {
 		l.Warn("task done_at backfill failed", zap.Error(err))

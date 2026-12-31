@@ -70,7 +70,7 @@ type referenceGuide struct {
 var referenceGuides = []referenceGuide{
 	{"structure", "one subject per page, placed in the tree", structureMD},
 	{"wiki", "reading, editing and templating pages", wikiMD},
-	{"findings", "recording hosts, credentials and hashes", findingsMD},
+	{"findings", "recording machines, credentials and hashes", findingsMD},
 	{"commands", "reading a session's results, and giving its minion commands", commandsMD},
 	{"builds", "channel endpoints, and building a minion from its target to its artifact", buildsMD},
 	{"targets", "where core reaches the minions it calls: reading targets, and calling, moving or removing one", targetsMD},
@@ -123,11 +123,11 @@ const orientationGroup = "Orientation"
 var builtinSkills = []builtinSkill{
 	{
 		Name: SkillName,
-		Description: "Work an operation in Logos through its MCP tools: the wiki, tasks, hosts, credentials, " +
+		Description: "Work an operation in Logos through its MCP tools: the wiki, tasks, machines, credentials, " +
 			"hashes and the timeline, and the house rules for all of it. Use when connected to a Logos MCP " +
 			"endpoint or when the user mentions an operation; logos-minions and logos-builds cover minions and builds.",
 		Template: skillTemplate,
-		Groups: []string{orientationGroup, "Hosts and the network", "Credentials", "Hashes", "Tasks", "Wiki",
+		Groups: []string{orientationGroup, "Machines and the network", "Credentials", "Hashes", "Tasks", "Wiki",
 			"Timeline", "Skills"},
 		Guides: []string{"structure", "wiki", "findings", "tasks", "drawings", "attachments", "icons", "skills"},
 	},

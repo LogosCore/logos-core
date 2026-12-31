@@ -95,7 +95,7 @@ function DrawingView({ scene, refs, dark }: { scene: ExcalidrawFileData; refs: R
 }
 
 const RECORD_LABEL: Record<string, string> = {
-  host: "host",
+  machine: "machine",
   credential: "credential",
   hash: "hash",
   task: "task",

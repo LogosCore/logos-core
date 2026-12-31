@@ -335,16 +335,16 @@ func TestStream_EndsWhenTheBusMissedEvents(t *testing.T) {
 	bus := &capturingBus{unsubscribed: make(chan struct{})}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch := stream(ctx, bus, []eventbus.Topic{eventbus.TopicHostUpdated}, nil, func(_ context.Context, e eventbus.Event) *string {
+	ch := stream(ctx, bus, []eventbus.Topic{eventbus.TopicMachineUpdated}, nil, func(_ context.Context, e eventbus.Event) *string {
 		topic := string(e.Topic)
 		return &topic
 	})
-	if !slices.Contains(bus.topics, eventbus.TopicMissed) || !slices.Contains(bus.topics, eventbus.TopicHostUpdated) {
+	if !slices.Contains(bus.topics, eventbus.TopicMissed) || !slices.Contains(bus.topics, eventbus.TopicMachineUpdated) {
 		t.Fatalf("subscribed to %v, want its topics and TopicMissed", bus.topics)
 	}
 
-	bus.handler(context.Background(), eventbus.Event{Topic: eventbus.TopicHostUpdated})
-	if got := <-ch; *got != string(eventbus.TopicHostUpdated) {
+	bus.handler(context.Background(), eventbus.Event{Topic: eventbus.TopicMachineUpdated})
+	if got := <-ch; *got != string(eventbus.TopicMachineUpdated) {
 		t.Fatalf("payload %q", *got)
 	}
 	bus.handler(context.Background(), eventbus.Event{Topic: eventbus.TopicMissed})
@@ -352,7 +352,7 @@ func TestStream_EndsWhenTheBusMissedEvents(t *testing.T) {
 		t.Fatal("the channel stays open after missed events: the client never learns it is behind")
 	}
 	for range 5 {
-		bus.handler(context.Background(), eventbus.Event{Topic: eventbus.TopicHostUpdated})
+		bus.handler(context.Background(), eventbus.Event{Topic: eventbus.TopicMachineUpdated})
 	}
 }
 

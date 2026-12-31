@@ -23,7 +23,7 @@ export const MyOperatorFocusQuery = graphql(`
       operationId
       wikiOperationId
       wikiDocumentId
-      hostId
+      machineId
       credentialId
       hashId
       taskId

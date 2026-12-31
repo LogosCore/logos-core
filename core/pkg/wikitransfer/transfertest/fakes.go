@@ -517,8 +517,8 @@ func (r *Rebaser) RebaseDocument(_ context.Context, req wiki.RebaseRequest) (wik
 		switch prefix {
 		case "doc:":
 			return wiki.ChipDoc
-		case "host:":
-			return wiki.ChipHost
+		case "machine:":
+			return wiki.ChipMachine
 		case "hash:":
 			return wiki.ChipHash
 		case "cred:":
@@ -527,7 +527,7 @@ func (r *Rebaser) RebaseDocument(_ context.Context, req wiki.RebaseRequest) (wik
 		return ""
 	}
 
-	tokenRe := regexp.MustCompile(`(doc:|host:|hash:|cred:|/api/v1/wiki/images/|/api/v1/wiki/files/)(` + uuidRe.String() + `)`)
+	tokenRe := regexp.MustCompile(`(doc:|machine:|hash:|cred:|/api/v1/wiki/images/|/api/v1/wiki/files/)(` + uuidRe.String() + `)`)
 	out := tokenRe.ReplaceAllStringFunc(body, func(m string) string {
 		sub := tokenRe.FindStringSubmatch(m)
 		prefix, id := sub[1], strings.ToLower(sub[2])
@@ -561,8 +561,8 @@ func (r *Rebaser) RebaseDocument(_ context.Context, req wiki.RebaseRequest) (wik
 			switch prefix {
 			case "doc:":
 				res.References = append(res.References, id)
-			case "host:":
-				res.HostReferences = append(res.HostReferences, id)
+			case "machine:":
+				res.MachineReferences = append(res.MachineReferences, id)
 			case "hash:":
 				res.HashReferences = append(res.HashReferences, id)
 			case "cred:":
@@ -657,18 +657,18 @@ func (r *CredentialRepo) FindByID(_ context.Context, id uuid.UUID) (models.Crede
 	return c, nil
 }
 
-// HostRepo answers FindByID from a map.
-type HostRepo struct {
-	repository.IHostRepository
-	Hosts map[uuid.UUID]models.Host
+// MachineRepo answers FindByID from a map.
+type MachineRepo struct {
+	repository.IMachineRepository
+	Machines map[uuid.UUID]models.Machine
 }
 
-func (r *HostRepo) FindByID(_ context.Context, id uuid.UUID) (models.Host, error) {
-	h, ok := r.Hosts[id]
+func (r *MachineRepo) FindByID(_ context.Context, id uuid.UUID) (models.Machine, error) {
+	m, ok := r.Machines[id]
 	if !ok {
-		return models.Host{}, ErrNotFound
+		return models.Machine{}, ErrNotFound
 	}
-	return h, nil
+	return m, nil
 }
 
 // HashRepo answers FindByID from a map.

@@ -30,8 +30,9 @@ type operationView struct {
 	MyRole      string `json:"myRole,omitempty"`
 }
 
-type hostView struct {
+type findingMachineView struct {
 	ID          string   `json:"id"`
+	MachineKey  string   `json:"machineKey,omitempty"`
 	Hostname    string   `json:"hostname"`
 	Description string   `json:"description,omitempty"`
 	OS          string   `json:"os,omitempty"`
@@ -40,42 +41,39 @@ type hostView struct {
 	UpdatedAt   string   `json:"updatedAt,omitempty"`
 }
 
-type hostDetailView struct {
-	hostView
-	Interfaces []hostInterfaceView `json:"interfaces,omitempty"`
-	Routes     []hostRouteView     `json:"routes,omitempty"`
-	Logins     []hostLoginView     `json:"logins,omitempty"`
+type machineDetailView struct {
+	findingMachineView
+	Interfaces []machineInterfaceView `json:"interfaces,omitempty"`
+	Routes     []machineRouteView     `json:"routes,omitempty"`
+	Logins     []machineLoginView     `json:"logins,omitempty"`
 	// Notes say which lists were cut to the response budget.
 	Notes []string `json:"notes,omitempty"`
 }
 
-// fittedHostDetail is a host's view within the response budget: logins cut
+// fittedMachineDetail is a machine's view within the response budget: logins cut
 // first (an import can bring thousands), then routes, then interfaces.
-func fittedHostDetail(h *models.Host) (hostDetailView, error) {
-	view := toHostDetailView(h)
+func fittedMachineDetail(m *models.Machine) (machineDetailView, error) {
+	view := toMachineDetailView(m)
 	notes, err := fitView(&view,
 		cut("logins", &view.Logins), cut("routes", &view.Routes), cut("interfaces", &view.Interfaces))
 	view.Notes = notes
 	return view, err
 }
 
-type hostInterfaceView struct {
+type machineInterfaceView struct {
 	Name    string   `json:"name,omitempty"`
 	MAC     string   `json:"mac,omitempty"`
 	Address []string `json:"addresses,omitempty"`
 }
 
-type hostRouteView struct {
+type machineRouteView struct {
 	Destination string `json:"destination,omitempty"`
 	Gateway     string `json:"gateway,omitempty"`
 	Interface   string `json:"interface,omitempty"`
 }
 
-type hostLoginView struct {
-	User string `json:"user,omitempty"`
-	// From is the source host the session came from, empty for local logins.
-	// It is the edge the topology users lens draws, so it is the field an
-	// agent reasoning about lateral movement actually needs.
+type machineLoginView struct {
+	User     string `json:"user,omitempty"`
 	From     string `json:"from,omitempty"`
 	TTY      string `json:"tty,omitempty"`
 	LastSeen string `json:"lastSeen,omitempty"`
@@ -396,32 +394,33 @@ func toOperationView(op *models.Operation, myRole string) operationView {
 	}
 }
 
-func toHostView(h *models.Host) hostView {
-	return hostView{
-		ID:          h.HostID.String(),
-		Hostname:    h.Hostname,
-		Description: h.Description,
-		OS:          h.OS,
-		Addresses:   hostAddresses(h),
-		LoginCount:  len(h.Logins),
-		UpdatedAt:   formatTime(h.UpdateAt),
+func toFindingMachineView(m *models.Machine) findingMachineView {
+	return findingMachineView{
+		ID:          m.MachineID.String(),
+		MachineKey:  m.MachineKey,
+		Hostname:    m.Hostname,
+		Description: m.Description,
+		OS:          m.OS,
+		Addresses:   machineAddresses(m),
+		LoginCount:  len(m.Logins),
+		UpdatedAt:   formatTime(m.UpdateAt),
 	}
 }
 
-func toHostDetailView(h *models.Host) hostDetailView {
-	view := hostDetailView{hostView: toHostView(h)}
-	for _, iface := range h.Interfaces {
-		view.Interfaces = append(view.Interfaces, hostInterfaceView{
+func toMachineDetailView(m *models.Machine) machineDetailView {
+	view := machineDetailView{findingMachineView: toFindingMachineView(m)}
+	for _, iface := range m.Interfaces {
+		view.Interfaces = append(view.Interfaces, machineInterfaceView{
 			Name: iface.Name, MAC: iface.MAC, Address: iface.Addresses,
 		})
 	}
-	for _, route := range h.Routes {
-		view.Routes = append(view.Routes, hostRouteView{
+	for _, route := range m.Routes {
+		view.Routes = append(view.Routes, machineRouteView{
 			Destination: route.Destination, Gateway: route.Gateway, Interface: route.Interface,
 		})
 	}
-	for _, login := range h.Logins {
-		view.Logins = append(view.Logins, hostLoginView{
+	for _, login := range m.Logins {
+		view.Logins = append(view.Logins, machineLoginView{
 			User: login.User, From: login.From, TTY: login.TTY,
 			LastSeen: login.LastSeen, Count: login.Count,
 		})
@@ -429,9 +428,9 @@ func toHostDetailView(h *models.Host) hostDetailView {
 	return view
 }
 
-func hostAddresses(h *models.Host) []string {
+func machineAddresses(m *models.Machine) []string {
 	var out []string
-	for _, iface := range h.Interfaces {
+	for _, iface := range m.Interfaces {
 		out = append(out, iface.Addresses...)
 	}
 	return out

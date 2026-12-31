@@ -12,7 +12,7 @@ import {
   collectDocReferenceIds,
   collectFileReferenceIds,
   collectHashReferenceIds,
-  collectHostReferenceIds,
+  collectMachineReferenceIds,
   collectImageReferenceIds,
 } from "../references.js";
 
@@ -44,9 +44,9 @@ function hashChip(hashId: string): Y.XmlElement {
   return el;
 }
 
-function hostChip(hostId: string): Y.XmlElement {
-  const el = new Y.XmlElement("wikiHostReference");
-  el.setAttribute("hostId", hostId);
+function hostChip(machineId: string): Y.XmlElement {
+  const el = new Y.XmlElement("wikiMachineReference");
+  el.setAttribute("machineId", machineId);
   return el;
 }
 
@@ -343,7 +343,7 @@ test("host walker collects a single inline host reference", () => {
   const frag = withDoc((f) => {
     f.insert(0, [block("paragraph", hostChip(ID_A))]);
   });
-  const ids = collectHostReferenceIds(frag);
+  const ids = collectMachineReferenceIds(frag);
   assert.deepEqual([...ids], [ID_A]);
 });
 
@@ -354,7 +354,7 @@ test("host walker dedupes repeated host references", () => {
       block("paragraph", hostChip(ID_A)),
     ]);
   });
-  const ids = collectHostReferenceIds(frag);
+  const ids = collectMachineReferenceIds(frag);
   assert.equal(ids.size, 1);
   assert.ok(ids.has(ID_A));
 });
@@ -373,7 +373,7 @@ test("host walker collects references nested deep inside blocks", () => {
       block("blockquote", block("paragraph", hostChip(ID_C))),
     ]);
   });
-  const ids = collectHostReferenceIds(frag);
+  const ids = collectMachineReferenceIds(frag);
   assert.equal(ids.size, 3);
 });
 
@@ -383,7 +383,7 @@ test("host walker ignores malformed hostId", () => {
       block("paragraph", hostChip("not-a-uuid"), hostChip(""), hostChip(ID_A)),
     ]);
   });
-  const ids = collectHostReferenceIds(frag);
+  const ids = collectMachineReferenceIds(frag);
   assert.deepEqual([...ids], [ID_A]);
 });
 
@@ -393,7 +393,7 @@ test("host walker normalises ids to lowercase", () => {
       block("paragraph", hostChip(ID_A.toUpperCase()), hostChip(ID_A)),
     ]);
   });
-  const ids = collectHostReferenceIds(frag);
+  const ids = collectMachineReferenceIds(frag);
   assert.equal(ids.size, 1);
   assert.ok(ids.has(ID_A));
 });
@@ -412,7 +412,7 @@ test("host walker stays disjoint from the other reference walkers", () => {
       ),
     ]);
   });
-  assert.deepEqual([...collectHostReferenceIds(frag)], [ID_A]);
+  assert.deepEqual([...collectMachineReferenceIds(frag)], [ID_A]);
   assert.deepEqual([...collectHashReferenceIds(frag)], [ID_C]);
   assert.deepEqual([...collectCredentialReferenceIds(frag)], [ID_B]);
   assert.deepEqual([...collectDocReferenceIds(frag)], [ID_A]);
@@ -420,7 +420,7 @@ test("host walker stays disjoint from the other reference walkers", () => {
 
 test("host walker returns an empty set for an empty document", () => {
   const frag = withDoc(() => {});
-  const ids = collectHostReferenceIds(frag);
+  const ids = collectMachineReferenceIds(frag);
   assert.equal(ids.size, 0);
 });
 

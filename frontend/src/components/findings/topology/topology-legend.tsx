@@ -1,5 +1,5 @@
 import { MapIcon, XIcon } from "lucide-react"
-import type { TopologyRelation } from "@/stores/hosts"
+import type { TopologyRelation } from "@/stores/machines"
 import { Button } from "@/components/ui/button"
 
 // Bottom-right "what am I looking at" key for the topology canvas. The graph is
@@ -104,7 +104,7 @@ function EdgeSwatch({
 
 // Shared node entries reused across lenses.
 const HOST_ENTRY: LegendEntry = {
-  label: "Host",
+  label: "Machine",
   blurb: "An enumerated machine.",
   swatch: { kind: "node", shape: "card", className: "border border-border bg-card" },
 }

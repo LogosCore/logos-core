@@ -10,7 +10,7 @@ import {
   focusSets,
   searchSets,
 } from "@/components/findings/topology/emphasis"
-import { useHostStore } from "@/stores/hosts"
+import { useMachineStore } from "@/stores/machines"
 
 // State for the three emphasis sources — click-to-focus on a node, click-to-
 // focus on an edge, and search — and the derived dim/ring styling over the
@@ -217,7 +217,7 @@ export function useTopologyEmphasis(
   // nothing here depends on the store and the graph behaves identically if the
   // beacon is switched off. Cleared on unmount so leaving the topology view
   // does not leave a stale selection behind for an agent to act on.
-  const setTopologyFocus = useHostStore((s) => s.setTopologyFocus)
+  const setTopologyFocus = useMachineStore((s) => s.setTopologyFocus)
   useEffect(() => {
     setTopologyFocus(focusedId, focusedEdgeId)
   }, [focusedId, focusedEdgeId, setTopologyFocus])

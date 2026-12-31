@@ -3,13 +3,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useScopedOperation } from "@/hooks/use-scoped-operation"
 import { useCredentialDeepLink } from "@/hooks/use-credential-deep-link"
 import { useHashDeepLink } from "@/hooks/use-hash-deep-link"
-import { useHostDeepLink } from "@/hooks/use-host-deep-link"
 import { usePageMetadata } from "@/hooks/use-page-metadata"
 import { useFindingsStore, type FindingsPageTab } from "@/stores/findings"
 import { CredentialDetailsDialog } from "@/components/findings/credential-details-dialog"
 import { CredentialsTab } from "@/components/findings/credentials-tab"
 import { HashesTab } from "@/components/findings/hashes-tab"
-import { HostsTab } from "@/components/findings/hosts-tab"
+import { MachinesTab } from "@/components/findings/machines-tab"
 import type { FindingsMode } from "@/components/findings/findings-mode"
 
 export function FindingsPage() {
@@ -36,20 +35,17 @@ function FindingsPageInner({ mode }: { mode: FindingsMode }) {
   // dialog isn't hidden behind a different one.
   useCredentialDeepLink()
   useHashDeepLink()
-  // `?host=<id>`, where a host card in a drawing links to. Hosts exist only
-  // in one operation, so not in the global view.
-  useHostDeepLink(mode.kind === "scoped")
 
   const activeTab = useFindingsStore((s) => s.activeTab)
   const setActiveTab = useFindingsStore((s) => s.setActiveTab)
 
-  // Hosts only exist scoped to one operation — a cross-operation hosts view
+  // Machines only exist scoped to one operation — a cross-operation machines view
   // would collide because target networks reuse the same private IP ranges.
-  // In global mode the tab button is hidden and a persisted "hosts" selection
-  // is coerced to credentials at render time. The store keeps "hosts" so
+  // In global mode the tab button is hidden and a persisted "machines" selection
+  // is coerced to credentials at render time. The store keeps "machines" so
   // returning to a scoped operation restores the operator's tab choice.
   const effectiveTab =
-    activeTab === "hosts" && mode.kind === "global" ? "credentials" : activeTab
+    activeTab === "machines" && mode.kind === "global" ? "credentials" : activeTab
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
@@ -68,9 +64,9 @@ function FindingsPageInner({ mode }: { mode: FindingsMode }) {
             Hashes
           </TabsTrigger>
           {mode.kind === "scoped" && (
-            <TabsTrigger value="hosts">
+            <TabsTrigger value="machines">
               <ServerIcon className="size-3.5" />
-              Hosts
+              Machines
             </TabsTrigger>
           )}
         </TabsList>
@@ -82,8 +78,8 @@ function FindingsPageInner({ mode }: { mode: FindingsMode }) {
           {effectiveTab === "hashes" && <HashesTab mode={mode} />}
         </TabsContent>
         {mode.kind === "scoped" && (
-          <TabsContent value="hosts" className="flex min-h-0 flex-col">
-            {effectiveTab === "hosts" && <HostsTab operationId={mode.operationId} />}
+          <TabsContent value="machines" className="flex min-h-0 flex-col">
+            {effectiveTab === "machines" && <MachinesTab operationId={mode.operationId} />}
           </TabsContent>
         )}
       </Tabs>

@@ -90,7 +90,7 @@ export function buildShape(shape: BuiltinShape, style: ShapeStyle): ExcalidrawEl
 // opens the record's picker; the card is placed once one is picked.
 
 export const RECORD_TILES: { kind: RefKind; name: string; title: string; detail: string; keywords: string[] }[] = [
-  { kind: "host", name: "Host", title: "DC01", detail: "10.0.5.10 · Windows Server", keywords: ["machine", "server", "ip"] },
+  { kind: "machine", name: "Machine", title: "DC01", detail: "10.0.5.10 · Windows Server", keywords: ["host", "server", "ip"] },
   { kind: "credential", name: "Credential", title: "svc_backup", detail: "Password", keywords: ["password", "login", "secret"] },
   { kind: "hash", name: "Hash", title: "aad3b435b514…", detail: "Cracked", keywords: ["ntlm", "crack"] },
   { kind: "task", name: "Task", title: "Kerberoast", detail: "In process", keywords: ["todo", "kanban"] },

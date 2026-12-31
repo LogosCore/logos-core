@@ -7,7 +7,7 @@
 // The schema has ~570 fields; turning those into ~200 tools would wreck a
 // model's ability to pick the right one and would freeze internal resolver
 // names as a public agent contract. Instead there are roughly twenty
-// task-shaped tools ("find_hosts", "add_wiki_section") that call the same
+// task-shaped tools ("find_machines", "add_wiki_section") that call the same
 // resolver interfaces the GraphQL layer calls, in-process. No HTTP hop, no
 // token forwarding, and authorization stays exactly where it already lives.
 //
@@ -25,7 +25,7 @@
 //
 // # Scope
 //
-// The operation's records (wiki, tasks, hosts, credentials, hashes and the
+// The operation's records (wiki, tasks, machines, credentials, hashes and the
 // timeline), its minion sessions with their tasks and files, what builds a
 // minion (channel endpoints, builds, their files and artifacts, minion
 // targets), and the files it keeps with the distribution strategies that
@@ -99,7 +99,7 @@ type OperationFileBytes interface {
 // validation and event publishing that the GraphQL surface relies on, and
 // duplicating that here is how the two surfaces would drift apart.
 type Deps struct {
-	Hosts       resolver.IHostResolver
+	Machines    resolver.IMachineResolver
 	Credentials resolver.ICredentialResolver
 	Hashes      resolver.IHashResolver
 	Tasks       resolver.ITaskResolver
