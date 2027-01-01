@@ -52,9 +52,8 @@ function waits(state: string): boolean {
   return state === "QUEUED" || state === "SENT"
 }
 
-/** How a task's state is drawn: a command that exited non-zero as failed. */
 function stateStyle(t: Task) {
-  return t.state === "DONE" && t.exit != null && t.exit !== 0 ? STATE.FAILED : (STATE[t.state] ?? STATE.QUEUED)
+  return STATE[t.state] ?? STATE.QUEUED
 }
 
 /**
@@ -67,10 +66,9 @@ function heldWhy(t: Task, held?: string | null): string | null {
 }
 
 /**
- * A task's state as an icon: a list row's. A command that exited non-zero
- * is marked as failed; a waiting task that cannot reach its minion (held,
- * the reason), or a factory command's task no instance took, in amber, the
- * reason on hover; one its factory runs pulses.
+ * A task's state as an icon: a list row's. A waiting task that cannot reach
+ * its minion (held, the reason), or a factory command's task no instance took,
+ * in amber, the reason on hover; one its factory runs pulses.
  */
 export function StateIcon({ t, className, held }: { t: Task; className?: string; held?: string | null }) {
   const s = stateStyle(t)
@@ -203,12 +201,11 @@ export function StateLabel({ t, held }: { t: Task; held?: string | null }) {
       text = <span>{t.state.toLowerCase()}</span>
   }
   const s = STATE[t.state]
-  const failedExit = t.state === "DONE" && t.exit != null && t.exit !== 0
   const ran = ranOn(t)
   return (
     <span className="inline-flex items-center gap-1 text-xs">
       <StateIcon t={t} />
-      <span className={failedExit ? STATE.FAILED.className : s?.className}>{text}</span>
+      <span className={s?.className}>{text}</span>
       {took(t) && <span className={muted}>· {took(t)}</span>}
       {ran && (
         <span className={muted} title="Its factory ran it, on this instance: nothing went to the minion">
