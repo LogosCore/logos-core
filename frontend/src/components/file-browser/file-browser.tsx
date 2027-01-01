@@ -1053,7 +1053,7 @@ function EntryRow({
               fullPath && "font-mono text-xs",
               !gone && takenIn(e) ? "text-foreground" : "text-muted-foreground",
               gone && "line-through",
-              !e.known && "italic",
+              !e.known && "pr-1 italic",
             )}
           >
             {fullPath ? e.path : e.name}

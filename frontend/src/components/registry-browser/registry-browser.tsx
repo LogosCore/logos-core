@@ -1179,7 +1179,7 @@ function RegKeyViewPane({
                           "truncate",
                           !gone && k.listedAt ? "text-foreground" : "text-muted-foreground",
                           gone && "line-through",
-                          !k.known && "italic",
+                          !k.known && "pr-1 italic",
                         )}
                       >
                         {k.name}
