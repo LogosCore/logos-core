@@ -47,6 +47,7 @@ import { formatModuleEnvSnippet, type IssuedSecret } from "./module-credential-e
 function IssuedSecretView({ secret, onClose }: { secret: IssuedSecret; onClose: () => void }) {
   const [revealed, setRevealed] = useState(false)
   const copyEnv = useCopyFeedback({ label: ".env snippet", showToast: true })
+  const copyUser = useCopyFeedback({ label: "username", showToast: true })
   const copyPassword = useCopyFeedback({ label: "password", showToast: true })
 
   const snippet = formatModuleEnvSnippet(secret)
@@ -88,6 +89,19 @@ function IssuedSecretView({ secret, onClose }: { secret: IssuedSecret; onClose: 
           >
             {revealed ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
             {revealed ? "Hide" : "Reveal"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void copyUser.copy(secret.username)}
+          >
+            {copyUser.copied ? (
+              <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <CopyIcon className="size-3.5" />
+            )}
+            Copy user
           </Button>
           <Button
             type="button"
