@@ -41,22 +41,14 @@ export type MachineSort = DataTableSort<MachineSortField>
 // user back in the view they were working in.
 export type MachineView = "table" | "topology"
 
-// Which relation the topology graph is built from. The edge semantics (L3
-// "routes through", L2 "sits on segment", identity "logged in to/from") are
-// mutually exclusive lenses: drawing them at once produced an unreadable
-// hairball on real operations.
-export type TopologyRelation = "routes" | "subnets" | "identities"
+// Which mode the topology map renders:
+//   - "network": unified L2 Subnet Zones + L3 Pivot Bridges + Frontier Leads
+//   - "identities": Lateral Movement credential arcs overlaid across the Zones
+export type TopologyRelation = "network" | "identities"
 
-// Keep in sync with TopologyRelation — backs isTopologyRelation, which guards
-// the persisted value on rehydration.
-const TOPOLOGY_RELATIONS: readonly TopologyRelation[] = [
-  "routes",
-  "subnets",
-  "identities",
-]
-
-function isTopologyRelation(v: unknown): v is TopologyRelation {
-  return TOPOLOGY_RELATIONS.includes(v as TopologyRelation)
+function normalizeTopologyRelation(v: unknown): TopologyRelation {
+  if (v === "identities") return "identities"
+  return "network"
 }
 
 interface MachineStoreState {
@@ -125,7 +117,7 @@ export const useMachineStore = create<MachineStoreState>()(
       sort: defaultSort,
       selected: null,
       view: "table",
-      topologyRelation: "routes",
+      topologyRelation: "network",
       topologyFocusedNodeId: null,
       topologyFocusedEdgeId: null,
       hideWellKnownIdentities: true,
@@ -186,9 +178,7 @@ export const useMachineStore = create<MachineStoreState>()(
           ...current,
           view:
             p?.view === "table" || p?.view === "topology" ? p.view : current.view,
-          topologyRelation: isTopologyRelation(p?.topologyRelation)
-            ? p.topologyRelation
-            : current.topologyRelation,
+          topologyRelation: normalizeTopologyRelation(p?.topologyRelation),
           hideWellKnownIdentities:
             typeof p?.hideWellKnownIdentities === "boolean"
               ? p.hideWellKnownIdentities

@@ -1,241 +1,153 @@
 import {
   useCallback,
-  useDeferredValue,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import {
-  Background,
-  Controls,
-  ReactFlow,
-  ReactFlowProvider,
-  useReactFlow,
-  type Edge,
-  type Node,
-  type Rect,
-} from "@xyflow/react"
-import "@xyflow/react/dist/style.css"
-import {
-  Loader2Icon,
   NetworkIcon,
-  RouteIcon,
   TriangleAlertIcon,
   UsersIcon,
 } from "lucide-react"
-import { MAX_TOPOLOGY_MACHINES, useAllMachines } from "@/graphql/hooks/machines"
-import { useMe, useSetHiddenIdentities } from "@/graphql/hooks/users"
-import { useMachineStore, type TopologyRelation } from "@/stores/machines"
-import {
-  deriveTopology,
-  withoutHiddenIdentities,
-  WELL_KNOWN_ACCOUNTS,
-  type Topology,
-  type TopologyStats,
-} from "@/lib/topology/derive"
-import {
-  collapseLeafSubnets,
-  collapseLocalIdentities,
-  collapsePhantomHosts,
-} from "@/lib/topology/aggregate"
+import { IdentitiesPanel } from "@/components/findings/topology/identities-panel"
 import {
   NodeContextMenu,
   type NodeMenuState,
 } from "@/components/findings/topology/node-context-menu"
 import {
-  AggregateViewDialog,
-  type AggregateViewState,
-} from "@/components/findings/topology/aggregate-view-dialog"
-import { copyToClipboard } from "@/lib/copy-to-clipboard"
-import { HiddenIdentitiesPanel } from "@/components/findings/topology/hidden-identities-panel"
-import { TopologyLegend } from "@/components/findings/topology/topology-legend"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Skeleton } from "@/components/ui/skeleton"
-import {
-  FloatingEdge,
-  TopologyEdgeDefs,
-} from "@/components/findings/topology/floating-edge"
-import type { SimNode } from "@/components/findings/topology/layout"
-import { useTopologySimulation } from "@/components/findings/topology/use-simulation"
-import { useTopologyEmphasis } from "@/components/findings/topology/use-emphasis"
-import { TopologySearch } from "@/components/findings/topology/topology-search"
+  TopologyCanvas,
+  type TopologyCanvasHandle,
+} from "@/components/findings/topology/topology-canvas"
 import { TopologyExportButton } from "@/components/findings/topology/topology-export-button"
+import { TopologyInspector } from "@/components/findings/topology/topology-inspector"
+import { TopologyLegend } from "@/components/findings/topology/topology-legend"
+import { TopologySearch } from "@/components/findings/topology/topology-search"
+import { UnmappedTray } from "@/components/findings/topology/unmapped-tray"
 import {
-  HostNode,
-  IdentityNode,
-  LeafSubnetsNode,
-  LocalIdentitiesNode,
-  LoneSourcesNode,
-  PhantomGatewayNode,
-  PhantomHostNode,
-  PhantomSubnetNode,
-  SubnetNode,
-  type HostNodeData,
-  type IdentityNodeData,
-  type LeafSubnetsNodeData,
-  type LocalIdentitiesNodeData,
-  type LoneSourcesNodeData,
-  type PhantomGatewayNodeData,
-  type PhantomHostNodeData,
-  type PhantomSubnetNodeData,
-} from "@/components/findings/topology/topology-nodes"
-
-// Defined here (not in topology-nodes.tsx) so that file can stay a pure
-// component module — exporting this const alongside components trips the
-// fast-refresh lint rule. Stable identity outside the component so React Flow
-// doesn't see a new object each render.
-const nodeTypes = {
-  host: HostNode,
-  subnet: SubnetNode,
-  phantomGateway: PhantomGatewayNode,
-  phantomSubnet: PhantomSubnetNode,
-  leafSubnets: LeafSubnetsNode,
-  loneSources: LoneSourcesNode,
-  localIdentities: LocalIdentitiesNode,
-  identity: IdentityNode,
-  phantomHost: PhantomHostNode,
-}
-
-const edgeTypes = {
-  floating: FloatingEdge,
-}
-
-// Map a right-clicked React Flow node to its context-menu state, or null for
-// node kinds that have no menu. Switching on node.type (the nodeTypes keys
-// above) keeps every kind accounted for in one place; node.data is the matching
-// *NodeData shape for that type.
-function buildNodeMenu(
-  node: Node,
-  at: { x: number; y: number },
-): NodeMenuState | null {
-  switch (node.type) {
-    case "host":
-      return { ...at, kind: "host", host: (node.data as HostNodeData).host }
-    case "identity":
-      return { ...at, kind: "identity", user: (node.data as IdentityNodeData).user }
-    case "phantomGateway":
-      return {
-        ...at,
-        kind: "copy",
-        copyLabel: "IP",
-        value: (node.data as PhantomGatewayNodeData).ip,
-      }
-    case "phantomSubnet":
-      return {
-        ...at,
-        kind: "copy",
-        copyLabel: "CIDR",
-        value: (node.data as PhantomSubnetNodeData).cidr,
-      }
-    case "phantomHost":
-      return {
-        ...at,
-        kind: "copy",
-        copyLabel: "source",
-        value: (node.data as PhantomHostNodeData).label,
-      }
-    case "leafSubnets":
-      return {
-        ...at,
-        kind: "aggregate",
-        title: "Local subnets",
-        data: { kind: "leaf-subnets", entries: (node.data as LeafSubnetsNodeData).entries },
-      }
-    case "loneSources":
-      return {
-        ...at,
-        kind: "aggregate",
-        title: "Unknown sources",
-        data: {
-          kind: "lone-sources",
-          labels: (node.data as LoneSourcesNodeData).sources.map((s) => s.label),
-        },
-      }
-    case "localIdentities":
-      return {
-        ...at,
-        kind: "aggregate",
-        title: "Local accounts",
-        data: { kind: "local-identities", users: (node.data as LocalIdentitiesNodeData).users },
-      }
-    default:
-      return null
-  }
-}
+  computeSpotlight,
+  type TopologySelection,
+} from "@/components/findings/topology/zone-emphasis"
+import type { CanvasHit } from "@/components/findings/topology/zone-hit-test"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { MAX_TOPOLOGY_MACHINES, useAllMachines } from "@/graphql/hooks/machines"
+import { useMe, useSetHiddenIdentities } from "@/graphql/hooks/users"
+import { copyToClipboard } from "@/lib/copy-to-clipboard"
+import { matchNetworkTopology } from "@/lib/topology/search"
+import {
+  deriveNetworkTopology,
+  WELL_KNOWN_ACCOUNTS,
+  type NetworkStats,
+  type NetworkTopology,
+} from "@/lib/topology/zone-model"
+import { useMachineStore, type TopologyRelation } from "@/stores/machines"
 
 interface TopologyViewProps {
   operationId: string
 }
 
-// The Hosts tab's second view: a network map derived entirely from the
-// operation's host data (no manual editing). Fetches ALL hosts (not the
-// paginated list), derives the graph, lays it out, and renders it read-only.
-//
-// The graph is built from exactly ONE relation type at a time. Routes and
-// subnet membership are different semantics (L3 "routes through" vs L2 "sits
-// on segment"); overlaying both turned real operations into a hairball. Both
-// lenses are pure view filters — the underlying derivation is untouched.
+function selectionFromId(
+  id: string,
+  topology: NetworkTopology,
+): TopologySelection | null {
+  if (topology.hostById.has(id)) return { kind: "host", id }
+  if (topology.zoneById.has(id)) return { kind: "zone", id }
+  if (topology.frontierById.has(id)) return { kind: "frontier", id }
+  if (id.startsWith("orig:")) return { kind: "origin", id }
+  if (id.startsWith("identity:")) return { kind: "identity", id }
+  return null
+}
 
-const lenses: Record<TopologyRelation, (t: Topology) => Topology> = {
-  // Host cards + route-derived elements (pivots, unknown gateways, unexplored
-  // subnets). An allowlist, not a denylist: every other relation's nodes/edges
-  // (subnet hubs, identities, login edges) are excluded, so a new node kind
-  // can't silently leak into this lens the way identities once did.
-  routes: (t) => ({
-    ...t,
-    nodes: t.nodes.filter(
-      (n) =>
-        n.kind === "host" ||
-        n.kind === "phantom-gateway" ||
-        n.kind === "phantom-subnet",
-    ),
-    edges: t.edges.filter(
-      (e) =>
-        e.kind === "pivot" ||
-        e.kind === "pivot-unknown" ||
-        e.kind === "reaches",
-    ),
-  }),
-  // Host cards + subnet hubs + interface edges. Route-derived elements are
-  // stripped — phantom gateways/subnets only exist because of routes, so
-  // keeping them would smuggle the second relation back in. Single-host
-  // subnets then fold into one list node per host (the VPN-concentrator
-  // case: ten tun networks orbiting one card said nothing).
-  subnets: (t) =>
-    collapseLeafSubnets({
-      ...t,
-      nodes: t.nodes.filter((n) => n.kind === "host" || n.kind === "subnet"),
-      edges: t.edges.filter((e) => e.kind === "membership"),
-    }),
-  // Host cards + identity pills + unknown-source hosts, joined by the two login
-  // edges (logged into / logged in from). Hosts never connect directly here —
-  // only through an identity — so this lens reads as "who touched what, and
-  // from where". Network-derived elements are all stripped.
-  identities: (t) => ({
-    ...t,
-    nodes: t.nodes.filter(
-      (n) =>
-        n.kind === "host" || n.kind === "identity" || n.kind === "phantom-host",
-    ),
-    edges: t.edges.filter(
-      (e) => e.kind === "logged-into" || e.kind === "logged-from",
-    ),
-  }),
+function selectionFromHit(hit: CanvasHit): TopologySelection {
+  switch (hit.kind) {
+    case "resident":
+      return { kind: "host", id: hit.chip.hostId }
+    case "box":
+      if (hit.box.kind === "zone") return { kind: "zone", id: hit.box.id }
+      if (hit.box.kind === "pivot") return { kind: "host", id: hit.box.id }
+      if (hit.box.kind === "external-origin")
+        return { kind: "origin", id: hit.box.id }
+      return { kind: "frontier", id: hit.box.id }
+    case "edge":
+      return { kind: "edge", id: hit.edge.id }
+    case "arc":
+      return { kind: "arc", id: hit.arc.id }
+  }
+}
+
+function buildContextMenu(
+  hit: CanvasHit,
+  at: { x: number; y: number },
+): NodeMenuState | null {
+  switch (hit.kind) {
+    case "resident":
+      return {
+        ...at,
+        kind: "host",
+        host: hit.chip.resident.machine,
+        ip: hit.chip.resident.ip,
+      }
+    case "box": {
+      const b = hit.box
+      if (b.kind === "pivot") {
+        const primaryIp = b.pivot!.machine.interfaces[0]?.addresses[0] ?? null
+        return { ...at, kind: "host", host: b.pivot!.machine, ip: primaryIp }
+      }
+      if (b.kind === "zone") {
+        return { ...at, kind: "copy", copyLabel: "CIDR", value: b.zone!.cidr }
+      }
+      if (b.kind === "unknown-gateway") {
+        return {
+          ...at,
+          kind: "copy",
+          copyLabel: "gateway IP",
+          value: b.frontier!.value,
+        }
+      }
+      if (b.kind === "unexplored-subnet") {
+        return {
+          ...at,
+          kind: "copy",
+          copyLabel: "CIDR",
+          value: b.frontier!.value,
+        }
+      }
+      if (b.kind === "external-origin" && b.origin) {
+        return {
+          ...at,
+          kind: "copy",
+          copyLabel: "origin",
+          value: b.origin.label,
+        }
+      }
+      return null
+    }
+    case "arc":
+      if (hit.arc.arc.users.length === 1) {
+        return {
+          ...at,
+          kind: "identity",
+          user: hit.arc.arc.users[0].user,
+        }
+      }
+      return null
+    case "edge":
+      return null
+  }
 }
 
 export function TopologyView({ operationId }: TopologyViewProps) {
   const { data, isLoading, isError } = useAllMachines(operationId)
-  // Persisted in the machine store so the choice survives reloads.
   const relation = useMachineStore((s) => s.topologyRelation)
   const setRelation = useMachineStore((s) => s.setTopologyRelation)
-  // Layer 1 (built-in well-known group): a localStorage toggle in the store.
   const hideWellKnown = useMachineStore((s) => s.hideWellKnownIdentities)
   const setHideWellKnown = useMachineStore((s) => s.setHideWellKnownIdentities)
   const legendOpen = useMachineStore((s) => s.topologyLegendOpen)
   const setLegendOpen = useMachineStore((s) => s.setTopologyLegendOpen)
   const openEditDialog = useMachineStore((s) => s.openEditDialog)
+  const setTopologyFocus = useMachineStore((s) => s.setTopologyFocus)
 
-  // Layer 2 (per-operator custom list): server state, normalized server-side.
   const { data: meData } = useMe()
   const setHiddenIdentities = useSetHiddenIdentities()
   const customHidden = useMemo(
@@ -243,16 +155,12 @@ export function TopologyView({ operationId }: TopologyViewProps) {
     [meData?.me.hiddenIdentities],
   )
 
-  // Both layers feed one set of usernames to hide (already lowercased: the
-  // built-in set is lowercase and the custom list is normalized on the server).
   const hiddenUsers = useMemo(() => {
     const set = new Set<string>(customHidden)
     if (hideWellKnown) for (const a of WELL_KNOWN_ACCOUNTS) set.add(a)
     return set
   }, [customHidden, hideWellKnown])
 
-  // Right-click "Hide" / panel "unhide" both rewrite the whole list (the
-  // mutation replaces it). Compute the next array from the current one.
   const hideIdentity = useCallback(
     (user: string) => {
       const name = user.trim().toLowerCase()
@@ -269,104 +177,196 @@ export function TopologyView({ operationId }: TopologyViewProps) {
     [customHidden, setHiddenIdentities],
   )
 
-  // One shared right-click menu for all host cards and identity pills (see
-  // node-context-menu). Host "Edit" opens the same dialog as a table row, so
-  // topology and table share one editing path.
+  const machines = useMemo(() => data?.machines ?? [], [data?.machines])
+  const topology = useMemo(
+    () => deriveNetworkTopology(machines, hiddenUsers),
+    [machines, hiddenUsers],
+  )
+
+  const showAccountsPanel = relation === "identities"
+  const canvasRef = useRef<TopologyCanvasHandle>(null)
   const [nodeMenu, setNodeMenu] = useState<NodeMenuState | null>(null)
-  // Ghost (phantom) and aggregate nodes are otherwise read-only dead-ends: the
-  // info they carry (an IP, a collapsed list of accounts) can't be selected or
-  // copied. Give them the same right-click affordance host/identity nodes have —
-  // a "Copy" for the single value a ghost holds, a "View" dialog for an
-  // aggregate's collapsed members.
-  const onNodeContextMenu = useCallback(
-    (event: React.MouseEvent, node: Node) => {
-      const at = { x: event.clientX, y: event.clientY }
-      const menu = buildNodeMenu(node, at)
-      if (!menu) return
-      event.preventDefault()
+
+  // Selection + `/` Search state
+  const [rawSelection, setRawSelection] = useState<TopologySelection | null>(
+    null,
+  )
+  const [query, setQuery] = useState("")
+  const [activeMatch, setActiveMatch] = useState(0)
+  const [restoreSignal, setRestoreSignal] = useState(0)
+  const searchReturnRef = useRef<{ query: string; activeMatch: number } | null>(
+    null,
+  )
+
+  // Guard stale selections if an item vanishes on refetch or filter toggle
+  const selection = useMemo<TopologySelection | null>(() => {
+    if (!rawSelection) return null
+    switch (rawSelection.kind) {
+      case "host":
+        return topology.hostById.has(rawSelection.id) ? rawSelection : null
+      case "zone":
+        return topology.zoneById.has(rawSelection.id) ? rawSelection : null
+      case "frontier":
+        return topology.frontierById.has(rawSelection.id) ? rawSelection : null
+      case "origin":
+        return topology.externalOrigins.some((o) => o.id === rawSelection.id)
+          ? rawSelection
+          : null
+      case "identity":
+        return topology.identities.some((t) => t.id === rawSelection.id)
+          ? rawSelection
+          : null
+      case "edge":
+        return topology.edges.some((e) => e.id === rawSelection.id)
+          ? rawSelection
+          : null
+      case "arc":
+        return topology.loginArcs.some((a) => a.id === rawSelection.id)
+          ? rawSelection
+          : null
+    }
+  }, [rawSelection, topology])
+
+  const matchIds = useMemo(
+    () =>
+      matchNetworkTopology(
+        topology,
+        query,
+        selection?.kind === "identity" ||
+          selection?.kind === "origin" ||
+          selection?.kind === "arc",
+      ),
+    [topology, query, selection?.kind],
+  )
+  const activeIndex = activeMatch < matchIds.length ? activeMatch : 0
+
+  const spotlight = useMemo(
+    () => computeSpotlight(topology, selection, matchIds, activeIndex),
+    [topology, selection, matchIds, activeIndex],
+  )
+
+  // Mirror operator focus into machine store for the MCP focus beacon.
+  useEffect(() => {
+    if (!selection) {
+      setTopologyFocus(null, null)
+    } else if (selection.kind === "edge" || selection.kind === "arc") {
+      setTopologyFocus(null, selection.id)
+    } else {
+      setTopologyFocus(selection.id, null)
+    }
+  }, [selection, setTopologyFocus])
+  useEffect(() => {
+    return () => setTopologyFocus(null, null)
+  }, [setTopologyFocus])
+
+  // Frame spotlighted targets when selection changes (excluding unmapped hosts
+  // that aren't placed on the canvas).
+  const lastFittedKeyRef = useRef<string>("")
+  useEffect(() => {
+    if (!selection || !spotlight || spotlight.fitTargetIds.length === 0) {
+      lastFittedKeyRef.current = ""
+      return
+    }
+    const key = `${selection.kind}:${selection.id}`
+    if (lastFittedKeyRef.current === key) return
+    lastFittedKeyRef.current = key
+    canvasRef.current?.fitTargetIds(spotlight.fitTargetIds, true)
+  }, [selection, spotlight])
+
+  const selectDirect = useCallback((next: TopologySelection | null) => {
+    searchReturnRef.current = null
+    setQuery("")
+    setRawSelection(next)
+  }, [])
+
+  const onHitClick = useCallback((hit: CanvasHit) => {
+    searchReturnRef.current = null
+    setQuery("")
+    const target = selectionFromHit(hit)
+    setRawSelection((prev) =>
+      prev && prev.kind === target.kind && prev.id === target.id
+        ? null
+        : target,
+    )
+  }, [])
+
+  const clearAll = useCallback(() => {
+    searchReturnRef.current = null
+    setRawSelection(null)
+    setQuery("")
+  }, [])
+
+  const onQueryChange = useCallback((q: string) => {
+    searchReturnRef.current = null
+    setQuery(q)
+    setActiveMatch(0)
+    setRawSelection(null)
+  }, [])
+
+  const handleRelationChange = useCallback(
+    (next: TopologyRelation) => {
+      setRelation(next)
+      if (next === "network") {
+        setRawSelection((prev) =>
+          prev &&
+          (prev.kind === "identity" ||
+            prev.kind === "origin" ||
+            prev.kind === "arc")
+            ? null
+            : prev,
+        )
+      }
+    },
+    [setRelation],
+  )
+
+  const focusFromSearch = useCallback(
+    (id: string) => {
+      const sel = selectionFromId(id, topology)
+      if (!sel) return
+      searchReturnRef.current = { query, activeMatch: activeIndex }
+      setQuery("")
+      setRawSelection(sel)
+    },
+    [activeIndex, query, topology],
+  )
+
+  const handleEscape = useCallback((): "restored" | "cleared" => {
+    const saved = searchReturnRef.current
+    if (saved && selection) {
+      searchReturnRef.current = null
+      setRawSelection(null)
+      setQuery(saved.query)
+      setActiveMatch(saved.activeMatch)
+      setRestoreSignal((n) => n + 1)
+      return "restored"
+    }
+    clearAll()
+    return "cleared"
+  }, [clearAll, selection])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return
+      handleEscape()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [handleEscape])
+
+  const onHitContextMenu = useCallback(
+    (at: { x: number; y: number }, hit: CanvasHit): boolean => {
+      const menu = buildContextMenu(hit, at)
+      if (!menu) return false
       setNodeMenu(menu)
+      return true
     },
     [],
   )
 
-  // Read-only dialog for an aggregate node's collapsed members, opened from the
-  // menu's "View". Local state (not the host store) — it's ephemeral and owns no
-  // server state. See aggregate-view-dialog.
-  const [aggView, setAggView] = useState<AggregateViewState | null>(null)
-
-  // Virtualization is on in normal use (only on-screen nodes mount), but the
-  // image export toggles it off around a capture so the whole graph is in the
-  // DOM to rasterize. See use-topology-export.
-  const [virtualize, setVirtualize] = useState(true)
-
-  const topology = useMemo(
-    () => deriveTopology(data?.machines ?? []),
-    [data?.machines],
-  )
-  const targetTopology = useMemo(() => {
-    const lensed = lenses[relation](topology)
-    if (relation !== "identities") return lensed
-    // Hide accounts first (it can strip a ghost source's only other edge), THEN
-    // collapse: lone unknown sources into one pill per identity, and each host's
-    // single-host accounts into one "local accounts" pill — the leaf-merge that
-    // unwinds the hairball, leaving only the shared accounts wiring hosts.
-    const filtered = withoutHiddenIdentities(lensed, hiddenUsers)
-    return collapseLocalIdentities(collapsePhantomHosts(filtered))
-  }, [topology, relation, hiddenUsers])
-
-  // Rebuilding the layout (pre-settle ticks + crossing reduction in
-  // layoutTopology) is a synchronous main-thread chunk — noticeable on the
-  // dense users lens. Deferring the topology splits any rebuild into two
-  // renders: an urgent one that keeps the old graph up (lens button + the
-  // overlay below paint immediately), then the heavy one at deferred
-  // priority. One mechanism for every rebuild source: lens switch, hiding
-  // identities, data refresh.
-  const visibleTopology = useDeferredValue(targetTopology)
-
-  // Live force-directed layout: pre-settled for first paint, re-heated while
-  // a node is dragged so neighbors follow. Positions are session-only: any
-  // data change rebuilds the simulation and resets them.
-  const {
-    nodes,
-    edges,
-    simNodeById,
-    onNodesChange,
-    onNodeDragStart,
-    onNodeDrag,
-    onNodeDragStop,
-    isSettling,
-  } = useTopologySimulation(visibleTopology)
-
-  // Two reasons the map on screen is not yet the map the inputs describe: React
-  // has not re-rendered at deferred priority yet, or the worker has not returned
-  // the first settle for this graph. Both show the same overlay.
-  const isRebuilding = visibleTopology !== targetTopology || isSettling
-
-  // Click-to-focus + search emphasis: dims/rings layered over the simulation
-  // output. See use-emphasis.ts for the interaction rules.
-  const {
-    displayNodes,
-    displayEdges,
-    toggleFocus,
-    toggleEdgeFocus,
-    focusFromSearch,
-    handleEscape,
-    clearEmphasis,
-    search,
-    fitIds,
-  } = useTopologyEmphasis(visibleTopology, nodes, edges)
-
-  // Click = focus (toggle on re-click). Editing lives in the right-click menu.
-  const onNodeClick = useCallback(
-    (_e: React.MouseEvent, node: Node) => toggleFocus(node.id),
-    [toggleFocus],
-  )
-  // Edges focus too: on the users lens a login edge lights the whole travel
-  // path it belongs to (source host → user → destination hosts).
-  const onEdgeClick = useCallback(
-    (_e: React.MouseEvent, edge: Edge) => toggleEdgeFocus(edge.id),
-    [toggleEdgeFocus],
-  )
+  const onFlyTo = useCallback((id: string, minZoom?: number) => {
+    canvasRef.current?.flyToItem(id, minZoom)
+  }, [])
 
   if (isLoading) {
     return (
@@ -385,7 +385,7 @@ export function TopologyView({ operationId }: TopologyViewProps) {
     )
   }
 
-  if (topology.stats.hosts === 0) {
+  if (machines.length === 0) {
     return (
       <Centered>
         <NetworkIcon className="size-8 opacity-50" />
@@ -405,165 +405,89 @@ export function TopologyView({ operationId }: TopologyViewProps) {
           incomplete.
         </div>
       )}
-      {isRebuilding && (
-        <div className="absolute inset-x-0 top-12 z-20 flex justify-center">
-          <div className="flex items-center gap-2 rounded-md border bg-card/95 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur">
-            {/* CSS spin runs on the compositor, so it keeps turning while the
-                layout rebuild blocks the JS thread. */}
-            <Loader2Icon className="size-3.5 animate-spin" />
-            Building map…
-          </div>
-        </div>
-      )}
-      <div className="min-h-0 flex-1">
-        <ReactFlowProvider>
-          <ReactFlow
-            nodes={displayNodes}
-            edges={displayEdges}
-            onNodesChange={onNodesChange}
-            onNodeDragStart={onNodeDragStart}
-            onNodeDrag={onNodeDrag}
-            onNodeDragStop={onNodeDragStop}
-            onNodeClick={onNodeClick}
-            onEdgeClick={onEdgeClick}
-            onNodeContextMenu={onNodeContextMenu}
-            onPaneClick={clearEmphasis}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            fitView
-            minZoom={0.1}
-            // Ceiling for both manual zoom and the focus fit-to-scope below:
-            // framing a lone node would otherwise compute an enormous zoom, so
-            // fitBounds clamps to this and frames it at a sane size instead.
-            maxZoom={2}
-            proOptions={{ hideAttribution: true }}
-            nodesConnectable={false}
-            edgesFocusable={false}
-            // Virtualize: only mount nodes/edges intersecting the viewport.
-            // The users lens can carry hundreds of identity edges; rendering the
-            // off-screen ones (and, before, animating them) was dead weight.
-            // Toggled off transiently during image export (see setVirtualize).
-            onlyRenderVisibleElements={virtualize}
-            // An accidental double-click while focusing/dragging shouldn't
-            // lurch the viewport.
-            zoomOnDoubleClick={false}
-            // Clicking now selects nodes routinely (click = focus), and React
-            // Flow's default Backspace would visually delete the selection
-            // from this read-only derived view.
-            deleteKeyCode={null}
-          >
-            <TopologyEdgeDefs />
-            <Background gap={16} className="!bg-muted/20" />
-            <Controls showInteractive={false} />
-            <Legend stats={topology.stats} relation={relation} />
-            <TopologyLegend
+
+      <div className="relative min-h-0 flex-1">
+        <TopologyCanvas
+          ref={canvasRef}
+          machines={machines}
+          topology={topology}
+          spotlight={spotlight}
+          onHitClick={onHitClick}
+          onPaneClick={clearAll}
+          onHitContextMenu={onHitContextMenu}
+        />
+
+        <StatsSummary
+          stats={topology.stats}
+          showingUnmapped={topology.showingUnmappedOnCanvas}
+        />
+
+        <TopologyInspector
+          topology={topology}
+          selection={selection}
+          onSelect={selectDirect}
+          onEditHost={openEditDialog}
+          onHideIdentity={hideIdentity}
+        />
+
+        <TopologySearch
+          query={query}
+          onQueryChange={onQueryChange}
+          matchIds={matchIds}
+          activeIndex={activeIndex}
+          onActiveIndexChange={setActiveMatch}
+          restoreSignal={restoreSignal}
+          onSelect={focusFromSearch}
+          onEscape={handleEscape}
+          onFlyTo={onFlyTo}
+        />
+
+        <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
+          <div className="flex items-center gap-2">
+            <TopologyExportButton
               relation={relation}
-              open={legendOpen}
-              onOpenChange={setLegendOpen}
+              spotlight={spotlight}
+              canvasRef={canvasRef}
             />
-            <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
-              <div className="flex items-center gap-2">
-                <TopologyExportButton
-                  relation={relation}
-                  setVirtualize={setVirtualize}
-                />
-                <RelationPicker relation={relation} onChange={setRelation} />
-              </div>
-              {relation === "identities" && (
-                <HiddenIdentitiesPanel
-                  hideWellKnown={hideWellKnown}
-                  onToggleWellKnown={setHideWellKnown}
-                  customHidden={customHidden}
-                  onUnhide={unhideIdentity}
-                />
-              )}
-            </div>
-            {/* focusFromSearch (not toggleFocus): remembers the search so Esc
-                can step back into it. onEscape shares the window-level Esc
-                authority so the outcome doesn't depend on where focus is. */}
-            <TopologySearch
-              {...search}
-              onSelect={focusFromSearch}
-              onEscape={handleEscape}
+            <ModePicker relation={relation} onChange={handleRelationChange} />
+          </div>
+          {showAccountsPanel && (
+            <IdentitiesPanel
+              identities={topology.identities}
+              selection={selection}
+              onSelect={selectDirect}
+              hideWellKnown={hideWellKnown}
+              onToggleWellKnown={setHideWellKnown}
+              customHidden={customHidden}
+              onUnhide={unhideIdentity}
             />
-            <FitToHighlight fitIds={fitIds} simNodeById={simNodeById} />
-          </ReactFlow>
-        </ReactFlowProvider>
+          )}
+        </div>
+
+        <UnmappedTray
+          machines={topology.unmapped}
+          onInspect={(id) => selectDirect({ kind: "host", id })}
+          onEdit={openEditDialog}
+        />
+
+        <TopologyLegend
+          relation={relation}
+          open={legendOpen}
+          onOpenChange={setLegendOpen}
+        />
+
         {nodeMenu && (
           <NodeContextMenu
             menu={nodeMenu}
             onHide={hideIdentity}
             onEdit={openEditDialog}
             onCopy={copyToClipboard}
-            onView={(m) => setAggView({ title: m.title, data: m.data })}
             onClose={() => setNodeMenu(null)}
           />
-        )}
-        {aggView && (
-          <AggregateViewDialog view={aggView} onClose={() => setAggView(null)} />
         )}
       </div>
     </div>
   )
-}
-
-// Breathing room left around the fitted scope, as a fraction of the viewport.
-const FIT_PADDING = 0.25
-// Glide duration for the fit-to-scope camera move.
-const FIT_DURATION_MS = 500
-
-// Frame the focused scope. Whenever the highlighted focus set changes (a new
-// node/edge focus) — or the layout rebuilds under an existing focus, e.g. a
-// lens switch or data refresh lands the nodes somewhere new — pan AND zoom so
-// the bounding box of every highlighted node fits the viewport. `fitIds` is
-// the lens-agnostic highlight set, so this single path frames node+neighbors
-// for a node focus and the whole lit relation for an edge focus. The computed
-// zoom is clamped to the flow's maxZoom (see the ReactFlow prop). A null/empty
-// target leaves the viewport where the operator put it — deselect never yanks
-// the camera.
-function FitToHighlight({
-  fitIds,
-  simNodeById,
-}: {
-  fitIds: string[] | null
-  simNodeById: Map<string, SimNode>
-}) {
-  const { fitBounds } = useReactFlow()
-
-  useEffect(() => {
-    if (!fitIds || fitIds.length === 0) return
-    const bounds = highlightBounds(fitIds, simNodeById)
-    if (!bounds) return
-    fitBounds(bounds, { duration: FIT_DURATION_MS, padding: FIT_PADDING })
-  }, [fitIds, simNodeById, fitBounds])
-
-  return null
-}
-
-// Union of the on-screen rectangles of the given nodes, in flow coordinates.
-// Sim x/y are node centers; React Flow bounds want top-left + size. Nodes the
-// current lens doesn't render are absent from simNodeById and skipped; returns
-// null if none of the ids resolve to a settled position.
-function highlightBounds(
-  ids: string[],
-  simNodeById: Map<string, SimNode>,
-): Rect | null {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const id of ids) {
-    const s = simNodeById.get(id)
-    if (!s || s.x === undefined || s.y === undefined) continue
-    const left = s.x - s.width / 2
-    const top = s.y - s.height / 2
-    minX = Math.min(minX, left)
-    minY = Math.min(minY, top)
-    maxX = Math.max(maxX, left + s.width)
-    maxY = Math.max(maxY, top + s.height)
-  }
-  if (minX === Infinity) return null
-  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY }
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
@@ -574,37 +498,7 @@ function Centered({ children }: { children: React.ReactNode }) {
   )
 }
 
-// One entry per relation the picker offers; the lens table above must have a
-// matching key (TypeScript enforces both via TopologyRelation).
-const relationOptions: {
-  value: TopologyRelation
-  label: string
-  Icon: typeof RouteIcon
-  title: string
-}[] = [
-  {
-    value: "routes",
-    label: "Routes",
-    Icon: RouteIcon,
-    title: "Build the map from routes — who pivots through whom",
-  },
-  {
-    value: "subnets",
-    label: "Subnets",
-    Icon: NetworkIcon,
-    title: "Build the map from subnet membership — who shares a segment",
-  },
-  {
-    value: "identities",
-    label: "Users",
-    Icon: UsersIcon,
-    title: "Build the map from user footprints — who logged in where, from where",
-  },
-]
-
-// Top-right selector for the relation the graph is built from. Mutually
-// exclusive by design — see the lens comments above.
-function RelationPicker({
+function ModePicker({
   relation,
   onChange,
 }: {
@@ -612,78 +506,65 @@ function RelationPicker({
   onChange: (relation: TopologyRelation) => void
 }) {
   return (
-    <Tabs value={relation} onValueChange={(v) => onChange(v as TopologyRelation)} className="gap-0">
-      <TabsList size="sm" aria-label="Topology relation" className="border bg-card/90 shadow-sm backdrop-blur">
-        {relationOptions.map(({ value, label, Icon, title }) => (
-          <TabsTrigger key={value} value={value} title={title}>
-            <Icon className="size-3.5" />
-            {label}
-          </TabsTrigger>
-        ))}
+    <Tabs
+      value={relation}
+      onValueChange={(v) => onChange(v as TopologyRelation)}
+      className="gap-0"
+    >
+      <TabsList
+        size="sm"
+        aria-label="Topology mode"
+        className="border bg-card/90 shadow-sm backdrop-blur"
+      >
+        <TabsTrigger
+          value="network"
+          title="Unified subnet zones, gateway pivots, routes, and frontier leads"
+        >
+          <NetworkIcon className="size-3.5" />
+          Network
+        </TabsTrigger>
+        <TabsTrigger
+          value="identities"
+          title="Overlay lateral movement & shared credentials across subnet zones"
+        >
+          <UsersIcon className="size-3.5" />
+          Users
+        </TabsTrigger>
       </TabsList>
     </Tabs>
   )
 }
 
-// Compact key + counts, top-left over the canvas. Counts double as a summary
-// of what the operator has (and hasn't) mapped. Only rows that exist in the
-// current lens are shown — pivot/phantom counts are meaningless on the
-// subnets lens and vice versa.
-function Legend({
+function StatsSummary({
   stats,
-  relation,
+  showingUnmapped,
 }: {
-  stats: TopologyStats
-  relation: TopologyRelation
+  stats: NetworkStats
+  showingUnmapped: boolean
 }) {
-  return (
-    <div className="absolute left-3 top-3 z-10 flex flex-col gap-1 rounded-md border bg-card/90 px-3 py-2 text-[11px] shadow-sm backdrop-blur">
-      {relation === "subnets" ? (
-        <span className="font-medium">
-          {stats.hosts} machines · {stats.subnets} subnets
+  if (showingUnmapped) {
+    return (
+      <div className="absolute left-3 top-3 z-10 flex items-center gap-2 rounded-md border bg-card/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
+        <span className="font-medium text-foreground">
+          {stats.totalMachines} machines
         </span>
-      ) : relation === "identities" ? (
-        <>
-          <span className="font-medium">
-            {stats.hosts} machines · {stats.identities} identit
-            {stats.identities === 1 ? "y" : "ies"}
-          </span>
-          <LegendRow color="bg-primary" label="logged into" />
-          <LegendRow color="bg-muted-foreground/50" label="logged in from" />
-          {stats.phantomHosts > 0 && (
-            <LegendRow
-              color="bg-muted-foreground/50"
-              label={`${stats.phantomHosts} unknown source${stats.phantomHosts === 1 ? "" : "s"}`}
-            />
-          )}
-        </>
-      ) : (
-        <>
-          <span className="font-medium">{stats.hosts} machines</span>
-          <LegendRow color="bg-primary" label={`${stats.pivots} pivots`} />
-          {stats.phantomGateways > 0 && (
-            <LegendRow
-              color="bg-amber-500"
-              label={`${stats.phantomGateways} unknown gateway${stats.phantomGateways === 1 ? "" : "s"}`}
-            />
-          )}
-          {stats.phantomSubnets > 0 && (
-            <LegendRow
-              color="bg-sky-500"
-              label={`${stats.phantomSubnets} unexplored subnet${stats.phantomSubnets === 1 ? "" : "s"}`}
-            />
-          )}
-        </>
+        <span>· no interfaces or routes mapped yet</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-md border bg-card/90 px-3 py-1.5 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
+      <span className="font-medium text-foreground">
+        {stats.mappedHosts} mapped
+      </span>
+      <span>· {stats.zones} zones</span>
+      <span>· {stats.pivots} pivots</span>
+      {stats.unknownGateways + stats.unexploredSubnets > 0 && (
+        <span className="text-sky-600 dark:text-sky-400">
+          · {stats.unknownGateways + stats.unexploredSubnets} leads
+        </span>
       )}
     </div>
-  )
-}
-
-function LegendRow({ color, label }: { color: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5 text-muted-foreground">
-      <span className={`size-2 rounded-full ${color}`} />
-      {label}
-    </span>
   )
 }

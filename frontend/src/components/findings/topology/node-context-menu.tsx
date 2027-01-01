@@ -1,31 +1,11 @@
 import { useEffect, useRef } from "react"
-import { CopyIcon, EyeOffIcon, ListIcon, PencilIcon } from "lucide-react"
+import { CopyIcon, EyeOffIcon, PencilIcon } from "lucide-react"
 import type { MachineFieldsFragment } from "@/graphql/gql/graphql"
-import type { LeafSubnetEntry } from "@/lib/topology/derive"
-
-// A single, graph-level context menu shared by every host card and identity
-// node — opened by React Flow's onNodeContextMenu in topology-view and
-// positioned at the cursor. Replaces the previous per-node base-ui ContextMenu
-// (one mounted provider per identity pill), which was pure overhead on a dense
-// users lens. Self-dismisses on outside pointer-down, Esc, scroll, or window
-// blur.
-
-// The aggregated list a "View" action hands to the dialog. The lens collapses
-// single-member subnets / lone ghost sources / single-host accounts into one
-// node each, so this is the only place their members can be read off.
-export type AggregateMenuData =
-  | { kind: "leaf-subnets"; entries: LeafSubnetEntry[] }
-  | { kind: "lone-sources"; labels: string[] }
-  | { kind: "local-identities"; users: string[] }
 
 export type NodeMenuState = { x: number; y: number } & (
+  | { kind: "host"; host: MachineFieldsFragment; ip?: string | null }
   | { kind: "identity"; user: string }
-  | { kind: "host"; host: MachineFieldsFragment }
-  // A single ghost node (phantom gateway/subnet/host): one value worth copying.
-  // `copyLabel` names it for both the menu item and the toast.
   | { kind: "copy"; copyLabel: string; value: string }
-  // An aggregate node: open the read-only view dialog to copy its members.
-  | { kind: "aggregate"; title: string; data: AggregateMenuData }
 )
 
 interface NodeContextMenuProps {
@@ -33,7 +13,6 @@ interface NodeContextMenuProps {
   onHide: (user: string) => void
   onEdit: (host: MachineFieldsFragment) => void
   onCopy: (value: string, label: string) => void
-  onView: (menu: Extract<NodeMenuState, { kind: "aggregate" }>) => void
   onClose: () => void
 }
 
@@ -42,7 +21,6 @@ export function NodeContextMenu({
   onHide,
   onEdit,
   onCopy,
-  onView,
   onClose,
 }: NodeContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
@@ -54,8 +32,6 @@ export function NodeContextMenu({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose()
     }
-    // Capture so a scroll/pointer anywhere (including inside React Flow's own
-    // panes) dismisses before it does anything else.
     window.addEventListener("pointerdown", onPointerDown, true)
     window.addEventListener("keydown", onKeyDown)
     window.addEventListener("scroll", onClose, true)
@@ -82,8 +58,17 @@ export function NodeContextMenu({
             onClick={() => onEdit(menu.host)}
             onClose={onClose}
           >
-            Edit
+            Edit machine
           </MenuItem>
+          {menu.ip && (
+            <MenuItem
+              Icon={CopyIcon}
+              onClick={() => onCopy(menu.ip!, "IP")}
+              onClose={onClose}
+            >
+              Copy IP ({menu.ip})
+            </MenuItem>
+          )}
           {menu.host.machineKey && (
             <MenuItem
               Icon={CopyIcon}
@@ -111,11 +96,6 @@ export function NodeContextMenu({
           onClose={onClose}
         >
           Copy {menu.copyLabel}
-        </MenuItem>
-      )}
-      {menu.kind === "aggregate" && (
-        <MenuItem Icon={ListIcon} onClick={() => onView(menu)} onClose={onClose}>
-          View {menu.title.toLowerCase()}
         </MenuItem>
       )}
     </div>
