@@ -212,7 +212,7 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" onKeyDown={onKeyDown}>
       <PromptFxLayer effect={layout.promptFx}>
         <SplitPane
           orientation="horizontal"

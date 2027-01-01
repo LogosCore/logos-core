@@ -16,10 +16,11 @@ describe("the console's own commands", () => {
     expect(parseBuiltin("/fx off", "lightning")).toMatchObject({ ok: true, run: { id: "fx", set: null } })
     expect(parseBuiltin("/fx inferno", "lightning")).toMatchObject({ ok: true, run: { id: "fx", set: "inferno" } })
     expect(parseBuiltin("/fx matrix", "lightning")).toMatchObject({ ok: true, run: { id: "fx", set: "matrix" } })
+    expect(parseBuiltin("/fx fallout", "lightning")).toMatchObject({ ok: true, run: { id: "fx", set: "fallout" } })
   })
 
   it("says what is wrong, and whether the first word names one", () => {
-    expect(parseBuiltin("/fx storm", null)).toEqual({ ok: false, error: 'No effect "storm": lightning, inferno, matrix, off', known: true })
+    expect(parseBuiltin("/fx storm", null)).toEqual({ ok: false, error: 'No effect "storm": lightning, inferno, matrix, fallout, off', known: true })
     expect(parseBuiltin("/fx lightning off", null)).toMatchObject({ ok: false, known: true })
     expect(parseBuiltin("/f", null)).toMatchObject({ ok: false, known: false })
     expect(parseBuiltin("/", null)).toMatchObject({ ok: false, known: false })
@@ -36,8 +37,9 @@ describe("the console's own commands", () => {
     expect(builtinCompletion("/")).toEqual({ start: 0, options: [expect.objectContaining({ text: "/fx" })] })
     expect(builtinCompletion("/f")?.options.map((o) => o.text)).toEqual(["/fx"])
     expect(builtinCompletion("/fx")).toBeNull()
-    expect(builtinCompletion("/fx ")?.options.map((o) => o.text)).toEqual(["lightning", "inferno", "matrix", "off"])
+    expect(builtinCompletion("/fx ")?.options.map((o) => o.text)).toEqual(["lightning", "inferno", "matrix", "fallout", "off"])
     expect(builtinCompletion("/fx ")?.start).toBe(4)
+    expect(builtinCompletion("/fx f")?.options.map((o) => o.text)).toEqual(["fallout"])
     expect(builtinCompletion("/fx i")?.options.map((o) => o.text)).toEqual(["inferno"])
     expect(builtinCompletion("/fx l")?.options.map((o) => o.text)).toEqual(["lightning"])
     expect(builtinCompletion("/fx m")?.options.map((o) => o.text)).toEqual(["matrix"])
