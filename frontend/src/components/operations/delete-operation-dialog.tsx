@@ -1,7 +1,9 @@
 import { useState } from "react"
+import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { useOperationStore } from "@/stores/operations"
+import { errorMessage } from "@/components/modules/management/api-errors"
 import { useDeleteOperation } from "@/graphql/hooks/operations"
+import { useOperationStore } from "@/stores/operations"
 
 export function DeleteOperationDialog() {
   const deleteDialogOpen = useOperationStore((s) => s.deleteDialogOpen)
@@ -12,13 +14,15 @@ export function DeleteOperationDialog() {
 
   async function handleDelete() {
     if (!selectedOperation) return
+    const { id, name } = selectedOperation
     setError(null)
 
     try {
-      await deleteOperation.mutateAsync(selectedOperation.id)
+      await deleteOperation.mutateAsync(id)
+      toast.success(`Operation "${name}" deleted`)
       closeDialogs()
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete operation")
+      setError(errorMessage(err, "Failed to delete operation"))
     }
   }
 

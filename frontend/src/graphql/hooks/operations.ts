@@ -1,6 +1,7 @@
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { graphqlClient } from "@/lib/graphql-client"
 import { useSubscription } from "@/hooks/use-subscription"
+import { useScopedOperationStore } from "@/stores/scoped-operation"
 import type {
   CreateOperationInput,
   UpdateOperationInput,
@@ -52,6 +53,8 @@ export type OperationInfiniteListParams = {
   // the sort automatically restarts pagination from the first page.
   sortBy?: OperationSortField | null
   sortDirection?: SortDirection | null
+  // true: only operations the caller belongs to (app admins otherwise see all).
+  member?: boolean | null
   first?: number
 }
 
@@ -66,6 +69,7 @@ export function useInfiniteOperations(
         search: params.search,
         sortBy: params.sortBy ?? null,
         sortDirection: params.sortDirection ?? null,
+        member: params.member ?? null,
         first: params.first ?? 20,
         after: pageParam,
       }),
@@ -120,10 +124,22 @@ export function useUpdateOperation() {
     mutationFn: (vars: { id: string; input: UpdateOperationInput }) =>
       graphqlClient(UpdateOperationDocument, vars),
     onSuccess: (data, vars) => {
+      const updated = data.updateOperation
       queryClient.setQueryData(
         operationKeys.detail(vars.id),
-        { operation: data.updateOperation },
+        { operation: updated },
       )
+      queryClient.invalidateQueries({ queryKey: operationKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: operationKeys.infiniteLists() })
+      queryClient.invalidateQueries({ queryKey: ["me"] })
+      const scope = useScopedOperationStore.getState()
+      if (scope.scopedOperation?.id === vars.id) {
+        scope.scopeOperation({
+          id: updated.id,
+          name: updated.name,
+          description: updated.description,
+        })
+      }
     },
   })
 }
@@ -135,6 +151,13 @@ export function useDeleteOperation() {
       graphqlClient(DeleteOperationDocument, { id }),
     onSuccess: (_data, id) => {
       queryClient.removeQueries({ queryKey: operationKeys.detail(id) })
+      queryClient.invalidateQueries({ queryKey: operationKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: operationKeys.infiniteLists() })
+      queryClient.invalidateQueries({ queryKey: ["me"] })
+      const scope = useScopedOperationStore.getState()
+      if (scope.scopedOperation?.id === id) {
+        scope.unscopeOperation()
+      }
     },
   })
 }
@@ -188,6 +211,8 @@ export function useUpdateOperationMemberRole() {
         { operation: data.updateOperationMemberRole },
       )
       queryClient.invalidateQueries({ queryKey: operationKeys.myRole(vars.operationId) })
+      queryClient.invalidateQueries({ queryKey: operationKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: operationKeys.infiniteLists() })
       queryClient.invalidateQueries({ queryKey: ["agent-keys"] })
     },
   })

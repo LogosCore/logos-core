@@ -2,10 +2,14 @@ import { create } from "zustand"
 import type { OperationSortField } from "@/graphql/gql/graphql"
 import type { DataTableSort } from "@/lib/data-table-sort"
 
-interface SelectedOperation {
+export interface SelectedOperation {
   id: string
   name: string
+  description?: string
 }
+
+/** App-admin list scope: every operation on the server, or only the caller's. */
+export type OperationScopeFilter = "all" | "mine"
 
 // The active column sort for the operations table. Field values are the
 // GraphQL OperationSortField enum, so the sort passes straight into the list
@@ -20,6 +24,7 @@ const defaultSort: OperationSort = {
 
 interface OperationStoreState {
   search: string
+  scopeFilter: OperationScopeFilter
   // Session-scoped column sort for the operations table.
   sort: OperationSort
 
@@ -34,6 +39,7 @@ interface OperationStoreState {
 
   // Actions
   setSearch: (search: string) => void
+  setScopeFilter: (scopeFilter: OperationScopeFilter) => void
   setSort: (sort: OperationSort) => void
   openCreateDialog: () => void
   openEditDialog: (op: SelectedOperation) => void
@@ -44,6 +50,7 @@ interface OperationStoreState {
 
 export const useOperationStore = create<OperationStoreState>((set) => ({
   search: "",
+  scopeFilter: "all",
   sort: defaultSort,
 
   selectedOperation: null,
@@ -54,6 +61,7 @@ export const useOperationStore = create<OperationStoreState>((set) => ({
   membersDialogOpen: false,
 
   setSearch: (search) => set({ search }),
+  setScopeFilter: (scopeFilter) => set({ scopeFilter }),
   setSort: (sort) => set({ sort }),
 
   openCreateDialog: () => set({ createDialogOpen: true }),

@@ -8182,6 +8182,7 @@ export type OperationsQueryVariables = Exact<{
   sortDirection?: InputMaybe<SortDirection>;
   first?: InputMaybe<Scalars['Int']['input']>;
   after?: InputMaybe<Scalars['String']['input']>;
+  member?: InputMaybe<Scalars['Boolean']['input']>;
 }>;
 
 
@@ -23687,13 +23688,14 @@ fragment OperationFields on Operation {
   updatedAt
 }`) as unknown as TypedDocumentString<OperationQuery, OperationQueryVariables>;
 export const OperationsDocument = new TypedDocumentString(`
-    query Operations($search: String, $sortBy: OperationSortField, $sortDirection: SortDirection, $first: Int, $after: String) {
+    query Operations($search: String, $sortBy: OperationSortField, $sortDirection: SortDirection, $first: Int, $after: String, $member: Boolean) {
   operations(
     search: $search
     sortBy: $sortBy
     sortDirection: $sortDirection
     first: $first
     after: $after
+    member: $member
   ) {
     edges {
       node {

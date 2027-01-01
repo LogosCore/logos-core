@@ -42,6 +42,7 @@ export const OperationsQuery = graphql(`
     $sortDirection: SortDirection
     $first: Int
     $after: String
+    $member: Boolean
   ) {
     operations(
       search: $search
@@ -49,6 +50,7 @@ export const OperationsQuery = graphql(`
       sortDirection: $sortDirection
       first: $first
       after: $after
+      member: $member
     ) {
       edges {
         node {
