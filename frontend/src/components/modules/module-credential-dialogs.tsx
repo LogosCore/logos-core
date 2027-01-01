@@ -75,13 +75,7 @@ function IssuedSecretView({ secret, onClose }: { secret: IssuedSecret; onClose: 
           </span>
         </div>
 
-        <pre
-          className={
-            revealed
-              ? "overflow-x-auto rounded bg-background/80 p-2.5 font-mono text-xs select-all"
-              : "overflow-x-auto rounded bg-background/80 p-2.5 font-mono text-xs select-none"
-          }
-        >
+        <pre className="overflow-x-auto rounded bg-background/80 p-2.5 font-mono text-xs select-text">
           {revealed ? snippet : maskedSnippet}
         </pre>
 
