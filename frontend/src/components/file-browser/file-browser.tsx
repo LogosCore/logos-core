@@ -5,7 +5,6 @@ import { toast } from "sonner"
 import { Virtuoso } from "react-virtuoso"
 import {
   ArrowUpIcon,
-  ChevronRightIcon,
   CircleHelpIcon,
   CopyIcon,
   DownloadIcon,
@@ -67,7 +66,7 @@ import { startStreamUpload } from "@/lib/stream-upload"
 import { ActionItem, type MenuCommand } from "@/components/minion-sessions/action-menu"
 import { chooseActionCommand, commandsFor, readPicked } from "@/components/minion-sessions/action-commands"
 import { useConsoleCommands } from "@/components/minion-sessions/console-commands"
-import { crumbs } from "@/components/minion-sessions/dir-listing"
+import { PathBreadcrumb } from "@/components/minion-sessions/path-breadcrumb"
 import { DeleteDialog, type DeleteTarget } from "@/components/minion-sessions/delete-dialog"
 import { UploadDialog } from "@/components/minion-sessions/upload-dialog"
 import type { UploadTarget } from "@/components/minion-sessions/upload-target"
@@ -618,7 +617,6 @@ function FolderView({
   const entries = pages.flatMap((p) => p.fileBrowserEntries.entries)
   const folder = pages[0]?.fileBrowserEntries.folder ?? null
   const sep = path ? sepOf(path) : "/"
-  const way = path ? crumbs(path, sep) : []
   const here = path ? inFlightAt(running, path) : running.find((f) => f.action === "list_volumes")
   // At the roots: the newest volumes listing they hold, if any.
   const volumes = path === null ? volumesListed(entries) : null
@@ -654,23 +652,13 @@ function FolderView({
         >
           <ArrowUpIcon />
         </Button>
-        <nav aria-label="Path" className="flex min-w-0 flex-1 items-center overflow-x-auto font-mono text-xs [scrollbar-width:thin]">
-          <button type="button" className="shrink-0 cursor-pointer rounded px-1 py-0.5 hover:bg-muted" title="The machine's roots" onClick={() => onOpen(null)}>
-            <HardDriveIcon className="size-3.5 text-muted-foreground" />
-          </button>
-          {way.map((c, i) => (
-            <span key={c.path} className="flex shrink-0 items-center">
-              {(i > 1 || (i === 1 && !way[0].label.endsWith(sep))) && <ChevronRightIcon className="size-3 text-muted-foreground" />}
-              {i === way.length - 1 ? (
-                <span className="px-1 py-0.5 font-semibold">{c.label}</span>
-              ) : (
-                <button type="button" className="cursor-pointer rounded px-1 py-0.5 hover:bg-muted" title={`Open ${c.path}`} onClick={() => onOpen(c.path)}>
-                  {c.label}
-                </button>
-              )}
-            </span>
-          ))}
-        </nav>
+        <PathBreadcrumb
+          path={path}
+          sep={sep}
+          showRoots
+          onOpen={onOpen}
+          onOpenRoot={() => onOpen(null)}
+        />
         {pathAddon}
         {toolsSlot &&
           createPortal(

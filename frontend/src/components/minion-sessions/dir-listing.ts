@@ -83,6 +83,32 @@ export function crumbs(path: string, sep: "/" | "\\"): Crumb[] {
   return out
 }
 
+/**
+ * Normalizes a typed folder path for opening: trims whitespace, converts `/`
+ * to `\` on Windows/UNC paths, turns bare `C:` into `C:\`, and drops trailing
+ * separators on non-root paths. Returns null for empty input (or bare `\\`).
+ */
+export function cleanPathInput(raw: string, fallbackSep: "/" | "\\" = "/"): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const isWin =
+    trimmed.startsWith("\\\\") ||
+    /^[A-Za-z]:/.test(trimmed) ||
+    (!trimmed.startsWith("/") && (trimmed.includes("\\") || fallbackSep === "\\"))
+  if (isWin) {
+    const norm = trimmed.replaceAll("/", "\\")
+    if (/^[A-Za-z]:$/.test(norm)) return `${norm}\\`
+    if (/^[A-Za-z]:\\+$/.test(norm)) return `${norm.slice(0, 2)}\\`
+    if (norm.startsWith("\\\\")) {
+      const stripped = norm.replace(/\\+$/, "")
+      return stripped.length > 2 ? stripped : null
+    }
+    return norm.replace(/\\+$/, "") || null
+  }
+  if (/^\/+$/.test(trimmed)) return "/"
+  return trimmed.replace(/\/+$/, "")
+}
+
 /** Folders first (a link may lead to one: with them), then by name. */
 // One collator for every sort: localeCompare makes one per comparison, which a
 // listing of thousands pays for tens of thousands of times.

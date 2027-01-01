@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { TableVirtuoso, type TableComponents } from "react-virtuoso";
 import {
   ArrowUpIcon,
-  ChevronRightIcon,
   CircleHelpIcon,
   CopyIcon,
   DownloadIcon,
@@ -32,11 +31,11 @@ import { formatDateTime } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 import {
   childPath,
-  crumbs,
   sortEntries,
   type DirEntry,
   type DirListing,
 } from "./dir-listing";
+import { PathBreadcrumb } from "./path-breadcrumb";
 import { FileNameIcon } from "@/components/file-preview/file-type-icon";
 import { ActionItem, type MenuCommand } from "./action-menu";
 import { UploadHereButton } from "./upload-here-button";
@@ -119,7 +118,6 @@ export function DirListingView({
         (e.target?.toLowerCase().includes(q) ?? false),
     );
   }, [sorted, q]);
-  const path = crumbs(listing.path, listing.sep);
   const uploads = !!onUploadHere && uploadCommands.length > 0;
   // What a row and its menu need, through the table's context: the row
   // components stay the same from render to render.
@@ -155,37 +153,11 @@ export function DirListingView({
         >
           <ArrowUpIcon />
         </Button>
-        <nav
-          aria-label="Path"
-          className="flex min-w-0 flex-1 items-center overflow-x-auto font-mono text-xs [scrollbar-width:thin]"
-        >
-          {path.map((c, i) => (
-            <span key={c.path} className="flex shrink-0 items-center">
-              {i > 1 && (
-                <ChevronRightIcon className="size-3 text-muted-foreground" />
-              )}
-              {i === path.length - 1 || !onOpen ? (
-                <span
-                  className={cn(
-                    "px-1 py-0.5",
-                    i === path.length - 1 && "font-semibold",
-                  )}
-                >
-                  {c.label}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="cursor-pointer rounded px-1 py-0.5 hover:bg-muted"
-                  title={`Open ${c.path}`}
-                  onClick={() => onOpen(c.path)}
-                >
-                  {c.label}
-                </button>
-              )}
-            </span>
-          ))}
-        </nav>
+        <PathBreadcrumb
+          path={listing.path}
+          sep={listing.sep}
+          onOpen={onOpen ? (p) => onOpen(p) : undefined}
+        />
         <span className="shrink-0 px-1 text-xs text-muted-foreground tabular-nums">
           {q
             ? `${filtered.length} of ${listing.entries.length}`

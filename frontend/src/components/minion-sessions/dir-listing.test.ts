@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { childPath, crumbs, readDirListing, sortEntries } from "./dir-listing"
+import { childPath, cleanPathInput, crumbs, readDirListing, sortEntries } from "./dir-listing"
 
 describe("a dir_listing in the console", () => {
   test("its path in crumbs from the root, on Unix, a Windows drive, a share", () => {
@@ -52,5 +52,22 @@ describe("a dir_listing in the console", () => {
       { name: "a.txt", type: "file" },
     ])
     expect(sorted.map((e) => e.name)).toEqual(["a", "b", "l", "a.txt", "z.txt"])
+  })
+
+  test("normalizes typed breadcrumb paths across Unix, Windows drives, and UNC shares", () => {
+    expect(cleanPathInput("")).toBeNull()
+    expect(cleanPathInput("   ", "\\")).toBeNull()
+    expect(cleanPathInput("/")).toBe("/")
+    expect(cleanPathInput("///", "\\")).toBe("/")
+    expect(cleanPathInput(" /etc/ssh/ ")).toBe("/etc/ssh")
+    expect(cleanPathInput("/tmp/a\\b/", "/")).toBe("/tmp/a\\b")
+    expect(cleanPathInput("C:")).toBe("C:\\")
+    expect(cleanPathInput("C:\\\\", "\\")).toBe("C:\\")
+    expect(cleanPathInput("C:/Users/ann/")).toBe("C:\\Users\\ann")
+    expect(cleanPathInput("\\\\srv\\")).toBe("\\\\srv")
+    expect(cleanPathInput("\\\\srv\\share\\")).toBe("\\\\srv\\share")
+    expect(cleanPathInput("\\\\", "\\")).toBeNull()
+    expect(cleanPathInput("..\\Desktop\\", "\\")).toBe("..\\Desktop")
+    expect(cleanPathInput("../tmp/", "/")).toBe("../tmp")
   })
 })
