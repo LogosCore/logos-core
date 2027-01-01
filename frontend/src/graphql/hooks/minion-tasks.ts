@@ -19,6 +19,7 @@ import {
   RunMinionTaskNowDocument,
   ApproveMinionTaskDocument,
   RejectMinionTaskDocument,
+  AddMinionTaskCommentDocument,
   CreateMinionVpnKeyDocument,
   DeleteMinionTaskResultDocument,
   DeleteRecordingDocument,
@@ -782,6 +783,7 @@ export function useQueueMinionTask() {
       at?: string | null
       stopAt?: string | null
       runFor?: string | null
+      comment?: string | null
     }) => graphqlClient(QueueMinionTaskDocument, vars),
     onSuccess: (data) => upsertMinionTask(queryClient, data.queueMinionTask),
   })
@@ -800,7 +802,8 @@ export function useApproveMinionTask() {
 export function useRejectMinionTask() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => graphqlClient(RejectMinionTaskDocument, { id }),
+    mutationFn: (vars: string | { id: string; comment?: string | null }) =>
+      graphqlClient(RejectMinionTaskDocument, typeof vars === "string" ? { id: vars } : vars),
     onSuccess: (data) => upsertMinionTask(queryClient, data.rejectMinionTask),
   })
 }
@@ -820,6 +823,15 @@ export function useSetMinionTaskImportant() {
   return useMutation({
     mutationFn: (vars: { id: string; important: boolean }) => graphqlClient(SetMinionTaskImportantDocument, vars),
     onSuccess: (data) => upsertMinionTask(queryClient, data.setMinionTaskImportant),
+  })
+}
+
+/** Appends a plain-text comment to a task for the team (and agents). */
+export function useAddMinionTaskComment() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (vars: { id: string; text: string }) => graphqlClient(AddMinionTaskCommentDocument, vars),
+    onSuccess: (data) => upsertMinionTask(queryClient, data.addMinionTaskComment),
   })
 }
 

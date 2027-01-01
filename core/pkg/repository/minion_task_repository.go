@@ -70,6 +70,10 @@ type MinionTaskResult struct {
 // ended, other than one it lacks before its done part: ignored.
 var ErrMinionTaskEnded = errors.New("the task ended")
 
+// ErrTooManyTaskComments is AddComment's answer when a task already holds
+// models.MaxMinionTaskComments comments.
+var ErrTooManyTaskComments = errors.New("the task has reached the maximum number of comments")
+
 // MinionTaskCursor is where a page of a session's tasks starts: before
 // this one, newest first.
 type MinionTaskCursor struct {
@@ -127,9 +131,9 @@ type IMinionTaskRepository interface {
 	// IsNotFound when it is not awaiting approval any more.
 	Approve(ctx context.Context, taskID uuid.UUID, state string, drop bool, by uuid.UUID, at time.Time) (*models.MinionTask, error)
 	// Reject cancels an AWAITING_APPROVAL task with why, saying who decided
-	// (nil: nobody, its wait over). IsNotFound when it is not awaiting
-	// approval any more.
-	Reject(ctx context.Context, taskID uuid.UUID, by *uuid.UUID, at time.Time, why string) (*models.MinionTask, error)
+	// (nil: nobody, its wait over), and optionally appends a decision comment.
+	// IsNotFound when it is not awaiting approval any more.
+	Reject(ctx context.Context, taskID uuid.UUID, by *uuid.UUID, at time.Time, why string, comment *models.MinionTaskComment) (*models.MinionTask, error)
 	// ApprovalsExpired returns the AWAITING_APPROVAL tasks whose wait was
 	// over by now, at most limit.
 	ApprovalsExpired(ctx context.Context, now time.Time, limit int) ([]models.MinionTask, error)
@@ -222,6 +226,10 @@ type IMinionTaskRepository interface {
 	// asked, the task as it is (one marked keeps who marked it first).
 	// IsNotFound for no such task.
 	SetImportant(ctx context.Context, taskID uuid.UUID, important bool, by uuid.UUID, at time.Time) (*models.MinionTask, bool, error)
+	// AddComment appends a comment to the task (up to MaxMinionTaskComments)
+	// and bumps its rev. IsNotFound for no such task; ErrTooManyTaskComments
+	// when the task's comment cap is reached.
+	AddComment(ctx context.Context, taskID uuid.UUID, comment models.MinionTaskComment) (*models.MinionTask, error)
 	// BackfillSearchText gives the tasks stored without a search text one.
 	BackfillSearchText(ctx context.Context) (int64, error)
 	// DropLineNames takes the connection names off the tasks stored with
@@ -577,14 +585,18 @@ func (r *minionTaskRepository) Approve(ctx context.Context, taskID uuid.UUID, st
 	return &after, nil
 }
 
-func (r *minionTaskRepository) Reject(ctx context.Context, taskID uuid.UUID, by *uuid.UUID, at time.Time, why string) (*models.MinionTask, error) {
+func (r *minionTaskRepository) Reject(ctx context.Context, taskID uuid.UUID, by *uuid.UUID, at time.Time, why string, comment *models.MinionTaskComment) (*models.MinionTask, error) {
 	set := bson.M{"state": models.MinionTaskCancelled, "done_at": at, "cancel_requested_at": at, "cancel_reason": why, "decided_at": at}
 	if by != nil {
 		set["decided_by"] = *by
 	}
+	update := bson.M{"$set": set, "$inc": bumpRev}
+	if comment != nil {
+		update["$push"] = bson.M{"comments": *comment}
+	}
 	var after models.MinionTask
 	err := r.tasks.Find(ctx, bson.M{"task_id": taskID, "state": models.MinionTaskAwaitingApproval}).
-		Apply(qmgo.Change{Update: bson.M{"$set": set, "$inc": bumpRev}, ReturnNew: true}, &after)
+		Apply(qmgo.Change{Update: update, ReturnNew: true}, &after)
 	if err != nil {
 		return nil, err
 	}
@@ -1175,10 +1187,14 @@ func (r *minionTaskRepository) ListBySession(ctx context.Context, sessionID uuid
 		// As the partial index has it, so the page is read from it.
 		filter["important_at"] = bson.M{"$exists": true}
 	}
-	if search := strings.TrimSpace(f.Search); search != "" {
-		filter["search_text"] = bson.M{"$regex": searchPattern(search), "$options": "i"}
-	}
 	var and bson.A
+	if search := strings.TrimSpace(f.Search); search != "" {
+		pat := bson.M{"$regex": searchPattern(search), "$options": "i"}
+		and = append(and, bson.M{"$or": bson.A{
+			bson.M{"search_text": pat},
+			bson.M{"comments.text": pat},
+		}})
+	}
 	if f.Composite != nil {
 		// A composite task and its subtasks.
 		and = append(and, bson.M{"$or": bson.A{bson.M{"task_id": *f.Composite}, bson.M{"parent_id": *f.Composite}}})
@@ -1220,6 +1236,26 @@ func (r *minionTaskRepository) SetImportant(ctx context.Context, taskID uuid.UUI
 	// As asked already, or no such task.
 	t, err := r.FindByTaskID(ctx, taskID)
 	return t, false, err
+}
+
+func (r *minionTaskRepository) AddComment(ctx context.Context, taskID uuid.UUID, comment models.MinionTaskComment) (*models.MinionTask, error) {
+	capField := fmt.Sprintf("comments.%d", models.MaxMinionTaskComments-1)
+	var after models.MinionTask
+	err := r.tasks.Find(ctx, bson.M{"task_id": taskID, capField: bson.M{"$exists": false}}).
+		Apply(qmgo.Change{
+			Update:    bson.M{"$push": bson.M{"comments": comment}, "$inc": bumpRev},
+			ReturnNew: true,
+		}, &after)
+	if err == nil {
+		return &after, nil
+	}
+	if !IsNotFound(err) {
+		return nil, err
+	}
+	if _, findErr := r.FindByTaskID(ctx, taskID); findErr != nil {
+		return nil, findErr
+	}
+	return nil, ErrTooManyTaskComments
 }
 
 // BackfillSearchText gives the tasks stored before tasks had a search text

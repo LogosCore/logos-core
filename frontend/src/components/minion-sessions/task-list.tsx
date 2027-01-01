@@ -7,6 +7,7 @@ import {
   CornerLeftUpIcon,
   ListTreeIcon,
   LoaderIcon,
+  MessageSquareTextIcon,
   PlayIcon,
   RotateCcwIcon,
   SearchIcon,
@@ -48,7 +49,7 @@ import {
   type TaskTreeRow,
   type VirtualWindow,
 } from "./task-tree"
-import { issuerOf } from "./task-issuer"
+import { commentAuthorOf, firstCommentLine, issuerOf } from "./task-issuer"
 import "./task-list.css"
 
 // The left of a session's console: its tasks, a row each, oldest at the
@@ -543,9 +544,13 @@ function TaskRow({
   const deletedNote = t.resultDeletedAt
     ? `\nResult deleted by ${t.resultDeletedByName || t.resultDeletedBy || "an admin"} on ${formatDateTime(t.resultDeletedAt)}${t.resultDeletedReason ? `: ${t.resultDeletedReason}` : ""}`
     : ""
+  const latestComment = t.comments.at(-1)
+  const commentsNote =
+    t.comments.length > 0 ? `\n${t.comments.map((c) => `Comment by ${commentAuthorOf(c)}: ${c.text}`).join("\n")}` : ""
+  const iconAlign = latestComment ? "mt-0.5 self-start" : "self-center"
   // The status changes as the factory's code goes: held while hovered (useSteadyTitle).
   const hover = useSteadyTitle(
-    `${line}${t.connectionText ? `\nConnection ${t.connectionText}` : ""}${t.parentId ? `\nA subtask of a composite task${sub ? `: ${sub}` : ""}` : ""}${status ? `\n${status}` : ""}\n${issuerOf(t)} · queued ${formatAbsolute(t.queuedAt)}${t.state === "SCHEDULED" && t.scheduledAt ? `\nScheduled for ${formatAbsolute(t.scheduledAt)}` : ""}${scheduledStop ? `\n${stopTooltip}` : ""}${t.importantAt ? `\nMarked important by ${markedBy(t)}` : ""}${deletedNote}`,
+    `${line}${t.connectionText ? `\nConnection ${t.connectionText}` : ""}${t.parentId ? `\nA subtask of a composite task${sub ? `: ${sub}` : ""}` : ""}${status ? `\n${status}` : ""}\n${issuerOf(t)} · queued ${formatAbsolute(t.queuedAt)}${t.state === "SCHEDULED" && t.scheduledAt ? `\nScheduled for ${formatAbsolute(t.scheduledAt)}` : ""}${scheduledStop ? `\n${stopTooltip}` : ""}${t.importantAt ? `\nMarked important by ${markedBy(t)}` : ""}${deletedNote}${commentsNote}`,
   )
   return (
     <ContextMenu>
@@ -576,19 +581,22 @@ function TaskRow({
               e.stopPropagation()
               onUnmark()
             }}
-            className="self-center rounded-sm"
+            className={cn(iconAlign, "rounded-sm")}
           >
             <ImportantIcon t={t} held={held} />
           </button>
         ) : t.importantAt ? (
-          <ImportantIcon t={t} held={held} className="self-center" />
+          <ImportantIcon t={t} held={held} className={iconAlign} />
         ) : (
-          <StateIcon t={t} held={held} className="self-center" />
+          <StateIcon t={t} held={held} className={iconAlign} />
         )}
         <span className="shrink-0 font-mono text-muted-foreground tabular-nums">{clock(t.queuedAt)}</span>
         {scheduledStop && (
           <span
-            className="inline-flex shrink-0 items-center gap-0.5 self-center font-mono text-yellow-600 tabular-nums dark:text-yellow-400"
+            className={cn(
+              "inline-flex shrink-0 items-center gap-0.5 font-mono text-yellow-600 tabular-nums dark:text-yellow-400",
+              iconAlign,
+            )}
             title={stopTooltip}
           >
             <TimerIcon className="size-3 shrink-0" aria-hidden />
@@ -599,6 +607,16 @@ function TaskRow({
           <TaskTreeLines place={place} />
           {t.parentId && <span className="sr-only">A subtask: </span>}
           <code className="font-mono whitespace-nowrap">{line}</code>
+          {latestComment && (
+            <span className="mt-0.5 flex max-w-2xl items-center gap-1 font-sans text-muted-foreground">
+              <MessageSquareTextIcon className="size-3 shrink-0" aria-hidden />
+              <span className="truncate">
+                <span className="font-medium text-foreground/80">{commentAuthorOf(latestComment)}:</span>{" "}
+                {firstCommentLine(latestComment.text)}
+              </span>
+              {t.comments.length > 1 && <span className="shrink-0 tabular-nums">(+{t.comments.length - 1})</span>}
+            </span>
+          )}
         </span>
         {note && <span className="shrink-0 whitespace-nowrap text-muted-foreground">{note}</span>}
         <TaskAs as={t.as} />
@@ -671,7 +689,7 @@ function TaskMenu({
             <CheckIcon />
             Approve
           </ContextMenuItem>
-          <ContextMenuItem disabled={actions.deciding} onClick={actions.reject}>
+          <ContextMenuItem disabled={actions.deciding} onClick={() => actions.reject()}>
             <XIcon />
             Reject
           </ContextMenuItem>

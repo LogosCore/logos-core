@@ -244,6 +244,28 @@ type MinionTask struct {
 	ResultDeletedAt     *time.Time `bson:"result_deleted_at,omitempty" json:"result_deleted_at,omitempty"`
 	ResultDeletedBy     *uuid.UUID `bson:"result_deleted_by,omitempty" json:"result_deleted_by,omitempty"`
 	ResultDeletedReason string     `bson:"result_deleted_reason,omitempty" json:"result_deleted_reason,omitempty"`
+
+	// Comments are plain-text notes operators and agents left on the task,
+	// oldest first: intent when queued, why an operator rejected it, or what a
+	// result meant.
+	Comments []MinionTaskComment `bson:"comments,omitempty" json:"comments,omitempty"`
+}
+
+const (
+	// MaxMinionTaskCommentLen is the maximum length (in runes) of one task comment.
+	MaxMinionTaskCommentLen = 4000
+	// MaxMinionTaskComments caps comments stored on a single task document.
+	MaxMinionTaskComments = 64
+)
+
+// MinionTaskComment is a plain-text note an operator or an agent left on a
+// MinionTask.
+type MinionTaskComment struct {
+	CommentID   uuid.UUID  `bson:"comment_id" json:"comment_id"`
+	AuthorID    uuid.UUID  `bson:"author_id" json:"author_id"`
+	AuthorAgent *TaskAgent `bson:"author_agent,omitempty" json:"author_agent,omitempty"`
+	Text        string     `bson:"text" json:"text"`
+	CreatedAt   time.Time  `bson:"created_at" json:"created_at"`
 }
 
 // MinionCommandCtl describes a dynamic command load or unload operation bound

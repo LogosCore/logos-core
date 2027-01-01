@@ -98,7 +98,10 @@ export function useTaskActions(
     canDecide: canWrite && t.state === "AWAITING_APPROVAL",
     deciding: approve.isPending || reject.isPending,
     approve: () => void approve.mutateAsync(t.id).catch((err: unknown) => toast.error(errorMessage(err, "Could not approve the task"))),
-    reject: () => void reject.mutateAsync(t.id).catch((err: unknown) => toast.error(errorMessage(err, "Could not reject the task"))),
+    reject: (comment?: string | null) =>
+      void reject
+        .mutateAsync({ id: t.id, comment: comment?.trim() || null })
+        .catch((err: unknown) => toast.error(errorMessage(err, "Could not reject the task"))),
     // A scheduled task's time dropped: it goes on at once.
     canRunNow: canWrite && t.state === "SCHEDULED",
     runningNow: runNow.isPending,

@@ -43,12 +43,29 @@ func (h *heldTasks) Approve(_ context.Context, id uuid.UUID, state string, drop 
 	return &c, nil
 }
 
-func (h *heldTasks) Reject(_ context.Context, id uuid.UUID, by *uuid.UUID, at time.Time, why string) (*models.MinionTask, error) {
+func (h *heldTasks) Reject(_ context.Context, id uuid.UUID, by *uuid.UUID, at time.Time, why string, comment *models.MinionTaskComment) (*models.MinionTask, error) {
 	t, ok := h.byID[id]
 	if !ok || t.State != models.MinionTaskAwaitingApproval {
 		return nil, mongo.ErrNoDocuments
 	}
 	t.State, t.DecidedBy, t.DecidedAt, t.CancelReason, t.DoneAt = models.MinionTaskCancelled, by, &at, why, &at
+	if comment != nil {
+		t.Comments = append(t.Comments, *comment)
+	}
+	c := *t
+	return &c, nil
+}
+
+func (h *heldTasks) AddComment(_ context.Context, id uuid.UUID, comment models.MinionTaskComment) (*models.MinionTask, error) {
+	t, ok := h.byID[id]
+	if !ok {
+		return nil, mongo.ErrNoDocuments
+	}
+	if len(t.Comments) >= models.MaxMinionTaskComments {
+		return nil, repository.ErrTooManyTaskComments
+	}
+	t.Comments = append(t.Comments, comment)
+	t.Rev++
 	c := *t
 	return &c, nil
 }
@@ -125,9 +142,17 @@ func TestApproveMinionTask(t *testing.T) {
 func TestRejectAndExpireMinionTask(t *testing.T) {
 	r, h, ctx, add := approvalWorld(t)
 	id := add()
-	if m, err := r.RejectMinionTask(ctx, id.String()); err != nil || m.State != models.MinionTaskCancelled ||
-		!strings.HasPrefix(*m.CancelReason, "rejected") || m.DecidedBy == nil {
+	reason := "avoid PowerShell on this box"
+	if m, err := r.RejectMinionTask(ctx, id.String(), &reason); err != nil || m.State != models.MinionTaskCancelled ||
+		!strings.HasPrefix(*m.CancelReason, "rejected") || m.DecidedBy == nil || len(m.Comments) != 1 || m.Comments[0].Text != reason {
 		t.Fatalf("%v %v", m, err)
+	}
+	if m, err := r.AddMinionTaskComment(ctx, id.String(), "  use native BOFs instead  "); err != nil || len(m.Comments) != 2 ||
+		m.Comments[1].Text != "use native BOFs instead" {
+		t.Fatalf("add comment: %+v %v", m, err)
+	}
+	if _, err := r.AddMinionTaskComment(ctx, id.String(), "   "); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("empty comment: %v", err)
 	}
 	id = add()
 	if err := r.ExpireApproval(ctx, h.byID[id]); err != nil || h.byID[id].State != models.MinionTaskCancelled ||

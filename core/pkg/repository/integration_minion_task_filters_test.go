@@ -145,6 +145,20 @@ func TestIntegrationMinionTaskFilters(t *testing.T) {
 	if stored.SearchText != "shell --command=id" {
 		t.Fatalf("backfilled %q", stored.SearchText)
 	}
+
+	// Comments: appended with rev bumped, and matched by task list search.
+	commented, err := repo.AddComment(ctx, sleep, models.MinionTaskComment{
+		CommentID: uuid.New(), AuthorID: alice, Text: "check beacon jitter before pivot", CreatedAt: at,
+	})
+	if err != nil || len(commented.Comments) != 1 || commented.Comments[0].Text != "check beacon jitter before pivot" {
+		t.Fatalf("add comment: %+v %v", commented, err)
+	}
+	if got := list(MinionTaskFilter{Search: "beacon jitter"}, nil, 10); !slices.Equal(got, []uuid.UUID{sleep}) {
+		t.Fatalf("search by comment: %v", got)
+	}
+	if _, err := repo.AddComment(ctx, uuid.New(), models.MinionTaskComment{CommentID: uuid.New(), AuthorID: alice, Text: "x", CreatedAt: at}); !IsNotFound(err) {
+		t.Fatalf("comment on unknown task: %v", err)
+	}
 }
 
 // Tasks stored when their lines showed a connection by name lose the

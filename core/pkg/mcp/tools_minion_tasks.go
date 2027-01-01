@@ -66,11 +66,18 @@ type setTaskImportantArgs struct {
 	Important bool   `json:"important" jsonschema:"true stars it for the team; false takes the star off."`
 }
 
+type addMinionTaskCommentArgs struct {
+	IdempotencyKey
+	TaskID string `json:"task_id" jsonschema:"Task id."`
+	Text   string `json:"text"    jsonschema:"Plain-text comment to leave on the task (intent, observation, or handoff note)."`
+}
+
 type queueMinionTaskArgs struct {
 	IdempotencyKey
 	SessionID   string         `json:"session_id"             jsonschema:"The session whose minion runs it."`
 	Command     string         `json:"command"                jsonschema:"A command id from list_session_commands."`
 	Args        map[string]any `json:"args,omitempty"         jsonschema:"Its params' values by key, as list_session_commands gives them."`
+	Comment     string         `json:"comment,omitempty"      jsonschema:"Short plain-text note for operators explaining what this command/script does and why (include on scripts, opaque args, or when approval is required)."`
 	At          string         `json:"at,omitempty"           jsonschema:"Run it at this time (RFC 3339, after now) instead of at the next check-in."`
 	StopAt      string         `json:"stop_at,omitempty"      jsonschema:"Automatically stop it at this time (RFC 3339, after now and after at). Mutually exclusive with run_for."`
 	RunFor      string         `json:"run_for,omitempty"      jsonschema:"Automatically stop it after it has run this long (duration like 30s, 15m, 2h). Mutually exclusive with stop_at."`
@@ -112,6 +119,11 @@ func registerMinionTaskTools(s *Server) {
 	}, writeTool, handleSetTaskImportant)
 
 	register(s, &mcp.Tool{
+		Name:        "add_minion_task_comment",
+		Description: "Append a plain-text comment to a task: explain what a command or script did, what its output showed, or leave context for operators.",
+	}, writeTool, handleAddMinionTaskComment)
+
+	register(s, &mcp.Tool{
 		Name: "queue_minion_task",
 		Description: "Give a session's minion a command: it runs at the minion's next check-in, or, when this key needs " +
 			"approval, once an operator approves it. Needs a key that allows commands. Recorded as yours, on behalf of the operator.",
@@ -131,20 +143,28 @@ func registerMinionTaskTools(s *Server) {
 
 // taskRowView is a task as a session's task list shows it.
 type taskRowView struct {
-	ID        string `json:"id"`
-	Line      string `json:"line"`
-	State     string `json:"state"`
-	OK        *bool  `json:"ok,omitempty"`
-	Exit      *int   `json:"exit,omitempty"`
-	IssuedBy  string `json:"issuedBy,omitempty"`
-	QueuedAt  string `json:"queuedAt"`
-	StopAt    string `json:"stopAt,omitempty"`
-	RunFor    string `json:"runFor,omitempty"`
-	DoneAt    string `json:"doneAt,omitempty"`
-	Output    int    `json:"outputBytes,omitempty"`
-	Result    string `json:"result,omitempty"`
-	Important bool   `json:"important,omitempty"`
-	ParentID  string `json:"parentId,omitempty"`
+	ID            string `json:"id"`
+	Line          string `json:"line"`
+	State         string `json:"state"`
+	OK            *bool  `json:"ok,omitempty"`
+	Exit          *int   `json:"exit,omitempty"`
+	IssuedBy      string `json:"issuedBy,omitempty"`
+	QueuedAt      string `json:"queuedAt"`
+	StopAt        string `json:"stopAt,omitempty"`
+	RunFor        string `json:"runFor,omitempty"`
+	DoneAt        string `json:"doneAt,omitempty"`
+	Output        int    `json:"outputBytes,omitempty"`
+	Result        string `json:"result,omitempty"`
+	Important     bool   `json:"important,omitempty"`
+	CommentCount  int    `json:"commentCount,omitempty"`
+	LatestComment string `json:"latestComment,omitempty"`
+	ParentID      string `json:"parentId,omitempty"`
+}
+
+type taskCommentView struct {
+	Author    string `json:"author,omitempty"`
+	Text      string `json:"text"`
+	CreatedAt string `json:"createdAt"`
 }
 
 func toTaskRowView(t *model.MinionTask) taskRowView {
@@ -152,7 +172,26 @@ func toTaskRowView(t *model.MinionTask) taskRowView {
 		QueuedAt: t.QueuedAt, StopAt: deref(t.StopAt), RunFor: deref(t.RunFor), DoneAt: deref(t.DoneAt),
 		Output: t.OutputSize, Result: deref(t.Result),
 		Important: t.ImportantAt != nil, ParentID: deref(t.ParentID)}
+	if n := len(t.Comments); n > 0 {
+		v.CommentCount = n
+		latest := t.Comments[n-1].Text
+		if r := []rune(latest); len(r) > 160 {
+			latest = string(r[:160]) + "…"
+		}
+		v.LatestComment = latest
+	}
 	return v
+}
+
+func commentAuthorOf(c *model.MinionTaskComment) string {
+	who := deref(c.AuthorName)
+	if c.AuthorAgent != nil {
+		if who == "" {
+			return *c.AuthorAgent
+		}
+		return *c.AuthorAgent + " (via " + who + ")"
+	}
+	return who
 }
 
 // issuerOf is who gave a task: "alice", or "Claude (via alice)".
@@ -295,6 +334,7 @@ type minionTaskView struct {
 	ScheduleAt string            `json:"scheduledAt,omitempty"`
 	CancelAt   string            `json:"cancelRequestedAt,omitempty"`
 	Cancel     string            `json:"cancelReason,omitempty"`
+	Comments   []taskCommentView `json:"comments,omitempty"`
 	Feedback   []sessionFeedback `json:"feedback,omitempty"`
 	Output     *outputWindowView `json:"output,omitempty"`
 	ResultView *resultView       `json:"resultView,omitempty"`
@@ -367,6 +407,13 @@ func (s *Server) taskFull(ctx context.Context, t *model.MinionTask, args getMini
 	v := minionTaskView{taskRowView: toTaskRowView(t), SessionID: t.SessionID, Args: t.Args, As: actingOf(t.As), Err: deref(t.Err),
 		SentAt: deref(t.SentAt), StartedAt: deref(t.StartedAt), ScheduleAt: deref(t.ScheduledAt),
 		CancelAt: deref(t.CancelRequestedAt), Cancel: deref(t.CancelReason)}
+	for _, c := range t.Comments {
+		v.Comments = append(v.Comments, taskCommentView{
+			Author:    commentAuthorOf(c),
+			Text:      c.Text,
+			CreatedAt: c.CreatedAt,
+		})
+	}
 
 	if t.FeedbackErrors+t.FeedbackWarnings+t.FeedbackInfos+t.FeedbackIgnored > 0 {
 		if fb, err := s.deps.MinionTasks.Feedback(ctx, t); err == nil {
@@ -761,6 +808,32 @@ func handleSetTaskImportant(ctx context.Context, s *Server, args setTaskImportan
 	}, nil
 }
 
+func handleAddMinionTaskComment(ctx context.Context, s *Server, args addMinionTaskCommentArgs) (toolResult, error) {
+	if strings.TrimSpace(args.TaskID) == "" {
+		return toolResult{}, refuse("give task_id")
+	}
+	if strings.TrimSpace(args.Text) == "" {
+		return toolResult{}, refuse("give text: a comment cannot be empty")
+	}
+	t, err := s.loadMinionTask(ctx, args.TaskID)
+	if err != nil {
+		return toolResult{}, err
+	}
+	opID, _ := uuid.Parse(t.OperationID)
+	if _, err := s.authorizeOperation(ctx, opID, models.OperationRoleOperator); err != nil {
+		return toolResult{}, err
+	}
+	t, err = s.deps.MinionTasks.AddMinionTaskComment(ctx, t.ID, args.Text)
+	if err != nil {
+		return toolResult{}, toolError("failed to comment on the task", err)
+	}
+	return toolResult{
+		Payload:     toTaskRowView(t),
+		OperationID: &opID,
+		Summary:     fmt.Sprintf("commented on task %s", t.Line),
+	}, nil
+}
+
 func handleQueueMinionTask(ctx context.Context, s *Server, args queueMinionTaskArgs) (toolResult, error) {
 	if strings.TrimSpace(args.SessionID) == "" {
 		return toolResult{}, refuse("give session_id: a command runs on the session named, never on a guess")
@@ -787,7 +860,7 @@ func handleQueueMinionTask(ctx context.Context, s *Server, args queueMinionTaskA
 	if args.Args != nil {
 		argsValue = args.Args
 	}
-	t, err := s.deps.MinionTasks.QueueMinionTask(ctx, sess.ID, command, argsValue, optionalString(args.At), optionalString(args.StopAt), optionalString(args.RunFor))
+	t, err := s.deps.MinionTasks.QueueMinionTask(ctx, sess.ID, command, argsValue, optionalString(args.At), optionalString(args.StopAt), optionalString(args.RunFor), optionalString(args.Comment))
 	if err != nil {
 		// What the resolver refuses (a tunnel the key may not open, args
 		// that do not fit the command) is a refusal, as the checks above.

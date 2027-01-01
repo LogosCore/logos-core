@@ -113,8 +113,13 @@ func (r *minionTaskResolver) ApproveMinionTask(ctx context.Context, id string) (
 	return r.toModel(ctx, after, r.names(ctx, []models.MinionTask{*after}))
 }
 
-// RejectMinionTask cancels a task awaiting approval, saying who did.
-func (r *minionTaskResolver) RejectMinionTask(ctx context.Context, id string) (*model.MinionTask, error) {
+// RejectMinionTask cancels a task awaiting approval, saying who did, and
+// optionally appends a comment explaining why.
+func (r *minionTaskResolver) RejectMinionTask(ctx context.Context, id string, comment *string) (*model.MinionTask, error) {
+	commentText, err := validateOptionalTaskComment(ctx, comment)
+	if err != nil {
+		return nil, err
+	}
 	t, err := r.awaitingTask(ctx, id)
 	if err != nil {
 		return nil, err
@@ -127,7 +132,13 @@ func (r *minionTaskResolver) RejectMinionTask(ctx context.Context, id string) (*
 	if name := r.names(ctx, []models.MinionTask{{IssuedBy: uid}})[uid]; name != "" {
 		why = "rejected by " + name
 	}
-	after, err := r.tasks.Reject(ctx, t.TaskID, &uid, time.Now().UTC(), why)
+	now := time.Now().UTC()
+	var decisionComment *models.MinionTaskComment
+	if commentText != "" {
+		c := makeTaskComment(ctx, uid, commentText, now)
+		decisionComment = &c
+	}
+	after, err := r.tasks.Reject(ctx, t.TaskID, &uid, now, why, decisionComment)
 	if repository.IsNotFound(err) {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "the task is not awaiting approval: it was decided already")
 	}
@@ -143,7 +154,7 @@ func (r *minionTaskResolver) RejectMinionTask(ctx context.Context, id string) (*
 // (scheduledtasks.Starter). One decided meanwhile is left alone.
 func (r *minionTaskResolver) ExpireApproval(ctx context.Context, t *models.MinionTask) error {
 	why := fmt.Sprintf("not approved within %d minutes", int(models.ApprovalWait.Minutes()))
-	after, err := r.tasks.Reject(ctx, t.TaskID, nil, time.Now().UTC(), why)
+	after, err := r.tasks.Reject(ctx, t.TaskID, nil, time.Now().UTC(), why, nil)
 	if repository.IsNotFound(err) {
 		return nil
 	}

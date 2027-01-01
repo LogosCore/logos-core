@@ -145,7 +145,7 @@ func TestScheduledTasks(t *testing.T) {
 		"whois":   {"address": "203.0.113.7"},
 		"archive": {"path": "/x"},
 	} {
-		m, err := g.r.QueueMinionTask(ctx, session, command, args, &when, nil, nil)
+		m, err := g.r.QueueMinionTask(ctx, session, command, args, &when, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", command, err)
 		}
@@ -194,7 +194,7 @@ func TestScheduledTasks(t *testing.T) {
 func TestStopScheduledTask(t *testing.T) {
 	g, runner := newFactoryRig(t)
 	when := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
-	m, err := g.r.QueueMinionTask(factoryAdminCtx(), g.session.SessionID.String(), "whois", map[string]any{"address": "x"}, &when, nil, nil)
+	m, err := g.r.QueueMinionTask(factoryAdminCtx(), g.session.SessionID.String(), "whois", map[string]any{"address": "x"}, &when, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,12 +219,12 @@ func TestScheduleRefused(t *testing.T) {
 		{"ls", "tomorrow at ten", "RFC 3339"},
 		{"help", later, "core runs help itself, at once"},
 	} {
-		if _, err := g.r.QueueMinionTask(ctx, session, c.command, map[string]any{}, &c.at, nil, nil); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := g.r.QueueMinionTask(ctx, session, c.command, map[string]any{}, &c.at, nil, nil, nil); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s at %q: %v, want %q", c.command, c.at, err, c.want)
 		}
 	}
 	blank := " "
-	m, err := g.r.QueueMinionTask(ctx, session, "ls", map[string]any{"path": "/"}, &blank, nil, nil)
+	m, err := g.r.QueueMinionTask(ctx, session, "ls", map[string]any{"path": "/"}, &blank, nil, nil, nil)
 	if err != nil || m.State != models.MinionTaskQueued || m.ScheduledAt != nil {
 		t.Fatalf("a blank time is none: %+v %v", m, err)
 	}
@@ -255,12 +255,12 @@ func TestScheduledStopValidationAndEdit(t *testing.T) {
 		{"help", nil, &stopAfter, nil, "core runs help itself"},
 		{"help", nil, nil, &runFor, "core runs help itself"},
 	} {
-		if _, err := g.r.QueueMinionTask(ctx, session, c.cmd, map[string]any{"path": "/"}, c.at, c.stop, c.rfor); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := g.r.QueueMinionTask(ctx, session, c.cmd, map[string]any{"path": "/"}, c.at, c.stop, c.rfor, nil); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s at=%v stop=%v runFor=%v: got %v, want %q", c.cmd, c.at, c.stop, c.rfor, err, c.want)
 		}
 	}
 
-	m, err := g.r.QueueMinionTask(ctx, session, "ls", map[string]any{"path": "/"}, &startStr, nil, &runFor)
+	m, err := g.r.QueueMinionTask(ctx, session, "ls", map[string]any{"path": "/"}, &startStr, nil, &runFor, nil)
 	if err != nil || m.RunFor == nil || *m.RunFor != "30m0s" {
 		t.Fatalf("queue with runFor: %+v %v", m, err)
 	}
@@ -309,7 +309,7 @@ func TestScheduledTunnel(t *testing.T) {
 	ctx, session := factoryAdminCtx(), g.session.SessionID.String()
 	when := time.Now().UTC().Add(time.Hour).Truncate(time.Second).Format(time.RFC3339)
 
-	m, err := g.r.QueueMinionTask(ctx, session, "socks", map[string]any{}, &when, nil, nil)
+	m, err := g.r.QueueMinionTask(ctx, session, "socks", map[string]any{}, &when, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestScheduledTunnel(t *testing.T) {
 	}
 
 	// If opening fails at start time, the task ends FAILED.
-	m2, err := g.r.QueueMinionTask(ctx, session, "socks", map[string]any{}, &when, nil, nil)
+	m2, err := g.r.QueueMinionTask(ctx, session, "socks", map[string]any{}, &when, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

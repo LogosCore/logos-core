@@ -1929,7 +1929,17 @@ type MinionTask struct {
 	ResultDeletedBy     *string                 `json:"resultDeletedBy,omitempty"`
 	ResultDeletedByName *string                 `json:"resultDeletedByName,omitempty"`
 	ResultDeletedReason *string                 `json:"resultDeletedReason,omitempty"`
+	Comments            []*MinionTaskComment    `json:"comments"`
 	Delegate            *MinionDelegate         `json:"delegate,omitempty"`
+}
+
+type MinionTaskComment struct {
+	ID          string  `json:"id"`
+	AuthorID    string  `json:"authorId"`
+	AuthorName  *string `json:"authorName,omitempty"`
+	AuthorAgent *string `json:"authorAgent,omitempty"`
+	Text        string  `json:"text"`
+	CreatedAt   string  `json:"createdAt"`
 }
 
 type MinionTaskEvent struct {

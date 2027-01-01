@@ -114,8 +114,8 @@ func (r *minionTaskEventConnectionResolver) Nodes(ctx context.Context, obj *mode
 }
 
 // QueueMinionTask is the resolver for the queueMinionTask field.
-func (r *mutationResolver) QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) (*model.MinionTask, error) {
-	return r.MinionTaskResolver.QueueMinionTask(ctx, sessionID, command, args, at, stopAt, runFor)
+func (r *mutationResolver) QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string, comment *string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.QueueMinionTask(ctx, sessionID, command, args, at, stopAt, runFor, comment)
 }
 
 // LoadMinionSessionCommands is the resolver for the loadMinionSessionCommands field.
@@ -144,8 +144,8 @@ func (r *mutationResolver) ApproveMinionTask(ctx context.Context, id string) (*m
 }
 
 // RejectMinionTask is the resolver for the rejectMinionTask field.
-func (r *mutationResolver) RejectMinionTask(ctx context.Context, id string) (*model.MinionTask, error) {
-	return r.MinionTaskResolver.RejectMinionTask(ctx, id)
+func (r *mutationResolver) RejectMinionTask(ctx context.Context, id string, comment *string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.RejectMinionTask(ctx, id, comment)
 }
 
 // CancelMinionTask is the resolver for the cancelMinionTask field.
@@ -161,6 +161,11 @@ func (r *mutationResolver) CutMediaRecording(ctx context.Context, taskID string)
 // SetMinionTaskImportant is the resolver for the setMinionTaskImportant field.
 func (r *mutationResolver) SetMinionTaskImportant(ctx context.Context, id string, important bool) (*model.MinionTask, error) {
 	return r.MinionTaskResolver.SetMinionTaskImportant(ctx, id, important)
+}
+
+// AddMinionTaskComment is the resolver for the addMinionTaskComment field.
+func (r *mutationResolver) AddMinionTaskComment(ctx context.Context, id string, text string) (*model.MinionTask, error) {
+	return r.MinionTaskResolver.AddMinionTaskComment(ctx, id, text)
 }
 
 // SetMinionProcessMark is the resolver for the setMinionProcessMark field.

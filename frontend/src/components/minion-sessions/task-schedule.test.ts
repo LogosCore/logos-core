@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   atOption,
+  COMMENT_KEY,
   parseScheduleText,
   parseStopText,
   RUN_FOR_KEY,
@@ -119,19 +120,27 @@ describe("takeSchedule", () => {
 
 describe("the command form's time", () => {
   it("splits from the params' values, and says itself as the line's option", () => {
-    expect(splitSchedule({ path: "/tmp", [SCHEDULE_KEY]: "2026-11-24T09:00:00Z", [RUN_FOR_KEY]: "30m" })).toEqual({
+    expect(splitSchedule({ path: "/tmp", [SCHEDULE_KEY]: "2026-11-24T09:00:00Z", [RUN_FOR_KEY]: "30m", [COMMENT_KEY]: "  nightly check  " })).toEqual({
       args: { path: "/tmp" },
       at: "2026-11-24T09:00:00Z",
       stopAt: null,
       runFor: "30m",
+      comment: "nightly check",
     })
     expect(splitSchedule({ path: "/tmp", [STOP_AT_KEY]: "2026-11-24T10:00:00Z" })).toEqual({
       args: { path: "/tmp" },
       at: null,
       stopAt: "2026-11-24T10:00:00Z",
       runFor: null,
+      comment: null,
     })
-    expect(splitSchedule({ path: "/tmp" })).toEqual({ args: { path: "/tmp" }, at: null, stopAt: null, runFor: null })
+    expect(splitSchedule({ path: "/tmp", [COMMENT_KEY]: "   " })).toEqual({
+      args: { path: "/tmp" },
+      at: null,
+      stopAt: null,
+      runFor: null,
+      comment: null,
+    })
     expect(atOption(local(2026, 11, 24, 10, 0))).toBe('--at="2026.11.24 10:00:00"')
   })
 })

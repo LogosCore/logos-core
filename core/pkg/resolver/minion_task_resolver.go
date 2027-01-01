@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/logoscore/logos-core/core/pkg/authorization"
@@ -46,8 +47,9 @@ type IMinionTaskResolver interface {
 	// factory's latest schema says.
 	DelegateServes(ctx context.Context, t *model.MinionTask) ([]protocol.ChannelVersions, error)
 	// QueueMinionTask queues a command's task; with at (RFC 3339), one that
-	// waits SCHEDULED until then; with stopAt or runFor, one that stops on schedule.
-	QueueMinionTask(ctx context.Context, sessionID, command string, args any, at, stopAt, runFor *string) (*model.MinionTask, error)
+	// waits SCHEDULED until then; with stopAt or runFor, one that stops on schedule;
+	// with comment, an initial note from the issuer.
+	QueueMinionTask(ctx context.Context, sessionID, command string, args any, at, stopAt, runFor, comment *string) (*model.MinionTask, error)
 	LoadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error)
 	UnloadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error)
 	// SetMinionTaskStop sets, changes, or clears an open task's scheduled stop.
@@ -55,11 +57,12 @@ type IMinionTaskResolver interface {
 	// RunMinionTaskNow takes a SCHEDULED task on at once, its time dropped.
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
 	ApproveMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
-	RejectMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
+	RejectMinionTask(ctx context.Context, id string, comment *string) (*model.MinionTask, error)
 	CancelMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
 	// CutMediaRecording cuts a running media stream's recording (media_cut.go).
 	CutMediaRecording(ctx context.Context, taskID string) (int, error)
 	SetMinionTaskImportant(ctx context.Context, id string, important bool) (*model.MinionTask, error)
+	AddMinionTaskComment(ctx context.Context, id, text string) (*model.MinionTask, error)
 	SetMinionTunnelCap(ctx context.Context, taskID string, limit int) (*model.MinionTask, error)
 	SetMinionTunnelRoutes(ctx context.Context, taskID string, routes []string) (*model.MinionTask, error)
 	CreateMinionVPNKey(ctx context.Context, taskID string) (*model.MinionVPNKey, error)
@@ -626,8 +629,36 @@ func (r *minionTaskResolver) MinionDesktopSettings(_ context.Context, front stri
 	return out, nil
 }
 
-func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, command string, args any, at, stopAt, runFor *string) (*model.MinionTask, error) {
+func validateOptionalTaskComment(ctx context.Context, raw *string) (string, error) {
+	if raw == nil {
+		return "", nil
+	}
+	trimmed := strings.TrimSpace(*raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if utf8.RuneCountInString(trimmed) > models.MaxMinionTaskCommentLen {
+		return "", moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("comment cannot exceed %d characters", models.MaxMinionTaskCommentLen))
+	}
+	return trimmed, nil
+}
+
+func makeTaskComment(ctx context.Context, uid uuid.UUID, text string, at time.Time) models.MinionTaskComment {
+	return models.MinionTaskComment{
+		CommentID:   uuid.New(),
+		AuthorID:    uid,
+		AuthorAgent: issuedVia(ctx),
+		Text:        text,
+		CreatedAt:   at,
+	}
+}
+
+func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, command string, args any, at, stopAt, runFor, comment *string) (*model.MinionTask, error) {
 	s, err := r.agentSession(ctx, sessionID, models.OperationRoleOperator, mayCommand)
+	if err != nil {
+		return nil, err
+	}
+	commentText, err := validateOptionalTaskComment(ctx, comment)
 	if err != nil {
 		return nil, err
 	}
@@ -700,29 +731,39 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	if err != nil {
 		return nil, err
 	}
+	var initialComments []models.MinionTaskComment
+	if commentText != "" {
+		initialComments = []models.MinionTaskComment{makeTaskComment(ctx, uid, commentText, now)}
+	}
+	withCoreComment := func(m *model.MinionTask, qErr error) (*model.MinionTask, error) {
+		if qErr != nil || commentText == "" {
+			return m, qErr
+		}
+		return r.AddMinionTaskComment(ctx, m.ID, commentText)
+	}
 	if command == protocol.CommandHelp {
 		topic, _ := protocol.ArgString(wire, "command")
-		return r.answerHelp(ctx, s, uid, values, helpText(commands, topic, factoryIDs(schema, commands)...))
+		return withCoreComment(r.answerHelp(ctx, s, uid, values, helpText(commands, topic, factoryIDs(schema, commands)...)))
 	}
 	if s.Closed(time.Now().UTC()) {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, "the session is closed: its minion takes no tasks")
 	}
 	if isCmdCtl {
-		return r.runCommandCtl(ctx, s, uid, command, values)
+		return withCoreComment(r.runCommandCtl(ctx, s, uid, command, values))
 	}
 	if command == protocol.CommandConnect || command == protocol.CommandDisconnect {
-		return r.runConnect(ctx, s, uid, values, command)
+		return withCoreComment(r.runConnect(ctx, s, uid, values, command))
 	}
 	if command == protocol.CommandMaxTasks {
-		return r.runMaxTasks(ctx, s, uid, values, wire)
+		return withCoreComment(r.runMaxTasks(ctx, s, uid, values, wire))
 	}
 	if command == models.CommandRehello {
-		return r.runRehello(ctx, s, uid, values)
+		return withCoreComment(r.runRehello(ctx, s, uid, values))
 	}
 	if isFactory {
 		// Its factory runs it: it waits in core for an instance to take it
 		// (docs: Factory Commands).
-		t, err := r.queueFactory(ctx, s, fc, values, uid, schedule, stopTime, runForMs)
+		t, err := r.queueFactory(ctx, s, fc, values, uid, schedule, stopTime, runForMs, initialComments)
 		if err != nil {
 			return nil, err
 		}
@@ -739,7 +780,7 @@ func (r *minionTaskResolver) QueueMinionTask(ctx context.Context, sessionID, com
 	if (commands[i].Preprocess || commands[i].Postprocess) && r.processing == nil {
 		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("%s uses factory task processing: core runs none here", command))
 	}
-	t, err := r.queue(ctx, s, commands[i], values, wire, queueing{by: uid, files: r.taskFile, at: schedule, stopAt: stopTime, runForMs: runForMs})
+	t, err := r.queue(ctx, s, commands[i], values, wire, queueing{by: uid, files: r.taskFile, at: schedule, stopAt: stopTime, runForMs: runForMs, comments: initialComments})
 	if err != nil {
 		return nil, err
 	}
@@ -768,6 +809,7 @@ type queueing struct {
 	at       *time.Time
 	stopAt   *time.Time
 	runForMs int64
+	comments []models.MinionTaskComment
 }
 
 // fileLookup finds the file a file param's value names, in an operation.
@@ -814,6 +856,7 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 			Op: cmd.Op, Args: values, CredentialIDs: credentialIDs, Result: cmd.Result, Action: cmd.Action, MaxRate: maxRate,
 			IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskPreprocessing, QueuedAt: time.Now().UTC(),
 			LineRest:   lineRest(cmd.Params),
+			Comments:   q.comments,
 			Processing: &models.MinionTaskProcessing{Preprocess: true, Postprocess: cmd.Postprocess, Files: inputFiles}}
 		if q.sub != nil {
 			t.ParentID, t.SubtaskKey, t.SubtaskAs, t.Cleanup = &q.parent.TaskID, q.sub.Key, q.sub.As, q.sub.Cleanup
@@ -888,7 +931,7 @@ func (r *minionTaskResolver) queue(ctx context.Context, s *models.MinionSession,
 	maxRate, _ := wire[protocol.ParamMaxRate].(int64)
 	t := &models.MinionTask{TaskID: taskID, OperationID: s.OperationID, SessionID: s.SessionID, Command: cmd.ID,
 		Op: cmd.Op, Args: values, CredentialIDs: credentialIDs, WireArgs: wireBytes, Result: cmd.Result, Action: cmd.Action, MaxRate: maxRate,
-		IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskQueued, QueuedAt: time.Now().UTC(), Upload: upload, LineRest: lineRest(cmd.Params)}
+		IssuedBy: uid, IssuedByAgent: issuedVia(ctx), State: models.MinionTaskQueued, QueuedAt: time.Now().UTC(), Upload: upload, LineRest: lineRest(cmd.Params), Comments: q.comments}
 	switch {
 	case q.sub != nil:
 		t.ParentID, t.SubtaskKey, t.SubtaskAs, t.Cleanup = &q.parent.TaskID, q.sub.Key, q.sub.As, q.sub.Cleanup
@@ -1590,6 +1633,48 @@ func (r *minionTaskResolver) SetMinionTaskImportant(ctx context.Context, id stri
 	return r.toModel(ctx, t, r.names(ctx, []models.MinionTask{*t}))
 }
 
+// AddMinionTaskComment appends a plain-text comment to a task of any session,
+// open or closed, for an operator (or an agent key with writes allowed).
+func (r *minionTaskResolver) AddMinionTaskComment(ctx context.Context, id, text string) (*model.MinionTask, error) {
+	tid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid task ID")
+	}
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "comment text cannot be empty")
+	}
+	if utf8.RuneCountInString(trimmed) > models.MaxMinionTaskCommentLen {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, fmt.Sprintf("comment cannot exceed %d characters", models.MaxMinionTaskCommentLen))
+	}
+	t, err := r.tasks.FindByTaskID(ctx, tid)
+	if err != nil {
+		if repository.IsNotFound(err) {
+			return nil, moduleGQLError(ctx, errCodeNotFound, "task not found")
+		}
+		return nil, err
+	}
+	if _, err := r.agentSession(ctx, t.SessionID.String(), models.OperationRoleOperator, anyAgent); err != nil {
+		return nil, err
+	}
+	uid, err := callerUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	after, err := r.tasks.AddComment(ctx, tid, makeTaskComment(ctx, uid, trimmed, time.Now().UTC()))
+	if err != nil {
+		if errors.Is(err, repository.ErrTooManyTaskComments) {
+			return nil, moduleGQLError(ctx, errCodeBadUserInput, err.Error())
+		}
+		if repository.IsNotFound(err) {
+			return nil, moduleGQLError(ctx, errCodeNotFound, "task not found")
+		}
+		return nil, fmt.Errorf("add task comment: %w", err)
+	}
+	r.publish(after)
+	return r.toModel(ctx, after, r.names(ctx, []models.MinionTask{*after}))
+}
+
 func (r *minionTaskResolver) MinionTask(ctx context.Context, id string) (*model.MinionTask, error) {
 	tid, err := uuid.Parse(id)
 	if err != nil {
@@ -1858,6 +1943,11 @@ func (r *minionTaskResolver) names(ctx context.Context, tasks []models.MinionTas
 		if t.ResultDeletedBy != nil && !slices.Contains(ids, *t.ResultDeletedBy) {
 			ids = append(ids, *t.ResultDeletedBy)
 		}
+		for _, c := range t.Comments {
+			if !slices.Contains(ids, c.AuthorID) {
+				ids = append(ids, c.AuthorID)
+			}
+		}
 	}
 	if len(ids) == 0 || r.users == nil {
 		return out
@@ -1886,6 +1976,23 @@ func (r *minionTaskResolver) toModel(ctx context.Context, t *models.MinionTask, 
 		Result: strPtr(t.Result), Action: strPtr(t.Action), DataSize: int(t.DataSize), DataTruncated: t.DataTruncated,
 		DataProblem: strPtr(t.DataProblem), MissingParts: t.MissingParts(),
 		FeedbackErrors: t.FeedbackErrors, FeedbackWarnings: t.FeedbackWarnings, FeedbackInfos: t.FeedbackInfos, FeedbackIgnored: t.FeedbackIgnored, As: toIdentityModel(t.As), Recordings: t.Recordings,
+		Comments: make([]*model.MinionTaskComment, 0, len(t.Comments)),
+	}
+	for _, c := range t.Comments {
+		cm := &model.MinionTaskComment{
+			ID:        c.CommentID.String(),
+			AuthorID:  c.AuthorID.String(),
+			Text:      c.Text,
+			CreatedAt: c.CreatedAt.UTC().Format(time.RFC3339Nano),
+		}
+		if name, ok := names[c.AuthorID]; ok {
+			cm.AuthorName = &name
+		}
+		if c.AuthorAgent != nil {
+			agentName := c.AuthorAgent.Name
+			cm.AuthorAgent = &agentName
+		}
+		m.Comments = append(m.Comments, cm)
 	}
 	if t.HoldsRawParts() {
 		m.OutputSize, m.OutputTruncated, m.DataParts, m.DataSize, m.DataTruncated, m.DataProblem = 0, false, 0, 0, false, nil

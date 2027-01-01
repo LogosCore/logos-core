@@ -10,7 +10,7 @@ import { commandKindsNote } from "./command-kinds"
 import { lineOf, usage } from "./command-line"
 import { isConnectionPlace, withConnection, type ConnectionChoice } from "./connection-choices"
 import { SessionFormContext } from "./session-form-context"
-import { atOption, RUN_FOR_FIELD, SCHEDULE_FIELD, splitSchedule, STOP_AT_FIELD } from "./task-schedule"
+import { atOption, COMMENT_FIELD, RUN_FOR_FIELD, SCHEDULE_FIELD, splitSchedule, STOP_AT_FIELD } from "./task-schedule"
 
 // A session's command as a form, wherever it opens: the console's
 // Shift+Enter and form button, and the views that run one of the session's
@@ -62,6 +62,7 @@ export function SessionCommandDialog({
     ...(command?.fields ?? []),
     ...(command?.schedulable ? [{ ...SCHEDULE_FIELD, min: new Date().toISOString() }] : []),
     ...(command?.stoppable ? [{ ...STOP_AT_FIELD, min: new Date().toISOString() }, RUN_FOR_FIELD] : []),
+    ...(command ? [COMMENT_FIELD] : []),
   ]
   // The params' values as a line, the time as its option.
   const sameAs = (values: Record<string, unknown>) => {
@@ -102,7 +103,7 @@ export function SessionCommandDialog({
       }
       onSubmit={async (values, drafts) => {
         if (!command) throw new Error("Pick a command first.")
-        const { args, at, stopAt, runFor } = splitSchedule(values)
+        const { args, at, stopAt, runFor, comment } = splitSchedule(values)
         if (stopAt && runFor) throw new Error("Give Stop at or Run for, not both.")
         const data = await queue.mutateAsync({
           sessionId,
@@ -111,6 +112,7 @@ export function SessionCommandDialog({
           at,
           stopAt,
           runFor,
+          comment,
         })
         // A stream picked here goes now, as the task waits for it.
         for (const d of Object.values(drafts)) {

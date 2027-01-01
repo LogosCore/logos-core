@@ -15,3 +15,18 @@ export function issuerOf(t: TaskIssuer): string {
   const who = t.issuedByName ?? "someone gone"
   return t.issuedByAgent ? `${t.issuedByAgent} (via ${who})` : who
 }
+
+export interface TaskCommentAuthor {
+  authorId: string
+  authorName?: string | null
+  authorAgent?: string | null
+}
+
+export function commentAuthorOf(c: TaskCommentAuthor): string {
+  return issuerOf({ issuedBy: c.authorId, issuedByName: c.authorName, issuedByAgent: c.authorAgent })
+}
+
+/** Single-line preview of a comment for compact task rows. */
+export function firstCommentLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim()
+}

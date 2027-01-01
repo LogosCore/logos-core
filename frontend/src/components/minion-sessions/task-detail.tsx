@@ -8,6 +8,7 @@ import {
   CornerLeftUpIcon,
   DownloadIcon,
   LanguagesIcon,
+  MessageSquareTextIcon,
   PlayIcon,
   RotateCcwIcon,
   SearchIcon,
@@ -19,10 +20,13 @@ import {
   WrapTextIcon,
   XIcon,
 } from "lucide-react"
+import { toast } from "sonner"
+import { errorMessage } from "@/components/modules/management/api-errors"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { InfoCard, LabelRow } from "@/components/ui/info-card"
 import { LazyJsonEditor, preloadJsonEditor } from "@/components/ui/lazy-json-editor"
-import { useMinionTaskDocument, useMinionTaskFeedback, useMinionTaskOutput } from "@/graphql/hooks/minion-tasks"
+import { useAddMinionTaskComment, useMinionTaskDocument, useMinionTaskFeedback, useMinionTaskOutput } from "@/graphql/hooks/minion-tasks"
 import { useMinionSession } from "@/graphql/hooks/minion-sessions"
 import { useRecordModals } from "@/hooks/use-record-modals"
 import { useSteadyTitle } from "@/hooks/use-steady-title"
@@ -67,7 +71,7 @@ import type { UploadTarget } from "./upload-target"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { MenuCommand } from "./action-menu"
 import { findMatches, MAX_MATCHES, segments } from "./output-find"
-import { FINISHED, markedBy, useTaskActions, type Task } from "./task-actions"
+import { clock, FINISHED, markedBy, useTaskActions, type Task } from "./task-actions"
 import { LazyScheduleStopDialog } from "./lazy-schedule-stop-dialog"
 import { preloadScheduleStopDialog } from "./schedule-stop-dialog-code"
 import { desktopName, isDesktopFront } from "./desktop-values"
@@ -80,7 +84,7 @@ import { OutputEncodingDialog } from "./output-encoding-dialog"
 import { encodingName } from "./output-encoding-values"
 import { FACTORY } from "./factory-values"
 import { ResultFilesView } from "./result-files-view"
-import { issuerOf } from "./task-issuer"
+import { commentAuthorOf, issuerOf } from "./task-issuer"
 
 // The right of a session's console: the task picked in the list, whole
 // (its command is the list's row): where it stands and who gave it, what can be done with it,
@@ -223,6 +227,26 @@ export function TaskDetail({
 }) {
   const held = useTaskWaiting(t.sessionId, { live: true })
   const [stopDialogOpen, setStopDialogOpen] = useState(false)
+  const [commentOpen, setCommentOpen] = useState(false)
+  const [commentText, setCommentText] = useState("")
+  const [commentTaskId, setCommentTaskId] = useState(t.id)
+  if (t.id !== commentTaskId) {
+    setCommentTaskId(t.id)
+    setCommentOpen(false)
+    setCommentText("")
+  }
+  const addComment = useAddMinionTaskComment()
+  const submitComment = async () => {
+    const trimmed = commentText.trim()
+    if (!trimmed || addComment.isPending) return
+    try {
+      await addComment.mutateAsync({ id: t.id, text: trimmed })
+      setCommentText("")
+      setCommentOpen(false)
+    } catch (err) {
+      toast.error(errorMessage(err, "Could not add comment"))
+    }
+  }
   const resultDeleted = !!t.resultDeletedAt
   const canDeleteResult = !!onDeleteResult && FINISHED.has(t.state) && !resultDeleted
   const line = lineOf(t.command, t.args as Record<string, unknown> | null, command)
@@ -523,13 +547,53 @@ export function TaskDetail({
               </span>
             )
           )}
+          {actions.canMark ? (
+            <Button
+              variant={commentOpen ? "secondary" : "ghost"}
+              size={t.comments.length > 0 ? "xs" : "icon-xs"}
+              aria-pressed={commentOpen}
+              title={
+                t.comments.length > 0
+                  ? `${t.comments.length} ${t.comments.length === 1 ? "comment" : "comments"}: toggle comment input`
+                  : "Add a comment"
+              }
+              aria-label="Comment on the task"
+              onClick={() => setCommentOpen((v) => !v)}
+            >
+              <MessageSquareTextIcon />
+              {t.comments.length > 0 && <span className="tabular-nums">{t.comments.length}</span>}
+            </Button>
+          ) : (
+            t.comments.length > 0 && (
+              <span
+                className="inline-flex h-6 items-center gap-1 px-1.5 text-xs text-muted-foreground"
+                title={`${t.comments.length} ${t.comments.length === 1 ? "comment" : "comments"}`}
+              >
+                <MessageSquareTextIcon className="size-3.5" aria-hidden />
+                <span className="tabular-nums">{t.comments.length}</span>
+              </span>
+            )
+          )}
           {actions.canDecide && (
             <>
               <Button variant="outline" size="xs" title="Let it go to the minion" disabled={actions.deciding} onClick={actions.approve}>
                 <CheckIcon />
                 Approve
               </Button>
-              <Button variant="outline" size="xs" title="Cancel it: nothing of it ran" disabled={actions.deciding} onClick={actions.reject}>
+              <Button
+                variant="outline"
+                size="xs"
+                title={commentText.trim() ? "Cancel it and post your comment as the reason" : "Cancel it: nothing of it ran"}
+                disabled={actions.deciding}
+                onClick={() => {
+                  const note = commentText.trim()
+                  actions.reject(note || null)
+                  if (note) {
+                    setCommentText("")
+                    setCommentOpen(false)
+                  }
+                }}
+              >
                 <XIcon />
                 Reject
               </Button>
@@ -588,6 +652,63 @@ export function TaskDetail({
       />
       {!resultDeleted && t.err && <div className="border-b px-3 py-1 font-mono text-xs whitespace-pre-wrap text-red-600 dark:text-red-400">{t.err}</div>}
       {t.cancelReason && <div className="border-b px-3 py-1 text-xs text-muted-foreground">{t.cancelReason}</div>}
+      {(t.comments.length > 0 || (actions.canMark && (commentOpen || actions.canDecide))) && (
+        <div className="flex flex-col gap-1.5 border-b bg-muted/20 px-3 py-1.5 text-xs">
+          {t.comments.map((c) => (
+            <div key={c.id} className="flex items-baseline gap-1.5">
+              <MessageSquareTextIcon className="size-3 shrink-0 self-center text-muted-foreground" aria-hidden />
+              <span className="shrink-0 font-medium text-foreground">{commentAuthorOf(c)}</span>
+              {c.authorAgent && (
+                <span
+                  className="shrink-0 rounded bg-muted px-1 py-0 text-[10px] text-muted-foreground"
+                  title="Agent-supplied note (verify actual command arguments before approving)"
+                >
+                  agent note
+                </span>
+              )}
+              <span className="shrink-0 font-mono text-muted-foreground tabular-nums" title={formatAbsolute(c.createdAt)}>
+                {clock(c.createdAt)}
+              </span>
+              <span className="min-w-0 whitespace-pre-wrap text-foreground/90">{c.text}</span>
+            </div>
+          ))}
+          {actions.canMark && (commentOpen || actions.canDecide) && (
+            <form
+              className="flex items-center gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void submitComment()
+              }}
+            >
+              <Input
+                key={commentOpen ? "focused" : "passive"}
+                autoFocus={commentOpen}
+                name="comment"
+                aria-label="Task comment"
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setCommentOpen(false)
+                  }
+                }}
+                placeholder={
+                  actions.canDecide
+                    ? "Add a comment (or type a reason before clicking Reject)…"
+                    : "Add a comment for operators or agents…"
+                }
+                maxLength={4000}
+                className="h-6 flex-1 px-2 py-0 text-xs md:text-xs"
+              />
+              <Button type="submit" variant="secondary" size="xs" disabled={!commentText.trim() || addComment.isPending}>
+                Comment
+              </Button>
+            </form>
+          )}
+        </div>
+      )}
 
       {shown === "composite" ? (
         <CompositeView task={t} command={command} showingSubtasks={showingComposite === t.id} onShowComposite={onShowComposite} />

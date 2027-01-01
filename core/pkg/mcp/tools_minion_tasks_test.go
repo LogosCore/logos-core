@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -88,6 +89,22 @@ func (w *taskWorld) SetMinionTaskImportant(_ context.Context, id string, importa
 	return &t, nil
 }
 
+func (w *taskWorld) AddMinionTaskComment(_ context.Context, id, text string) (*model.MinionTask, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	t := *w.tasks[id]
+	t.Comments = append(slices.Clone(t.Comments), &model.MinionTaskComment{
+		ID:          uuid.NewString(),
+		AuthorID:    uuid.NewString(),
+		AuthorName:  strPtr("alice"),
+		AuthorAgent: strPtr("Claude"),
+		Text:        strings.TrimSpace(text),
+		CreatedAt:   "2026-12-09T11:05:00Z",
+	})
+	w.tasks[id] = &t
+	return &t, nil
+}
+
 func (w *taskWorld) MinionTaskTable(_ context.Context, _ string, _, _ *string, _ *bool, _ *int, _ *string) (*model.MinionTaskTable, error) {
 	return &model.MinionTaskTable{Title: strPtr("Interfaces"), Columns: []*model.MinionTableColumn{{Label: "Name"}, {Label: "Address"}},
 		Edges:    []*model.MinionTableRowEdge{{Node: &model.MinionTableRow{Cells: []any{"eth0", "10.0.0.7"}}, Cursor: "r0"}},
@@ -126,15 +143,30 @@ func (w *taskWorld) MinionSessionCommands(context.Context, string) ([]*model.Bui
 	return w.commands, nil
 }
 
-func (w *taskWorld) QueueMinionTask(_ context.Context, _, command string, args any, _, _, _ *string) (*model.MinionTask, error) {
+func (w *taskWorld) QueueMinionTask(_ context.Context, _, command string, args any, _, _, _, comment *string) (*model.MinionTask, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.queueErr != nil {
 		return nil, w.queueErr
 	}
 	w.queued, w.gotArgs = append(w.queued, command), args
-	t := &model.MinionTask{ID: uuid.NewString(), Command: command, Line: command + " whoami", State: "RUNNING", OutputSize: 9,
+	opID := uuid.NewString()
+	for _, existing := range w.tasks {
+		opID = existing.OperationID
+		break
+	}
+	t := &model.MinionTask{ID: uuid.NewString(), OperationID: opID, Command: command, Line: command + " whoami", State: "RUNNING", OutputSize: 9,
 		IssuedByName: strPtr("alice"), IssuedByAgent: strPtr("Claude"), Args: args}
+	if comment != nil && strings.TrimSpace(*comment) != "" {
+		t.Comments = []*model.MinionTaskComment{{
+			ID:          uuid.NewString(),
+			AuthorID:    uuid.NewString(),
+			AuthorName:  strPtr("alice"),
+			AuthorAgent: strPtr("Claude"),
+			Text:        strings.TrimSpace(*comment),
+			CreatedAt:   "2026-12-09T10:00:00Z",
+		}}
+	}
 	if w.held {
 		until := "2026-12-09T10:30:00Z"
 		t.State, t.ApprovalUntil, t.OutputSize = "AWAITING_APPROVAL", &until, 0
@@ -419,13 +451,26 @@ func TestQueueMinionTaskAwaitsApproval(t *testing.T) {
 		a.AllowCommands, a.ApproveCommands = true, true
 	})
 	tw.held = true
-	res, err := handleQueueMinionTask(ctx, s, queueMinionTaskArgs{SessionID: sw.session.ID, Command: "shell", Args: map[string]any{"cmd": "whoami"}})
+	res, err := handleQueueMinionTask(ctx, s, queueMinionTaskArgs{SessionID: sw.session.ID, Command: "shell",
+		Args: map[string]any{"cmd": "whoami"}, Comment: "Check service identity before pivot"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := mustJSON(t, res.Payload)
-	if !strings.Contains(got, `"state":"AWAITING_APPROVAL"`) || !strings.Contains(got, "awaits an operator's approval, until 2026-12-09T10:30:00Z") {
+	if !strings.Contains(got, `"state":"AWAITING_APPROVAL"`) || !strings.Contains(got, "awaits an operator's approval, until 2026-12-09T10:30:00Z") ||
+		!strings.Contains(got, `"commentCount":1`) || !strings.Contains(got, `"latestComment":"Check service identity before pivot"`) {
 		t.Fatalf("%s", got)
+	}
+	taskID := res.Payload.(queuedView).ID
+	if _, err := handleAddMinionTaskComment(ctx, s, addMinionTaskCommentArgs{TaskID: taskID, Text: "   "}); err == nil || !isRefusal(err) {
+		t.Fatalf("blank comment: %v", err)
+	}
+	if cRes, err := handleAddMinionTaskComment(ctx, s, addMinionTaskCommentArgs{TaskID: taskID, Text: "Read-only check"}); err != nil ||
+		cRes.Payload.(taskRowView).CommentCount != 2 {
+		t.Fatalf("add comment: %+v %v", cRes, err)
+	}
+	if gRes, err := handleGetMinionTask(ctx, s, getMinionTaskArgs{TaskID: taskID}); err != nil || len(gRes.Payload.(minionTaskView).Comments) != 2 {
+		t.Fatalf("get comments: %+v %v", gRes, err)
 	}
 	res, err = handleListSessionCommands(ctx, s, listSessionCommandsArgs{SessionID: sw.session.ID})
 	if err != nil || !strings.Contains(mustJSON(t, res.Payload), "waits for an operator's approval, 30 minutes at most") {

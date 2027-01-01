@@ -565,6 +565,13 @@ var releases = []Release{
 			"Findings -> Hosts is now Findings -> Machines: find_machines, get_machine, create_machine, update_machine, resource logos://op/{operationId}/machine/{machineId}, wiki chips [machine](logos://machine/<id>), and drawing refs ref=machine:<id>. Each new machine seen in minion sessions registers a Machine record automatically; create_machine remains available for recon targets.",
 		},
 	},
+	{
+		Version: 66,
+		Date:    "2027-01-01",
+		Notes: []string{
+			"Task comments: queue_minion_task now takes an optional comment explaining what a command or script does (always include one on scripts or approval-gated keys), add_minion_task_comment appends a note to any task, and find_session_tasks / get_minion_task return operator and agent comments (including rejection reasons).",
+		},
+	},
 }
 
 // Releases returns the full history, oldest first. A copy, so callers cannot

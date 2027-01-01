@@ -14,6 +14,7 @@ import { commandOf, restParam, words, type CommandDef } from "./command-line"
 export const SCHEDULE_KEY = "@at"
 export const STOP_AT_KEY = "@stop_at"
 export const RUN_FOR_KEY = "@run_for"
+export const COMMENT_KEY = "@comment"
 
 /** The command form's Schedule field, under More options, after the params. */
 export const SCHEDULE_FIELD: FieldDef = {
@@ -53,6 +54,18 @@ export const RUN_FOR_FIELD: FieldDef = {
   platforms: [],
 }
 
+/** Optional operator note stored on the task when queued from the command form. */
+export const COMMENT_FIELD: FieldDef = {
+  key: COMMENT_KEY,
+  type: "string",
+  label: "Comment",
+  description: "Optional note for operators and agents explaining why this command is being run.",
+  order: Number.MAX_SAFE_INTEGER,
+  required: false,
+  advanced: true,
+  platforms: [],
+}
+
 /** A command a line can schedule: one that takes a time, with no param of its own called at. */
 type Schedulable = CommandDef & { schedulable?: boolean; stoppable?: boolean }
 
@@ -66,9 +79,17 @@ export function splitSchedule(values: Record<string, unknown>): {
   at: string | null
   stopAt: string | null
   runFor: string | null
+  comment: string | null
 } {
-  const { [SCHEDULE_KEY]: at, [STOP_AT_KEY]: stopAt, [RUN_FOR_KEY]: runFor, ...args } = values
-  return { args, at: nonEmptyStr(at), stopAt: nonEmptyStr(stopAt), runFor: nonEmptyStr(runFor) }
+  const { [SCHEDULE_KEY]: at, [STOP_AT_KEY]: stopAt, [RUN_FOR_KEY]: runFor, [COMMENT_KEY]: comment, ...args } = values
+  const trimmedComment = typeof comment === "string" ? comment.trim() : ""
+  return {
+    args,
+    at: nonEmptyStr(at),
+    stopAt: nonEmptyStr(stopAt),
+    runFor: nonEmptyStr(runFor),
+    comment: trimmedComment !== "" ? trimmedComment : null,
+  }
 }
 
 /** A task's time as a line's option: --at="2026.11.24 10:00:00". */

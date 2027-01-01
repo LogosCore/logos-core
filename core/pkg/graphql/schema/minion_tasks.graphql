@@ -191,6 +191,22 @@ type MinionTask {
   resultDeletedBy: ID
   resultDeletedByName: String
   resultDeletedReason: String
+  # Plain-text notes operators and agents left on the task, oldest first.
+  comments: [MinionTaskComment!]!
+}
+
+# A plain-text note an operator or an agent left on a task: why an agent
+# queued it, why an operator rejected it, or what a result meant to the team.
+type MinionTaskComment {
+  id: ID!
+  authorId: ID!
+  # The author's username; null when the user is gone.
+  authorName: String
+  # The agent key's name when an agent wrote it on behalf of authorId; null
+  # when the operator wrote it directly.
+  authorAgent: String
+  text: String!
+  createdAt: DateTime!
 }
 
 # A piece of a task's output read in one encoding (MinionTask.outputDecodings).
@@ -862,7 +878,7 @@ extend type Mutation {
   # it gone anywhere (docs: Tasks and Results, Scheduled tasks); core's own
   # commands and tunnels take none. Needs operator; an agent key (through
   # MCP) when it allows commands, and lists this one if it lists any.
-  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime, stopAt: DateTime, runFor: String): MinionTask!
+  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime, stopAt: DateTime, runFor: String, comment: String): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Dynamically loads one or more commands onto an open session whose build
@@ -895,9 +911,10 @@ extend type Mutation {
   approveMinionTask(id: ID!): MinionTask!
     @hasPermission(permission: "operation:member")
 
-  # Cancels a task AWAITING_APPROVAL, its reason saying who rejected it.
-  # Needs operator; an agent key rejects nothing.
-  rejectMinionTask(id: ID!): MinionTask!
+  # Cancels a task AWAITING_APPROVAL, its reason saying who rejected it, and
+  # optionally appends a comment explaining why. Needs operator; an agent key
+  # rejects nothing.
+  rejectMinionTask(id: ID!, comment: String): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Stops a task: one not sent yet is cancelled at once, one sent is asked
@@ -917,6 +934,12 @@ extend type Mutation {
   # first). A task of any session, open or closed. Needs operator (an
   # agent key through MCP's set_task_important).
   setMinionTaskImportant(id: ID!, important: Boolean!): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Appends a plain-text comment to a task of any session, open or closed.
+  # Needs operator (an agent key with writes allowed through MCP's
+  # add_minion_task_comment).
+  addMinionTaskComment(id: ID!, text: String!): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Marks the processes of a name for the caller alone, in every process

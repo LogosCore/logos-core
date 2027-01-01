@@ -1698,6 +1698,7 @@ type ComplexityRoot struct {
 		CancelRequestedAt   func(childComplexity int) int
 		Cleanup             func(childComplexity int) int
 		Command             func(childComplexity int) int
+		Comments            func(childComplexity int) int
 		Composite           func(childComplexity int) int
 		ConnectionText      func(childComplexity int) int
 		Data                func(childComplexity int) int
@@ -1760,6 +1761,15 @@ type ComplexityRoot struct {
 		SubtaskAs           func(childComplexity int) int
 		Tunnel              func(childComplexity int) int
 		Upload              func(childComplexity int) int
+	}
+
+	MinionTaskComment struct {
+		AuthorAgent func(childComplexity int) int
+		AuthorID    func(childComplexity int) int
+		AuthorName  func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Text        func(childComplexity int) int
 	}
 
 	MinionTaskEvent struct {
@@ -2171,6 +2181,7 @@ type ComplexityRoot struct {
 		AddCredentialComment             func(childComplexity int, credentialID string, text string) int
 		AddDistributionStrategyFiles     func(childComplexity int, id string, fileIds []string) int
 		AddMinionTarget                  func(childComplexity int, buildID string, conn int, input model.MinionTargetInput, sessionID *string) int
+		AddMinionTaskComment             func(childComplexity int, id string, text string) int
 		AddOperationMember               func(childComplexity int, operationID string, userID string, role models.OperationRole) int
 		AddTaskWikiReference             func(childComplexity int, taskID string, wikiID string) int
 		AdminDeleteAPIKey                func(childComplexity int, userID string) int
@@ -2261,13 +2272,13 @@ type ComplexityRoot struct {
 		PermanentlyDeleteWikiDocument    func(childComplexity int, id string) int
 		PublishOperatorFocus             func(childComplexity int, input model.OperatorFocusInput) int
 		PurgeTask                        func(childComplexity int, id string) int
-		QueueMinionTask                  func(childComplexity int, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) int
+		QueueMinionTask                  func(childComplexity int, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string, comment *string) int
 		QueueMinionTasks                 func(childComplexity int, sessionIds []string, command string, args interface{}, at *string) int
 		ReclaimStorage                   func(childComplexity int) int
 		RecordIconUse                    func(childComplexity int, name string) int
 		RegenerateAgentKey               func(childComplexity int, id string) int
 		RegenerateMyAPIKey               func(childComplexity int, input *model.APIKeyInput) int
-		RejectMinionTask                 func(childComplexity int, id string) int
+		RejectMinionTask                 func(childComplexity int, id string, comment *string) int
 		RemoveDistributionStrategyFiles  func(childComplexity int, id string, fileIds []string) int
 		RemoveMinionFeedbackIgnore       func(childComplexity int, sessionID string, ruleID string) int
 		RemoveMinionTarget               func(childComplexity int, id string) int
@@ -3728,16 +3739,17 @@ type MutationResolver interface {
 	ConnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	DisconnectMinionTarget(ctx context.Context, id string) (*model.MinionTarget, error)
 	RemoveMinionTarget(ctx context.Context, id string) (bool, error)
-	QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string) (*model.MinionTask, error)
+	QueueMinionTask(ctx context.Context, sessionID string, command string, args interface{}, at *string, stopAt *string, runFor *string, comment *string) (*model.MinionTask, error)
 	LoadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error)
 	UnloadMinionSessionCommands(ctx context.Context, sessionID string, commands []string) (*model.MinionTask, error)
 	SetMinionTaskStop(ctx context.Context, id string, stopAt *string, runFor *string) (*model.MinionTask, error)
 	RunMinionTaskNow(ctx context.Context, id string) (*model.MinionTask, error)
 	ApproveMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
-	RejectMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
+	RejectMinionTask(ctx context.Context, id string, comment *string) (*model.MinionTask, error)
 	CancelMinionTask(ctx context.Context, id string) (*model.MinionTask, error)
 	CutMediaRecording(ctx context.Context, taskID string) (int, error)
 	SetMinionTaskImportant(ctx context.Context, id string, important bool) (*model.MinionTask, error)
+	AddMinionTaskComment(ctx context.Context, id string, text string) (*model.MinionTask, error)
 	SetMinionProcessMark(ctx context.Context, name string, mark *model.MinionSessionMarkInput) (*model.MinionProcessMark, error)
 	ResetMinionProcessMark(ctx context.Context, name string) (*model.MinionProcessMark, error)
 	SetMinionTunnelCap(ctx context.Context, taskID string, cap int) (*model.MinionTask, error)
@@ -11072,6 +11084,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionTask.Command(childComplexity), true
+	case "MinionTask.comments":
+		if e.ComplexityRoot.MinionTask.Comments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTask.Comments(childComplexity), true
 	case "MinionTask.composite":
 		if e.ComplexityRoot.MinionTask.Composite == nil {
 			break
@@ -11444,6 +11462,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MinionTask.Upload(childComplexity), true
+
+	case "MinionTaskComment.authorAgent":
+		if e.ComplexityRoot.MinionTaskComment.AuthorAgent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskComment.AuthorAgent(childComplexity), true
+	case "MinionTaskComment.authorId":
+		if e.ComplexityRoot.MinionTaskComment.AuthorID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskComment.AuthorID(childComplexity), true
+	case "MinionTaskComment.authorName":
+		if e.ComplexityRoot.MinionTaskComment.AuthorName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskComment.AuthorName(childComplexity), true
+	case "MinionTaskComment.createdAt":
+		if e.ComplexityRoot.MinionTaskComment.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskComment.CreatedAt(childComplexity), true
+	case "MinionTaskComment.id":
+		if e.ComplexityRoot.MinionTaskComment.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskComment.ID(childComplexity), true
+	case "MinionTaskComment.text":
+		if e.ComplexityRoot.MinionTaskComment.Text == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MinionTaskComment.Text(childComplexity), true
 
 	case "MinionTaskEvent.cells":
 		if e.ComplexityRoot.MinionTaskEvent.Cells == nil {
@@ -13262,6 +13317,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AddMinionTarget(childComplexity, args["buildId"].(string), args["conn"].(int), args["input"].(model.MinionTargetInput), args["sessionId"].(*string)), true
+	case "Mutation.addMinionTaskComment":
+		if e.ComplexityRoot.Mutation.AddMinionTaskComment == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_addMinionTaskComment_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AddMinionTaskComment(childComplexity, args["id"].(string), args["text"].(string)), true
 	case "Mutation.addOperationMember":
 		if e.ComplexityRoot.Mutation.AddOperationMember == nil {
 			break
@@ -14257,7 +14323,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.QueueMinionTask(childComplexity, args["sessionId"].(string), args["command"].(string), args["args"].(interface{}), args["at"].(*string), args["stopAt"].(*string), args["runFor"].(*string)), true
+		return e.ComplexityRoot.Mutation.QueueMinionTask(childComplexity, args["sessionId"].(string), args["command"].(string), args["args"].(interface{}), args["at"].(*string), args["stopAt"].(*string), args["runFor"].(*string), args["comment"].(*string)), true
 	case "Mutation.queueMinionTasks":
 		if e.ComplexityRoot.Mutation.QueueMinionTasks == nil {
 			break
@@ -14318,7 +14384,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RejectMinionTask(childComplexity, args["id"].(string)), true
+		return e.ComplexityRoot.Mutation.RejectMinionTask(childComplexity, args["id"].(string), args["comment"].(*string)), true
 	case "Mutation.removeDistributionStrategyFiles":
 		if e.ComplexityRoot.Mutation.RemoveDistributionStrategyFiles == nil {
 			break
@@ -25462,6 +25528,22 @@ type MinionTask {
   resultDeletedBy: ID
   resultDeletedByName: String
   resultDeletedReason: String
+  # Plain-text notes operators and agents left on the task, oldest first.
+  comments: [MinionTaskComment!]!
+}
+
+# A plain-text note an operator or an agent left on a task: why an agent
+# queued it, why an operator rejected it, or what a result meant to the team.
+type MinionTaskComment {
+  id: ID!
+  authorId: ID!
+  # The author's username; null when the user is gone.
+  authorName: String
+  # The agent key's name when an agent wrote it on behalf of authorId; null
+  # when the operator wrote it directly.
+  authorAgent: String
+  text: String!
+  createdAt: DateTime!
 }
 
 # A piece of a task's output read in one encoding (MinionTask.outputDecodings).
@@ -26133,7 +26215,7 @@ extend type Mutation {
   # it gone anywhere (docs: Tasks and Results, Scheduled tasks); core's own
   # commands and tunnels take none. Needs operator; an agent key (through
   # MCP) when it allows commands, and lists this one if it lists any.
-  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime, stopAt: DateTime, runFor: String): MinionTask!
+  queueMinionTask(sessionId: ID!, command: String!, args: JSON, at: DateTime, stopAt: DateTime, runFor: String, comment: String): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Dynamically loads one or more commands onto an open session whose build
@@ -26166,9 +26248,10 @@ extend type Mutation {
   approveMinionTask(id: ID!): MinionTask!
     @hasPermission(permission: "operation:member")
 
-  # Cancels a task AWAITING_APPROVAL, its reason saying who rejected it.
-  # Needs operator; an agent key rejects nothing.
-  rejectMinionTask(id: ID!): MinionTask!
+  # Cancels a task AWAITING_APPROVAL, its reason saying who rejected it, and
+  # optionally appends a comment explaining why. Needs operator; an agent key
+  # rejects nothing.
+  rejectMinionTask(id: ID!, comment: String): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Stops a task: one not sent yet is cancelled at once, one sent is asked
@@ -26188,6 +26271,12 @@ extend type Mutation {
   # first). A task of any session, open or closed. Needs operator (an
   # agent key through MCP's set_task_important).
   setMinionTaskImportant(id: ID!, important: Boolean!): MinionTask!
+    @hasPermission(permission: "operation:member")
+
+  # Appends a plain-text comment to a task of any session, open or closed.
+  # Needs operator (an agent key with writes allowed through MCP's
+  # add_minion_task_comment).
+  addMinionTaskComment(id: ID!, text: String!): MinionTask!
     @hasPermission(permission: "operation:member")
 
   # Marks the processes of a name for the caller alone, in every process
@@ -30000,6 +30089,22 @@ func (ec *executionContext) field_Mutation_addMinionTarget_args(ctx context.Cont
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_addMinionTaskComment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id", ec.unmarshalNID2string)
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "text", ec.unmarshalNString2string)
+	if err != nil {
+		return nil, err
+	}
+	args["text"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_addOperationMember_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -31257,6 +31362,11 @@ func (ec *executionContext) field_Mutation_queueMinionTask_args(ctx context.Cont
 		return nil, err
 	}
 	args["runFor"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "comment", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["comment"] = arg6
 	return args, nil
 }
 
@@ -31327,6 +31437,11 @@ func (ec *executionContext) field_Mutation_rejectMinionTask_args(ctx context.Con
 		return nil, err
 	}
 	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "comment", ec.unmarshalOString2ᚖstring)
+	if err != nil {
+		return nil, err
+	}
+	args["comment"] = arg1
 	return args, nil
 }
 
@@ -76135,6 +76250,49 @@ func (ec *executionContext) fieldContext_MinionTask_resultDeletedReason(_ contex
 	return fc, nil
 }
 
+func (ec *executionContext) _MinionTask_comments(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTask_comments,
+		func(ctx context.Context) (any, error) {
+			return obj.Comments, nil
+		},
+		nil,
+		ec.marshalNMinionTaskComment2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTaskCommentᚄ,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTask_comments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTask",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_MinionTaskComment_id(ctx, field)
+			case "authorId":
+				return ec.fieldContext_MinionTaskComment_authorId(ctx, field)
+			case "authorName":
+				return ec.fieldContext_MinionTaskComment_authorName(ctx, field)
+			case "authorAgent":
+				return ec.fieldContext_MinionTaskComment_authorAgent(ctx, field)
+			case "text":
+				return ec.fieldContext_MinionTaskComment_text(ctx, field)
+			case "createdAt":
+				return ec.fieldContext_MinionTaskComment_createdAt(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTaskComment", field.Name)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MinionTask_delegate(ctx context.Context, field graphql.CollectedField, obj *model.MinionTask) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -76175,6 +76333,180 @@ func (ec *executionContext) fieldContext_MinionTask_delegate(_ context.Context, 
 				return ec.fieldContext_MinionDelegate_connections(ctx, field)
 			}
 			return nil, fmt.Errorf("no field named %q was found under type MinionDelegate", field.Name)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskComment_id(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskComment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskComment_id,
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskComment_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskComment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskComment_authorId(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskComment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskComment_authorId,
+		func(ctx context.Context) (any, error) {
+			return obj.AuthorID, nil
+		},
+		nil,
+		ec.marshalNID2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskComment_authorId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskComment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type ID does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskComment_authorName(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskComment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskComment_authorName,
+		func(ctx context.Context) (any, error) {
+			return obj.AuthorName, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskComment_authorName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskComment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskComment_authorAgent(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskComment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskComment_authorAgent,
+		func(ctx context.Context) (any, error) {
+			return obj.AuthorAgent, nil
+		},
+		nil,
+		ec.marshalOString2ᚖstring,
+		true,
+		false,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskComment_authorAgent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskComment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskComment_text(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskComment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskComment_text,
+		func(ctx context.Context) (any, error) {
+			return obj.Text, nil
+		},
+		nil,
+		ec.marshalNString2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskComment_text(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskComment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MinionTaskComment_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.MinionTaskComment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_MinionTaskComment_createdAt,
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		ec.marshalNDateTime2string,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_MinionTaskComment_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MinionTaskComment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type DateTime does not have child fields")
 		},
 	}
 	return fc, nil
@@ -77280,6 +77612,8 @@ func (ec *executionContext) fieldContext_MinionTaskPage_nodes(_ context.Context,
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -78417,6 +78751,8 @@ func (ec *executionContext) fieldContext_MinionTasksQueued_tasks(_ context.Conte
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -94779,7 +95115,7 @@ func (ec *executionContext) _Mutation_queueMinionTask(ctx context.Context, field
 						return nil
 					}
 					return fc.Args["args"].(any)
-				}(), fc.Args["at"].(*string), fc.Args["stopAt"].(*string), fc.Args["runFor"].(*string))
+				}(), fc.Args["at"].(*string), fc.Args["stopAt"].(*string), fc.Args["runFor"].(*string), fc.Args["comment"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -94954,6 +95290,8 @@ func (ec *executionContext) fieldContext_Mutation_queueMinionTask(ctx context.Co
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -95157,6 +95495,8 @@ func (ec *executionContext) fieldContext_Mutation_loadMinionSessionCommands(ctx 
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -95360,6 +95700,8 @@ func (ec *executionContext) fieldContext_Mutation_unloadMinionSessionCommands(ct
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -95563,6 +95905,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTaskStop(ctx context.
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -95766,6 +96110,8 @@ func (ec *executionContext) fieldContext_Mutation_runMinionTaskNow(ctx context.C
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -95969,6 +96315,8 @@ func (ec *executionContext) fieldContext_Mutation_approveMinionTask(ctx context.
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -95997,7 +96345,7 @@ func (ec *executionContext) _Mutation_rejectMinionTask(ctx context.Context, fiel
 		ec.fieldContext_Mutation_rejectMinionTask,
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RejectMinionTask(ctx, fc.Args["id"].(string))
+			return ec.Resolvers.Mutation().RejectMinionTask(ctx, fc.Args["id"].(string), fc.Args["comment"].(*string))
 		},
 		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
 			directive0 := next
@@ -96172,6 +96520,8 @@ func (ec *executionContext) fieldContext_Mutation_rejectMinionTask(ctx context.C
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -96375,6 +96725,8 @@ func (ec *executionContext) fieldContext_Mutation_cancelMinionTask(ctx context.C
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -96637,6 +96989,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTaskImportant(ctx con
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -96651,6 +97005,211 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTaskImportant(ctx con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_setMinionTaskImportant_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_addMinionTaskComment(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		ec.fieldContext_Mutation_addMinionTaskComment,
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AddMinionTaskComment(ctx, fc.Args["id"].(string), fc.Args["text"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				permission, err := ec.unmarshalNString2string(ctx, "operation:member")
+				if err != nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, err
+				}
+				if ec.Directives.HasPermission == nil {
+					var zeroVal *model.MinionTask
+					return zeroVal, errors.New("directive hasPermission is not implemented")
+				}
+				return ec.Directives.HasPermission(ctx, nil, directive0, permission)
+			}
+
+			next = directive1
+			return next
+		},
+		ec.marshalNMinionTask2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTask,
+		true,
+		true,
+	)
+}
+
+func (ec *executionContext) fieldContext_Mutation_addMinionTaskComment(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			switch field.Name {
+			case "id":
+				return ec.fieldContext_MinionTask_id(ctx, field)
+			case "feedback":
+				return ec.fieldContext_MinionTask_feedback(ctx, field)
+			case "feedbackErrors":
+				return ec.fieldContext_MinionTask_feedbackErrors(ctx, field)
+			case "feedbackWarnings":
+				return ec.fieldContext_MinionTask_feedbackWarnings(ctx, field)
+			case "feedbackInfos":
+				return ec.fieldContext_MinionTask_feedbackInfos(ctx, field)
+			case "feedbackIgnored":
+				return ec.fieldContext_MinionTask_feedbackIgnored(ctx, field)
+			case "recordings":
+				return ec.fieldContext_MinionTask_recordings(ctx, field)
+			case "rev":
+				return ec.fieldContext_MinionTask_rev(ctx, field)
+			case "sessionId":
+				return ec.fieldContext_MinionTask_sessionId(ctx, field)
+			case "operationId":
+				return ec.fieldContext_MinionTask_operationId(ctx, field)
+			case "command":
+				return ec.fieldContext_MinionTask_command(ctx, field)
+			case "line":
+				return ec.fieldContext_MinionTask_line(ctx, field)
+			case "args":
+				return ec.fieldContext_MinionTask_args(ctx, field)
+			case "as":
+				return ec.fieldContext_MinionTask_as(ctx, field)
+			case "issuedBy":
+				return ec.fieldContext_MinionTask_issuedBy(ctx, field)
+			case "issuedByName":
+				return ec.fieldContext_MinionTask_issuedByName(ctx, field)
+			case "issuedByAgent":
+				return ec.fieldContext_MinionTask_issuedByAgent(ctx, field)
+			case "importantAt":
+				return ec.fieldContext_MinionTask_importantAt(ctx, field)
+			case "importantBy":
+				return ec.fieldContext_MinionTask_importantBy(ctx, field)
+			case "importantByName":
+				return ec.fieldContext_MinionTask_importantByName(ctx, field)
+			case "state":
+				return ec.fieldContext_MinionTask_state(ctx, field)
+			case "queuedAt":
+				return ec.fieldContext_MinionTask_queuedAt(ctx, field)
+			case "scheduledAt":
+				return ec.fieldContext_MinionTask_scheduledAt(ctx, field)
+			case "stopAt":
+				return ec.fieldContext_MinionTask_stopAt(ctx, field)
+			case "runFor":
+				return ec.fieldContext_MinionTask_runFor(ctx, field)
+			case "approvalUntil":
+				return ec.fieldContext_MinionTask_approvalUntil(ctx, field)
+			case "decidedBy":
+				return ec.fieldContext_MinionTask_decidedBy(ctx, field)
+			case "decidedByName":
+				return ec.fieldContext_MinionTask_decidedByName(ctx, field)
+			case "decidedAt":
+				return ec.fieldContext_MinionTask_decidedAt(ctx, field)
+			case "sentAt":
+				return ec.fieldContext_MinionTask_sentAt(ctx, field)
+			case "sendCount":
+				return ec.fieldContext_MinionTask_sendCount(ctx, field)
+			case "ackedAt":
+				return ec.fieldContext_MinionTask_ackedAt(ctx, field)
+			case "startedAt":
+				return ec.fieldContext_MinionTask_startedAt(ctx, field)
+			case "doneAt":
+				return ec.fieldContext_MinionTask_doneAt(ctx, field)
+			case "cancelReason":
+				return ec.fieldContext_MinionTask_cancelReason(ctx, field)
+			case "cancelRequestedAt":
+				return ec.fieldContext_MinionTask_cancelRequestedAt(ctx, field)
+			case "ok":
+				return ec.fieldContext_MinionTask_ok(ctx, field)
+			case "exit":
+				return ec.fieldContext_MinionTask_exit(ctx, field)
+			case "err":
+				return ec.fieldContext_MinionTask_err(ctx, field)
+			case "output":
+				return ec.fieldContext_MinionTask_output(ctx, field)
+			case "outputSize":
+				return ec.fieldContext_MinionTask_outputSize(ctx, field)
+			case "outputUtf8":
+				return ec.fieldContext_MinionTask_outputUtf8(ctx, field)
+			case "outputDecodings":
+				return ec.fieldContext_MinionTask_outputDecodings(ctx, field)
+			case "outputTruncated":
+				return ec.fieldContext_MinionTask_outputTruncated(ctx, field)
+			case "parts":
+				return ec.fieldContext_MinionTask_parts(ctx, field)
+			case "dataParts":
+				return ec.fieldContext_MinionTask_dataParts(ctx, field)
+			case "result":
+				return ec.fieldContext_MinionTask_result(ctx, field)
+			case "action":
+				return ec.fieldContext_MinionTask_action(ctx, field)
+			case "tunnel":
+				return ec.fieldContext_MinionTask_tunnel(ctx, field)
+			case "data":
+				return ec.fieldContext_MinionTask_data(ctx, field)
+			case "dataSize":
+				return ec.fieldContext_MinionTask_dataSize(ctx, field)
+			case "dataTruncated":
+				return ec.fieldContext_MinionTask_dataTruncated(ctx, field)
+			case "dataProblem":
+				return ec.fieldContext_MinionTask_dataProblem(ctx, field)
+			case "missingParts":
+				return ec.fieldContext_MinionTask_missingParts(ctx, field)
+			case "file":
+				return ec.fieldContext_MinionTask_file(ctx, field)
+			case "files":
+				return ec.fieldContext_MinionTask_files(ctx, field)
+			case "upload":
+				return ec.fieldContext_MinionTask_upload(ctx, field)
+			case "stream":
+				return ec.fieldContext_MinionTask_stream(ctx, field)
+			case "document":
+				return ec.fieldContext_MinionTask_document(ctx, field)
+			case "composite":
+				return ec.fieldContext_MinionTask_composite(ctx, field)
+			case "parentId":
+				return ec.fieldContext_MinionTask_parentId(ctx, field)
+			case "subtaskAs":
+				return ec.fieldContext_MinionTask_subtaskAs(ctx, field)
+			case "connectionText":
+				return ec.fieldContext_MinionTask_connectionText(ctx, field)
+			case "cleanup":
+				return ec.fieldContext_MinionTask_cleanup(ctx, field)
+			case "resultOf":
+				return ec.fieldContext_MinionTask_resultOf(ctx, field)
+			case "factory":
+				return ec.fieldContext_MinionTask_factory(ctx, field)
+			case "resultDeletedAt":
+				return ec.fieldContext_MinionTask_resultDeletedAt(ctx, field)
+			case "resultDeletedBy":
+				return ec.fieldContext_MinionTask_resultDeletedBy(ctx, field)
+			case "resultDeletedByName":
+				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
+			case "resultDeletedReason":
+				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
+			case "delegate":
+				return ec.fieldContext_MinionTask_delegate(ctx, field)
+			}
+			return nil, fmt.Errorf("no field named %q was found under type MinionTask", field.Name)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_addMinionTaskComment_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -96978,6 +97537,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTunnelCap(ctx context
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -97181,6 +97742,8 @@ func (ec *executionContext) fieldContext_Mutation_setMinionTunnelRoutes(ctx cont
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -97449,6 +98012,8 @@ func (ec *executionContext) fieldContext_Mutation_disconnectMinionVPNClient(ctx 
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -97770,6 +98335,8 @@ func (ec *executionContext) fieldContext_Mutation_deleteMinionTaskResult(ctx con
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -112293,6 +112860,8 @@ func (ec *executionContext) fieldContext_Query_minionTask(ctx context.Context, f
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -127829,6 +128398,8 @@ func (ec *executionContext) fieldContext_Subscription_minionTaskChanged(ctx cont
 				return ec.fieldContext_MinionTask_resultDeletedByName(ctx, field)
 			case "resultDeletedReason":
 				return ec.fieldContext_MinionTask_resultDeletedReason(ctx, field)
+			case "comments":
+				return ec.fieldContext_MinionTask_comments(ctx, field)
 			case "delegate":
 				return ec.fieldContext_MinionTask_delegate(ctx, field)
 			}
@@ -155433,6 +156004,11 @@ func (ec *executionContext) _MinionTask(ctx context.Context, sel ast.SelectionSe
 			out.Values[i] = ec._MinionTask_resultDeletedByName(ctx, field, obj)
 		case "resultDeletedReason":
 			out.Values[i] = ec._MinionTask_resultDeletedReason(ctx, field, obj)
+		case "comments":
+			out.Values[i] = ec._MinionTask_comments(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "delegate":
 			field := field
 
@@ -155466,6 +156042,64 @@ func (ec *executionContext) _MinionTask(ctx context.Context, sel ast.SelectionSe
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(len(deferred)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var minionTaskCommentImplementors = []string{"MinionTaskComment"}
+
+func (ec *executionContext) _MinionTaskComment(ctx context.Context, sel ast.SelectionSet, obj *model.MinionTaskComment) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, minionTaskCommentImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MinionTaskComment")
+		case "id":
+			out.Values[i] = ec._MinionTaskComment_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "authorId":
+			out.Values[i] = ec._MinionTaskComment_authorId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "authorName":
+			out.Values[i] = ec._MinionTaskComment_authorName(ctx, field, obj)
+		case "authorAgent":
+			out.Values[i] = ec._MinionTaskComment_authorAgent(ctx, field, obj)
+		case "text":
+			out.Values[i] = ec._MinionTaskComment_text(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._MinionTaskComment_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -159042,6 +159676,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "setMinionTaskImportant":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setMinionTaskImportant(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "addMinionTaskComment":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_addMinionTaskComment(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -176071,6 +176712,32 @@ func (ec *executionContext) marshalNMinionTask2ᚖgithubᚗcomᚋlogoscoreᚋlog
 		return graphql.Null
 	}
 	return ec._MinionTask(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMinionTaskComment2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTaskCommentᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionTaskComment) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMinionTaskComment2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTaskComment(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMinionTaskComment2ᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTaskComment(ctx context.Context, sel ast.SelectionSet, v *model.MinionTaskComment) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MinionTaskComment(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMinionTaskEvent2ᚕᚖgithubᚗcomᚋlogoscoreᚋlogosᚑcoreᚋcoreᚋpkgᚋgraphqlᚋmodelᚐMinionTaskEventᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MinionTaskEvent) graphql.Marshaler {

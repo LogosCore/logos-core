@@ -230,6 +230,14 @@ export const MinionTaskFields = graphql(`
     resultDeletedBy
     resultDeletedByName
     resultDeletedReason
+    comments {
+      id
+      authorId
+      authorName
+      authorAgent
+      text
+      createdAt
+    }
   }
 `)
 
@@ -516,8 +524,9 @@ export const QueueMinionTaskMutation = graphql(`
     $at: DateTime
     $stopAt: DateTime
     $runFor: String
+    $comment: String
   ) {
-    queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at, stopAt: $stopAt, runFor: $runFor) {
+    queueMinionTask(sessionId: $sessionId, command: $command, args: $args, at: $at, stopAt: $stopAt, runFor: $runFor, comment: $comment) {
       ...MinionTaskFields
     }
   }
@@ -534,8 +543,8 @@ export const ApproveMinionTaskMutation = graphql(`
 
 // Cancels a task an agent gave, awaiting approval.
 export const RejectMinionTaskMutation = graphql(`
-  mutation RejectMinionTask($id: ID!) {
-    rejectMinionTask(id: $id) {
+  mutation RejectMinionTask($id: ID!, $comment: String) {
+    rejectMinionTask(id: $id, comment: $comment) {
       ...MinionTaskFields
     }
   }
@@ -579,6 +588,14 @@ export const CutMediaRecordingMutation = graphql(`
 export const SetMinionTaskImportantMutation = graphql(`
   mutation SetMinionTaskImportant($id: ID!, $important: Boolean!) {
     setMinionTaskImportant(id: $id, important: $important) {
+      ...MinionTaskFields
+    }
+  }
+`)
+
+export const AddMinionTaskCommentMutation = graphql(`
+  mutation AddMinionTaskComment($id: ID!, $text: String!) {
+    addMinionTaskComment(id: $id, text: $text) {
       ...MinionTaskFields
     }
   }
