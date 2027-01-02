@@ -197,5 +197,56 @@ func cloneBuildValues(b *models.Build) models.JSONMap {
 	return out
 }
 
+// opsOf returns the op numbers of the commands the minion holds for a call or
+// open to an agentless kind: session.MinionOps when the minion reported ops in
+// hello or command_update (empty slice included), else the session's or build's
+// initial commands mapped through the build schema. Nil when no schema is
+// available to map build command IDs.
+func (s *Service) opsOf(ctx context.Context, session *models.MinionSession, b *models.Build) *[]uint64 {
+	if session != nil && session.CommandsAt != nil {
+		out := make([]uint64, 0, len(session.MinionOps))
+		for _, op := range session.MinionOps {
+			if op >= 1 && op <= protocol.MaxCommandNumber {
+				u := uint64(op)
+				if !slices.Contains(out, u) && len(out) < protocol.MaxBuildCommands {
+					out = append(out, u)
+				}
+			}
+		}
+		return &out
+	}
+	if b == nil && session != nil {
+		b = session.AsBuild()
+		if b == nil && s.builds != nil && session.BuildID != uuid.Nil {
+			if loaded, err := s.builds.FindByBuildID(ctx, session.BuildID); err == nil {
+				b = loaded
+			}
+		}
+	}
+	if b == nil || s.delegateSchemas == nil {
+		return nil
+	}
+	sc, err := s.delegateSchemas.SessionSchemaOf(ctx, b)
+	if err != nil || sc == nil {
+		return nil
+	}
+	cmds := b.Commands
+	if session != nil {
+		cmds = session.EffectiveCommands(b)
+	}
+	out := make([]uint64, 0, len(cmds))
+	for _, id := range cmds {
+		c, ok := sc.BuildSchema.Command(id)
+		if !ok || c.Op < 1 || c.Op > protocol.MaxCommandNumber {
+			continue
+		}
+		u := uint64(c.Op)
+		if !slices.Contains(out, u) && len(out) < protocol.MaxBuildCommands {
+			out = append(out, u)
+		}
+	}
+	return &out
+}
+
 // Keep slices used in package-level helpers when refactored.
 var _ = slices.Clone[[]string]

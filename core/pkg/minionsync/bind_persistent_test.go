@@ -42,20 +42,23 @@ func (f *fakeListener) Call(context.Context, string, channellink.Call) (protocol
 	return protocol.LinkFrame{}, nil
 }
 
-func (f *fakeListener) Open(ctx context.Context, module string, values map[string]any, _ map[string]protocol.Credential, _ [16]byte, keys *protocol.LinkKeys, _ *protocol.LinkActing, deadline time.Duration, sent func(string, uint64)) (protocol.LinkFrame, error) {
-	if keys != nil {
+func (f *fakeListener) Open(_ context.Context, _ string, o channellink.Open) (protocol.LinkFrame, error) {
+	if o.Keys != nil {
 		f.t.Error("keys to a channel that does not act as the minion")
 	}
+	if o.Ops != nil {
+		f.t.Error("ops to a channel that does not act as the minion")
+	}
 	f.mu.Lock()
-	f.opens = append(f.opens, values)
-	f.deadlines = append(f.deadlines, deadline)
+	f.opens = append(f.opens, o.Values)
+	f.deadlines = append(f.deadlines, o.Deadline)
 	request := uint64(70 + len(f.opens))
 	fail, speak, before := f.fail, f.speak, f.before
 	f.mu.Unlock()
 	if fail != nil {
 		return protocol.LinkFrame{Type: protocol.LinkAnswer, Request: 1, Failure: fail}, nil
 	}
-	sent("tcp-1", request)
+	o.Sent("tcp-1", request)
 	// The channel's socket, naming the open.
 	if _, _, ok := f.svc.OpenedFor("tcp-1", request); !ok {
 		f.t.Error("the socket's open is not waited for")

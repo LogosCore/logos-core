@@ -257,18 +257,16 @@ func (l *delegateLink) Call(ctx context.Context, module string, c channellink.Ca
 // link's open: sent says the open, and once the delegate answered that it
 // opened, the connection is the open's as a socket naming it would be
 // (made as the answer is taken).
-func (l *delegateLink) Open(ctx context.Context, module string, values map[string]any, creds map[string]protocol.Credential,
-	under [16]byte, _ *protocol.LinkKeys, _ *protocol.LinkActing, deadline time.Duration,
-	sent func(instance string, request uint64)) (protocol.LinkFrame, error) {
+func (l *delegateLink) Open(ctx context.Context, module string, o channellink.Open) (protocol.LinkFrame, error) {
 	dt, serve, _, err := l.s.delegateFor(ctx, *l.t.DelegateID, l.t.OperationID, module, l.t.Kind, l.version)
 	if err != nil {
 		return protocol.LinkFrame{}, err
 	}
 	n := l.s.nextStep(dt)
 	instance := delegateInstance(dt.id)
-	sent(instance, n)
+	o.Sent(instance, n)
 	a := l.s.ask(ctx, dt, protocol.DelegateItem{T: protocol.ItemDelegate, Task: dt.id[:], Step: protocol.DelegateOpen, N: n, Serve: serve,
-		Values: values, Credentials: creds, Under: under[:], Deadline: uint64(deadline.Milliseconds())}, deadline, module)
+		Values: o.Values, Credentials: o.Credentials, Under: o.Under[:], Deadline: uint64(o.Deadline.Milliseconds())}, o.Deadline, module)
 	// One that opened is the open's connection already (delegateAnswer).
 	return linkAnswer(a), nil
 }

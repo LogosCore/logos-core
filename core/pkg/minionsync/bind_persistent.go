@@ -514,10 +514,21 @@ func (s *Service) openTarget(ctx context.Context, t *models.MinionTarget, why bi
 	}
 	t.Calls++
 	var acting *protocol.LinkActing
+	var ops *[]uint64
 	if kind.agentless {
 		acting = s.actingOf(ctx, session)
+		ops = s.opsOf(ctx, session, b)
 	}
-	a, err := link.Open(ctx, t.ModuleName, values, creds, under, keys, acting, kind.open, sent)
+	a, err := link.Open(ctx, t.ModuleName, channellink.Open{
+		Values:      values,
+		Credentials: creds,
+		Under:       under,
+		Keys:        keys,
+		Acting:      acting,
+		Ops:         ops,
+		Deadline:    kind.open,
+		Sent:        sent,
+	})
 	if err == nil {
 		s.noteLogins(ctx, t, creds, a.Logins)
 	}

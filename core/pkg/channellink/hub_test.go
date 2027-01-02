@@ -174,13 +174,15 @@ func TestOpen(t *testing.T) {
 	}
 	defer func() { _ = ws.Close() }()
 	waitUp(t, h, "dumbo", true)
+	ops := []uint64{1, 14}
 	go func() {
 		_, b, err := ws.ReadMessage()
 		if err != nil {
 			return
 		}
 		f, _ := protocol.DecodeLinkFrame(b)
-		if f.Type != protocol.LinkOpen || f.Values["host"] != "10.0.0.5" || f.Deadline != 30000 || len(f.Under) != 16 || f.Under[0] != 9 || f.Keys == nil {
+		if f.Type != protocol.LinkOpen || f.Values["host"] != "10.0.0.5" || f.Deadline != 30000 || len(f.Under) != 16 || f.Under[0] != 9 ||
+			f.Keys == nil || f.Ops == nil || len(*f.Ops) != 2 || (*f.Ops)[0] != 1 || (*f.Ops)[1] != 14 {
 			t.Errorf("open %+v", f)
 		}
 		a, _ := protocol.EncodeLinkFrame(protocol.LinkFrame{Type: protocol.LinkAnswer, Request: f.Request})
@@ -188,13 +190,19 @@ func TestOpen(t *testing.T) {
 	}()
 	var gotInstance string
 	var gotReq uint64
-	a, err := h.Open(context.Background(), "dumbo", map[string]any{"host": "10.0.0.5"}, nil, [16]byte{9}, testKeys, nil, 0, func(instance string, req uint64) {
-		gotInstance, gotReq = instance, req
+	a, err := h.Open(context.Background(), "dumbo", Open{
+		Values: map[string]any{"host": "10.0.0.5"},
+		Under:  [16]byte{9},
+		Keys:   testKeys,
+		Ops:    &ops,
+		Sent: func(instance string, req uint64) {
+			gotInstance, gotReq = instance, req
+		},
 	})
 	if err != nil || a.Failure != nil || gotInstance != "dumbo-1" || gotReq == 0 || a.Request != gotReq {
 		t.Fatalf("open: %+v %v (sent %s %d)", a, err, gotInstance, gotReq)
 	}
-	if _, err := h.Open(context.Background(), "nope", nil, nil, [16]byte{9}, nil, nil, 0, nil); !errors.Is(err, ErrNoLink) {
+	if _, err := h.Open(context.Background(), "nope", Open{Under: [16]byte{9}}); !errors.Is(err, ErrNoLink) {
 		t.Fatalf("no link: %v", err)
 	}
 }

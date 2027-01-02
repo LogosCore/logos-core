@@ -3,9 +3,9 @@ package minionsync
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
@@ -38,6 +38,7 @@ type fakeAgentless struct {
 	// opens said the minion speaks under; replies core's replies to the
 	// minion's first words.
 	keys    []*protocol.LinkKeys
+	ops     []*[]uint64
 	unders  []uuid.UUID
 	replies [][]byte
 	spoken  sync.WaitGroup
@@ -52,6 +53,7 @@ type fakeAgentless struct {
 func (f *fakeAgentless) Call(_ context.Context, _ string, c channellink.Call) (protocol.LinkFrame, error) {
 	f.mu.Lock()
 	f.keys = append(f.keys, c.Keys)
+	f.ops = append(f.ops, c.Ops)
 	f.creds = append(f.creds, c.Credentials)
 	logins := f.logins
 	f.mu.Unlock()
@@ -87,12 +89,11 @@ func (f *fakeAgentless) Call(_ context.Context, _ string, c channellink.Call) (p
 		Data: sealedMinionMessage(f.t, c.Keys.Material, c.ID, msg.ID, out...), Peer: "203.0.113.9", Logins: logins}, nil
 }
 
-func (f *fakeAgentless) Open(_ context.Context, _ string, _ map[string]any, _ map[string]protocol.Credential, under [16]byte,
-	keys *protocol.LinkKeys, acting *protocol.LinkActing, _ time.Duration,
-	sent func(string, uint64)) (protocol.LinkFrame, error) {
+func (f *fakeAgentless) Open(_ context.Context, _ string, o channellink.Open) (protocol.LinkFrame, error) {
 	f.mu.Lock()
-	f.unders = append(f.unders, uuid.UUID(under))
-	f.keys = append(f.keys, keys)
+	f.unders = append(f.unders, uuid.UUID(o.Under))
+	f.keys = append(f.keys, o.Keys)
+	f.ops = append(f.ops, o.Ops)
 	f.mu.Unlock()
 	if f.fail != nil {
 		return protocol.LinkFrame{Type: protocol.LinkAnswer, Request: 1, Failure: f.fail}, nil
@@ -100,7 +101,7 @@ func (f *fakeAgentless) Open(_ context.Context, _ string, _ map[string]any, _ ma
 	f.mu.Lock()
 	request := uint64(80 + len(f.unders))
 	f.mu.Unlock()
-	sent("ssh-1", request)
+	o.Sent("ssh-1", request)
 	if _, _, ok := f.svc.OpenedFor("ssh-1", request); !ok {
 		f.t.Error("the socket's open is not waited for")
 	}
@@ -111,7 +112,7 @@ func (f *fakeAgentless) Open(_ context.Context, _ string, _ map[string]any, _ ma
 	f.mu.Lock()
 	f.conns = append(f.conns, c)
 	f.mu.Unlock()
-	f.speak(c, under, keys)
+	f.speak(c, o.Under, o.Keys)
 	return protocol.LinkFrame{Type: protocol.LinkAnswer, Request: request}, nil
 }
 
@@ -294,6 +295,9 @@ type keysSeen struct {
 }
 
 func (k *keysSeen) Call(ctx context.Context, module string, c channellink.Call) (protocol.LinkFrame, error) {
+	if c.Ops != nil {
+		k.t.Errorf("non-agentless call carried ops: %v", *c.Ops)
+	}
 	k.keys = append(k.keys, c.Keys)
 	return k.fakePage.Call(ctx, module, c)
 }
@@ -408,5 +412,56 @@ func TestAgentlessHelloAlone(t *testing.T) {
 	}
 	if tg := b.get(t); tg.SessionID != nil {
 		t.Fatalf("a session opened: %+v", tg)
+	}
+}
+
+func TestAgentlessOps(t *testing.T) {
+	b, ch := newAgentlessRig(t, protocol.KindBindCall)
+	b.build.Commands = []string{"shell", "ls"}
+	b.svc.delegateSchemas = fakeDelegateSchemas{b.build.ModuleName: {
+		BuildSchema: protocol.BuildSchema{
+			SchemaVersion: protocol.BuildSchemaV3,
+			Version:       1,
+			Targets:       []protocol.BuildTarget{{ID: b.build.Target, Platforms: []string{"any/any"}}},
+			Commands: []protocol.BuildCommand{
+				{ID: "shell", Op: 1},
+				{ID: "ls", Op: 2},
+				{ID: "rm", Op: 8},
+			},
+		},
+	}}
+
+	// First call (under build ID) carries the build's initial ops [1, 2].
+	tg, err := b.svc.CheckTarget(context.Background(), b.target)
+	if err != nil || tg.SessionID == nil {
+		t.Fatalf("check target: %+v %v", tg, err)
+	}
+	if len(ch.ops) != 1 || ch.ops[0] == nil || !slices.Equal(*ch.ops[0], []uint64{1, 2}) {
+		t.Fatalf("first call ops = %#v, want [1, 2]", ch.ops)
+	}
+
+	// After command_update [1, 8], the next call carries [1, 8].
+	sid := *tg.SessionID
+	if _, err := b.sendUnder(t, sid, b.keys, protocol.NewMessageID(),
+		protocol.CommandUpdateItem{T: protocol.ItemCommandUpdate, Ops: []uint64{1, 8}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.svc.CheckTarget(context.Background(), b.target); err != nil {
+		t.Fatal(err)
+	}
+	if len(ch.ops) != 2 || ch.ops[1] == nil || !slices.Equal(*ch.ops[1], []uint64{1, 8}) {
+		t.Fatalf("after command_update [1, 8]: call ops = %#v", ch.ops[1])
+	}
+
+	// After unloading all commands (ops=[]), the next call carries non-nil empty []uint64{}.
+	if _, err := b.sendUnder(t, sid, b.keys, protocol.NewMessageID(),
+		protocol.CommandUpdateItem{T: protocol.ItemCommandUpdate, Ops: []uint64{}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.svc.CheckTarget(context.Background(), b.target); err != nil {
+		t.Fatal(err)
+	}
+	if len(ch.ops) != 3 || ch.ops[2] == nil || *ch.ops[2] == nil || len(*ch.ops[2]) != 0 {
+		t.Fatalf("after empty command_update: call ops = %#v, want &[]uint64{}", ch.ops[2])
 	}
 }

@@ -60,8 +60,7 @@ import (
 // *channellink.Hub.
 type Linker interface {
 	Call(ctx context.Context, module string, c channellink.Call) (protocol.LinkFrame, error)
-	Open(ctx context.Context, module string, values map[string]any, creds map[string]protocol.Credential, under [16]byte,
-		keys *protocol.LinkKeys, acting *protocol.LinkActing, deadline time.Duration, sent func(instance string, request uint64)) (protocol.LinkFrame, error)
+	Open(ctx context.Context, module string, o channellink.Open) (protocol.LinkFrame, error)
 }
 
 // Credentials resolves the credentials a call's values name, and learns
@@ -696,7 +695,7 @@ func (s *Service) sessionSender(ctx context.Context, t *models.MinionTarget, ses
 			return nil, nil, false, fmt.Errorf("load the build: %w", err)
 		}
 	}
-	from := &sender{session: session, crypto: session.Crypto}
+	from := &sender{session: session, build: b, crypto: session.Crypto}
 	from.setCodec(session.Envelope, session.ModuleName, session.Codec, session.BuildID)
 	if err := from.readKeys(); err != nil {
 		return nil, nil, true, s.saveCall(ctx, s.stateOnly(t, models.TargetRefused, "core does not implement the session's crypto"))
@@ -857,6 +856,7 @@ func (s *Service) exchange(ctx context.Context, t *models.MinionTarget, conn *pr
 	if kind.agentless {
 		call.Keys = from.linkKeys()
 		call.Acting = s.actingOf(ctx, from.session)
+		call.Ops = s.opsOf(ctx, from.session, from.build)
 	}
 	// A call sent is waited for, whatever asked for it: an answer not taken
 	// would leave the tasks it ran unacknowledged, and the next call would

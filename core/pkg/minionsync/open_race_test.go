@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/logoscore/logos-core/core/pkg/channellink"
 	"github.com/logoscore/logos-core/core/pkg/models"
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
@@ -18,8 +19,8 @@ type lateSocket struct {
 	delay time.Duration
 }
 
-func (f lateSocket) Open(_ context.Context, _ string, _ map[string]any, _ map[string]protocol.Credential, under [16]byte, keys *protocol.LinkKeys, _ *protocol.LinkActing, _ time.Duration, sent func(string, uint64)) (protocol.LinkFrame, error) {
-	sent("ssh-1", 88)
+func (f lateSocket) Open(_ context.Context, _ string, o channellink.Open) (protocol.LinkFrame, error) {
+	o.Sent("ssh-1", 88)
 	if _, _, ok := f.svc.OpenedFor("ssh-1", 88); !ok {
 		f.t.Error("the socket's open is not waited for")
 	}
@@ -37,7 +38,7 @@ func (f lateSocket) Open(_ context.Context, _ string, _ map[string]any, _ map[st
 				// As its handler does: the socket is no one's.
 				return
 			}
-			f.speak(c, under, keys)
+			f.speak(c, o.Under, o.Keys)
 		}()
 	}
 	return protocol.LinkFrame{Type: protocol.LinkAnswer, Request: 88}, nil

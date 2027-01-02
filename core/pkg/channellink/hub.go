@@ -86,6 +86,26 @@ type Call struct {
 	// session ID is (a become): a channel acting as the minion takes it up
 	// again. nil for none.
 	Acting *protocol.LinkActing
+	// Ops, with Keys, are the op numbers of the commands the minion holds
+	// (empty when every command was unloaded); nil when not sent.
+	Ops *[]uint64
+}
+
+// Open is one request to a channel to open a bind-persistent connection to
+// the target Values say. Under is the id the minion speaks under on it; Keys,
+// Acting and Ops are Under's, for a channel that acts as the minion (an
+// agentless kind), nil for any other. Sent is told the instance and request
+// id before the open goes out, as the connection's socket may arrive before
+// the answer.
+type Open struct {
+	Values      map[string]any
+	Credentials map[string]protocol.Credential
+	Under       [16]byte
+	Keys        *protocol.LinkKeys
+	Acting      *protocol.LinkActing
+	Ops         *[]uint64
+	Deadline    time.Duration
+	Sent        func(instance string, request uint64)
 }
 
 // Up reports whether an instance of module has its link open.
@@ -121,8 +141,13 @@ func (h *Hub) Call(ctx context.Context, module string, c Call) (protocol.LinkFra
 		return protocol.LinkFrame{}, ErrNoLink
 	}
 	req := h.next.Add(1)
+	var acting *protocol.LinkActing
+	var ops *[]uint64
+	if c.Keys != nil {
+		acting, ops = c.Acting, c.Ops
+	}
 	f := protocol.LinkFrame{Type: protocol.LinkCall, Request: req, Values: c.Values, ID: c.ID[:], Data: c.Data,
-		Deadline: uint64(c.Deadline / time.Millisecond), Keys: c.Keys, Credentials: c.Credentials, Acting: c.Acting}
+		Deadline: uint64(c.Deadline / time.Millisecond), Keys: c.Keys, Credentials: c.Credentials, Acting: acting, Ops: ops}
 	b, err := protocol.EncodeLinkFrame(f)
 	if err != nil {
 		return protocol.LinkFrame{}, err
@@ -156,29 +181,24 @@ func (h *Hub) Call(ctx context.Context, module string, c Call) (protocol.LinkFra
 	}
 }
 
-// Open asks an instance of module to open a bind-persistent connection to
-// the target values say (creds the credentials they name, by id), the
-// minion to speak under under on it (keys are under's, for a channel that
-// acts as the minion; nil for any other), and
-// waits for its answer: as Call, deadline 30 seconds when it says none.
-// sent is told the instance and the request before the open goes out: the
-// connection's socket names them, and may come before the answer.
-func (h *Hub) Open(ctx context.Context, module string, values map[string]any, creds map[string]protocol.Credential, under [16]byte,
-	keys *protocol.LinkKeys, acting *protocol.LinkActing, deadline time.Duration, sent func(instance string, request uint64)) (protocol.LinkFrame, error) {
+// Open asks an instance of module to open a bind-persistent connection and
+// waits for its answer: as Call, deadline 30 seconds when o says none.
+func (h *Hub) Open(ctx context.Context, module string, o Open) (protocol.LinkFrame, error) {
 	l := h.pick(module)
 	if l == nil {
 		return protocol.LinkFrame{}, ErrNoLink
 	}
+	deadline := o.Deadline
 	if deadline <= 0 {
 		deadline = 30 * time.Second
 	}
 	req := h.next.Add(1)
-	f := protocol.LinkFrame{Type: protocol.LinkOpen, Request: req, Values: values, Credentials: creds,
+	f := protocol.LinkFrame{Type: protocol.LinkOpen, Request: req, Values: o.Values, Credentials: o.Credentials,
 		Deadline: uint64(deadline / time.Millisecond)}
-	if under != [16]byte{} {
-		f.Under, f.Keys = under[:], keys
-		if keys != nil {
-			f.Acting = acting
+	if o.Under != [16]byte{} {
+		f.Under, f.Keys = o.Under[:], o.Keys
+		if o.Keys != nil {
+			f.Acting, f.Ops = o.Acting, o.Ops
 		}
 	}
 	b, err := protocol.EncodeLinkFrame(f)
@@ -186,8 +206,8 @@ func (h *Hub) Open(ctx context.Context, module string, values map[string]any, cr
 		return protocol.LinkFrame{}, err
 	}
 	return h.ask(ctx, l, req, b, deadline, func() {
-		if sent != nil {
-			sent(l.instance, req)
+		if o.Sent != nil {
+			o.Sent(l.instance, req)
 		}
 	})
 }
