@@ -238,6 +238,11 @@ func (r *queryResolver) MinionTaskImportantCount(ctx context.Context, sessionID 
 	return r.MinionTaskResolver.MinionTaskImportantCount(ctx, sessionID)
 }
 
+// MinionTaskDays is the resolver for the minionTaskDays field.
+func (r *queryResolver) MinionTaskDays(ctx context.Context, sessionID string, timezone string, search *string, important *bool, composite *string) ([]string, error) {
+	return r.MinionTaskResolver.MinionTaskDays(ctx, sessionID, timezone, search, important, composite)
+}
+
 // MinionTunnelStreams is the resolver for the minionTunnelStreams field.
 func (r *queryResolver) MinionTunnelStreams(ctx context.Context, taskID string, last *int, before *string, search *string, state *string) (*model.MinionTunnelStreamPage, error) {
 	return r.MinionTaskResolver.MinionTunnelStreams(ctx, taskID, last, before, search, state)

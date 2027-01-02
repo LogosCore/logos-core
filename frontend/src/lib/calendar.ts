@@ -192,6 +192,128 @@ export function yearPage(y: number): number[] {
   return Array.from({ length: 12 }, (_, i) => start + i)
 }
 
+/**
+ * The day in days (sorted ascending) nearest k: within k's own month when it
+ * holds one, else within k's year, else overall (earlier on a tie). null when
+ * days is empty.
+ */
+export function nearestDay(k: DayKey, days: readonly DayKey[]): DayKey | null {
+  if (days.length === 0) return null
+  if (days.includes(k)) return k
+  const inSameMonth = days.filter((d) => sameMonth(d, k))
+  const inSameYear = inSameMonth.length > 0 ? inSameMonth : days.filter((d) => d.slice(0, 4) === k.slice(0, 4))
+  const pool = inSameYear.length > 0 ? inSameYear : days
+  const target = dayDate(k)?.getTime() ?? 0
+  let best = pool[0]
+  let bestDist = Math.abs((dayDate(best)?.getTime() ?? 0) - target)
+  for (let i = 1; i < pool.length; i++) {
+    const dist = Math.abs((dayDate(pool[i])?.getTime() ?? 0) - target)
+    if (dist < bestDist) {
+      best = pool[i]
+      bestDist = dist
+    }
+  }
+  return best
+}
+
+/**
+ * Steps through days (sorted ascending, non-empty) from k by steps (signed),
+ * stopping at the ends.
+ */
+export function stepDay(k: DayKey, days: readonly DayKey[], steps: number): DayKey {
+  if (steps === 0) return nearestDay(k, days) ?? k
+  if (steps > 0) {
+    const firstAfter = days.findIndex((d) => d > k)
+    if (firstAfter < 0) return days[days.length - 1]
+    return days[Math.min(days.length - 1, firstAfter + steps - 1)]
+  }
+  let lastBefore = -1
+  for (let i = days.length - 1; i >= 0; i--) {
+    if (days[i] < k) {
+      lastBefore = i
+      break
+    }
+  }
+  if (lastBefore < 0) return days[0]
+  return days[Math.max(0, lastBefore + steps + 1)]
+}
+
+function dayScopeBucket(k: DayKey, scope: "month" | "year" | "page"): string {
+  if (scope === "month") return k.slice(0, 7)
+  if (scope === "year") return k.slice(0, 4)
+  return String(yearPage(yearOf(k))[0]).padStart(4, "0")
+}
+
+/**
+ * The day to land on in the previous (-1) or next (1) month, year, or 12-year
+ * page of days (sorted ascending) from k; null when none exists that way.
+ */
+export function stepDayScope(
+  k: DayKey,
+  days: readonly DayKey[],
+  scope: "month" | "year" | "page",
+  dir: -1 | 1,
+): DayKey | null {
+  const cur = dayScopeBucket(k, scope)
+  let edge: DayKey | undefined
+  if (dir < 0) {
+    for (let i = days.length - 1; i >= 0; i--) {
+      if (dayScopeBucket(days[i], scope) < cur) {
+        edge = days[i]
+        break
+      }
+    }
+  } else {
+    edge = days.find((d) => dayScopeBucket(d, scope) > cur)
+  }
+  if (!edge) return null
+  const bucket = dayScopeBucket(edge, scope)
+  const inBucket = days.filter((d) => dayScopeBucket(d, scope) === bucket)
+  const aim = scope === "month" ? inMonth(k, yearOf(edge), monthOf(edge)) : inMonth(k, yearOf(edge), monthOf(k))
+  return nearestDay(aim, inBucket)
+}
+
+/**
+ * Keyboard navigation in a month's grid restricted to days (sorted ascending):
+ * ← → step a day in days, ↑ ↓ jump at least a week (or one step when closer
+ * to the end), PageUp and PageDown step a month (a year with Shift), Home and
+ * End jump to the month's first and last allowed day.
+ */
+export function moveAllowedDay(k: DayKey, key: string, shift: boolean, days: readonly DayKey[]): DayKey | null {
+  if (days.length === 0) return null
+  switch (key) {
+    case "ArrowLeft":
+      return stepDay(k, days, -1)
+    case "ArrowRight":
+      return stepDay(k, days, 1)
+    case "ArrowUp": {
+      const target = addDays(k, -7)
+      for (let i = days.length - 1; i >= 0; i--) {
+        if (days[i] <= target) return days[i]
+      }
+      return stepDay(k, days, -1)
+    }
+    case "ArrowDown": {
+      const target = addDays(k, 7)
+      const found = days.find((d) => d >= target)
+      return found ?? stepDay(k, days, 1)
+    }
+    case "PageUp":
+      return stepDayScope(k, days, shift ? "year" : "month", -1) ?? days[0]
+    case "PageDown":
+      return stepDayScope(k, days, shift ? "year" : "month", 1) ?? days[days.length - 1]
+    case "Home":
+      return days.find((d) => sameMonth(d, k)) ?? days[0]
+    case "End": {
+      for (let i = days.length - 1; i >= 0; i--) {
+        if (sameMonth(days[i], k)) return days[i]
+      }
+      return days[days.length - 1]
+    }
+  }
+  return null
+}
+
 // ---------------------------------------------------------------------------
 // Times: a datetime-local input's value, YYYY-MM-DDTHH:MM[:SS]
 // ---------------------------------------------------------------------------

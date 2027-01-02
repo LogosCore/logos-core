@@ -219,6 +219,9 @@ type IMinionTaskRepository interface {
 	// ListBySession returns a page of the session's tasks f keeps, newest
 	// first.
 	ListBySession(ctx context.Context, sessionID uuid.UUID, f MinionTaskFilter, before *MinionTaskCursor, limit int64) ([]models.MinionTask, error)
+	// DaysBySession returns the calendar days (YYYY-MM-DD in timezone) on
+	// which the session has tasks f keeps, oldest first.
+	DaysBySession(ctx context.Context, sessionID uuid.UUID, f MinionTaskFilter, timezone string) ([]string, error)
 	// CountImportant counts the session's tasks marked important.
 	CountImportant(ctx context.Context, sessionID uuid.UUID) (int64, error)
 	// SetImportant marks the task important, by by at at, or no longer
@@ -1181,7 +1184,7 @@ func (r *minionTaskRepository) FailUndelivered(ctx context.Context, sessionID, t
 	return &after, nil
 }
 
-func (r *minionTaskRepository) ListBySession(ctx context.Context, sessionID uuid.UUID, f MinionTaskFilter, before *MinionTaskCursor, limit int64) ([]models.MinionTask, error) {
+func taskListFilter(sessionID uuid.UUID, f MinionTaskFilter, before *MinionTaskCursor) bson.M {
 	filter := bson.M{"session_id": sessionID}
 	if f.Important {
 		// As the partial index has it, so the page is read from it.
@@ -1208,9 +1211,38 @@ func (r *minionTaskRepository) ListBySession(ctx context.Context, sessionID uuid
 	if len(and) > 0 {
 		filter["$and"] = and
 	}
+	return filter
+}
+
+func (r *minionTaskRepository) ListBySession(ctx context.Context, sessionID uuid.UUID, f MinionTaskFilter, before *MinionTaskCursor, limit int64) ([]models.MinionTask, error) {
 	var out []models.MinionTask
-	err := r.tasks.Find(ctx, filter).Sort("-queued_at", "-task_id").Limit(limit).All(&out)
+	err := r.tasks.Find(ctx, taskListFilter(sessionID, f, before)).Sort("-queued_at", "-task_id").Limit(limit).All(&out)
 	return out, err
+}
+
+func (r *minionTaskRepository) DaysBySession(ctx context.Context, sessionID uuid.UUID, f MinionTaskFilter, timezone string) ([]string, error) {
+	pipeline := bson.A{
+		bson.M{"$match": taskListFilter(sessionID, f, nil)},
+		bson.M{"$group": bson.M{
+			"_id": bson.M{"$dateToString": bson.M{
+				"format":   "%Y-%m-%d",
+				"date":     "$queued_at",
+				"timezone": timezone,
+			}},
+		}},
+		bson.M{"$sort": bson.M{"_id": 1}},
+	}
+	var rows []struct {
+		Day string `bson:"_id"`
+	}
+	if err := r.tasks.Aggregate(ctx, pipeline).All(&rows); err != nil {
+		return nil, err
+	}
+	days := make([]string, len(rows))
+	for i, row := range rows {
+		days[i] = row.Day
+	}
+	return days, nil
 }
 
 func (r *minionTaskRepository) CountImportant(ctx context.Context, sessionID uuid.UUID) (int64, error) {

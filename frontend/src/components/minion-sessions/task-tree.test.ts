@@ -3,6 +3,8 @@ import {
   advanceVirtualWindow,
   dayGroups,
   dayHeadings,
+  earliestRowDay,
+  findDayJumpTarget,
   TASK_LIST_FIRST_INDEX,
   taskTree,
   type TreeTask,
@@ -65,6 +67,27 @@ describe("dayGroups", () => {
 
   it("returns empty for no rows", () => {
     expect(dayGroups([], dayOf)).toEqual([])
+  })
+})
+
+describe("findDayJumpTarget", () => {
+  const days: Record<string, string> = {
+    a: "2026-12-28",
+    a1: "2026-12-28",
+    a2: "2026-12-29",
+    b: "2026-12-30",
+    c: "2026-12-30",
+  }
+  const dayKeyOf = (t: TreeTask) => days[t.id]
+
+  it("lands on a day group's first row when the day heads a group, and falls back to an unhooked subtask's row", () => {
+    const rows = taskTree(tasks)
+    expect(earliestRowDay(rows, dayKeyOf)).toBe("2026-12-28")
+    expect(findDayJumpTarget(rows, "2026-12-28", dayKeyOf)).toEqual({ taskId: "a", rowIndex: 0, groupIndex: 0 })
+    // 2026-12-29 only has subtask a2 under 2026-12-28's composite a, so it has no separate group header.
+    expect(findDayJumpTarget(rows, "2026-12-29", dayKeyOf)).toEqual({ taskId: "a2", rowIndex: 2, groupIndex: null })
+    expect(findDayJumpTarget(rows, "2026-12-30", dayKeyOf)).toEqual({ taskId: "b", rowIndex: 3, groupIndex: 1 })
+    expect(findDayJumpTarget(rows, "2026-12-25", dayKeyOf)).toBeNull()
   })
 })
 

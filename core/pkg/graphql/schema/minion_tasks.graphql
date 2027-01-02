@@ -787,6 +787,12 @@ extend type Query {
   minionTaskImportantCount(sessionId: ID!): Int!
     @hasPermission(permission: "operation:member")
 
+  # The calendar days (YYYY-MM-DD, in timezone, an IANA zone such as
+  # "Europe/Kyiv" or "UTC") on which the session has tasks matching search,
+  # important and composite, oldest first. Needs at least viewer.
+  minionTaskDays(sessionId: ID!, timezone: String!, search: String, important: Boolean, composite: ID): [String!]!
+    @hasPermission(permission: "operation:member")
+
   # A tunnel task's streams, the latest first, at most last (50 by default,
   # 200 at most), before a page's cursor: search matches the tool's address
   # and the destination, state (OPEN or ENDED) narrows them. Those core

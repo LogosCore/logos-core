@@ -9,6 +9,7 @@ import { errorMessage } from "@/components/modules/management/api-errors"
 import {
   narrows,
   useDeleteMinionTaskResult,
+  useMinionTaskDays,
   useMinionTaskImportantCount,
   useMinionTasks,
   useQueueMinionTask,
@@ -68,6 +69,7 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
   const filterKey = keyOf(filter)
   const allQ = useMinionTasks(sessionId)
   const tasksQ = useMinionTasks(sessionId, filter)
+  const taskDays = useMinionTaskDays(sessionId, filter).data
   const importantCount = useMinionTaskImportantCount(sessionId).data ?? 0
   const commandsQ = useConsoleCommands(sessionId)
   // The divider is the operator's, kept with their sessions layout.
@@ -245,6 +247,7 @@ export function SessionConsole({ sessionId }: { sessionId: string }) {
               important={important}
               onImportant={setImportant}
               importantCount={importantCount}
+              taskDays={taskDays}
               compositeLine={composite ? (compositeLine ?? "a composite task") : null}
               onAllTasks={() => showComposite("")}
               onShowComposite={showComposite}

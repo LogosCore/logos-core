@@ -16,10 +16,14 @@ import {
   monthAllowed,
   monthGrid,
   monthTitle,
+  moveAllowedDay,
   moveDay,
   moveInGrid,
+  nearestDay,
   spanAllowed,
   splitDateTime,
+  stepDay,
+  stepDayScope,
   weekdays,
   wheelSteps,
   yearAllowed,
@@ -95,6 +99,24 @@ describe("moves", () => {
   it("pages years by twelve", () => {
     expect(yearPage(2026)).toEqual([2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027])
     expect(yearPage(2028)[0]).toBe(2028)
+  })
+
+  it("navigates sparse allowed days without landing on disabled dates", () => {
+    const days = ["2026-10-15", "2026-11-10", "2026-12-01", "2026-12-20", "2027-01-01"]
+    expect(nearestDay("2026-11-25", days)).toBe("2026-11-10")
+    expect(nearestDay("2027-02-05", days)).toBe("2027-01-01")
+    expect(nearestDay("2026-11-25", [])).toBeNull()
+    expect(stepDay("2026-12-01", days, 1)).toBe("2026-12-20")
+    expect(stepDay("2026-12-01", days, -1)).toBe("2026-11-10")
+    expect(stepDay("2027-01-01", days, 3)).toBe("2027-01-01")
+    expect(stepDayScope("2027-01-01", days, "month", -1)).toBe("2026-12-01")
+    expect(stepDayScope("2026-10-15", days, "month", -1)).toBeNull()
+    expect(stepDayScope("2026-12-20", days, "year", 1)).toBe("2027-01-01")
+    expect(moveAllowedDay("2026-12-01", "ArrowRight", false, days)).toBe("2026-12-20")
+    expect(moveAllowedDay("2026-12-20", "ArrowUp", false, days)).toBe("2026-12-01")
+    expect(moveAllowedDay("2026-12-20", "Home", false, days)).toBe("2026-12-01")
+    expect(moveAllowedDay("2026-12-01", "End", false, days)).toBe("2026-12-20")
+    expect(moveAllowedDay("2027-01-01", "PageUp", false, days)).toBe("2026-12-01")
   })
 })
 

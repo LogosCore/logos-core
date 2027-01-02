@@ -111,6 +111,55 @@ export function dayGroups<T extends TreeTask>(
   return groups
 }
 
+/** Where jumping to a calendar day lands in the grouped task tree. */
+export interface DayJumpTarget {
+  taskId: string
+  rowIndex: number
+  /** The DayGroup index when the day has a heading of its own; null for a subtask under an earlier day's composite task. */
+  groupIndex: number | null
+}
+
+/**
+ * Finds where day (YYYY-MM-DD) starts in rows (taskTree): its day group's
+ * first row when day heads a group, else the first row queued on day.
+ */
+export function findDayJumpTarget<T extends TreeTask>(
+  rows: readonly TaskTreeRow<T>[],
+  day: string,
+  dayKeyOf: (t: T) => string,
+): DayJumpTarget | null {
+  let last: string | null = null
+  let group = -1
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]
+    if (r.sub && !r.hook) continue
+    const k = dayKeyOf(r.task)
+    if (k !== last) {
+      last = k
+      group++
+      if (k === day) return { taskId: r.task.id, rowIndex: i, groupIndex: group }
+    }
+  }
+  const idx = rows.findIndex((r) => dayKeyOf(r.task) === day)
+  return idx >= 0 ? { taskId: rows[idx].task.id, rowIndex: idx, groupIndex: null } : null
+}
+
+/**
+ * The earliest calendar day (YYYY-MM-DD) among rows, or null when empty: once
+ * !hasOlder or earliestRowDay < targetDay, every task of targetDay is loaded.
+ */
+export function earliestRowDay<T extends TreeTask>(
+  rows: readonly TaskTreeRow<T>[],
+  dayKeyOf: (t: T) => string,
+): string | null {
+  let earliest: string | null = null
+  for (const r of rows) {
+    const k = dayKeyOf(r.task)
+    if (earliest === null || k < earliest) earliest = k
+  }
+  return earliest
+}
+
 /** Where a bottom-anchored virtual list starts counting, so prepended older pages keep every shown row's index. */
 export const TASK_LIST_FIRST_INDEX = 1_000_000_000
 

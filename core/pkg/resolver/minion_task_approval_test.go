@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,26 @@ func (h *heldTasks) FindByTaskID(_ context.Context, id uuid.UUID) (*models.Minio
 	}
 	c := *t
 	return &c, nil
+}
+
+func (h *heldTasks) DaysBySession(_ context.Context, sessionID uuid.UUID, f repository.MinionTaskFilter, tz string) ([]string, error) {
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]struct{}{}
+	for _, t := range h.byID {
+		if t.SessionID != sessionID || (f.Important && t.ImportantAt == nil) {
+			continue
+		}
+		seen[t.QueuedAt.In(loc).Format("2006-01-02")] = struct{}{}
+	}
+	days := make([]string, 0, len(seen))
+	for d := range seen {
+		days = append(days, d)
+	}
+	slices.Sort(days)
+	return days, nil
 }
 
 func (h *heldTasks) Approve(_ context.Context, id uuid.UUID, state string, drop bool, by uuid.UUID, at time.Time) (*models.MinionTask, error) {
@@ -179,5 +200,39 @@ func TestHoldForApproval(t *testing.T) {
 	holdForApproval(context.Background(), free)
 	if free.State != models.MinionTaskQueued || free.ApprovalUntil != nil {
 		t.Fatalf("%+v", free)
+	}
+}
+
+func TestMinionTaskDays(t *testing.T) {
+	r, h, ctx, add := approvalWorld(t)
+	id1 := add(func(task *models.MinionTask) {
+		task.QueuedAt = time.Date(2026, 12, 31, 22, 30, 0, 0, time.UTC)
+	})
+	add(func(task *models.MinionTask) {
+		at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+		task.QueuedAt, task.ImportantAt = at, &at
+	})
+	sid := h.byID[id1].SessionID.String()
+
+	// 22:30 UTC on Dec 31 is Jan 1 in UTC+2 (Europe/Kyiv).
+	days, err := r.MinionTaskDays(ctx, sid, "Europe/Kyiv", nil, nil, nil)
+	if err != nil || !slices.Equal(days, []string{"2026-12-20", "2027-01-01"}) {
+		t.Fatalf("Europe/Kyiv: %v %v", days, err)
+	}
+	days, err = r.MinionTaskDays(ctx, sid, "", nil, nil, nil)
+	if err != nil || !slices.Equal(days, []string{"2026-12-20", "2026-12-31"}) {
+		t.Fatalf("blank tz -> UTC: %v %v", days, err)
+	}
+	imp := true
+	days, err = r.MinionTaskDays(ctx, sid, "UTC", nil, &imp, nil)
+	if err != nil || !slices.Equal(days, []string{"2026-12-20"}) {
+		t.Fatalf("important only: %v %v", days, err)
+	}
+	if _, err := r.MinionTaskDays(ctx, sid, "Mars/Olympus", nil, nil, nil); err == nil || !strings.Contains(err.Error(), "invalid timezone") {
+		t.Fatalf("bad timezone: %v", err)
+	}
+	bad := "not-a-uuid"
+	if _, err := r.MinionTaskDays(ctx, sid, "UTC", nil, nil, &bad); err == nil {
+		t.Fatal("expected invalid composite ID error")
 	}
 }

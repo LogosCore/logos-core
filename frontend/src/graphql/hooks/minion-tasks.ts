@@ -39,6 +39,7 @@ import {
   MinionTaskDocumentDocument,
   MinionTaskFeedbackDocument,
   MinionTaskImportantCountDocument,
+  MinionTaskDaysDocument,
   MinionTaskTableDocument,
   MinionTaskEventSequenceDocument,
   MinionTaskEventsDocument,
@@ -94,6 +95,12 @@ export const minionTaskKeys = {
   list: (sessionId: string, f: MinionTaskFilter) =>
     [...minionTaskKeys.session(sessionId), { search: f.search.trim(), important: f.important, composite: f.composite }] as const,
   importantCount: (sessionId: string) => [...minionTaskKeys.all, "importantCount", sessionId] as const,
+  sessionTaskDays: (sessionId: string) => [...minionTaskKeys.all, "taskDays", sessionId] as const,
+  taskDays: (sessionId: string, f: MinionTaskFilter, timezone: string) =>
+    [
+      ...minionTaskKeys.sessionTaskDays(sessionId),
+      { search: f.search.trim(), important: f.important, composite: f.composite, timezone },
+    ] as const,
   commands: (sessionId: string) => [...minionTaskKeys.all, "commands", sessionId] as const,
   commandCatalog: (sessionId: string) => [...minionTaskKeys.all, "commandCatalog", sessionId] as const,
   desktopSettings: (front: string) => [...minionTaskKeys.all, "desktopSettings", front] as const,
@@ -325,6 +332,34 @@ export function useMinionTaskImportantCount(sessionId: string) {
     queryKey: minionTaskKeys.importantCount(sessionId),
     queryFn: () => graphqlClient(MinionTaskImportantCountDocument, { sessionId }),
     select: (data) => data.minionTaskImportantCount,
+    enabled: sessionId !== "",
+  })
+}
+
+function browserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+  } catch {
+    return "UTC"
+  }
+}
+
+/** The calendar days (YYYY-MM-DD, in this browser's time zone) on which the session has tasks filter keeps. */
+export function useMinionTaskDays(sessionId: string, filter: MinionTaskFilter = NO_TASK_FILTER) {
+  const timezone = browserTimezone()
+  const search = filter.search.trim()
+  return useQuery({
+    queryKey: minionTaskKeys.taskDays(sessionId, filter, timezone),
+    queryFn: () =>
+      graphqlClient(MinionTaskDaysDocument, {
+        sessionId,
+        timezone,
+        search: search || null,
+        important: filter.important || null,
+        composite: filter.composite || null,
+      }),
+    select: (data) => data.minionTaskDays,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === sessionId ? prev : undefined),
     enabled: sessionId !== "",
   })
 }
@@ -749,6 +784,9 @@ export function upsertMinionTask(queryClient: QueryClient, task: MinionTaskField
   }
   if (flipped || (!held && task.importantAt)) {
     void queryClient.invalidateQueries({ queryKey: minionTaskKeys.importantCount(task.sessionId) })
+  }
+  if (flipped || !held || task.rev === 1) {
+    void queryClient.invalidateQueries({ queryKey: minionTaskKeys.sessionTaskDays(task.sessionId) })
   }
   if (task.command === "load" || task.command === "unload" || task.rev === 1 || task.doneAt != null) {
     void queryClient.invalidateQueries({ queryKey: minionTaskKeys.commandCatalog(task.sessionId) })

@@ -26,6 +26,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import type { MinionTaskFilter } from "@/graphql/hooks/minion-tasks"
 import { useNow } from "@/hooks/use-now"
 import { useSteadyTitle } from "@/hooks/use-steady-title"
+import { dayKey, type DayKey } from "@/lib/calendar"
 import { dayGroup, formatAbsolute } from "@/lib/relative-time"
 import { formatDateTime } from "@/lib/date-format"
 import { cn } from "@/lib/utils"
@@ -44,11 +45,14 @@ import { subtaskText } from "./composite-values"
 import {
   advanceVirtualWindow,
   dayGroups,
+  earliestRowDay,
+  findDayJumpTarget,
   TASK_LIST_FIRST_INDEX,
   type TaskTreePlace,
   type TaskTreeRow,
   type VirtualWindow,
 } from "./task-tree"
+import { TaskDateJump } from "./task-date-jump"
 import { commentAuthorOf, firstCommentLine, issuerOf } from "./task-issuer"
 import "./task-list.css"
 
@@ -125,6 +129,7 @@ export function TaskList({
   important,
   onImportant,
   importantCount,
+  taskDays,
   compositeLine,
   onAllTasks,
   onShowComposite,
@@ -162,6 +167,8 @@ export function TaskList({
   onImportant: (on: boolean) => void
   /** How many of the session's tasks are marked important. */
   importantCount: number
+  /** Calendar days (YYYY-MM-DD) in this session matching filter, including older unloaded pages. */
+  taskDays?: readonly DayKey[]
   /** The composite task the list is narrowed to, with its subtasks, as its line says it; null for every task. */
   compositeLine: string | null
   /** Goes back to every task. */
@@ -202,6 +209,11 @@ export function TaskList({
   })
   const atBottom = atBottomState.key === shownKey ? atBottomState.atBottom : true
 
+  const [jumpRequest, setJumpRequest] = useState<{ key: string; follow: number; day: DayKey; id: number } | null>(null)
+  const handledJumpRef = useRef(0)
+  const activeJump =
+    jumpRequest && jumpRequest.key === shownKey && jumpRequest.follow === followTrigger ? jumpRequest : null
+
   // Scroll to the newest task only when the user explicitly requests it
   // (runs a command, presses End, clicks Latest / New task banner).
   const lastFollowTrigger = useRef(followTrigger)
@@ -233,6 +245,38 @@ export function TaskList({
   }, [selectedId, rows])
 
   const selected = selectedId ? rows.find((r) => r.task.id === selectedId)?.task : undefined
+  const activeDay = selected ? dayKey(new Date(selected.queuedAt)) : null
+  const availableDays = useMemo(() => {
+    const set = new Set<DayKey>(stale ? undefined : taskDays)
+    for (const r of rows) set.add(dayKey(new Date(r.task.queuedAt)))
+    return [...set].sort()
+  }, [rows, stale, taskDays])
+  const earliestDay = useMemo(() => earliestRowDay(rows, (t) => dayKey(new Date(t.queuedAt))), [rows])
+  const jumping =
+    activeJump !== null && (stale || loading || (hasOlder && (earliestDay === null || earliestDay >= activeJump.day)))
+
+  // Jump to a picked calendar day: fetch older pages until the entire day is
+  // loaded (or no older pages remain), then select and scroll to its start.
+  useEffect(() => {
+    if (!activeJump || handledJumpRef.current === activeJump.id || stale || loading) return
+    if (hasOlder && (earliestDay === null || earliestDay >= activeJump.day)) {
+      if (!loadingOlder) onLoadOlder()
+      return
+    }
+    handledJumpRef.current = activeJump.id
+    const target = findDayJumpTarget(rows, activeJump.day, (t) => dayKey(new Date(t.queuedAt)))
+    if (!target) return
+    onSelect(target.taskId)
+    const id = requestAnimationFrame(() => {
+      if (target.groupIndex !== null) {
+        virtuosoRef.current?.scrollToIndex({ groupIndex: target.groupIndex, align: "start" })
+      } else {
+        virtuosoRef.current?.scrollToIndex({ index: target.rowIndex, align: "start" })
+      }
+    })
+    return () => cancelAnimationFrame(id)
+  }, [activeJump, stale, loading, earliestDay, rows, hasOlder, loadingOlder, onLoadOlder, onSelect])
+
   const groups = useMemo(() => {
     const now = new Date(nowMs)
     return dayGroups(rows, (t) => dayGroup(t.queuedAt, now))
@@ -241,6 +285,7 @@ export function TaskList({
   const virtuosoContext = useMemo<TaskListContext>(() => ({ loadingOlder }), [loadingOlder])
 
   const jumpToLatest = () => {
+    setJumpRequest(null)
     onFollow()
     if (rows.length > 0) {
       virtuosoRef.current?.scrollToIndex({ index: "LAST", align: "end" })
@@ -276,6 +321,14 @@ export function TaskList({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" onKeyDown={onPaneKeyDown}>
       <div className="flex items-center gap-1 border-b px-2 py-1">
+        <TaskDateJump
+          days={availableDays}
+          activeDay={activeDay}
+          jumping={jumping}
+          onJump={(day) =>
+            setJumpRequest((prev) => ({ key: shownKey, follow: followTrigger, day, id: (prev?.id ?? 0) + 1 }))
+          }
+        />
         <div className="relative min-w-0 flex-1">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input

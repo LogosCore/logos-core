@@ -35,6 +35,7 @@ import (
 // answered (models.MinionTask; pkg/minionsync delivers them).
 type IMinionTaskResolver interface {
 	MinionTasks(ctx context.Context, sessionID string, last *int, before, search *string, important *bool, composite *string) (*model.MinionTaskPage, error)
+	MinionTaskDays(ctx context.Context, sessionID, timezone string, search *string, important *bool, composite *string) ([]string, error)
 	MinionTaskImportantCount(ctx context.Context, sessionID string) (int, error)
 	// Feedback is MinionTask.feedback: what its minion said of it.
 	Feedback(ctx context.Context, t *model.MinionTask) ([]*model.MinionFeedback, error)
@@ -412,6 +413,21 @@ func (r *minionTaskResolver) SessionOf(ctx context.Context, sessionID string) (*
 	return r.session(ctx, sessionID, models.OperationRoleViewer)
 }
 
+func parseTaskFilter(ctx context.Context, search *string, important *bool, composite *string) (repository.MinionTaskFilter, error) {
+	filter := repository.MinionTaskFilter{Important: important != nil && *important}
+	if search != nil {
+		filter.Search = *search
+	}
+	if composite != nil && *composite != "" {
+		id, err := uuid.Parse(*composite)
+		if err != nil {
+			return repository.MinionTaskFilter{}, moduleGQLError(ctx, errCodeBadUserInput, "invalid composite task ID")
+		}
+		filter.Composite = &id
+	}
+	return filter, nil
+}
+
 func (r *minionTaskResolver) MinionTasks(ctx context.Context, sessionID string, last *int, before, search *string, important *bool,
 	composite *string) (*model.MinionTaskPage, error) {
 	s, err := r.session(ctx, sessionID, models.OperationRoleViewer)
@@ -428,16 +444,9 @@ func (r *minionTaskResolver) MinionTasks(ctx context.Context, sessionID string, 
 			return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid cursor")
 		}
 	}
-	filter := repository.MinionTaskFilter{Important: important != nil && *important}
-	if search != nil {
-		filter.Search = *search
-	}
-	if composite != nil && *composite != "" {
-		id, err := uuid.Parse(*composite)
-		if err != nil {
-			return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid composite task ID")
-		}
-		filter.Composite = &id
+	filter, err := parseTaskFilter(ctx, search, important, composite)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := r.tasks.ListBySession(ctx, s.SessionID, filter, cursor, int64(limit+1))
 	if err != nil {
@@ -458,6 +467,29 @@ func (r *minionTaskResolver) MinionTasks(ctx context.Context, sessionID string, 
 		page.Nodes = append(page.Nodes, m)
 	}
 	return page, nil
+}
+
+func (r *minionTaskResolver) MinionTaskDays(ctx context.Context, sessionID, timezone string, search *string, important *bool,
+	composite *string) ([]string, error) {
+	s, err := r.session(ctx, sessionID, models.OperationRoleViewer)
+	if err != nil {
+		return nil, err
+	}
+	tz := strings.TrimSpace(timezone)
+	if tz == "" {
+		tz = "UTC"
+	} else if _, err := time.LoadLocation(tz); err != nil {
+		return nil, moduleGQLError(ctx, errCodeBadUserInput, "invalid timezone")
+	}
+	filter, err := parseTaskFilter(ctx, search, important, composite)
+	if err != nil {
+		return nil, err
+	}
+	days, err := r.tasks.DaysBySession(ctx, s.SessionID, filter, tz)
+	if err != nil {
+		return nil, fmt.Errorf("list task days: %w", err)
+	}
+	return days, nil
 }
 
 // sessionBuild returns the session's build metadata and resolved build schema

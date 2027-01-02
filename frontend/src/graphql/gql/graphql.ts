@@ -4263,6 +4263,7 @@ export type Query = {
   minionTarget?: Maybe<MinionTarget>;
   minionTargets: MinionTargetConnection;
   minionTask?: Maybe<MinionTask>;
+  minionTaskDays: Array<Scalars['String']['output']>;
   minionTaskEventSequence: MinionTaskEventSequence;
   minionTaskEvents: MinionTaskEventConnection;
   minionTaskImportantCount: Scalars['Int']['output'];
@@ -4673,6 +4674,15 @@ export type QueryMinionTargetsArgs = {
 
 export type QueryMinionTaskArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryMinionTaskDaysArgs = {
+  composite?: InputMaybe<Scalars['ID']['input']>;
+  important?: InputMaybe<Scalars['Boolean']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  sessionId: Scalars['ID']['input'];
+  timezone: Scalars['String']['input'];
 };
 
 
@@ -7598,6 +7608,17 @@ export type MinionTaskImportantCountQueryVariables = Exact<{
 
 
 export type MinionTaskImportantCountQuery = { minionTaskImportantCount: number };
+
+export type MinionTaskDaysQueryVariables = Exact<{
+  sessionId: Scalars['ID']['input'];
+  timezone: Scalars['String']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+  important?: InputMaybe<Scalars['Boolean']['input']>;
+  composite?: InputMaybe<Scalars['ID']['input']>;
+}>;
+
+
+export type MinionTaskDaysQuery = { minionTaskDays: Array<string> };
 
 export type MinionTaskDocumentQueryVariables = Exact<{
   id: Scalars['ID']['input'];
@@ -18564,6 +18585,17 @@ export const MinionTaskImportantCountDocument = new TypedDocumentString(`
   minionTaskImportantCount(sessionId: $sessionId)
 }
     `) as unknown as TypedDocumentString<MinionTaskImportantCountQuery, MinionTaskImportantCountQueryVariables>;
+export const MinionTaskDaysDocument = new TypedDocumentString(`
+    query MinionTaskDays($sessionId: ID!, $timezone: String!, $search: String, $important: Boolean, $composite: ID) {
+  minionTaskDays(
+    sessionId: $sessionId
+    timezone: $timezone
+    search: $search
+    important: $important
+    composite: $composite
+  )
+}
+    `) as unknown as TypedDocumentString<MinionTaskDaysQuery, MinionTaskDaysQueryVariables>;
 export const MinionTaskDocumentDocument = new TypedDocumentString(`
     query MinionTaskDocument($id: ID!) {
   minionTask(id: $id) {

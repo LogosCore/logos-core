@@ -464,6 +464,12 @@ export const MinionTaskImportantCountQuery = graphql(`
   }
 `)
 
+export const MinionTaskDaysQuery = graphql(`
+  query MinionTaskDays($sessionId: ID!, $timezone: String!, $search: String, $important: Boolean, $composite: ID) {
+    minionTaskDays(sessionId: $sessionId, timezone: $timezone, search: $search, important: $important, composite: $composite)
+  }
+`)
+
 // The task as core keeps it, for the console's JSON tab (debugging).
 export const MinionTaskDocumentQuery = graphql(`
   query MinionTaskDocument($id: ID!) {
