@@ -145,6 +145,46 @@ export function SessionFilterEditor({
   )
 }
 
+/** The table's cross-column search, edited in a popover from the menu or its chip. */
+export function SessionSearchEditor({
+  initial,
+  onApply,
+  onClear,
+}: {
+  initial: string
+  onApply: (search: string) => void
+  onClear: () => void
+}) {
+  const [draft, setDraft] = useState(initial)
+  const trimmed = draft.trim()
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (trimmed) onApply(trimmed)
+        else if (initial) onClear()
+      }}
+    >
+      <div className="text-sm font-medium">Search sessions</div>
+      <Input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder="Host, user, IP, #number, UUID…"
+      />
+      <div className="flex justify-between gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onClear} disabled={!initial}>
+          Clear
+        </Button>
+        <Button type="submit" size="sm" disabled={!trimmed}>
+          Apply
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 /** The values to pick from: the operation's own, from core; yes / no for a flag. */
 function ValueList({
   column,

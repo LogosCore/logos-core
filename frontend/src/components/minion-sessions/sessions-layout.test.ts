@@ -362,6 +362,24 @@ describe("live updates", () => {
     vi.advanceTimersByTime(REFRESH_WINDOW_MS)
     expect(invalidate).toHaveBeenCalledWith({ queryKey: minionSessionKeys.lists(), exact: false }, { cancelRefetch: false })
   })
+
+  test("a searched list patches check-ins in place and refetches when a searched field changes", () => {
+    const qc = new QueryClient()
+    const searched = minionSessionKeys.infiniteList(params({ search: "web01" }))
+    qc.setQueryData(searched, listData(session("a")))
+    const invalidate = vi.spyOn(qc, "invalidateQueries")
+
+    applyMinionSessionEvent(qc, "UPDATED", session("a", { lastSeenAt: "2026-10-30T10:00:05Z" }))
+    vi.advanceTimersByTime(REFRESH_WINDOW_MS)
+    expect(invalidate).not.toHaveBeenCalled()
+    expect(qc.getQueryData<ReturnType<typeof listData>>(searched)!.pages[0].minionSessions.edges[0].node.lastSeenAt).toBe(
+      "2026-10-30T10:00:05Z",
+    )
+
+    applyMinionSessionEvent(qc, "UPDATED", session("a", { description: "domain controller" }))
+    vi.advanceTimersByTime(REFRESH_WINDOW_MS)
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: searched, exact: true }, { cancelRefetch: false })
+  })
 })
 
 describe("column widths", () => {

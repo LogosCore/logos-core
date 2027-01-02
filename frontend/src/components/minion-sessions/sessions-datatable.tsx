@@ -48,6 +48,7 @@ import {
   MessageSquareWarningIcon,
   PencilIcon,
   PinIcon,
+  SearchIcon,
   ServerIcon,
   SquareTerminalIcon,
   FolderTreeIcon,
@@ -111,7 +112,7 @@ import type { ModuleIconSvgs } from "@/components/modules/module-icon-values"
 import { SessionCell } from "./session-cells"
 import { FeedbackCounts } from "./feedback-parts"
 import { SessionFire } from "./session-fire"
-import { SessionFilterEditor } from "./session-filter-editor"
+import { SessionFilterEditor, SessionSearchEditor } from "./session-filter-editor"
 import { SessionDescriptionDialog } from "./session-description-dialog"
 import { SessionWebDavDialog } from "./session-webdav-dialog"
 import type { SessionMarkTarget } from "./session-mark-dialog"
@@ -197,11 +198,19 @@ interface FilterTarget {
   anchor: HTMLElement
 }
 
+/** Where the table's search editor is open: the element it hangs from, and which edge. */
+interface SearchTarget {
+  anchor: HTMLElement
+  align: "start" | "end"
+}
+
 export function SessionsDatatable({
   operationId,
   canWrite,
   archived,
   onArchivedChange,
+  search = "",
+  onSearchChange,
   layout,
   onLayoutChange,
   onInteract,
@@ -229,6 +238,9 @@ export function SessionsDatatable({
   /** The archived sessions are listed instead of the others. */
   archived: boolean
   onArchivedChange: (archived: boolean) => void
+  /** The table's cross-column search text; "" for none. */
+  search?: string
+  onSearchChange?: (search: string) => void
   layout: SessionsLayout
   onLayoutChange: (layout: SessionsLayout | null) => void
   /** Opens the session in the work pane below. */
@@ -252,6 +264,10 @@ export function SessionsDatatable({
   // No clock here: the cells that count time read it themselves
   // (session-cells.tsx), so a tick re-renders them, not the table.
   const [filterTarget, setFilterTarget] = useState<FilterTarget | null>(null)
+  const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null)
+  const searchChipRef = useRef<HTMLSpanElement>(null)
+  const columnsButtonRef = useRef<HTMLButtonElement>(null)
+  const activeSearch = search.trim() || null
   // The session whose description is being edited.
   const [describing, setDescribing] = useState<MinionSessionFieldsFragment | null>(null)
   // The session whose WebDAV connection info is shown.
@@ -270,7 +286,7 @@ export function SessionsDatatable({
     const kinds = factoryKindsByName(kindsQuery.data?.factoryKinds ?? [])
     return (s: MinionSessionFieldsFragment) => kinds.get(s.moduleName)?.persistedSessions === true
   }, [kindsQuery.data])
-  const matchAddress = useMemo(() => addressMatcher(layout.filters, null), [layout.filters])
+  const matchAddress = useMemo(() => addressMatcher(layout.filters, activeSearch), [layout.filters, activeSearch])
   const { mutate: pick } = setAddress
   const ctx = useMemo(
     () => ({
@@ -286,7 +302,7 @@ export function SessionsDatatable({
 
   // The selection for bulk actions, made under this view and these filters
   // (session-selection.ts): a change to either empties it.
-  const scope = JSON.stringify([archived, layout.filters])
+  const scope = JSON.stringify([archived, activeSearch, layout.filters])
   const [selectionState, setSelection] = useState<SessionSelection>(() => emptySelection(scope))
   const selection = selectionIn(selectionState, scope)
   const order = useMemo(() => sessions.map((s) => s.id), [sessions])
@@ -380,6 +396,14 @@ export function SessionsDatatable({
     const el = anchor ?? cells.current.get(column)
     if (el) setFilterTarget({ column, anchor: el })
   }
+  const openSearch = (column?: SessionColumnId | null, anchor?: HTMLElement | null, align: "start" | "end" = "start") => {
+    const el = anchor ?? searchChipRef.current ?? (column ? cells.current.get(column) : null) ?? headerBar.current
+    if (el) setSearchTarget({ anchor: el, align: anchor ? align : "start" })
+  }
+  const clearAllFilters = () => {
+    if (layout.filters.length > 0) onLayoutChange({ ...layout, filters: [] })
+    onSearchChange?.("")
+  }
 
   const slowLoad = useDelayedFlag(isLoading, PLACEHOLDER_DELAY_MS)
   const showEmpty = !isLoading && sessions.length === 0
@@ -469,10 +493,14 @@ export function SessionsDatatable({
               ))}
               <div className={cn(PINNED_HEADER, PIN_RIGHT, "justify-self-end")}>
                 <ColumnsButton
+                  buttonRef={columnsButtonRef}
                   layout={layout}
                   onLayoutChange={onLayoutChange}
                   archived={archived}
                   onArchivedChange={onArchivedChange}
+                  hasSearch={activeSearch !== null}
+                  onSearch={onSearchChange ? () => openSearch(null, columnsButtonRef.current, "end") : undefined}
+                  onClearSearch={onSearchChange ? () => onSearchChange("") : undefined}
                 />
               </div>
             </div>
@@ -484,6 +512,10 @@ export function SessionsDatatable({
         column={menuColumn}
         archived={archived}
         onArchivedChange={onArchivedChange}
+        hasSearch={activeSearch !== null}
+        onSearch={onSearchChange ? (col) => openSearch(col) : undefined}
+        onClearSearch={onSearchChange ? () => onSearchChange("") : undefined}
+        onClearAllFilters={clearAllFilters}
         layout={layout}
         onLayoutChange={onLayoutChange}
         onFilter={(column) => openFilter(column)}
@@ -501,6 +533,7 @@ export function SessionsDatatable({
               folders={folders}
               operationId={operationId}
               archived={archived}
+              search={activeSearch}
               canWrite={canWrite}
               selection={selection}
               picked={picked}
@@ -518,7 +551,9 @@ export function SessionsDatatable({
                     const { setMinionSessionsMark: marked } = await markMany({
                       operationId,
                       mark,
-                      ...(selection.all ? { matching: { archived, folderId: folders.current, filters: layout.filters } } : { ids: picked }),
+                      ...(selection.all
+                        ? { matching: { archived, folderId: folders.current, search: activeSearch, filters: layout.filters } }
+                        : { ids: picked }),
                     })
                     toast.success(`${mark ? "Marked" : "Cleared the marks of"} ${marked} ${marked === 1 ? "session" : "sessions"}`)
                     clearSelection()
@@ -529,10 +564,14 @@ export function SessionsDatatable({
             />
           ) : null
         }
+        search={activeSearch}
+        searchChipRef={searchChipRef}
+        onEditSearch={(anchor) => openSearch(null, anchor)}
+        onClearSearch={() => onSearchChange?.("")}
         layout={layout}
         onEdit={(column, anchor) => openFilter(column, anchor)}
         onRemove={(column) => onLayoutChange(setFilter(layout, column, null))}
-        onClearAll={() => onLayoutChange({ ...layout, filters: [] })}
+        onClearAll={clearAllFilters}
       />
       {/* Edge to edge: no card around it, a line where the divider below starts. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden border-b bg-card">
@@ -613,7 +652,18 @@ export function SessionsDatatable({
                     <SessionMenu
                       copyCell={copyCell}
                       folders={folders}
-                      table={{ column: copyColumn, archived, onArchivedChange, layout, onLayoutChange, folders }}
+                      table={{
+                        column: copyColumn,
+                        archived,
+                        onArchivedChange,
+                        hasSearch: activeSearch !== null,
+                        onSearch: onSearchChange ? (col) => openSearch(col) : undefined,
+                        onClearSearch: onSearchChange ? () => onSearchChange("") : undefined,
+                        onClearAllFilters: clearAllFilters,
+                        layout,
+                        onLayoutChange,
+                        folders,
+                      }}
                       session={s}
                       canWrite={canWrite}
                       persistable={persistable(s)}
@@ -708,6 +758,24 @@ export function SessionsDatatable({
       {/* Its code (the icon picker and the icon catalogs) the first time a
           mark is set, then kept mounted so it closes as it opened. */}
       {(marking !== null || markDialogCode.current()) && <MarkDialog target={marking} onClose={() => setMarking(null)} />}
+      <Popover open={searchTarget !== null} onOpenChange={(open) => !open && setSearchTarget(null)}>
+        <PopoverContent anchor={searchTarget?.anchor} align={searchTarget?.align ?? "start"} className="w-72">
+          {searchTarget && (
+            <SessionSearchEditor
+              key={activeSearch ?? ""}
+              initial={activeSearch ?? ""}
+              onApply={(next) => {
+                onSearchChange?.(next)
+                setSearchTarget(null)
+              }}
+              onClear={() => {
+                onSearchChange?.("")
+                setSearchTarget(null)
+              }}
+            />
+          )}
+        </PopoverContent>
+      </Popover>
       <Popover open={filterTarget !== null} onOpenChange={(open) => !open && setFilterTarget(null)}>
         <PopoverContent anchor={filterTarget?.anchor} align="start" className="w-72">
           {filterTarget && filterColumn && (
@@ -909,6 +977,10 @@ function HeaderMenu({
   column,
   archived,
   onArchivedChange,
+  hasSearch,
+  onSearch,
+  onClearSearch,
+  onClearAllFilters,
   layout,
   onLayoutChange,
   onFilter,
@@ -917,6 +989,10 @@ function HeaderMenu({
   column: SessionColumnId | null
   archived: boolean
   onArchivedChange: (archived: boolean) => void
+  hasSearch: boolean
+  onSearch?: (column: SessionColumnId | null) => void
+  onClearSearch?: () => void
+  onClearAllFilters: () => void
   layout: SessionsLayout
   onLayoutChange: (layout: SessionsLayout | null) => void
   onFilter: (column: SessionColumnId) => void
@@ -996,6 +1072,10 @@ function HeaderMenu({
         column={column}
         archived={archived}
         onArchivedChange={onArchivedChange}
+        hasSearch={hasSearch}
+        onSearch={onSearch}
+        onClearSearch={onClearSearch}
+        onClearAllFilters={onClearAllFilters}
         layout={layout}
         onLayoutChange={onLayoutChange}
         folders={folders}
@@ -1006,13 +1086,17 @@ function HeaderMenu({
 
 /**
  * The table's own items, the same in the header's menu and a row's, last in
- * both: which columns show (one added beside the column the menu is about),
- * archived sessions, the filters, the layout's reset.
+ * both: search, which columns show (one added beside the column the menu is
+ * about), archived sessions, the filters, the layout's reset.
  */
 function TableMenuItems({
   column,
   archived,
   onArchivedChange,
+  hasSearch,
+  onSearch,
+  onClearSearch,
+  onClearAllFilters,
   layout,
   onLayoutChange,
   folders,
@@ -1021,11 +1105,27 @@ function TableMenuItems({
   column: SessionColumnId | null
   archived: boolean
   onArchivedChange: (archived: boolean) => void
+  hasSearch: boolean
+  onSearch?: (column: SessionColumnId | null) => void
+  onClearSearch?: () => void
+  onClearAllFilters: () => void
   layout: SessionsLayout
   onLayoutChange: (layout: SessionsLayout | null) => void
 }) {
   return (
     <>
+      {onSearch && (
+        <ContextMenuItem onClick={() => onSearch(column)}>
+          <SearchIcon />
+          {hasSearch ? "Edit search…" : "Search…"}
+        </ContextMenuItem>
+      )}
+      {hasSearch && onClearSearch && (
+        <ContextMenuItem onClick={onClearSearch}>
+          <FilterXIcon />
+          Clear search
+        </ContextMenuItem>
+      )}
       <ContextMenuSub>
         <ContextMenuSubTrigger>
           <FolderIcon />
@@ -1082,7 +1182,7 @@ function TableMenuItems({
         {archived ? "Hide archived sessions" : "Show archived sessions"}
       </ContextMenuItem>
       {layout.filters.length > 0 && (
-        <ContextMenuItem onClick={() => onLayoutChange({ ...layout, filters: [] })}>
+        <ContextMenuItem onClick={onClearAllFilters}>
           <FilterXIcon />
           Clear all filters
         </ContextMenuItem>
@@ -1095,24 +1195,32 @@ function TableMenuItems({
   )
 }
 
-/** The button at the header's end: which columns show, and the reset. */
+/** The button at the header's end: which columns show, search, and the reset. */
 function ColumnsButton({
+  buttonRef,
   layout,
   onLayoutChange,
   archived,
   onArchivedChange,
+  hasSearch,
+  onSearch,
+  onClearSearch,
 }: {
+  buttonRef: React.Ref<HTMLButtonElement>
   layout: SessionsLayout
   onLayoutChange: (layout: SessionsLayout | null) => void
   archived: boolean
   onArchivedChange: (archived: boolean) => void
+  hasSearch: boolean
+  onSearch?: () => void
+  onClearSearch?: () => void
 }) {
   const isDefault = JSON.stringify(layout) === JSON.stringify(DEFAULT_SESSIONS_LAYOUT)
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost" size="icon-xs" aria-label="Columns" title="Columns" className="size-4.5 justify-self-end">
+          <Button ref={buttonRef} variant="ghost" size="icon-xs" aria-label="Columns" title="Columns" className="size-4.5 justify-self-end">
             <Columns3Icon />
           </Button>
         }
@@ -1133,6 +1241,18 @@ function ColumnsButton({
           ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        {onSearch && (
+          <DropdownMenuItem onClick={onSearch}>
+            <SearchIcon />
+            {hasSearch ? "Edit search…" : "Search…"}
+          </DropdownMenuItem>
+        )}
+        {hasSearch && onClearSearch && (
+          <DropdownMenuItem onClick={onClearSearch}>
+            <FilterXIcon />
+            Clear search
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={() => onArchivedChange(!archived)}>
           {archived ? <ArchiveXIcon /> : <ArchiveIcon />}
           {archived ? "Hide archived sessions" : "Show archived sessions"}
@@ -1149,6 +1269,10 @@ function ColumnsButton({
 /** The filters in force, above the table: a click edits one, × removes it. */
 function FilterChips({
   selectionBar,
+  search,
+  searchChipRef,
+  onEditSearch,
+  onClearSearch,
   layout,
   onEdit,
   onRemove,
@@ -1156,16 +1280,45 @@ function FilterChips({
 }: {
   /** The bulk-action bar while rows are selected; it leads the row. */
   selectionBar: ReactNode
+  search: string | null
+  searchChipRef: React.Ref<HTMLSpanElement>
+  onEditSearch: (anchor: HTMLElement) => void
+  onClearSearch: () => void
   layout: SessionsLayout
   onEdit: (column: SessionColumnId, anchor: HTMLElement) => void
   onRemove: (column: SessionColumnId) => void
   onClearAll: () => void
 }) {
-  if (layout.filters.length === 0 && !selectionBar) return null
+  const filterCount = layout.filters.length + (search ? 1 : 0)
+  if (filterCount === 0 && !selectionBar) return null
   return (
     // A strip across the top of the table, as wide as it.
     <div className="flex flex-wrap items-center gap-1.5 border-b px-2 py-1">
       {selectionBar}
+      {search && (
+        <span
+          ref={searchChipRef}
+          className="inline-flex max-w-full items-center rounded-md border bg-card text-xs"
+        >
+          <button
+            type="button"
+            className="flex min-w-0 cursor-pointer items-center gap-1 py-0.5 pr-1 pl-2 hover:text-foreground"
+            onClick={(e) => onEditSearch(e.currentTarget.parentElement as HTMLElement)}
+          >
+            <SearchIcon className="size-3 shrink-0" />
+            <span className="font-medium">Search</span>
+            <span className="truncate text-muted-foreground">&quot;{search}&quot;</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Remove the search filter"
+            className="mr-0.5 cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
+            onClick={onClearSearch}
+          >
+            <XIcon className="size-3" />
+          </button>
+        </span>
+      )}
       {layout.filters.map((f) => {
         const col = SESSION_COLUMN_BY_ID.get(f.column)!
         const hidden = !layout.columns.includes(f.column)
@@ -1195,7 +1348,7 @@ function FilterChips({
           </span>
         )
       })}
-      {layout.filters.length > 1 && (
+      {filterCount > 1 && (
         <Button variant="ghost" size="xs" onClick={onClearAll}>
           Clear all
         </Button>
@@ -1232,6 +1385,10 @@ function SessionMenu({
     column: SessionColumnId | null
     archived: boolean
     onArchivedChange: (archived: boolean) => void
+    hasSearch: boolean
+    onSearch?: (column: SessionColumnId | null) => void
+    onClearSearch?: () => void
+    onClearAllFilters: () => void
     layout: SessionsLayout
     onLayoutChange: (layout: SessionsLayout | null) => void
     folders: FolderControls
@@ -1434,6 +1591,7 @@ function SessionMenu({
 function SelectionBar({
   operationId,
   archived,
+  search,
   canWrite,
   selection,
   picked,
@@ -1448,6 +1606,7 @@ function SelectionBar({
   folders: FolderControls
   operationId: string
   archived: boolean
+  search: string | null
   canWrite: boolean
   selection: SessionSelection
   picked: string[]
@@ -1463,13 +1622,14 @@ function SelectionBar({
   const [confirming, setConfirming] = useState(false)
   const count = selection.all ? total : picked.length
   const verb = archived ? "Restore" : "Archive"
+  const matching = { archived, folderId: folders.current, search, filters }
   const run = () => {
     setConfirming(false)
     bulk.mutate(
       {
         operationId,
         archived: !archived,
-        ...(selection.all ? { matching: { archived, folderId: folders.current, filters } } : { ids: picked }),
+        ...(selection.all ? { matching } : { ids: picked }),
       },
       {
         onSuccess: (data) => {
@@ -1535,7 +1695,7 @@ function SelectionBar({
               <DropdownMenuItem
                 key={f.id}
                 onClick={() =>
-                  folders.moveTo(f.id, selection.all ? { matching: { archived, folderId: folders.current, filters } } : { ids: picked }, onDone)
+                  folders.moveTo(f.id, selection.all ? { matching } : { ids: picked }, onDone)
                 }
               >
                 <FolderGlyph folder={f} />
@@ -1545,7 +1705,7 @@ function SelectionBar({
             {folders.list.length > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem
               onClick={() =>
-                folders.moveTo(null, selection.all ? { matching: { archived, folderId: folders.current, filters } } : { ids: picked }, onDone)
+                folders.moveTo(null, selection.all ? { matching } : { ids: picked }, onDone)
               }
             >
               <FolderMinusIcon />

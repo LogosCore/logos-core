@@ -69,9 +69,11 @@ function MinionSessionsPageInner({ operationId, operationName }: { operationId: 
   // Columns, sort and filters are the operator's layout, saved in core for
   // all operations; the column filters are the way to narrow the list.
   const { layout, isLoading: layoutLoading, setLayout } = useMinionSessionsLayout()
-  // The archived sessions instead of the others: the page's, not the layout's,
-  // so it always opens on the live ones.
+  // The archived sessions instead of the others, and any ad-hoc search: the
+  // page's, not the layout's, so it always opens on the live ones.
   const [archived, setArchived] = useState(false)
+  const [search, setSearch] = useState("")
+  const activeSearch = search.trim() || null
   // The operation's folders, and the one shown (the layout's; one gone, or
   // Unfiled with no folder left: All).
   const { data: folderList } = useMinionSessionFolders(operationId)
@@ -112,13 +114,13 @@ function MinionSessionsPageInner({ operationId, operationName }: { operationId: 
       ),
   }
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage, error } = useInfiniteMinionSessions(
-    { operationId, archived, folderId: currentFolder, search: null, filters: layout.filters, sort: layout.sort },
+    { operationId, archived, folderId: currentFolder, search: activeSearch, filters: layout.filters, sort: layout.sort },
     // The first page waits for the layout, so it is fetched once, as kept.
     { enabled: !layoutLoading },
   )
   useMinionSessionChangedSubscription(operationId)
   const sessions = useConnectionNodes(data, (p) => p.minionSessions)
-  const narrowed = layout.filters.length > 0
+  const narrowed = layout.filters.length > 0 || activeSearch !== null
   // The sessions being worked with, below: an operator's own, in this browser.
   const [tabs, setTabs] = useSessionTabs(operationId)
   // The session in front, for the focus beacon: an agent's "this session".
@@ -177,6 +179,8 @@ function MinionSessionsPageInner({ operationId, operationName }: { operationId: 
                 canWrite={canWrite}
                 archived={archived}
                 onArchivedChange={setArchived}
+                search={search}
+                onSearchChange={setSearch}
                 layout={layout}
                 onLayoutChange={setLayout}
                 onInteract={(s) => openShown(openTab(tabs, s.id))}
@@ -203,6 +207,8 @@ function MinionSessionsPageInner({ operationId, operationName }: { operationId: 
                         process, and shows up here. Each running process of a build is a session of its own.
                       </p>
                     </>
+                  ) : activeSearch && layout.filters.length === 0 ? (
+                    <p className="text-sm">No sessions match &ldquo;{activeSearch}&rdquo;.</p>
                   ) : (
                     <p className="text-sm">No sessions match the filters.</p>
                   )
